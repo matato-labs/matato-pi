@@ -1,6 +1,7 @@
 defmodule WebApp.Sessions.Registry do
   use GenServer
 
+  alias WebApp.Agents
   alias WebApp.Sessions.{Agent, Store, Workspace}
 
   @creation_limit 10
@@ -25,8 +26,8 @@ defmodule WebApp.Sessions.Registry do
         do: :ok
       )
 
-  def create_general do
-    case GenServer.call(__MODULE__, :create_general) do
+  def create_general(options \\ %{}) do
+    case GenServer.call(__MODULE__, {:create_general, options}) do
       {:ok, id} -> await_created(id)
       {:error, reason} -> {:error, format_error(reason)}
     end
@@ -49,8 +50,8 @@ defmodule WebApp.Sessions.Registry do
   def handle_call({:create, relative, options}, _from, state),
     do: rate_limited_create(state, fn state -> create_session(relative, options, state) end)
 
-  def handle_call(:create_general, _from, state),
-    do: rate_limited_create(state, &create_general_session/1)
+  def handle_call({:create_general, options}, _from, state),
+    do: rate_limited_create(state, &create_general_session(options, &1))
 
   def handle_call({:register_automation, name}, _from, state) do
     id = Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
@@ -81,8 +82,6 @@ defmodule WebApp.Sessions.Registry do
 
   def handle_call({:open, id, identity}, _from, state) do
     with metadata when not is_nil(metadata) <- Store.get(id),
-         {:ok, metadata} <- Store.validate_metadata(metadata),
-         :ok <- ensure_unique_writer(metadata),
          :ok <- start_or_reuse(metadata, identity) do
       {:reply, :ok, state}
     else
@@ -147,7 +146,9 @@ defmodule WebApp.Sessions.Registry do
   end
 
   def handle_cast({:prompt, id, message}, state) do
+    Store.update(id, %{last_activity_at: DateTime.utc_now()})
     derive_session_name(id, message)
+    notify_sessions_changed()
     {:noreply, state}
   end
 
@@ -166,9 +167,10 @@ defmodule WebApp.Sessions.Registry do
       else: create.(state)
   end
 
-  defp create_general_session(state) do
+  defp create_general_session(options, state) do
     project = Store.config_root!()
-    create_at(project, %{name: "New session", source: "general", relative_project: "."}, state)
+    options = Map.merge(options, %{name: "New session", source: "general", relative_project: "."})
+    create_at(project, options, state)
   rescue
     error in [ArgumentError, File.Error] -> {:reply, {:error, Exception.message(error)}, state}
   end
@@ -197,30 +199,32 @@ defmodule WebApp.Sessions.Registry do
       "pi_session_id" => nil,
       "source" => Map.get(options, :source, "web"),
       "identity" => Map.get(options, :identity),
-      "status" => "starting"
+      "status" => "starting",
+      "agent_id" => Map.get(options, :agent_id)
     }
 
-    case start(metadata) do
-      {:ok, _pid} ->
-        case Store.create(%{
-               id: id,
-               name: metadata["name"],
-               project_path: project,
-               relative_project: metadata["relative_project"],
-               status: "starting",
-               source: metadata["source"]
-             }) do
-          {:ok, _session} ->
-            notify_sessions_changed()
-            {:reply, {:ok, id}, state}
+    with :ok <- available_profile(metadata),
+         {:ok, _session} <-
+           Store.create(%{
+             id: id,
+             name: metadata["name"],
+             project_path: project,
+             relative_project: metadata["relative_project"],
+             status: "starting",
+             source: metadata["source"],
+             agent_id: metadata["agent_id"]
+           }) do
+      case start(metadata) do
+        {:ok, _pid} ->
+          notify_sessions_changed()
+          {:reply, {:ok, id}, state}
 
-          {:error, reason} ->
-            Agent.stop(id)
-            {:reply, {:error, reason}, state}
-        end
-
-      {:error, reason} ->
-        {:reply, {:error, format_error(reason)}, state}
+        {:error, reason} ->
+          Store.delete(id)
+          {:reply, {:error, format_error(reason)}, state}
+      end
+    else
+      {:error, reason} -> {:reply, {:error, format_error(reason)}, state}
     end
   end
 
@@ -234,6 +238,7 @@ defmodule WebApp.Sessions.Registry do
            name: metadata["name"],
            project: metadata["project"],
            session_file: metadata["session_file"],
+           profile: Agents.get(metadata["agent_id"]),
            identity: identity || metadata["identity"],
            notifier: &notify/1,
            interrupted:
@@ -248,10 +253,27 @@ defmodule WebApp.Sessions.Registry do
       )
 
   defp start_or_reuse(metadata, identity) do
-    case start(metadata, identity) do
-      {:ok, _pid} -> :ok
-      {:error, {:already_started, _pid}} -> :ok
-      {:error, reason} -> {:error, reason}
+    if Agent.whereis(metadata["id"]) do
+      :ok
+    else
+      with {:ok, metadata} <- Store.validate_metadata(metadata),
+           :ok <- ensure_unique_writer(metadata),
+           :ok <- available_profile(metadata) do
+        case start(metadata, identity) do
+          {:ok, _pid} -> :ok
+          {:error, {:already_started, _pid}} -> :ok
+          {:error, reason} -> {:error, reason}
+        end
+      end
+    end
+  end
+
+  defp available_profile(%{"agent_id" => nil}), do: :ok
+
+  defp available_profile(metadata) do
+    case Agents.get(metadata["agent_id"]) do
+      %{enabled: true, archived_at: nil} -> :ok
+      _profile -> {:error, "Agent is disabled, archived, or missing"}
     end
   end
 
@@ -312,7 +334,19 @@ defmodule WebApp.Sessions.Registry do
   end
 
   defp put_status(id, status) do
-    Store.update(id, %{status: to_string(status)})
+    attributes = %{status: to_string(status)}
+    previous = Store.get(id)
+
+    completed? =
+      previous && previous["status"] in ["working", "waiting_for_input", "retrying", "compacting"] &&
+        to_string(status) in ["settled", "idle", "completed", "failed", "error"]
+
+    attributes =
+      if completed?,
+        do: Map.put(attributes, :last_activity_at, DateTime.utc_now()),
+        else: attributes
+
+    Store.update(id, attributes)
     notify_sessions_changed()
   end
 

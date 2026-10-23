@@ -2,7 +2,9 @@ defmodule WebAppWeb.SessionLive do
   use WebAppWeb, :live_view
 
   alias WebApp.{Automations, Sessions}
-  alias WebAppWeb.SessionComponents
+  alias WebAppWeb.{SessionComponents, WorkspaceNavigation}
+
+  on_mount WorkspaceNavigation
 
   @impl true
   def mount(_params, _session, socket) do
@@ -27,6 +29,11 @@ defmodule WebAppWeb.SessionLive do
        error: nil,
        start_form: to_form(%{"project" => ""}, as: :session)
      )}
+  end
+
+  @impl true
+  def handle_params(params, _uri, socket) do
+    {:noreply, WorkspaceNavigation.select(socket, params["agent"])}
   end
 
   @impl true
@@ -60,7 +67,7 @@ defmodule WebAppWeb.SessionLive do
   end
 
   def handle_event("start_general", _params, socket) do
-    case Sessions.create_general() do
+    case Sessions.create_general(%{agent_id: socket.assigns.selected_agent_id}) do
       {:ok, id} -> {:noreply, push_navigate(socket, to: "/sessions/#{id}")}
       {:error, error} -> {:noreply, assign(socket, error: error)}
     end
@@ -74,7 +81,7 @@ defmodule WebAppWeb.SessionLive do
         {:noreply, assign(socket, error: "Project path is too long")}
 
       true ->
-        case Sessions.create(relative) do
+        case Sessions.create(relative, %{agent_id: socket.assigns.selected_agent_id}) do
           {:ok, id} -> {:noreply, push_navigate(socket, to: "/sessions/#{id}")}
           {:error, error} -> {:noreply, assign(socket, error: error)}
         end
@@ -91,6 +98,7 @@ defmodule WebAppWeb.SessionLive do
        workspace_groups: Sessions.workspace_groups(sessions),
        automation_groups: Sessions.automation_groups(sessions, Automations.list()),
        general_sessions: Sessions.general_sessions(sessions)
-     )}
+     )
+     |> WorkspaceNavigation.refresh()}
   end
 end

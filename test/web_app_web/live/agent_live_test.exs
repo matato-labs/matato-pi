@@ -28,6 +28,11 @@ defmodule WebAppWeb.AgentLiveTest do
       elif command["type"] == "set_model":
         model = {"provider": command["provider"], "id": command["modelId"], "name": command["modelId"]}
         response["data"] = model
+      elif command["type"] in ["prompt", "follow_up", "steer"]:
+        response["data"] = {"disposition": "accepted"}
+        if command.get("message") == "Reject this":
+          response["success"] = False
+          response["error"] = "Prompt rejected"
       elif command["type"] == "get_messages":
         response["data"] = {"messages": [{"role": "user", "content": "First prompt", "timestamp": 1000}, {"role": "assistant", "content": [{"type": "text", "text": "First reply"}], "timestamp": 3000}]}
       elif command["type"] == "get_commands":
@@ -290,6 +295,14 @@ defmodule WebAppWeb.AgentLiveTest do
     |> render_submit()
 
     assert command_types(root) |> Enum.member?("prompt")
+  end
+
+  test "keeps a rejected prompt draft", %{conn: conn, id: id} do
+    {:ok, view, _html} = live(conn, ~p"/sessions/#{id}")
+    view |> form("#composer-form", composer: %{message: "Reject this"}) |> render_change()
+    view |> form("#composer-form", composer: %{message: "Reject this"}) |> render_submit()
+    assert has_element?(view, "#composer-message", "Reject this")
+    assert has_element?(view, "#session-error", "Prompt rejected")
   end
 
   test "queues normal input while active, keeps Steer immediate, and clears processed queue", %{

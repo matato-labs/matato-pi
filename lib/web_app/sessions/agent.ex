@@ -261,6 +261,7 @@ defmodule WebApp.Sessions.Agent do
     |> add_resource("--skill", project_skills)
     |> add_resource("--prompt-template", project_prompts)
     |> add_identity(options[:identity])
+    |> add_profile(options[:profile])
     |> then(fn args ->
       if options[:session_file], do: args ++ ["--session", options[:session_file]], else: args
     end)
@@ -272,6 +273,21 @@ defmodule WebApp.Sessions.Agent do
 
   defp add_identity(args, nil), do: args
   defp add_identity(args, identity), do: args ++ ["--append-system-prompt", identity]
+
+  defp add_profile(args, nil), do: args
+
+  defp add_profile(args, profile) do
+    args =
+      if profile.provider && profile.model,
+        do: args ++ ["--provider", profile.provider, "--model", profile.model],
+        else: args
+
+    args = args ++ ["--thinking", profile.thinking_level]
+
+    if profile.instructions == "",
+      do: args,
+      else: args ++ ["--append-system-prompt", "Agent #{profile.name}:\n#{profile.instructions}"]
+  end
 
   defp open_port(executable, args, project, stderr_path) do
     shell = System.find_executable("sh") || raise "sh executable not found"

@@ -45,6 +45,7 @@ defmodule WebApp.MixProject do
       {:phoenix, "~> 1.8.15"},
       {:cors_plug, "~> 3.0"},
       {:phoenix_html, "~> 4.1"},
+      {:phoenix_ecto, "~> 4.7"},
       {:phoenix_live_reload, "~> 1.2", only: :dev},
       {:phoenix_live_view, "~> 1.2.12"},
       {:lazy_html, "~> 0.1.13", only: :test},
@@ -89,7 +90,14 @@ defmodule WebApp.MixProject do
   # See the documentation for `Mix` for more info on aliases.
   defp aliases do
     [
-      setup: ["deps.get", "assets.setup", "assets.build"],
+      setup: [
+        "deps.get",
+        "ecto.create",
+        "ecto.migrate",
+        "run priv/repo/seeds.exs",
+        "assets.setup",
+        "assets.build"
+      ],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
       "assets.build": ["compile", "tailwind web_app", "esbuild web_app"],
       "assets.deploy": [

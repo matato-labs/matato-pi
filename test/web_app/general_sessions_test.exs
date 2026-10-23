@@ -70,6 +70,58 @@ defmodule WebApp.Sessions.GeneralTest do
     assert :ok = Sessions.delete(id)
   end
 
+  test "passes the persisted profile to the worker and reuses a running archived agent" do
+    {:ok, profile} =
+      WebApp.Agents.create(%{
+        key: "runtime-#{System.unique_integer([:positive])}",
+        name: "Runtime",
+        provider: "exact-provider",
+        model: "exact-model",
+        instructions: "Follow this profile"
+      })
+
+    supervisor = Process.whereis(WebApp.Sessions.AgentSupervisor)
+    :erlang.trace_pattern({Agent, :start_link, 1}, true, [])
+    :erlang.trace(supervisor, true, [:call])
+
+    on_exit(fn ->
+      :erlang.trace(supervisor, false, [:call])
+      :erlang.trace_pattern({Agent, :start_link, 1}, false, [])
+
+      for session <- Store.list(), session["agent_id"] == profile.id do
+        if Agent.whereis(session["id"]), do: Agent.stop(session["id"])
+        Store.delete(session["id"])
+      end
+
+      WebApp.Data.Repo.delete!(WebApp.Agents.get(profile.id))
+    end)
+
+    assert {:ok, id} = Sessions.create_general(%{agent_id: profile.id})
+    assert_receive {:trace, ^supervisor, :call, {Agent, :start_link, [options]}}
+    assert options[:profile] == profile
+    assert Sessions.get(id)["agent_id"] == profile.id
+    assert {:ok, _profile} = WebApp.Agents.archive(profile)
+    assert :ok = Sessions.open(id)
+    assert :ok = Sessions.stop(id)
+    assert {:error, _reason} = Sessions.open(id)
+  end
+
+  test "a live worker can receive its first prompt before its transcript file exists" do
+    assert {:ok, id} = Sessions.create_general()
+    path = Path.join(Application.fetch_env!(:web_app, :session_dir), "pending-#{id}.jsonl")
+    {:ok, _metadata} = Store.update(id, %{session_file: path})
+    refute File.exists?(path)
+
+    assert :ok = Sessions.open(id)
+
+    assert {:ok, _response} =
+             Sessions.command(id, %{"type" => "prompt", "message" => "First request"})
+
+    assert Sessions.get(id)["session_file"] == path
+    assert :ok = Sessions.stop(id)
+    assert {:error, "Session file not found"} = Sessions.open(id)
+  end
+
   test "sidebar plus creates a general session directly from home", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/")
 

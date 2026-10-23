@@ -5,7 +5,7 @@ defmodule WebAppWeb.SessionLiveTest do
 
   alias WebApp.Sessions.{Store, Workspace}
 
-  test "centers the workspace picker and keeps general creation in the sidebar", %{conn: conn} do
+  test "keeps workspace creation alongside general conversation creation", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/")
 
     assert has_element?(
@@ -13,7 +13,8 @@ defmodule WebAppWeb.SessionLiveTest do
              "main .place-items-center #start-session-form select[name='session[project]']"
            )
 
-    refute has_element?(view, "#start-general-button")
+    assert has_element?(view, "#start-general-button")
+    assert has_element?(view, "#agent-rail #unassigned-agent[aria-current='page']")
     assert has_element?(view, "#session-sidebar button[phx-click='start_general']")
     assert has_element?(view, "#session-sidebar a[aria-label='New workspace session'][href='/']")
     refute has_element?(view, "#plugins-link")
@@ -25,7 +26,7 @@ defmodule WebAppWeb.SessionLiveTest do
     end
   end
 
-  test "lists general sessions apart from historic workspace root sessions", %{conn: conn} do
+  test "lists general and workspace conversations without duplicate legacy groups", %{conn: conn} do
     general_id = "general-#{System.unique_integer([:positive])}"
     workspace_id = "workspace-#{System.unique_integer([:positive])}"
     root = Workspace.root()
@@ -56,9 +57,9 @@ defmodule WebAppWeb.SessionLiveTest do
     end)
 
     {:ok, view, _html} = live(conn, ~p"/")
-    assert has_element?(view, "#general-sessions #session-#{general_id}")
-    assert has_element?(view, "#workspace-session-groups #session-#{workspace_id}")
-    refute has_element?(view, "#general-sessions #session-#{workspace_id}")
+    assert has_element?(view, "#conversations #conversation-#{general_id}")
+    refute has_element?(view, "#workspace-session-groups")
+    assert has_element?(view, "#conversations #conversation-#{workspace_id}")
   end
 
   test "opens and closes the mobile session drawer", %{conn: conn} do

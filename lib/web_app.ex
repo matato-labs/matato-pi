@@ -1,6 +1,6 @@
 defmodule WebApp do
   use Boundary,
-    deps: [WebApp.Automations, WebApp.Data, WebApp.Sessions],
+    deps: [WebApp.Agents, WebApp.Automations, WebApp.Data, WebApp.Sessions],
     exports: []
 
   def prepare do

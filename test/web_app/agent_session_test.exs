@@ -92,6 +92,65 @@ defmodule WebApp.Sessions.AgentTest do
     refute "--session-dir" in arguments
   end
 
+  test "applies profile instructions and model defaults without changing shared access",
+       context do
+    id = "profile-#{System.unique_integer([:positive])}"
+
+    start_supervised!(
+      {Agent,
+       id: id,
+       name: "Profile chat",
+       project: context.root,
+       executable: context.executable,
+       profile: %{
+         name: "Support",
+         instructions: "/etc/passwd",
+         provider: "test-provider",
+         model: "test-model",
+         thinking_level: "high"
+       }}
+    )
+
+    assert :ok = Agent.await_ready(id)
+    arguments = context.root |> Path.join("arguments.json") |> File.read!() |> Jason.decode!()
+
+    assert Enum.chunk_every(arguments, 2, 1, :discard)
+           |> Enum.member?(["--provider", "test-provider"])
+
+    assert Enum.chunk_every(arguments, 2, 1, :discard) |> Enum.member?(["--model", "test-model"])
+    assert Enum.chunk_every(arguments, 2, 1, :discard) |> Enum.member?(["--thinking", "high"])
+    assert "Agent Support:\n/etc/passwd" in arguments
+    assert "--approve" in arguments
+    refute "--tools" in arguments
+    refute "--no-tools" in arguments
+    refute "--session-dir" in arguments
+  end
+
+  test "blank profile model inherits Pi configuration", context do
+    id = "profile-#{System.unique_integer([:positive])}"
+
+    start_supervised!(
+      {Agent,
+       id: id,
+       name: "Default chat",
+       project: context.root,
+       executable: context.executable,
+       profile: %{
+         name: "Default",
+         instructions: "",
+         provider: nil,
+         model: nil,
+         thinking_level: "off"
+       }}
+    )
+
+    assert :ok = Agent.await_ready(id)
+    arguments = context.root |> Path.join("arguments.json") |> File.read!() |> Jason.decode!()
+    refute "--provider" in arguments
+    refute "--model" in arguments
+    refute "--append-system-prompt" in arguments
+  end
+
   test "runs Pi without a Mix environment without changing the parent environment", context do
     original_mix_env = System.fetch_env("MIX_ENV")
     System.put_env("MIX_ENV", "prod")

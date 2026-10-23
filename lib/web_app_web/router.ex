@@ -21,6 +21,9 @@ defmodule WebAppWeb.Router do
 
     live "/", SessionLive, :index
     live "/sessions/:id", AgentLive, :show
+    live "/agents", AgentSettingsLive, :index
+    live "/agents/new", AgentSettingsLive, :new
+    live "/agents/:id/edit", AgentSettingsLive, :edit
     live "/automations/:id", AutomationLive, :show
     live "/automation-runs/:id", AutomationRunLive, :show
   end

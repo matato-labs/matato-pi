@@ -1,7 +1,7 @@
 defmodule WebApp.Sessions do
   import Kernel, except: [apply: 2]
 
-  use Boundary, top_level?: true, deps: [WebApp.Data], exports: []
+  use Boundary, top_level?: true, deps: [WebApp.Data, WebApp.Agents], exports: []
 
   alias WebApp.Sessions.{Agent, Catalog, Fanout, Registry, State, Store, Transcript, Workspace}
 
@@ -18,6 +18,11 @@ defmodule WebApp.Sessions do
   defdelegate list(), to: Registry
   defdelegate subscribe(), to: Registry, as: :subscribe
   defdelegate create_general(), to: Registry
+  defdelegate create_general(options), to: Registry
+  defdelegate list_for_agent(agent_id), to: Store
+  defdelegate list_for_agent(agent_id, options), to: Store
+  defdelegate update_metadata(id, attrs), to: Store
+  defdelegate mark_read(id), to: Store
   defdelegate create(relative), to: Registry
   defdelegate create(relative, options), to: Registry
   defdelegate open(id), to: Registry
@@ -30,6 +35,7 @@ defmodule WebApp.Sessions do
   defdelegate register(attributes), to: Store
   defdelegate get(id), to: Store
   defdelegate load_automation_transcript(metadata), to: Transcript, as: :load
+  defdelegate read_view(id), to: Transcript
 
   defdelegate snapshot(id), to: Agent
   defdelegate snapshot_with_sequence(id), to: Agent

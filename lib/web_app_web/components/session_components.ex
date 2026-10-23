@@ -12,16 +12,24 @@ defmodule WebAppWeb.SessionComponents do
   attr :conversations, Phoenix.LiveView.LiveStream, default: nil
 
   def sidebar(assigns) do
+    agent_id = assigns.agent_navigation && assigns.agent_navigation.selected_agent_id
+
+    assigns =
+      assign(
+        assigns,
+        :automation_groups,
+        Enum.filter(assigns.automation_groups, &(&1.agent_id == agent_id))
+      )
+
     ~H"""
+    <.agent_rail :if={@agent_navigation} navigation={@agent_navigation} />
     <aside
       id="session-sidebar"
       class={[
-        "fixed inset-y-0 left-0 z-30 overflow-y-auto border-r border-base-content/10 bg-base-200 shadow-2xl transition-transform duration-200 ease-out lg:relative lg:z-auto lg:w-auto lg:translate-x-0 lg:shadow-none",
-        if(@agent_navigation, do: "w-[min(21rem,100vw)] pl-16", else: "w-72"),
-        !@mobile_sidebar_open && "-translate-x-full"
+        "fixed inset-y-0 right-0 z-30 w-[min(17rem,calc(100vw-4rem))] overflow-y-auto border-l border-base-content/10 bg-base-200 shadow-2xl transition-transform duration-200 ease-out lg:relative lg:col-start-3 lg:row-start-1 lg:z-auto lg:w-auto lg:translate-x-0 lg:shadow-none",
+        !@mobile_sidebar_open && "translate-x-full"
       ]}
     >
-      <.agent_rail :if={@agent_navigation} navigation={@agent_navigation} />
       <div class="flex items-center justify-between gap-3 px-5 py-5">
         <div class="flex items-center gap-3">
           <div class="grid size-8 place-items-center rounded-lg bg-primary text-primary-content">
@@ -65,6 +73,7 @@ defmodule WebAppWeb.SessionComponents do
           navigation={@agent_navigation}
           conversations={@conversations}
           session_id={@session_id}
+          delete_session_id={@delete_session_id}
         />
         <nav :if={!@agent_navigation} id="general-sessions" class="space-y-0.5" aria-label="Sessions">
           <.session_row
@@ -104,7 +113,7 @@ defmodule WebAppWeb.SessionComponents do
     <nav
       id="agent-rail"
       aria-label="Agents"
-      class="absolute inset-y-0 left-0 flex w-16 flex-col items-center gap-3 border-r border-base-content/10 bg-base-300 py-4"
+      class="fixed inset-y-0 left-0 z-10 flex w-16 flex-col items-center gap-3 overflow-y-auto border-r border-base-content/10 bg-base-300 py-4 lg:relative lg:col-start-1 lg:row-start-1"
     >
       <.link
         id="unassigned-agent"
@@ -136,134 +145,67 @@ defmodule WebAppWeb.SessionComponents do
         class="agent-avatar"
       ><.icon name="hero-plus" class="size-5" /></.link>
       <.link
-        id="agent-settings-link"
-        navigate={
-          if @navigation.selected_agent_id,
-            do: "/agents/#{@navigation.selected_agent_id}/edit",
-            else: "/agents"
-        }
-        aria-label="Agent settings"
-        title="Agent settings"
+        id="project-settings-link"
+        navigate="/settings"
+        aria-label="Project settings"
+        title="Project settings"
         class="agent-avatar mt-auto"
       ><.icon name="hero-cog-6-tooth" class="size-5" /></.link>
     </nav>
     """
   end
 
-  defp agent_initials(%{avatar_ref: initials}) when is_binary(initials),
-    do: String.upcase(initials)
-
-  defp agent_initials(%{name: name}),
-    do:
-      name |> String.split() |> Enum.take(2) |> Enum.map_join(&String.first/1) |> String.upcase()
+  defp agent_initials(%{name: name}) do
+    case String.split(name) do
+      [word] -> String.slice(word, 0, 2)
+      words -> words |> Enum.take(2) |> Enum.map_join(&String.first/1)
+    end
+    |> String.upcase()
+  end
 
   attr :navigation, :map, required: true
   attr :conversations, Phoenix.LiveView.LiveStream, required: true
   attr :session_id, :string, default: nil
 
+  attr :delete_session_id, :string, default: nil
+
   defp conversation_list(assigns) do
     ~H"""
     <div id="conversation-navigation">
-      <.form
-        for={@navigation.conversation_form}
-        id="conversation-search"
-        phx-change="search_conversations"
-        phx-submit="search_conversations"
-      >
-        <.input
-          field={@navigation.conversation_form[:search]}
-          type="search"
-          label="Search conversations"
-          phx-debounce="250"
-        />
-      </.form>
-      <div class="mb-3 flex items-center justify-between">
-        <span class="text-xs text-base-content/65">{if @navigation.show_archived,
-          do: "Archived",
-          else: "Conversations"}</span>
-        <button
-          id="toggle-archived"
-          type="button"
-          phx-click="toggle_archived"
-          aria-pressed={to_string(@navigation.show_archived)}
-          class="rounded p-1 text-xs text-base-content/70 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
-        >{if @navigation.show_archived, do: "Show active", else: "Show archived"}</button>
-      </div>
       <div id="conversations" phx-update="stream" class="space-y-1">
         <p
           id="conversations-empty"
           class="hidden px-2 py-3 text-xs leading-5 text-base-content/65 only:block"
         >
-          No conversations here. Start a new one or change your search.
+          No sessions yet.
         </p>
         <div
           :for={{dom_id, conversation} <- @conversations}
           id={dom_id}
-          class={[
-            "group rounded-lg px-2 py-2",
-            if(conversation["id"] == @session_id,
-              do: "bg-primary/10",
-              else: "hover:bg-base-content/5"
-            )
-          ]}
+          class={session_row_class(conversation["id"] == @session_id)}
         >
           <.link
             navigate={"/sessions/#{conversation["id"]}"}
-            class="flex items-center gap-2 rounded text-sm focus-visible:outline-2 focus-visible:outline-primary"
+            class="min-w-0 flex-1 rounded focus-visible:outline-2 focus-visible:outline-primary"
           >
-            <.icon
-              :if={conversation["pinned_at"]}
-              name="hero-bookmark"
-              class="size-3 shrink-0 text-primary"
-            />
-            <span
-              :if={unread?(conversation)}
-              class="size-1.5 shrink-0 rounded-full bg-primary"
-              aria-label="Unread"
-            />
-            <span class="truncate">{conversation["name"] || "Untitled conversation"}</span>
+            <span class="block truncate">{conversation["name"] || "Untitled conversation"}</span>
           </.link>
-          <div class="mt-1 flex items-center gap-1">
-            <button
-              id={"pin-conversation-#{conversation["id"]}"}
-              type="button"
-              phx-click="pin_conversation"
-              phx-value-id={conversation["id"]}
-              aria-label={
-                if conversation["pinned_at"], do: "Unpin conversation", else: "Pin conversation"
-              }
-              class="conversation-action"
-            ><.icon name="hero-bookmark" class="size-3.5" /></button>
-            <button
-              id={"archive-conversation-#{conversation["id"]}"}
-              type="button"
-              phx-click="archive_conversation"
-              phx-value-id={conversation["id"]}
-              aria-label={
-                if conversation["archived_at"],
-                  do: "Restore conversation",
-                  else: "Archive conversation"
-              }
-              class="conversation-action"
-            ><.icon
-              name={
-                if conversation["archived_at"], do: "hero-arrow-uturn-left", else: "hero-archive-box"
-              }
-              class="size-3.5"
-            /></button>
-            <button
-              :if={unread?(conversation)}
-              id={"read-conversation-#{conversation["id"]}"}
-              type="button"
-              phx-click="read_conversation"
-              phx-value-id={conversation["id"]}
-              aria-label="Mark as read"
-              class="conversation-action"
-            ><.icon name="hero-check" class="size-3.5" /></button>
-          </div>
+          <.inline_delete_button
+            id={conversation["id"]}
+            label={conversation["name"] || "Untitled conversation"}
+            item_type="session"
+            confirming?={@delete_session_id == conversation["id"]}
+          />
         </div>
       </div>
-      <nav aria-label="Conversation pages" class="mt-3 flex items-center justify-between gap-2">
+      <nav
+        :if={
+          @navigation.conversation_offset > 0 ||
+            @navigation.conversation_count > @navigation.conversation_limit
+        }
+        aria-label="Conversation pages"
+        class="mt-3 flex items-center justify-between gap-2"
+      >
         <button
           id="previous-conversations"
           type="button"
@@ -285,12 +227,6 @@ defmodule WebAppWeb.SessionComponents do
       </nav>
     </div>
     """
-  end
-
-  defp unread?(conversation) do
-    activity = conversation["last_activity_at"]
-    read = conversation["last_read_at"]
-    activity != nil && (read == nil || activity > read)
   end
 
   attr :automation, :map, required: true
@@ -317,13 +253,13 @@ defmodule WebAppWeb.SessionComponents do
     ~H"""
     <header
       id="chat-header"
-      class="fixed inset-x-0 top-0 z-10 flex min-h-16 shrink-0 items-center gap-3 border-b border-base-content/10 bg-base-300 px-5 lg:static lg:px-8"
+      class="fixed left-16 right-0 top-0 z-10 flex min-h-16 shrink-0 items-center gap-3 border-b border-base-content/10 bg-base-300 px-5 lg:static lg:px-8"
     >
       <button
         id="mobile-menu-button"
         type="button"
         phx-click="toggle_mobile_sidebar"
-        class="grid size-9 place-items-center rounded-md text-base-content/65 transition-colors hover:bg-base-content/8 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:hidden"
+        class="order-last ml-auto grid size-9 place-items-center rounded-md text-base-content/65 transition-colors hover:bg-base-content/8 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:hidden"
         aria-controls="session-sidebar"
         aria-expanded={to_string(@mobile_sidebar_open)}
         aria-label={if @mobile_sidebar_open, do: "Close menu", else: "Open menu"}
@@ -346,7 +282,7 @@ defmodule WebAppWeb.SessionComponents do
         id="mobile-menu-button"
         type="button"
         phx-click="toggle_mobile_sidebar"
-        class="grid size-9 place-items-center rounded-md text-base-content/65 transition-colors hover:bg-base-content/8 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        class="order-last ml-auto grid size-9 place-items-center rounded-md text-base-content/65 transition-colors hover:bg-base-content/8 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         aria-controls="session-sidebar"
         aria-expanded={to_string(@mobile_sidebar_open)}
         aria-label={if @mobile_sidebar_open, do: "Close menu", else: "Open menu"}

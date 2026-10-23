@@ -237,25 +237,9 @@ defmodule WebApp.Sessions.Agent do
   end
 
   defp pi_args(options) do
-    package_root = Application.fetch_env!(:web_app, :pi_package_root)
-
-    [
-      "--mode",
-      "rpc",
-      "--name",
-      options[:name],
-      "--approve",
-      "--no-extensions",
-      "--extension",
-      package_root,
-      "--no-skills",
-      "--skill",
-      Path.join(package_root, "skills"),
-      "--no-prompt-templates",
-      "--prompt-template",
-      Path.join(package_root, "prompts")
-    ]
+    ["--mode", "rpc", "--name", options[:name], "--approve"]
     |> add_identity(options[:identity])
+    |> add_model(WebApp.Settings.resolve(options[:profile] || %{}))
     |> add_profile(options[:profile])
     |> then(fn args ->
       if options[:session_file], do: args ++ ["--session", options[:session_file]], else: args
@@ -265,16 +249,15 @@ defmodule WebApp.Sessions.Agent do
   defp add_identity(args, nil), do: args
   defp add_identity(args, identity), do: args ++ ["--append-system-prompt", identity]
 
+  defp add_model(args, settings) do
+    args = if settings.provider, do: args ++ ["--provider", settings.provider], else: args
+    args = if settings.model, do: args ++ ["--model", settings.model], else: args
+    args ++ ["--thinking", settings.thinking_level]
+  end
+
   defp add_profile(args, nil), do: args
 
   defp add_profile(args, profile) do
-    args =
-      if profile.provider && profile.model,
-        do: args ++ ["--provider", profile.provider, "--model", profile.model],
-        else: args
-
-    args = args ++ ["--thinking", profile.thinking_level]
-
     if profile.instructions == "",
       do: args,
       else: args ++ ["--append-system-prompt", "Agent #{profile.name}:\n#{profile.instructions}"]

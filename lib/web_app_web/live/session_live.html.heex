@@ -1,6 +1,6 @@
 <Layouts.app flash={@flash}>
   <div class="h-screen overflow-hidden bg-base-300 text-base-content">
-    <div class="grid h-full lg:grid-cols-[21rem_minmax(0,1fr)]">
+    <div class="grid h-full pl-16 lg:grid-cols-[4rem_minmax(0,1fr)_17rem] lg:pl-0">
       <SessionComponents.sidebar
         agent_navigation={
           %{
@@ -30,21 +30,10 @@
       >
       </div>
 
-      <main class="flex h-full min-h-0 flex-col overflow-hidden bg-base-300">
+      <main class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-base-300 lg:col-start-2 lg:row-start-1">
         <SessionComponents.mobile_header mobile_sidebar_open={@mobile_sidebar_open} />
         <div class="grid min-h-0 flex-1 place-items-center overflow-y-auto px-5 py-12">
           <div class="w-full max-w-lg">
-            <h1 class="mb-2 text-xl font-semibold tracking-tight">
-              {if @selected_agent,
-                do: "Start with #{@selected_agent.name}",
-                else: "Start a conversation"}
-            </h1>
-            <p class="mb-6 text-sm leading-6 text-base-content/70">
-              {if @selected_agent,
-                do:
-                  "Use this agent’s instructions and defaults, with Pi’s shared tools and environment.",
-                else: "Start unassigned, or choose an agent in the rail."}
-            </p>
             <button
               id="start-general-button"
               type="button"
@@ -55,14 +44,6 @@
               }
               class="btn btn-primary mb-6 w-full"
             ><.icon name="hero-plus" class="size-4" /> New conversation</button>
-            <p :if={@agents == []} class="mb-6 text-sm text-base-content/70">
-              <.link
-                id="first-agent-link"
-                navigate="/agents/new"
-                class="text-primary underline underline-offset-4"
-              >Create your first agent</.link>
-              to reuse instructions across conversations.
-            </p>
             <div
               :if={@error}
               class="mt-4 rounded-lg border border-error/30 bg-error/8 px-4 py-3 text-sm text-error"

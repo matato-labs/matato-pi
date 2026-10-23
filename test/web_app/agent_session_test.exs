@@ -59,7 +59,8 @@ defmodule WebApp.Sessions.AgentTest do
     %{executable: executable, root: root}
   end
 
-  test "loads shared Pi Bot resources without directory-specific resources", context do
+  test "uses Pi resource discovery without loading the project directory as an extension",
+       context do
     File.mkdir_p!(Path.join(context.root, ".pi/skills"))
     File.mkdir_p!(Path.join(context.root, ".pi/prompts"))
     File.mkdir_p!(Path.join(context.root, ".agents/skills"))
@@ -79,11 +80,13 @@ defmodule WebApp.Sessions.AgentTest do
     assert :ok = Agent.await_ready(id)
     arguments = context.root |> Path.join("arguments.json") |> File.read!() |> Jason.decode!()
     assert "--approve" in arguments
-    assert "--extension" in arguments
-    assert "--no-extensions" in arguments
-    assert Application.fetch_env!(:web_app, :pi_package_root) in arguments
-    assert "--no-skills" in arguments
-    assert "--no-prompt-templates" in arguments
+
+    for flag <-
+          ~w(--extension --no-extensions --skill --no-skills --prompt-template --no-prompt-templates) do
+      refute flag in arguments
+    end
+
+    refute Application.fetch_env!(:web_app, :pi_package_root) in arguments
     assert "--append-system-prompt" in arguments
 
     assert "You are Test, tester. Test agent sessions." in arguments

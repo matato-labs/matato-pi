@@ -1,7 +1,7 @@
 defmodule WebApp.Automations do
   use Boundary,
     top_level?: true,
-    deps: [WebApp.Data, WebApp.Execution, WebApp.Sessions],
+    deps: [WebApp.Data, WebApp.Execution, WebApp.Sessions, WebApp.Agents],
     exports: []
 
   import Ecto.Query
@@ -27,6 +27,7 @@ defmodule WebApp.Automations do
   ]
   defstruct [
     :id,
+    :agent_id,
     :job_name,
     :enabled,
     :schedule,

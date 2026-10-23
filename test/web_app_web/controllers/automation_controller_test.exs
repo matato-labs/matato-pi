@@ -28,7 +28,12 @@ defmodule WebAppWeb.AutomationControllerTest do
   end
 
   test "creates, reads, updates, and deletes automations", %{conn: conn} do
+    {:ok, bot} = WebApp.Agents.create(%{key: "api-bot", name: "API bot"})
+    on_exit(fn -> WebApp.Data.Repo.delete!(bot) end)
+    bot_id = bot.id
+
     attributes = %{
+      "agent_id" => bot_id,
       "job_name" => "daily-review",
       "enabled" => true,
       "schedule" => "0 9 * * *",
@@ -46,6 +51,7 @@ defmodule WebAppWeb.AutomationControllerTest do
 
     assert %{
              "id" => id,
+             "agent_id" => ^bot_id,
              "job_name" => "daily-review",
              "can_overlap" => true,
              "monitor" => true
@@ -56,7 +62,13 @@ defmodule WebAppWeb.AutomationControllerTest do
     assert %Automations{id: ^id} = Automations.get(id)
 
     conn = get(build_conn(), "/api/automations/#{id}")
-    assert %{"id" => ^id} = json_response(conn, 200)["automation"]
+    assert %{"id" => ^id, "agent_id" => ^bot_id} = json_response(conn, 200)["automation"]
+
+    invalid = put(build_conn(), "/api/automations/#{id}", %{"agent_id" => -1})
+    assert %{"errors" => %{"agent_id" => [_error]}} = json_response(invalid, 422)
+
+    detached = put(build_conn(), "/api/automations/#{id}", %{"agent_id" => nil})
+    assert %{"automation" => %{"agent_id" => nil}} = json_response(detached, 200)
 
     conn = put(build_conn(), "/api/automations/#{id}", %{attributes | "enabled" => false})
     assert %{"enabled" => false} = json_response(conn, 200)["automation"]

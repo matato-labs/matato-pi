@@ -90,7 +90,7 @@ defmodule WebAppWeb.AgentLive do
 
   @impl true
   def handle_event("confirm_delete_session", %{"id" => id}, socket),
-    do: {:noreply, assign(socket, delete_session_id: id)}
+    do: {:noreply, socket |> assign(delete_session_id: id) |> ConversationNavigation.refresh()}
 
   def handle_event("toggle_work", %{"id" => id, "open" => "true"}, socket),
     do: {:noreply, update(socket, :expanded_work_ids, &MapSet.put(&1, id))}

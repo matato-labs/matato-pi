@@ -1,7 +1,7 @@
 defmodule WebApp.Sessions do
   import Kernel, except: [apply: 2]
 
-  use Boundary, top_level?: true, deps: [WebApp.Data, WebApp.Agents], exports: []
+  use Boundary, top_level?: true, deps: [WebApp.Data, WebApp.Agents, WebApp.Settings], exports: []
 
   alias WebApp.Sessions.{Agent, Catalog, Fanout, Registry, State, Store, Transcript}
 
@@ -26,6 +26,7 @@ defmodule WebApp.Sessions do
   defdelegate open(id, identity), to: Registry
   defdelegate stop(id), to: Registry
   defdelegate delete(id), to: Registry
+  defdelegate run_automation(agent_id, name, prompt), to: WebApp.Sessions.Automation, as: :run
   defdelegate register_automation(name), to: Registry
   defdelegate complete_automation(id, status), to: Registry
 

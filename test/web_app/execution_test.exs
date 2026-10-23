@@ -103,7 +103,7 @@ defmodule WebApp.ExecutionTest do
 
     assert File.exists?(marker)
     refute File.read!(args) =~ "--model"
-    refute File.read!(args) =~ "--thinking"
+    assert File.read!(args) =~ "--thinking\noff\n"
     assert File.read!(cwd) |> String.trim() == Path.join(directory, "config")
     assert File.read!(pi_config) == Path.join(directory, "config")
     assert File.read!(script_config) == Path.join(directory, "config")

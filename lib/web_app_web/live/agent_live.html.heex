@@ -1,6 +1,6 @@
 <Layouts.app flash={@flash}>
   <div class="h-screen overflow-hidden bg-base-300 text-base-content">
-    <div class="grid h-full lg:grid-cols-[21rem_minmax(0,1fr)]">
+    <div class="grid h-full pl-16 lg:grid-cols-[4rem_minmax(0,1fr)_17rem] lg:pl-0">
       <SessionComponents.sidebar
         agent_navigation={
           %{
@@ -30,7 +30,7 @@
       >
       </div>
 
-      <main class="relative flex h-full min-h-0 flex-col overflow-hidden bg-base-300 pt-16 lg:pt-0">
+      <main class="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-base-300 pt-16 lg:col-start-2 lg:row-start-1 lg:pt-0">
         <SessionComponents.chat_header
           chat_name={@chat_name}
           mobile_sidebar_open={@mobile_sidebar_open}

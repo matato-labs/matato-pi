@@ -3,8 +3,7 @@
     <div class="mx-auto max-w-4xl">
       <.link navigate="/" class="btn btn-ghost mb-8"><.icon name="hero-arrow-left" class="size-4" />
       Conversations</.link>
-      <div class="mb-8 flex items-center justify-between gap-4">
-        <h1 class="text-2xl font-semibold tracking-tight">Agents</h1>
+      <div class="mb-8 flex justify-end">
         <.link id="new-agent-link" navigate="/agents/new" class="btn btn-outline"><.icon
           name="hero-plus"
           class="size-4"
@@ -25,17 +24,11 @@
               class="block text-xs text-base-content/65"
             >Disabled</span>
           </.link>
-          <p :if={@profiles == []} class="text-sm leading-6 text-base-content/65">
-            No agents yet. Create one to give conversations a shared focus.
-          </p>
         </nav>
         <section :if={@form} aria-labelledby="agent-form-title">
           <h2 id="agent-form-title" class="mb-2 text-lg font-semibold">
             {if @profile.id, do: "Edit #{@profile.name}", else: "Create an agent"}
           </h2>
-          <p class="mb-6 max-w-prose text-sm leading-6 text-base-content/65">
-            Agents share Pi’s tools and environment. Instructions and model defaults apply when a conversation starts.
-          </p>
           <.form
             for={@form}
             id="agent-form"
@@ -44,31 +37,14 @@
             class="space-y-5"
           >
             <.input field={@form[:name]} label="Name" required />
-            <.input field={@form[:key]} label="Key" required readonly={@profile.id != nil} />
-            <p class="-mt-3 text-xs text-base-content/65">
-              A unique lowercase key. It cannot be changed after creation.
-            </p>
-            <.input field={@form[:avatar_ref]} label="Avatar initials (optional)" maxlength="3" />
+            <.input
+              field={@form[:key]}
+              label="Key"
+              placeholder="A unique lowercase key. It cannot be changed after creation."
+              required
+              readonly={@profile.id != nil}
+            />
             <.input field={@form[:instructions]} type="textarea" label="Instructions" rows="7" />
-            <div class="grid gap-4 sm:grid-cols-2">
-              <.input field={@form[:provider]} label="Provider" placeholder="Inherit Pi config" />
-              <.input field={@form[:model]} label="Model" placeholder="Inherit Pi config" />
-            </div>
-            <p class="-mt-3 text-xs text-base-content/65">
-              Leave both provider and model blank to inherit Pi’s configuration.
-            </p>
-            <.input
-              field={@form[:thinking_level]}
-              type="select"
-              label="Thinking level"
-              options={~w(off minimal low medium high xhigh max)}
-            />
-            <.input
-              field={@form[:enabled]}
-              type="checkbox"
-              label="Enabled for new conversations"
-              disabled={@profile.archived_at != nil}
-            />
             <p :if={@profile.archived_at} id="agent-archived-state" class="text-sm text-warning">
               This agent is archived. Existing conversations are preserved.
             </p>

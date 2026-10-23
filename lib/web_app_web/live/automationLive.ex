@@ -1,7 +1,7 @@
 defmodule WebAppWeb.AutomationLive do
   use WebAppWeb, :live_view
 
-  alias WebApp.{Automations, Sessions}
+  alias WebApp.{Agents, Automations, Sessions}
 
   @page_size 10
 
@@ -10,12 +10,15 @@ defmodule WebAppWeb.AutomationLive do
     if connected?(socket) do
       Automations.subscribe()
       Sessions.subscribe()
+      Agents.subscribe()
     end
 
     {:ok,
      assign(socket,
        automation_id: nil,
        automation: nil,
+       assignment_form: nil,
+       agents: Agents.list(),
        runs: [],
        run_count: 0,
        page: 1,
@@ -34,6 +37,24 @@ defmodule WebAppWeb.AutomationLive do
 
   @impl true
   def handle_info(:changed, socket), do: {:noreply, load_automation(socket)}
+
+  def handle_info(:agents_changed, socket), do: {:noreply, assign(socket, agents: Agents.list())}
+
+  @impl true
+  def handle_event("assign_bot", %{"automation" => %{"agent_id" => value}}, socket) do
+    case Automations.update(socket.assigns.automation.id, %{
+           "agent_id" => if(value == "", do: nil, else: value)
+         }) do
+      {:ok, _automation} ->
+        {:noreply, socket |> load_automation() |> put_flash(:info, "Bot assignment saved")}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply, assign(socket, assignment_form: to_form(changeset, as: :automation))}
+
+      {:error, :not_found} ->
+        {:noreply, load_automation(socket)}
+    end
+  end
 
   @impl true
   def render(assigns) do
@@ -82,6 +103,8 @@ defmodule WebAppWeb.AutomationLive do
             >
               {@error}
             </div>
+
+            <.bot_assignment :if={@automation} form={@assignment_form} agents={@agents} />
 
             <section :if={@automation} aria-labelledby="runs-heading">
               <div class="mb-5 flex items-end justify-between gap-4">
@@ -180,6 +203,36 @@ defmodule WebAppWeb.AutomationLive do
     """
   end
 
+  attr :form, Phoenix.HTML.Form, required: true
+  attr :agents, :list, required: true
+
+  defp bot_assignment(assigns) do
+    ~H"""
+    <.form for={@form} id="automation-assignment-form" phx-submit="assign_bot" class="mb-8 max-w-sm">
+      <.input
+        field={@form[:agent_id]}
+        value={@form[:agent_id].value || ""}
+        type="select"
+        label="Bot"
+        options={[{"Free (no bot)", ""} | Enum.map(@agents, &{&1.name, &1.id})]}
+      />
+      <p id="automation-assignment-help" class="mb-4 text-xs leading-relaxed text-base-content/55">
+        A linked automation sends its prompt in a new bot session with the bot’s instructions.
+        Explicit bot or automation model and thinking values override project defaults.
+        Skill and daily-session settings apply only to free automations.
+      </p>
+      <button
+        id="save-automation-assignment"
+        type="submit"
+        class="btn btn-primary btn-sm"
+        phx-disable-with="Saving…"
+      >
+        Save assignment
+      </button>
+    </.form>
+    """
+  end
+
   def status_label("settled"), do: "Finished"
 
   def status_label(status)
@@ -232,6 +285,11 @@ defmodule WebAppWeb.AutomationLive do
       assign(socket,
         page_title: "#{automation.job_name} · Automation",
         automation: automation,
+        assignment_form:
+          to_form(
+            Ecto.Changeset.change({%{agent_id: automation.agent_id}, %{agent_id: :integer}}),
+            as: :automation
+          ),
         runs: runs,
         run_count: run_count,
         page: page,

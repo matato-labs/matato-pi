@@ -35,7 +35,7 @@ defmodule WebAppWeb.SessionLive do
 
   @impl true
   def handle_event("confirm_delete_session", %{"id" => id}, socket),
-    do: {:noreply, assign(socket, delete_session_id: id)}
+    do: {:noreply, socket |> assign(delete_session_id: id) |> ConversationNavigation.refresh()}
 
   def handle_event("toggle_mobile_sidebar", _params, socket),
     do: {:noreply, update(socket, :mobile_sidebar_open, &(!&1))}

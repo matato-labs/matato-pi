@@ -53,6 +53,7 @@ defmodule WebAppWeb.SessionComponentsTest do
           %{
             key: 12,
             id: 12,
+            agent_id: nil,
             label: "Daily review",
             count: 4,
             status_counts: %{working: 1, finished: 2, failed: 1},

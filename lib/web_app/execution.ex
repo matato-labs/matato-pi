@@ -1,6 +1,6 @@
 defmodule WebApp.Execution do
   @moduledoc "Skill scripts and Pi RPC execution for automations."
-  use Boundary, top_level?: true, deps: [], exports: []
+  use Boundary, top_level?: true, deps: [WebApp.Settings], exports: []
   require Logger
 
   def prepare(nil), do: {:ok, {nil, nil}}
@@ -110,9 +110,12 @@ defmodule WebApp.Execution do
   end
 
   defp pi_args(options, skill_path) do
+    settings = WebApp.Settings.resolve(options)
+
     ["--mode", "rpc", "--name", options.name, "--approve"] ++
-      optional_arg("--model", Map.get(options, :model)) ++
-      optional_arg("--thinking", Map.get(options, :thinking_level)) ++
+      optional_arg("--provider", settings.provider) ++
+      optional_arg("--model", settings.model) ++
+      optional_arg("--thinking", settings.thinking_level) ++
       optional_arg("--skill", skill_path) ++ Map.get(options, :session_args, [])
   end
 

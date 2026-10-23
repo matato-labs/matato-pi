@@ -160,10 +160,10 @@ defmodule WebApp.Sessions.Registry do
 
     metadata = %{
       "id" => id,
-      "name" => "New session",
+      "name" => Map.get(options, :name, "New session"),
       "session_file" => nil,
       "pi_session_id" => nil,
-      "source" => "general",
+      "source" => Map.get(options, :source, "general"),
       "identity" => Map.get(options, :identity),
       "status" => "starting",
       "agent_id" => Map.get(options, :agent_id)

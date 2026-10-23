@@ -54,6 +54,7 @@ defmodule WebAppWeb.AutomationController do
   defp data(automation) do
     Map.take(automation, [
       :id,
+      :agent_id,
       :job_name,
       :enabled,
       :schedule,

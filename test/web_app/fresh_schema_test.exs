@@ -5,7 +5,7 @@ defmodule WebApp.FreshSchemaTest do
   alias WebApp.Agents
   alias WebApp.Sessions.Store
 
-  test "one clean migration has only supported tables and restrictive agent references" do
+  test "fresh migrations have only supported tables and restrictive agent references" do
     root = Path.join(System.tmp_dir!(), "migration#{System.unique_integer([:positive])}")
     File.mkdir_p!(root)
     on_exit(fn -> File.rm_rf!(root) end)
@@ -18,22 +18,30 @@ defmodule WebApp.FreshSchemaTest do
     previous = Repo.put_dynamic_repo(repo)
 
     try do
-      path = Application.app_dir(:web_app, "priv/repo/migrations")
-      assert length(Path.wildcard(Path.join(path, "*.exs"))) == 1
+      migrations = [
+        {20_260_411_000_000, WebApp.Repo.Migrations.CreatePersistenceTables}
+      ]
 
-      migration = [{20_260_411_000_000, WebApp.Repo.Migrations.CreatePersistenceTables}]
-
-      assert [_version] =
-               Ecto.Migrator.run(Repo, migration, :up, all: true, dynamic_repo: repo, log: false)
+      assert [_initial] =
+               Ecto.Migrator.run(Repo, migrations, :up, all: true, dynamic_repo: repo, log: false)
 
       tables =
         Repo.query!("SELECT name FROM sqlite_master WHERE type = 'table'").rows |> List.flatten()
+
+      assert "settings" in tables
+
+      assert %WebApp.Settings.Configuration{thinking_level: "off", model: nil, provider: nil} =
+               WebApp.Settings.get()
+
+      assert_raise Exqlite.Error, fn -> Repo.query!("INSERT INTO settings (id) VALUES (2)") end
 
       assert "agents" in tables
       assert "automations" in tables
       assert "remote_sessions" in tables
       for table <- ~w(bots messages tasks runs channel_settings), do: refute(table in tables)
-      assert [] == Repo.query!("PRAGMA foreign_key_list(automations)").rows
+
+      assert [[_, _, "agents", "agent_id", "id", _, "RESTRICT", _]] =
+               Repo.query!("PRAGMA foreign_key_list(automations)").rows
 
       columns =
         Repo.query!("PRAGMA table_info(remote_sessions)").rows |> Enum.map(&Enum.at(&1, 1))

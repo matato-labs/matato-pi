@@ -1,0 +1,33 @@
+<Layouts.app flash={@flash}>
+  <main
+    id="project-settings"
+    class="min-h-screen bg-base-300 px-5 py-8 text-base-content sm:px-10"
+  >
+    <div class="mx-auto max-w-2xl">
+      <.link id="settings-back" navigate="/" class="btn btn-ghost mb-8">
+        <.icon name="hero-arrow-left" class="size-4" /> Conversations
+      </.link>
+      <.form
+        for={@form}
+        id="project-settings-form"
+        phx-change="validate"
+        phx-submit="save"
+        class="space-y-5"
+      >
+        <.input field={@form[:provider]} label="Provider" placeholder="Pi default" />
+        <.input field={@form[:model]} label="Model" placeholder="Pi default" />
+        <.input
+          field={@form[:thinking_level]}
+          type="select"
+          label="Thinking level"
+          options={~w(off minimal low medium high xhigh max)}
+        />
+        <div class="border-t border-base-content/10 pt-5">
+          <button id="save-project-settings" class="btn btn-primary" phx-disable-with="Saving…">
+            Save defaults
+          </button>
+        </div>
+      </.form>
+    </div>
+  </main>
+</Layouts.app>

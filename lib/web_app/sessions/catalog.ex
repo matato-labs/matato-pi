@@ -14,13 +14,14 @@ defmodule WebApp.Sessions.Catalog do
       |> Enum.group_by(& &1.title)
 
     automations
-    |> Enum.filter(&(&1.enabled and &1.monitor))
+    |> Enum.filter(&(not is_nil(Map.get(&1, :agent_id)) or (&1.enabled and &1.monitor)))
     |> Enum.map(fn automation ->
       automation_runs = runs |> Map.get(automation.job_name, []) |> sort_runs()
 
       %{
         key: automation.id,
         id: automation.id,
+        agent_id: Map.get(automation, :agent_id),
         label: automation.job_name,
         count: length(automation_runs),
         status_counts: Enum.frequencies_by(automation_runs, &status_group(&1.status)),

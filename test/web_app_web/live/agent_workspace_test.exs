@@ -24,10 +24,15 @@ defmodule WebAppWeb.AgentWorkspaceTest do
     {:ok, view, _} = live(conn, "/agents/new")
 
     view
-    |> form("#agent-form", profile: %{name: "New", key: key, provider: "only-provider"})
+    |> form("#agent-form", profile: %{name: "New", key: "invalid key"})
     |> render_submit()
 
-    assert has_element?(view, "#agent-form [name='profile[model]']")
+    assert has_element?(view, "#agent-form [name='profile[key]'][placeholder]")
+
+    for field <- ~w(avatar_ref provider model thinking_level enabled) do
+      refute has_element?(view, "#agent-form [name='profile[#{field}]']")
+    end
+
     refute Enum.any?(Agents.list(), &(&1.key == key))
 
     view
@@ -35,11 +40,7 @@ defmodule WebAppWeb.AgentWorkspaceTest do
       profile: %{
         name: "New",
         key: key,
-        instructions: "Help carefully",
-        avatar_ref: "NW",
-        provider: "",
-        model: "",
-        thinking_level: "max"
+        instructions: "Help carefully"
       }
     )
     |> render_submit()
@@ -48,17 +49,23 @@ defmodule WebAppWeb.AgentWorkspaceTest do
     on_exit(fn -> Repo.delete!(profile) end)
     assert_redirect(view, "/?agent=#{profile.id}")
     assert profile.instructions == "Help carefully"
-    assert profile.thinking_level == "max"
-    assert profile.avatar_ref == "NW"
+    assert is_nil(profile.thinking_level)
+    assert profile.enabled
+    assert is_nil(profile.provider)
+    assert is_nil(profile.model)
+    assert is_nil(profile.avatar_ref)
     {:ok, workspace, _} = live(conn, "/?agent=#{profile.id}")
-    assert has_element?(workspace, "#select-agent-#{profile.id}", "NW")
+    assert has_element?(workspace, "#select-agent-#{profile.id}", "NE")
 
     {:ok, edit, _} = live(conn, "/agents/#{profile.id}/edit")
     assert has_element?(edit, "#agent-form [name='profile[key]'][readonly]")
     refute has_element?(edit, "#agent-form [name*='project']")
-    edit |> form("#agent-form", profile: %{name: "Renamed", enabled: false}) |> render_submit()
-    assert Agents.get(profile.id).name == "Renamed"
-    refute Agents.get(profile.id).enabled
+    edit |> form("#agent-form", profile: %{name: "Renamed Agent Extra"}) |> render_submit()
+    assert Agents.get(profile.id).name == "Renamed Agent Extra"
+    assert Agents.get(profile.id).enabled
+
+    {:ok, renamed, _} = live(conn, "/?agent=#{profile.id}")
+    assert has_element?(renamed, "#select-agent-#{profile.id}", "RA")
 
     {:ok, edit, _} = live(conn, "/agents/#{profile.id}/edit")
     edit |> element("#archive-agent") |> render_click()
@@ -66,7 +73,7 @@ defmodule WebAppWeb.AgentWorkspaceTest do
     assert_redirect(edit, "/agents")
   end
 
-  test "scopes URL selection, search, pin, archive and restore without losing unassigned access",
+  test "scopes the session list and confirms deletion without losing unassigned access",
        %{conn: conn, agent: agent, other: other} do
     id = record(agent.id, "Needle conversation")
     other_id = record(other.id, "Other conversation")
@@ -78,31 +85,38 @@ defmodule WebAppWeb.AgentWorkspaceTest do
     refute has_element?(view, "#conversation-#{unassigned}")
     refute has_element?(view, "#workspace-session-groups")
 
-    view |> element("#pin-conversation-#{id}") |> render_click()
-    assert Sessions.get(id)["pinned_at"]
-    assert has_element?(view, "#pin-conversation-#{id}[aria-label='Unpin conversation']")
-    view |> element("#pin-conversation-#{id}") |> render_click()
-    refute Sessions.get(id)["pinned_at"]
+    refute has_element?(view, "#conversation-search")
+    refute has_element?(view, "#toggle-archived")
+    refute has_element?(view, "#more-conversations")
+    refute has_element?(view, "main h1")
+    assert has_element?(view, "#start-general-button")
 
-    view |> form("#conversation-search", conversations: %{search: "absent"}) |> render_change()
+    view |> element("#delete-session-#{id}") |> render_click()
+    assert Sessions.get(id)
+    assert has_element?(view, "#confirm-delete-session-#{id}")
+    view |> element("#confirm-delete-session-#{id}") |> render_click()
+    refute Sessions.get(id)
     refute has_element?(view, "#conversation-#{id}")
-    view |> form("#conversation-search", conversations: %{search: "Needle"}) |> render_change()
-    assert has_element?(view, "#conversation-#{id}")
-
-    view |> element("#archive-conversation-#{id}") |> render_click()
-    assert Sessions.get(id)["archived_at"]
-    refute has_element?(view, "#conversation-#{id}")
-    view |> element("#toggle-archived") |> render_click()
-    assert has_element?(view, "#conversation-#{id}")
-    view |> element("#archive-conversation-#{id}") |> render_click()
-    refute Sessions.get(id)["archived_at"]
-    refute has_element?(view, "#conversation-#{id}")
+    assert Sessions.get(other_id)
+    assert Sessions.get(unassigned)
 
     {:ok, root, _} = live(conn, "/")
     assert has_element?(root, "#conversation-#{unassigned}")
     refute has_element?(root, "#conversation-#{id}")
     {:ok, refreshed, _} = live(conn, "/?agent=#{agent.id}")
     assert has_element?(refreshed, "#select-agent-#{agent.id}[aria-current='page']")
+  end
+
+  test "keeps the agent rail separate from the right menu", %{conn: conn, agent: agent} do
+    {:ok, view, _} = live(conn, "/?agent=#{agent.id}")
+    assert has_element?(view, "#agent-rail + #session-sidebar")
+    assert has_element?(view, "#session-sidebar #conversations")
+    refute has_element?(view, "#session-sidebar #agent-rail")
+    assert has_element?(view, "#mobile-menu-button[aria-expanded='false']")
+    view |> element("#mobile-menu-button") |> render_click()
+    assert has_element?(view, "#mobile-menu-button[aria-expanded='true']")
+    view |> element("#mobile-sidebar-backdrop") |> render_click()
+    assert has_element?(view, "#mobile-menu-button[aria-expanded='false']")
   end
 
   test "pages beyond the first hundred conversations", %{conn: conn, agent: agent} do
@@ -143,6 +157,9 @@ defmodule WebAppWeb.AgentWorkspaceTest do
     assert has_element?(view, "#composer-send[disabled]")
     view |> form("#composer-form", composer: %{message: "Draft only"}) |> render_change()
     assert has_element?(view, "#composer-send:not([disabled])")
+    view |> element("#delete-session-#{id}") |> render_click()
+    assert has_element?(view, "#confirm-delete-session-#{id}")
+    assert Sessions.get(id)
     assert has_element?(view, "#resume-button")
     refute has_element?(view, "#model-select")
     refute File.exists?(marker)

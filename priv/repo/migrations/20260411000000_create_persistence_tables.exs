@@ -2,6 +2,15 @@ defmodule WebApp.Repo.Migrations.CreatePersistenceTables do
   use Ecto.Migration
 
   def change do
+    create table(:settings, primary_key: false) do
+      add(:id, :integer, primary_key: true, check: %{name: "settings_singleton", expr: "id = 1"})
+      add(:provider, :string)
+      add(:model, :string)
+      add(:thinking_level, :string, null: false, default: "off")
+    end
+
+    execute("INSERT INTO settings (id) VALUES (1)", "DELETE FROM settings WHERE id = 1")
+
     create table(:agents) do
       add(:key, :string, null: false)
       add(:name, :string, null: false)
@@ -9,7 +18,7 @@ defmodule WebApp.Repo.Migrations.CreatePersistenceTables do
       add(:instructions, :text, null: false, default: "")
       add(:provider, :string)
       add(:model, :string)
-      add(:thinking_level, :string, null: false, default: "off")
+      add(:thinking_level, :string)
       add(:enabled, :boolean, null: false, default: true)
 
       add(:archived_at, :utc_datetime_usec,
@@ -43,6 +52,7 @@ defmodule WebApp.Repo.Migrations.CreatePersistenceTables do
     create(index(:remote_sessions, [:agent_id, :archived_at, :pinned_at, :last_activity_at, :id]))
 
     create table(:automations) do
+      add(:agent_id, references(:agents, on_delete: :restrict))
       add(:job_name, :string, null: false)
       add(:enabled, :boolean, null: false, default: true)
       add(:schedule, :string, null: false)
@@ -51,12 +61,13 @@ defmodule WebApp.Repo.Migrations.CreatePersistenceTables do
       add(:can_overlap, :boolean, null: false, default: false)
       add(:monitor, :boolean, null: false, default: false)
       add(:daily_session, :boolean, null: false, default: false)
-      add(:model, :string, null: false)
-      add(:thinking_level, :string, null: false)
+      add(:model, :string)
+      add(:thinking_level, :string)
       add(:can_launch_sub_agents, :boolean, null: false, default: false)
       timestamps(type: :utc_datetime)
     end
 
     create(unique_index(:automations, [:job_name]))
+    create(index(:automations, [:agent_id]))
   end
 end

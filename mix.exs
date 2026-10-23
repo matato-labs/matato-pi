@@ -71,7 +71,7 @@ defmodule WebApp.MixProject do
       {:opentelemetry_bandit, "~> 0.2"},
       {:gettext, "~> 1.0"},
       {:jason, "~> 1.2"},
-      {:mdex, "~> 0.13.5"},
+      {:mdex, "~> 0.14.2"},
       {:dns_cluster, "~> 0.3.1"},
       {:bandit, "~> 1.5"},
       {:quantum, "~> 3.5"},

@@ -20,7 +20,7 @@ defmodule WebAppWeb.AgentLive do
 
     socket =
       assign(socket,
-        page_title: "Matato Agent",
+        page_title: "Pi Bot",
         sessions: sessions,
         automation_groups: Sessions.automation_groups(sessions, Automations.list()),
         general_sessions: Sessions.general_sessions(sessions),

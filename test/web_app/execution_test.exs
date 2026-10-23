@@ -71,13 +71,20 @@ defmodule WebApp.ExecutionTest do
   test "successful execution uses Pi defaults and runs post-script", %{directory: directory} do
     args = Path.join(directory, "args")
     cwd = Path.join(directory, "cwd")
+    pi_config = Path.join(directory, "pi-config")
+    script_config = Path.join(directory, "script-config")
     marker = Path.join(directory, "post-marker")
-    executable(directory, "bun", "#!/bin/sh\ntouch #{marker}\n")
+
+    executable(
+      directory,
+      "bun",
+      "#!/bin/sh\nprintf '%s' \"$PI_BOT_CONFIG\" > #{script_config}\ntouch #{marker}\n"
+    )
 
     executable(
       directory,
       "pi",
-      "#!/bin/sh\nprintf '%s\\n' \"$@\" > #{args}\npwd > #{cwd}\nIFS= read -r line\nprintf '%s\\n' '{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"stopReason\":\"stop\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}}' '{\"type\":\"agent_settled\"}'\n"
+      "#!/bin/sh\nprintf '%s\\n' \"$@\" > #{args}\nprintf '%s' \"$PI_BOT_CONFIG\" > #{pi_config}\npwd > #{cwd}\nIFS= read -r line\nprintf '%s\\n' '{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"stopReason\":\"stop\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}}' '{\"type\":\"agent_settled\"}'\n"
     )
 
     File.mkdir_p!(Path.join(directory, "scripts"))
@@ -98,6 +105,8 @@ defmodule WebApp.ExecutionTest do
     refute File.read!(args) =~ "--model"
     refute File.read!(args) =~ "--thinking"
     assert File.read!(cwd) |> String.trim() == Path.join(directory, "config")
+    assert File.read!(pi_config) == Path.join(directory, "config")
+    assert File.read!(script_config) == Path.join(directory, "config")
   end
 
   test "empty pre-script avoids Pi and post-script", %{directory: directory} do

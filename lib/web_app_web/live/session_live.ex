@@ -17,7 +17,7 @@ defmodule WebAppWeb.SessionLive do
 
     {:ok,
      assign(socket,
-       page_title: "New Matato session",
+       page_title: "New Pi Bot session",
        sessions: sessions,
        automation_groups: Sessions.automation_groups(sessions, Automations.list()),
        general_sessions: Sessions.general_sessions(sessions),

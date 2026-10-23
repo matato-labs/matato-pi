@@ -283,7 +283,7 @@ defmodule WebApp.Sessions.Agent do
   defp open_port(executable, args, working_directory, stderr_path) do
     shell = System.find_executable("sh") || raise "sh executable not found"
     script = ~S|stderr="$1"; shift; exec "$@" 2>"$stderr"|
-    shell_args = ["-c", script, "matato-pi", stderr_path, executable | args]
+    shell_args = ["-c", script, "pi-bot", stderr_path, executable | args]
 
     Port.open({:spawn_executable, String.to_charlist(shell)}, [
       :binary,

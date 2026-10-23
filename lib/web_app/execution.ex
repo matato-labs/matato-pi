@@ -139,7 +139,7 @@ defmodule WebApp.Execution do
     error -> {:error, Exception.message(error)}
   end
 
-  defp execution_env, do: [{"MATATO_PI_CONFIG", storage_path()}]
+  defp execution_env, do: [{"PI_BOT_CONFIG", storage_path()}]
   defp storage_path, do: Application.fetch_env!(:web_app, :automation_storage_path)
 
   defp send_prompt(port, options, output) do

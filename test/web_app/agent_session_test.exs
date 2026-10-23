@@ -59,7 +59,7 @@ defmodule WebApp.Sessions.AgentTest do
     %{executable: executable, root: root}
   end
 
-  test "loads shared Matato resources without directory-specific resources", context do
+  test "loads shared Pi Bot resources without directory-specific resources", context do
     File.mkdir_p!(Path.join(context.root, ".pi/skills"))
     File.mkdir_p!(Path.join(context.root, ".pi/prompts"))
     File.mkdir_p!(Path.join(context.root, ".agents/skills"))

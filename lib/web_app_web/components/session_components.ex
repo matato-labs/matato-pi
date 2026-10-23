@@ -30,7 +30,7 @@ defmodule WebAppWeb.SessionComponents do
           <p class="text-sm font-semibold tracking-tight">
             {if @agent_navigation && @agent_navigation.selected_agent,
               do: @agent_navigation.selected_agent.name,
-              else: "Matato Agent"}
+              else: "Pi Bot"}
           </p>
         </div>
         <button
@@ -331,7 +331,7 @@ defmodule WebAppWeb.SessionComponents do
         <.icon name="hero-bars-3" class="size-5" />
       </button>
       <div class="flex min-w-0 items-center gap-2">
-        <h1 class="truncate text-sm font-semibold tracking-tight">{@chat_name || "Matato Agent"}</h1>
+        <h1 class="truncate text-sm font-semibold tracking-tight">{@chat_name || "Pi Bot"}</h1>
       </div>
     </header>
     """
@@ -353,7 +353,7 @@ defmodule WebAppWeb.SessionComponents do
       >
         <.icon name="hero-bars-3" class="size-5" />
       </button>
-      <p class="text-sm font-semibold tracking-tight">Matato Agent</p>
+      <p class="text-sm font-semibold tracking-tight">Pi Bot</p>
     </header>
     """
   end

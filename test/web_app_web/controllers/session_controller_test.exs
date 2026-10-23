@@ -5,7 +5,7 @@ defmodule WebAppWeb.SessionControllerTest do
 
   setup do
     session_dir =
-      Path.join(System.tmp_dir!(), "matato-sessions-#{System.unique_integer([:positive])}")
+      Path.join(System.tmp_dir!(), "pi-bot-sessions-#{System.unique_integer([:positive])}")
 
     File.mkdir_p!(session_dir)
     previous = Application.fetch_env!(:web_app, :session_dir)

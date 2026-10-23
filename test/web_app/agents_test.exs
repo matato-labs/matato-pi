@@ -86,6 +86,8 @@ defmodule WebApp.AgentsTest do
           %{model: "model"},
           %{thinking_level: "invented"},
           %{name: String.duplicate("x", 121)},
+          %{avatar_ref: "https://example.com/avatar"},
+          %{avatar_ref: "ABCD"},
           %{instructions: String.duplicate("é", 32_769)}
         ] do
       refute Agents.change(profile, Map.merge(%{key: key, name: "Valid"}, attrs)).valid?

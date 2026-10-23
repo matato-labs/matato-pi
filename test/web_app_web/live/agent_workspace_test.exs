@@ -36,6 +36,7 @@ defmodule WebAppWeb.AgentWorkspaceTest do
         name: "New",
         key: key,
         instructions: "Help carefully",
+        avatar_ref: "NW",
         provider: "",
         model: "",
         thinking_level: "max"
@@ -48,6 +49,9 @@ defmodule WebAppWeb.AgentWorkspaceTest do
     assert_redirect(view, "/?agent=#{profile.id}")
     assert profile.instructions == "Help carefully"
     assert profile.thinking_level == "max"
+    assert profile.avatar_ref == "NW"
+    {:ok, workspace, _} = live(conn, "/?agent=#{profile.id}")
+    assert has_element?(workspace, "#select-agent-#{profile.id}", "NW")
 
     {:ok, edit, _} = live(conn, "/agents/#{profile.id}/edit")
     assert has_element?(edit, "#agent-form [name='profile[key]'][readonly]")

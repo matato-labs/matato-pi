@@ -167,7 +167,7 @@ defmodule WebAppWeb.SessionComponents do
         aria-current={if agent.id == @navigation.selected_agent_id, do: "page"}
         class={["agent-avatar", agent.id == @navigation.selected_agent_id && "agent-avatar-selected"]}
       >
-        {agent_initials(agent.name)}
+        {agent_initials(agent)}
       </.link>
       <.link
         id="create-agent-link"
@@ -191,7 +191,10 @@ defmodule WebAppWeb.SessionComponents do
     """
   end
 
-  defp agent_initials(name),
+  defp agent_initials(%{avatar_ref: initials}) when is_binary(initials),
+    do: String.upcase(initials)
+
+  defp agent_initials(%{name: name}),
     do:
       name |> String.split() |> Enum.take(2) |> Enum.map_join(&String.first/1) |> String.upcase()
 

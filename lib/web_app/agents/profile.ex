@@ -32,7 +32,10 @@ defmodule WebApp.Agents.Profile do
     |> validate_required([:key, :name, :thinking_level, :enabled])
     |> validate_length(:key, max: 80)
     |> validate_length(:name, max: 120)
-    |> validate_length(:avatar_ref, max: 240)
+    |> validate_length(:avatar_ref, max: 3)
+    |> validate_format(:avatar_ref, ~r/\A[\p{L}\p{N}]+\z/u,
+      message: "use up to three letters or numbers for avatar initials"
+    )
     |> validate_length(:provider, max: 240)
     |> validate_length(:model, max: 240)
     |> validate_format(:key, ~r/\A[a-z][a-z0-9-]*\z/)

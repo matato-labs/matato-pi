@@ -48,7 +48,7 @@
             <p class="-mt-3 text-xs text-base-content/65">
               A unique lowercase key. It cannot be changed after creation.
             </p>
-            <.input field={@form[:avatar_ref]} label="Avatar reference (optional)" />
+            <.input field={@form[:avatar_ref]} label="Avatar initials (optional)" maxlength="3" />
             <.input field={@form[:instructions]} type="textarea" label="Instructions" rows="7" />
             <div class="grid gap-4 sm:grid-cols-2">
               <.input field={@form[:provider]} label="Provider" placeholder="Inherit Pi config" />

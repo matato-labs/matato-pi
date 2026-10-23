@@ -2,7 +2,7 @@ defmodule WebApp.Sessions.Store do
   import Ecto.Query
 
   alias WebApp.Data.Repo
-  alias WebApp.Sessions.{Session, Workspace}
+  alias WebApp.Sessions.Session
 
   def list,
     do:
@@ -67,10 +67,9 @@ defmodule WebApp.Sessions.Store do
 
   def validate_metadata(metadata) do
     with true <- valid_id?(metadata["id"]),
-         {:ok, project} <- metadata_project(metadata),
          {:ok, session_file} <-
            validate_session_file(metadata["session_file"], metadata["source"]) do
-      {:ok, metadata |> Map.put("project", project) |> Map.put("session_file", session_file)}
+      {:ok, Map.put(metadata, "session_file", session_file)}
     else
       {:error, reason} when is_binary(reason) -> {:error, reason}
       _ -> {:error, "Invalid session metadata"}
@@ -83,37 +82,10 @@ defmodule WebApp.Sessions.Store do
     path = Application.fetch_env!(:web_app, :automation_storage_path) |> Path.expand()
     File.mkdir_p!(path)
 
-    case Workspace.canonical(path) do
+    case canonical(path) do
       {:ok, root} -> root
-      {:error, reason} -> raise File.Error, reason: reason, action: "resolve", path: path
+      :error -> raise File.Error, reason: :enoent, action: "resolve", path: path
     end
-  end
-
-  defp metadata_project(%{"source" => "general", "relative_project" => ".", "project" => stored}) do
-    root = config_root!()
-    if stored == root, do: {:ok, root}, else: {:error, :invalid_project}
-  end
-
-  defp metadata_project(%{"source" => "general"}), do: {:error, :invalid_project}
-
-  defp metadata_project(%{
-         "source" => "automation",
-         "relative_project" => ".",
-         "project" => stored
-       }) do
-    root = config_root!()
-    if stored == root, do: {:ok, root}, else: workspace_project(".", stored)
-  end
-
-  defp metadata_project(%{"relative_project" => relative, "project" => stored})
-       when is_binary(relative), do: workspace_project(relative, stored)
-
-  defp metadata_project(_metadata), do: {:error, :invalid_project}
-
-  defp workspace_project(relative, stored)
-       when is_binary(relative) do
-    project = Workspace.resolve(relative)
-    if stored == project, do: {:ok, project}, else: {:error, :invalid_project}
   end
 
   def create(attributes) do
@@ -124,13 +96,10 @@ defmodule WebApp.Sessions.Store do
   end
 
   def register(attributes) do
-    with {:ok, project, relative} <- registration_project(attributes["relative_project"]),
-         {:ok, session_file} <- registration_session_file(attributes["session_file"]),
+    with {:ok, session_file} <- registration_session_file(attributes["session_file"]),
          :ok <- registration_allowed(session_file) do
       upsert_registered(%{
-        name: registration_name(attributes["name"], project),
-        project_path: project,
-        relative_project: relative,
+        name: registration_name(attributes["name"]),
         session_file: session_file,
         pi_session_id: attributes["pi_session_id"]
       })
@@ -188,7 +157,10 @@ defmodule WebApp.Sessions.Store do
         {:error, "Invalid session path"}
 
       File.exists?(path) ->
-        {:ok, path}
+        case canonical(path) do
+          {:ok, file} -> {:ok, file}
+          :error -> {:error, "Invalid session path"}
+        end
 
       true ->
         {:error, "Session file not found"}
@@ -207,15 +179,6 @@ defmodule WebApp.Sessions.Store do
     end
   end
 
-  defp registration_project(relative) when is_binary(relative) do
-    project = Workspace.resolve(relative)
-    {:ok, project, Path.relative_to(project, Workspace.root())}
-  rescue
-    _error in [ArgumentError, File.Error] -> {:error, "Invalid project"}
-  end
-
-  defp registration_project(_relative), do: {:error, "Invalid project"}
-
   defp registration_session_file(path) do
     case validate_session_file(path) do
       {:ok, file} when is_binary(file) -> {:ok, file}
@@ -224,14 +187,14 @@ defmodule WebApp.Sessions.Store do
     end
   end
 
-  defp registration_name(name, project) when is_binary(name) do
+  defp registration_name(name) when is_binary(name) do
     case String.trim(name) do
-      "" -> Path.basename(project)
+      "" -> "New session"
       trimmed -> trimmed
     end
   end
 
-  defp registration_name(_name, project), do: Path.basename(project)
+  defp registration_name(_name), do: "New session"
 
   defp upsert_registered(attributes) do
     attributes =
@@ -249,8 +212,6 @@ defmodule WebApp.Sessions.Store do
           update: [
             set: [
               name: ^attributes.name,
-              project_path: ^attributes.project_path,
-              relative_project: ^attributes.relative_project,
               pi_session_id: ^attributes.pi_session_id,
               source: ^attributes.source,
               status: ^attributes.status,
@@ -317,8 +278,6 @@ defmodule WebApp.Sessions.Store do
     %{
       "id" => session.id,
       "name" => session.name,
-      "project" => session.project_path,
-      "relative_project" => session.relative_project,
       "session_file" => session.session_file,
       "pi_session_id" => session.pi_session_id,
       "source" => session.source,

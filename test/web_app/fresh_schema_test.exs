@@ -35,6 +35,14 @@ defmodule WebApp.FreshSchemaTest do
       for table <- ~w(bots messages tasks runs channel_settings), do: refute(table in tables)
       assert [] == Repo.query!("PRAGMA foreign_key_list(automations)").rows
 
+      columns =
+        Repo.query!("PRAGMA table_info(remote_sessions)").rows |> Enum.map(&Enum.at(&1, 1))
+
+      refute "project_path" in columns
+      refute "relative_project" in columns
+      refute :project_path in WebApp.Sessions.Session.__schema__(:fields)
+      refute :relative_project in WebApp.Sessions.Session.__schema__(:fields)
+
       seeds = Application.app_dir(:web_app, "priv/repo/seeds.exs")
       Code.eval_file(seeds)
       assert [specialist, support] = Agents.list()
@@ -50,8 +58,6 @@ defmodule WebApp.FreshSchemaTest do
         Store.create(%{
           id: "foreignKey12",
           name: "History",
-          project_path: root,
-          relative_project: ".",
           status: "stopped",
           agent_id: support.id
         })

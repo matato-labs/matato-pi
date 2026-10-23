@@ -75,7 +75,7 @@
             <div class="flex flex-wrap items-center gap-3 border-t border-base-content/10 pt-5">
               <button id="save-agent" class="btn btn-primary" phx-disable-with="Saving…">Save agent</button>
               <.link
-                navigate={WebAppWeb.WorkspaceNavigation.path(@profile.id)}
+                navigate={WebAppWeb.ConversationNavigation.path(@profile.id)}
                 class="btn btn-ghost"
               >Cancel</.link>
               <button

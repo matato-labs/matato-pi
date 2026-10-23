@@ -5,8 +5,6 @@ defmodule WebApp.Sessions.Session do
   @primary_key {:id, :string, autogenerate: false}
   schema "remote_sessions" do
     field(:name, :string)
-    field(:project_path, :string)
-    field(:relative_project, :string)
     field(:session_file, :string)
     field(:pi_session_id, :string)
     field(:source, :string, default: "web")
@@ -24,8 +22,6 @@ defmodule WebApp.Sessions.Session do
     |> cast(attributes, [
       :id,
       :name,
-      :project_path,
-      :relative_project,
       :session_file,
       :pi_session_id,
       :source,
@@ -36,7 +32,7 @@ defmodule WebApp.Sessions.Session do
       :last_read_at,
       :last_activity_at
     ])
-    |> validate_required([:id, :name, :project_path, :relative_project, :source, :status])
+    |> validate_required([:id, :name, :source, :status])
     |> foreign_key_constraint(:agent_id)
     |> unique_constraint(:session_file)
   end

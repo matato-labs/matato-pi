@@ -1,4 +1,4 @@
-defmodule WebAppWeb.WorkspaceNavigation do
+defmodule WebAppWeb.ConversationNavigation do
   import Phoenix.Component
   import Phoenix.LiveView
 
@@ -22,8 +22,8 @@ defmodule WebAppWeb.WorkspaceNavigation do
       |> stream_configure(:conversations, dom_id: &"conversation-#{&1["id"]}")
       |> assign(conversation_count: 0)
       |> stream(:conversations, [])
-      |> attach_hook(:workspace_events, :handle_event, &handle_event/3)
-      |> attach_hook(:workspace_info, :handle_info, &handle_info/2)
+      |> attach_hook(:conversation_events, :handle_event, &handle_event/3)
+      |> attach_hook(:conversation_info, :handle_info, &handle_info/2)
 
     {:cont, socket}
   end

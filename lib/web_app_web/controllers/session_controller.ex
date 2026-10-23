@@ -5,9 +5,11 @@ defmodule WebAppWeb.SessionController do
 
   def create(conn, params) do
     result =
-      if Map.has_key?(params, "relative_project"),
-        do: Sessions.register(params),
-        else: create_general()
+      case params do
+        %{"session_file" => _file} -> Sessions.register(params)
+        empty when map_size(empty) == 0 -> create_general()
+        _unsupported -> {:error, "session_file is required to register a session"}
+      end
 
     case result do
       {:ok, session} ->

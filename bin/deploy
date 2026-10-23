@@ -5,7 +5,6 @@ cd "$(dirname "$0")/.."
 
 : "${SECRET_KEY_BASE:?SECRET_KEY_BASE must be set}"
 : "${PHX_HOST:?PHX_HOST must be set}"
-: "${WORKSPACE:?WORKSPACE must be set}"
 
 MIX_ENV=prod mix deps.get --only prod
 MIX_ENV=prod mix compile

@@ -1,9 +1,10 @@
 defmodule WebAppWeb.PageControllerTest do
   use WebAppWeb.ConnCase
 
-  test "project picker is ready to start a session", %{conn: conn} do
+  test "home offers a conversation without project selection", %{conn: conn} do
     document = conn |> get(~p"/") |> html_response(200) |> LazyHTML.from_document()
-    assert LazyHTML.filter(document, "#start-session-form") != []
-    assert LazyHTML.filter(document, "#start-session-button") != []
+    refute Enum.empty?(LazyHTML.query(document, "#start-general-button"))
+    assert Enum.empty?(LazyHTML.query(document, "#start-session-form"))
+    assert Enum.empty?(LazyHTML.query(document, "select[name='session[project]']"))
   end
 end

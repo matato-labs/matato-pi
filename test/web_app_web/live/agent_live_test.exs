@@ -3,7 +3,7 @@ defmodule WebAppWeb.AgentLiveTest do
 
   import Phoenix.LiveViewTest
 
-  alias WebApp.Sessions.{Agent, Fanout, State, Store, Workspace}
+  alias WebApp.Sessions.{Agent, Fanout, State, Store}
 
   setup do
     root = Path.join(System.tmp_dir!(), "agent-live-#{System.unique_integer([:positive])}")
@@ -52,12 +52,15 @@ defmodule WebAppWeb.AgentLiveTest do
 
     File.chmod!(executable, 0o700)
     id = Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
-    project = Path.join(Workspace.root(), "agent-live-#{id}")
-    File.mkdir_p!(project)
     Fanout.subscribe(id)
 
     start_supervised!(
-      {Agent, id: id, name: "test", project: project, executable: executable, interrupted: false},
+      {Agent,
+       id: id,
+       name: "test",
+       working_directory: Store.config_root!(),
+       executable: executable,
+       interrupted: false},
       id: id
     )
 
@@ -68,8 +71,6 @@ defmodule WebAppWeb.AgentLiveTest do
       Store.create(%{
         id: id,
         name: "test",
-        project_path: project,
-        relative_project: Path.relative_to(project, Workspace.root()),
         source: "web",
         status: "settled"
       })
@@ -78,7 +79,6 @@ defmodule WebAppWeb.AgentLiveTest do
       :ok = Store.delete(id)
 
       File.rm_rf!(root)
-      File.rm_rf!(project)
     end)
 
     %{id: id, root: root}

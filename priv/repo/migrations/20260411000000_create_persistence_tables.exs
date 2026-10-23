@@ -11,6 +11,7 @@ defmodule WebApp.Repo.Migrations.CreatePersistenceTables do
       add(:model, :string)
       add(:thinking_level, :string, null: false, default: "off")
       add(:enabled, :boolean, null: false, default: true)
+
       add(:archived_at, :utc_datetime_usec,
         check: %{name: "agents_archived_disabled", expr: "archived_at IS NULL OR enabled = 0"}
       )
@@ -24,8 +25,6 @@ defmodule WebApp.Repo.Migrations.CreatePersistenceTables do
     create table(:remote_sessions, primary_key: false) do
       add(:id, :string, primary_key: true)
       add(:name, :string, null: false)
-      add(:project_path, :string, null: false)
-      add(:relative_project, :string, null: false)
       add(:session_file, :string)
       add(:pi_session_id, :string)
       add(:agent_id, references(:agents, on_delete: :restrict))

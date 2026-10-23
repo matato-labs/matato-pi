@@ -20,7 +20,9 @@ defmodule WebAppWeb.AgentSettingsLive do
   @impl true
   def handle_params(params, _uri, socket) do
     profile =
-      if params["id"], do: WebAppWeb.WorkspaceNavigation.profile(params["id"]), else: %Profile{}
+      if params["id"],
+        do: WebAppWeb.ConversationNavigation.profile(params["id"]),
+        else: %Profile{}
 
     case profile do
       nil ->

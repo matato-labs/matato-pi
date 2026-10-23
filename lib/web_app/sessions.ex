@@ -3,7 +3,7 @@ defmodule WebApp.Sessions do
 
   use Boundary, top_level?: true, deps: [WebApp.Data, WebApp.Agents], exports: []
 
-  alias WebApp.Sessions.{Agent, Catalog, Fanout, Registry, State, Store, Transcript, Workspace}
+  alias WebApp.Sessions.{Agent, Catalog, Fanout, Registry, State, Store, Transcript}
 
   def child_specs do
     [
@@ -14,7 +14,6 @@ defmodule WebApp.Sessions do
     ]
   end
 
-  defdelegate validate_workspace!(), to: Workspace, as: :validate!
   defdelegate list(), to: Registry
   defdelegate subscribe(), to: Registry, as: :subscribe
   defdelegate create_general(), to: Registry
@@ -23,8 +22,6 @@ defmodule WebApp.Sessions do
   defdelegate list_for_agent(agent_id, options), to: Store
   defdelegate update_metadata(id, attrs), to: Store
   defdelegate mark_read(id), to: Store
-  defdelegate create(relative), to: Registry
-  defdelegate create(relative, options), to: Registry
   defdelegate open(id), to: Registry
   defdelegate open(id, identity), to: Registry
   defdelegate stop(id), to: Registry
@@ -48,8 +45,6 @@ defmodule WebApp.Sessions do
   defdelegate subscribe_agent(id), to: Fanout, as: :subscribe
   defdelegate unsubscribe_agent(id), to: Fanout, as: :unsubscribe
 
-  defdelegate workspace_directories(), to: Workspace, as: :directories
-  defdelegate workspace_groups(records), to: Catalog
   defdelegate general_sessions(records), to: Catalog
   defdelegate automation_groups(records, automations), to: Catalog
   defdelegate automation_runs(records, name), to: Catalog

@@ -2,7 +2,7 @@ defmodule WebApp.Sessions.Registry do
   use GenServer
 
   alias WebApp.Agents
-  alias WebApp.Sessions.{Agent, Store, Workspace}
+  alias WebApp.Sessions.{Agent, Store}
 
   @creation_limit 10
   @creation_window_ms 60_000
@@ -10,13 +10,6 @@ defmodule WebApp.Sessions.Registry do
   def start_link(_options), do: GenServer.start_link(__MODULE__, :ok, name: __MODULE__)
   def list, do: Store.list()
   def subscribe, do: Phoenix.PubSub.subscribe(WebApp.PubSub, "remote_sessions")
-
-  def create(relative, options \\ %{}) do
-    case GenServer.call(__MODULE__, {:create, relative, options}) do
-      {:ok, id} -> await_created(id)
-      {:error, reason} -> {:error, format_error(reason)}
-    end
-  end
 
   def open(id, identity \\ nil),
     do:
@@ -47,24 +40,19 @@ defmodule WebApp.Sessions.Registry do
   end
 
   @impl true
-  def handle_call({:create, relative, options}, _from, state),
-    do: rate_limited_create(state, fn state -> create_session(relative, options, state) end)
-
   def handle_call({:create_general, options}, _from, state),
     do: rate_limited_create(state, &create_general_session(options, &1))
 
   def handle_call({:register_automation, name}, _from, state) do
     id = Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
-    project = Store.config_root!()
+    working_directory = Store.config_root!()
     session_file = automation_session_file(id)
     File.mkdir_p!(Path.dirname(session_file))
-    write_automation_session!(session_file, id, project)
+    write_automation_session!(session_file, id, working_directory)
 
     case Store.create(%{
            id: id,
            name: name,
-           project_path: project,
-           relative_project: ".",
            session_file: session_file,
            pi_session_id: id,
            status: "working",
@@ -168,36 +156,14 @@ defmodule WebApp.Sessions.Registry do
   end
 
   defp create_general_session(options, state) do
-    project = Store.config_root!()
-    options = Map.merge(options, %{name: "New session", source: "general", relative_project: "."})
-    create_at(project, options, state)
-  rescue
-    error in [ArgumentError, File.Error] -> {:reply, {:error, Exception.message(error)}, state}
-  end
-
-  defp create_session(relative, options, state) do
-    project = Workspace.resolve(relative)
-
-    create_at(
-      project,
-      Map.put(options, :relative_project, Path.relative_to(project, Workspace.root())),
-      state
-    )
-  rescue
-    error in [ArgumentError, File.Error] -> {:reply, {:error, Exception.message(error)}, state}
-  end
-
-  defp create_at(project, options, state) do
     id = Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
 
     metadata = %{
       "id" => id,
-      "name" => Map.get(options, :name) || Path.basename(project),
-      "project" => project,
-      "relative_project" => options.relative_project,
+      "name" => "New session",
       "session_file" => nil,
       "pi_session_id" => nil,
-      "source" => Map.get(options, :source, "web"),
+      "source" => "general",
       "identity" => Map.get(options, :identity),
       "status" => "starting",
       "agent_id" => Map.get(options, :agent_id)
@@ -208,8 +174,6 @@ defmodule WebApp.Sessions.Registry do
            Store.create(%{
              id: id,
              name: metadata["name"],
-             project_path: project,
-             relative_project: metadata["relative_project"],
              status: "starting",
              source: metadata["source"],
              agent_id: metadata["agent_id"]
@@ -226,31 +190,35 @@ defmodule WebApp.Sessions.Registry do
     else
       {:error, reason} -> {:reply, {:error, format_error(reason)}, state}
     end
+  rescue
+    error in [ArgumentError, File.Error] -> {:reply, {:error, Exception.message(error)}, state}
   end
 
-  defp start(metadata, identity \\ nil),
-    do:
-      DynamicSupervisor.start_child(
-        WebApp.Sessions.AgentSupervisor,
-        {Agent,
-         [
-           id: metadata["id"],
-           name: metadata["name"],
-           project: metadata["project"],
-           session_file: metadata["session_file"],
-           profile: Agents.get(metadata["agent_id"]),
-           identity: identity || metadata["identity"],
-           notifier: &notify/1,
-           interrupted:
-             metadata["status"] in [
-               "working",
-               "waiting_for_input",
-               "retrying",
-               "compacting",
-               "interrupted"
-             ]
-         ]}
-      )
+  defp start(metadata, identity \\ nil) do
+    DynamicSupervisor.start_child(
+      WebApp.Sessions.AgentSupervisor,
+      {Agent,
+       [
+         id: metadata["id"],
+         name: metadata["name"],
+         working_directory: Store.config_root!(),
+         session_file: metadata["session_file"],
+         profile: Agents.get(metadata["agent_id"]),
+         identity: identity || metadata["identity"],
+         notifier: &notify/1,
+         interrupted:
+           metadata["status"] in [
+             "working",
+             "waiting_for_input",
+             "retrying",
+             "compacting",
+             "interrupted"
+           ]
+       ]}
+    )
+  rescue
+    error in [ArgumentError, File.Error] -> {:error, Exception.message(error)}
+  end
 
   defp start_or_reuse(metadata, identity) do
     if Agent.whereis(metadata["id"]) do
@@ -303,9 +271,6 @@ defmodule WebApp.Sessions.Registry do
 
   defp derive_session_name(id, message) when is_binary(message) do
     case Store.get(id) do
-      %{"source" => "web", "name" => name, "project" => project} ->
-        if name == Path.basename(project), do: rename_session(id, message)
-
       %{"source" => "general", "name" => "New session"} ->
         rename_session(id, message)
 
@@ -355,13 +320,13 @@ defmodule WebApp.Sessions.Registry do
     Path.join([storage, "sessions", "automations", "#{id}.jsonl"])
   end
 
-  defp write_automation_session!(path, id, project) do
+  defp write_automation_session!(path, id, working_directory) do
     header = %{
       type: "session",
       version: 3,
       id: id,
       timestamp: DateTime.utc_now() |> DateTime.to_iso8601(),
-      cwd: project
+      cwd: working_directory
     }
 
     File.write!(path, Jason.encode!(header) <> "\n", [:exclusive])

@@ -17,6 +17,8 @@ defmodule WebApp.Sessions.AgentTest do
       json.dump(sys.argv[1:], file)
     with open("#{root}/mix_env", "w") as file:
       file.write(os.environ.get("MIX_ENV", "unset"))
+    with open("#{root}/cwd", "w") as file:
+      file.write(os.getcwd())
     for line in sys.stdin:
       command = json.loads(line)
       with open("#{root}/commands.jsonl", "a") as file:
@@ -32,7 +34,7 @@ defmodule WebApp.Sessions.AgentTest do
         if os.environ.get("REJECT_COMMANDS"):
           print(json.dumps({"id": id, "type": "response", "command": type, "success": False, "error": "unavailable"}), flush=True)
         else:
-          data = {"commands": [{"name": "plan", "description": "Plan the work", "source": "prompt", "sourceInfo": {"path": "#{root}/.pi/prompts/plan.md", "scope": "project"}}, {"name": "skill:review", "description": "Review the work", "source": "skill", "sourceInfo": {"path": "#{root}/.pi/skills/review/SKILL.md", "scope": "project"}}]}
+          data = {"commands": [{"name": "plan", "description": "Plan the work", "source": "prompt", "sourceInfo": {"path": "#{root}/prompts/plan.md", "scope": "user"}}, {"name": "skill:review", "description": "Review the work", "source": "skill", "sourceInfo": {"path": "#{root}/skills/review/SKILL.md", "scope": "user"}}]}
           print(json.dumps({"id": id, "type": "response", "command": type, "success": True, "data": data}), flush=True)
       elif type == "reject":
         print(json.dumps({"id": id, "type": "response", "command": type, "success": False, "error": "rejected"}), flush=True)
@@ -57,7 +59,7 @@ defmodule WebApp.Sessions.AgentTest do
     %{executable: executable, root: root}
   end
 
-  test "loads only Matato and project .pi command resources", context do
+  test "loads shared Matato resources without directory-specific resources", context do
     File.mkdir_p!(Path.join(context.root, ".pi/skills"))
     File.mkdir_p!(Path.join(context.root, ".pi/prompts"))
     File.mkdir_p!(Path.join(context.root, ".agents/skills"))
@@ -67,7 +69,7 @@ defmodule WebApp.Sessions.AgentTest do
       {Agent,
        id: id,
        name: "test",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        identity: "You are Test, tester. Test agent sessions.",
        interrupted: false},
@@ -85,8 +87,9 @@ defmodule WebApp.Sessions.AgentTest do
     assert "--append-system-prompt" in arguments
 
     assert "You are Test, tester. Test agent sessions." in arguments
-    assert Path.join(context.root, ".pi/skills") in arguments
-    assert Path.join(context.root, ".pi/prompts") in arguments
+    assert File.read!(Path.join(context.root, "cwd")) == context.root
+    refute Path.join(context.root, ".pi/skills") in arguments
+    refute Path.join(context.root, ".pi/prompts") in arguments
     refute Path.join(context.root, ".agents/skills") in arguments
     refute "--no-approve" in arguments
     refute "--session-dir" in arguments
@@ -100,7 +103,7 @@ defmodule WebApp.Sessions.AgentTest do
       {Agent,
        id: id,
        name: "Profile chat",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        profile: %{
          name: "Support",
@@ -133,7 +136,7 @@ defmodule WebApp.Sessions.AgentTest do
       {Agent,
        id: id,
        name: "Default chat",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        profile: %{
          name: "Default",
@@ -161,7 +164,7 @@ defmodule WebApp.Sessions.AgentTest do
       {Agent,
        id: id,
        name: "test",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        interrupted: false}
     )
@@ -180,7 +183,7 @@ defmodule WebApp.Sessions.AgentTest do
       {Agent,
        id: id,
        name: "test",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        interrupted: false}
     )
@@ -247,7 +250,7 @@ defmodule WebApp.Sessions.AgentTest do
       {Agent,
        id: id,
        name: "test",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        interrupted: false}
     )
@@ -269,7 +272,7 @@ defmodule WebApp.Sessions.AgentTest do
       {Agent,
        id: id,
        name: "test",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        interrupted: false}
     )
@@ -291,7 +294,7 @@ defmodule WebApp.Sessions.AgentTest do
       {Agent,
        id: id,
        name: "test",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        interrupted: false}
     )
@@ -311,7 +314,7 @@ defmodule WebApp.Sessions.AgentTest do
       {Agent,
        id: id,
        name: "test",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        interrupted: false}
     )
@@ -349,7 +352,11 @@ defmodule WebApp.Sessions.AgentTest do
       capture_log(fn ->
         start_supervised!(
           {Agent,
-           id: id, name: "test", project: context.root, executable: executable, interrupted: false}
+           id: id,
+           name: "test",
+           working_directory: context.root,
+           executable: executable,
+           interrupted: false}
         )
 
         assert {:error, _reason} = Agent.await_ready(id)
@@ -369,7 +376,7 @@ defmodule WebApp.Sessions.AgentTest do
         {Agent,
          id: id,
          name: "test",
-         project: context.root,
+         working_directory: context.root,
          executable: context.executable,
          interrupted: false}
       )

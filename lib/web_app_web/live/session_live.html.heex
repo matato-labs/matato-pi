@@ -15,7 +15,6 @@
           }
         }
         conversations={@streams.conversations}
-        workspace_groups={@workspace_groups}
         automation_groups={@automation_groups}
         general_sessions={@general_sessions}
         session_id={@session_id}
@@ -64,41 +63,6 @@
               >Create your first agent</.link>
               to reuse instructions across conversations.
             </p>
-            <h2 class="mb-3 text-sm font-semibold">Or start in a workspace project</h2>
-            <.form for={@start_form} id="start-session-form" phx-submit="start" class="space-y-5">
-              <div class="relative">
-                <.icon
-                  name="hero-folder"
-                  class="pointer-events-none absolute inset-y-0 left-4 z-10 my-auto size-4 text-base-content/45"
-                />
-                <select
-                  id={@start_form[:project].id}
-                  name={@start_form[:project].name}
-                  required
-                  aria-label="Project directory"
-                  class="select h-14 appearance-none !rounded-xl border-base-content/15 bg-base-200 !pl-11 !pr-12 text-sm font-medium text-base-content/85 shadow-[inset_0_1px_0_oklch(92%_0.008_55_/_0.04)] hover:border-base-content/30 hover:bg-base-100 focus:border-primary focus:bg-base-100 focus:outline-none"
-                >
-                  <option value="">Choose a project</option>
-                  <option :for={project <- @projects} value={project.path}>{project.name}</option>
-                </select>
-                <.icon
-                  name="hero-chevron-down"
-                  class="pointer-events-none absolute inset-y-0 right-4 z-10 my-auto size-4 text-base-content/45"
-                />
-              </div>
-
-              <button
-                id="start-session-button"
-                class="btn btn-outline w-full"
-                disabled={
-                  @selected_agent &&
-                    (!@selected_agent.enabled || @selected_agent.archived_at != nil)
-                }
-              >
-                Start in project <.icon name="hero-arrow-right" class="size-4" />
-              </button>
-            </.form>
-
             <div
               :if={@error}
               class="mt-4 rounded-lg border border-error/30 bg-error/8 px-4 py-3 text-sm text-error"

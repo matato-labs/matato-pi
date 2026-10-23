@@ -3,20 +3,18 @@ defmodule WebAppWeb.SessionLiveTest do
 
   import Phoenix.LiveViewTest
 
-  alias WebApp.Sessions.{Store, Workspace}
+  alias WebApp.Sessions.Store
 
-  test "keeps workspace creation alongside general conversation creation", %{conn: conn} do
+  test "offers only general conversation creation", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/")
 
-    assert has_element?(
-             view,
-             "main .place-items-center #start-session-form select[name='session[project]']"
-           )
+    refute has_element?(view, "#start-session-form")
+    refute has_element?(view, "select[name='session[project]']")
 
     assert has_element?(view, "#start-general-button")
     assert has_element?(view, "#agent-rail #unassigned-agent[aria-current='page']")
     assert has_element?(view, "#session-sidebar button[phx-click='start_general']")
-    assert has_element?(view, "#session-sidebar a[aria-label='New workspace session'][href='/']")
+    refute has_element?(view, "#session-sidebar a[aria-label='New workspace session']")
     refute has_element?(view, "#plugins-link")
   end
 
@@ -26,40 +24,35 @@ defmodule WebAppWeb.SessionLiveTest do
     end
   end
 
-  test "lists general and workspace conversations without duplicate legacy groups", %{conn: conn} do
+  test "lists general and legacy conversations without project groups", %{conn: conn} do
     general_id = "general-#{System.unique_integer([:positive])}"
-    workspace_id = "workspace-#{System.unique_integer([:positive])}"
-    root = Workspace.root()
+    legacy_id = "legacy-#{System.unique_integer([:positive])}"
 
     {:ok, _} =
       Store.create(%{
         id: general_id,
         name: "New session",
-        project_path: root,
-        relative_project: ".",
         source: "general",
         status: "settled"
       })
 
     {:ok, _} =
       Store.create(%{
-        id: workspace_id,
-        name: "Workspace run",
-        project_path: root,
-        relative_project: ".",
+        id: legacy_id,
+        name: "Legacy conversation",
         source: "web",
         status: "settled"
       })
 
     on_exit(fn ->
       Store.delete(general_id)
-      Store.delete(workspace_id)
+      Store.delete(legacy_id)
     end)
 
     {:ok, view, _html} = live(conn, ~p"/")
     assert has_element?(view, "#conversations #conversation-#{general_id}")
     refute has_element?(view, "#workspace-session-groups")
-    assert has_element?(view, "#conversations #conversation-#{workspace_id}")
+    assert has_element?(view, "#conversations #conversation-#{legacy_id}")
   end
 
   test "opens and closes the mobile session drawer", %{conn: conn} do

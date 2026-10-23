@@ -1,16 +1,11 @@
 import Config
 
-workspace = System.get_env("WORKSPACE")
 time_zone = WebApp.TimeZone.configured()
 
 config :web_app,
   time_zone: time_zone
 
 config :web_app, WebApp.Automations.Scheduler, timezone: time_zone
-
-if config_env() != :test and (is_nil(workspace) or String.trim(workspace) == "") do
-  raise "WORKSPACE is required and must point to an accessible directory"
-end
 
 expand_path = fn
   "~" -> System.user_home!()
@@ -23,7 +18,6 @@ pi_session_dir =
     Path.join([System.user_home!(), ".pi", "agent", "sessions"])
 
 config :web_app,
-  workspace: workspace || System.tmp_dir!(),
   session_dir: expand_path.(pi_session_dir),
   pi_package_root: System.get_env("MATATO_PI_PACKAGE_ROOT") || Path.expand("../..", __DIR__)
 

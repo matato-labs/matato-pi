@@ -52,11 +52,10 @@ defmodule WebApp.Sessions.Agent do
     stderr_path =
       Path.join(stderr_dir, ".stderr-#{options[:id]}-#{System.unique_integer([:positive])}")
 
-    port = open_port(executable, args, options[:project], stderr_path)
+    port = open_port(executable, args, options[:working_directory], stderr_path)
 
     state = %{
       id: options[:id],
-      project: options[:project],
       port: port,
       stderr_path: stderr_path,
       buffer: "",
@@ -239,8 +238,6 @@ defmodule WebApp.Sessions.Agent do
 
   defp pi_args(options) do
     package_root = Application.fetch_env!(:web_app, :pi_package_root)
-    project_skills = Path.join(options[:project], ".pi/skills")
-    project_prompts = Path.join(options[:project], ".pi/prompts")
 
     [
       "--mode",
@@ -258,17 +255,11 @@ defmodule WebApp.Sessions.Agent do
       "--prompt-template",
       Path.join(package_root, "prompts")
     ]
-    |> add_resource("--skill", project_skills)
-    |> add_resource("--prompt-template", project_prompts)
     |> add_identity(options[:identity])
     |> add_profile(options[:profile])
     |> then(fn args ->
       if options[:session_file], do: args ++ ["--session", options[:session_file]], else: args
     end)
-  end
-
-  defp add_resource(args, flag, path) do
-    if File.dir?(path), do: args ++ [flag, path], else: args
   end
 
   defp add_identity(args, nil), do: args
@@ -289,7 +280,7 @@ defmodule WebApp.Sessions.Agent do
       else: args ++ ["--append-system-prompt", "Agent #{profile.name}:\n#{profile.instructions}"]
   end
 
-  defp open_port(executable, args, project, stderr_path) do
+  defp open_port(executable, args, working_directory, stderr_path) do
     shell = System.find_executable("sh") || raise "sh executable not found"
     script = ~S|stderr="$1"; shift; exec "$@" 2>"$stderr"|
     shell_args = ["-c", script, "matato-pi", stderr_path, executable | args]
@@ -299,7 +290,7 @@ defmodule WebApp.Sessions.Agent do
       :exit_status,
       :use_stdio,
       {:args, Enum.map(shell_args, &String.to_charlist/1)},
-      {:cd, String.to_charlist(project)},
+      {:cd, String.to_charlist(working_directory)},
       {:env, [{~c"MIX_ENV", false}]}
     ])
   end

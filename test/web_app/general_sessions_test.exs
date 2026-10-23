@@ -1,10 +1,8 @@
 defmodule WebApp.Sessions.GeneralTest do
-  use WebAppWeb.ConnCase, async: false
-
-  import Phoenix.LiveViewTest
+  use ExUnit.Case, async: false
 
   alias WebApp.Sessions
-  alias WebApp.Sessions.{Agent, Registry, Store, Workspace}
+  alias WebApp.Sessions.{Agent, Registry, Store}
 
   setup do
     root = Path.join(System.tmp_dir!(), "general-#{System.unique_integer([:positive])}")
@@ -29,6 +27,7 @@ defmodule WebApp.Sessions.GeneralTest do
     """)
 
     File.chmod!(executable, 0o755)
+    existing_ids = MapSet.new(Store.list(), & &1["id"])
     old_path = System.fetch_env!("PATH")
     old_config = Application.fetch_env!(:web_app, :automation_storage_path)
     System.put_env("PATH", "#{root}:#{old_path}")
@@ -36,7 +35,7 @@ defmodule WebApp.Sessions.GeneralTest do
 
     on_exit(fn ->
       Store.list()
-      |> Enum.filter(&(&1["project"] == config))
+      |> Enum.reject(&MapSet.member?(existing_ids, &1["id"]))
       |> Enum.each(fn session ->
         if Agent.whereis(session["id"]), do: Agent.stop(session["id"])
         Store.delete(session["id"])
@@ -50,16 +49,18 @@ defmodule WebApp.Sessions.GeneralTest do
     %{config: config, root: root}
   end
 
-  test "creates, catalogs, and reopens general sessions outside WORKSPACE", context do
+  test "creates, catalogs, and reopens sessions in shared storage", context do
     assert {:ok, id} = Sessions.create_general()
 
-    assert %{"name" => "New session", "source" => "general", "relative_project" => "."} =
-             metadata = Sessions.get(id)
-
-    assert metadata["project"] == context.config
+    assert %{"name" => "New session", "source" => "general"} = metadata = Sessions.get(id)
+    refute Map.has_key?(metadata, "project")
+    refute Map.has_key?(metadata, "relative_project")
     assert File.read!(Path.join(context.root, "cwd")) == context.config
-    assert [%{id: ^id, source: "general"}] = Sessions.general_sessions(Sessions.list())
-    assert [] = Sessions.workspace_groups([metadata])
+
+    assert Enum.any?(
+             Sessions.general_sessions(Sessions.list()),
+             &(&1.id == id && &1.source == "general")
+           )
 
     GenServer.cast(Registry, {:prompt, id, "Plan the next release"})
     _ = :sys.get_state(Registry)
@@ -70,7 +71,8 @@ defmodule WebApp.Sessions.GeneralTest do
     assert :ok = Sessions.delete(id)
   end
 
-  test "passes the persisted profile to the worker and reuses a running archived agent" do
+  test "passes profile and shared cwd to the worker and reuses a running archived agent",
+       context do
     {:ok, profile} =
       WebApp.Agents.create(%{
         key: "runtime-#{System.unique_integer([:positive])}",
@@ -96,9 +98,18 @@ defmodule WebApp.Sessions.GeneralTest do
       WebApp.Data.Repo.delete!(WebApp.Agents.get(profile.id))
     end)
 
-    assert {:ok, id} = Sessions.create_general(%{agent_id: profile.id})
+    assert {:ok, id} =
+             Sessions.create_general(%{
+               agent_id: profile.id,
+               working_directory: "/not-selectable",
+               project: "/not-selectable"
+             })
+
     assert_receive {:trace, ^supervisor, :call, {Agent, :start_link, [options]}}
     assert options[:profile] == profile
+    assert options[:working_directory] == context.config
+    refute Keyword.has_key?(options, :project)
+    assert File.read!(Path.join(context.root, "cwd")) == context.config
     assert Sessions.get(id)["agent_id"] == profile.id
     assert {:ok, _profile} = WebApp.Agents.archive(profile)
     assert :ok = Sessions.open(id)
@@ -122,30 +133,9 @@ defmodule WebApp.Sessions.GeneralTest do
     assert {:error, "Session file not found"} = Sessions.open(id)
   end
 
-  test "sidebar plus creates a general session directly from home", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/")
-
-    view |> element("#session-sidebar button[phx-click='start_general']") |> render_click()
-    assert {"/sessions/" <> id, %{}} = assert_redirect(view)
-    assert %{"source" => "general"} = Sessions.get(id)
-  end
-
-  test "creates a general session through the sessions API when project is omitted", %{
-    conn: conn,
-    config: config
-  } do
-    conn = post(conn, "/api/sessions", %{})
-
-    assert %{"session" => %{"id" => id, "source" => "general", "project" => ^config}} =
-             json_response(conn, 201)
-
-    assert :ok = Sessions.stop(id)
-    assert :ok = Sessions.delete(id)
-  end
-
-  test "historical workspace-root sessions remain reopenable without becoming general" do
+  test "registered history reopens in shared cwd without changing transcript", context do
     id = Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
-    root = Workspace.root()
+    root = Store.config_root!()
     file = Path.join(Application.fetch_env!(:web_app, :session_dir), "#{id}.jsonl")
     File.mkdir_p!(Path.dirname(file))
     message = %{"role" => "user", "content" => "Historical conversation", "timestamp" => 1}
@@ -161,8 +151,6 @@ defmodule WebApp.Sessions.GeneralTest do
              Store.create(%{
                id: id,
                name: "Old bot conversation",
-               project_path: root,
-               relative_project: ".",
                source: "bot_chat",
                session_file: file,
                status: "stopped"
@@ -174,13 +162,13 @@ defmodule WebApp.Sessions.GeneralTest do
       File.rm(file)
     end)
 
-    assert {:ok, %{"project" => ^root, "name" => "Old bot conversation"}} =
+    assert {:ok, %{"name" => "Old bot conversation"}} =
              Store.get(id) |> Store.validate_metadata()
 
-    assert [%{sessions: [%{id: ^id}]}] = Sessions.workspace_groups([Store.get(id)])
-    assert [] = Sessions.general_sessions([Store.get(id)])
+    assert [%{id: ^id}] = Sessions.general_sessions([Store.get(id)])
     assert :ok = Sessions.open(id)
     assert Sessions.snapshot(id).messages == [message]
+    assert File.read!(Path.join(context.root, "cwd")) == root
     assert :ok = Sessions.stop(id)
     assert :ok = Sessions.open(id)
     assert Sessions.snapshot(id).messages == [message]
@@ -199,18 +187,22 @@ defmodule WebApp.Sessions.GeneralTest do
     assert {:error, "Invalid session path"} = Store.validate_session_file(path)
   end
 
-  test "rejects forged general metadata and keeps workspace paths restricted", context do
-    assert {:ok, id} = Sessions.create_general()
-    metadata = Store.get(id)
+  test "failed cwd setup does not leave a persisted session", context do
+    File.mkdir_p!(context.config)
+    blocked = Path.join(context.config, "not-a-directory")
+    File.write!(blocked, "blocked")
+    Application.put_env(:web_app, :automation_storage_path, blocked)
+    before = Store.list()
 
+    assert {:error, _reason} = Sessions.create_general()
+    assert Store.list() == before
+  end
+
+  test "rejects invalid metadata identity and transcript paths" do
     assert {:error, "Invalid session metadata"} =
-             Store.validate_metadata(%{metadata | "project" => Workspace.root()})
+             Store.validate_metadata(%{"id" => "../invalid"})
 
-    assert {:error, "Invalid session metadata"} =
-             Store.validate_metadata(%{metadata | "relative_project" => "../"})
-
-    assert_raise ArgumentError, fn -> Workspace.resolve(context.config) end
-    assert :ok = Sessions.stop(id)
-    assert :ok = Sessions.delete(id)
+    assert {:error, "Invalid session path"} =
+             Store.validate_metadata(%{"id" => "validSession", "session_file" => "/etc/passwd"})
   end
 end

@@ -119,19 +119,18 @@ defmodule WebApp.AutomationsTest do
                %{id: 1, job_name: job_name, enabled: true, monitor: true}
              ])
 
-    assert %{"pi_session_id" => ^id, "session_file" => session_file, "project" => project} =
-             Store.get(id)
-
-    assert project == Store.config_root!()
+    assert %{"pi_session_id" => ^id, "session_file" => session_file} = metadata = Store.get(id)
+    refute Map.has_key?(metadata, "project")
+    refute Map.has_key?(metadata, "relative_project")
+    working_directory = Store.config_root!()
     assert String.ends_with?(session_file, "/sessions/automations/#{id}.jsonl")
 
-    assert %{"id" => ^id, "type" => "session", "cwd" => ^project} =
+    assert %{"id" => ^id, "type" => "session", "cwd" => ^working_directory} =
              session_file |> File.read!() |> Jason.decode!()
-
-    assert File.read!(args_path) =~ "--session\n#{session_file}\n"
 
     File.write!(gate_path, "")
     Task.await(task)
+    assert File.read!(args_path) =~ "--session\n#{session_file}\n"
     _ = :sys.get_state(Registry)
     assert_receive :changed
     assert %{"status" => "settled"} = Store.get(id)

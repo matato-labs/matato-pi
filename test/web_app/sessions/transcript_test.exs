@@ -144,8 +144,6 @@ defmodule WebApp.Sessions.TranscriptTest do
       Store.create(%{
         id: id,
         name: "Saved conversation",
-        project_path: Store.config_root!(),
-        relative_project: ".",
         session_file: path,
         pi_session_id: "pi-run",
         source: "automation",

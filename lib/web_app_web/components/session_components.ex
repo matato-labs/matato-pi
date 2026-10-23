@@ -3,7 +3,6 @@ defmodule WebAppWeb.SessionComponents do
 
   import WebAppWeb.CoreComponents
 
-  attr :workspace_groups, :list, required: true
   attr :automation_groups, :list, required: true
   attr :general_sessions, :list, default: []
   attr :session_id, :string, default: nil
@@ -78,46 +77,6 @@ defmodule WebAppWeb.SessionComponents do
             No sessions yet.
           </p>
         </nav>
-
-        <div class="mt-5 border-t border-base-content/10 pt-4">
-          <div class="mb-2 flex items-center justify-between px-2">
-            <h2 class="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
-              Workspace
-            </h2>
-            <.link
-              navigate={
-                WebAppWeb.WorkspaceNavigation.path(
-                  @agent_navigation && @agent_navigation.selected_agent_id
-                )
-              }
-              class="rounded-md p-1 text-base-content/45 transition-colors hover:bg-base-content/5 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              aria-label="New workspace session"
-            >
-              <.icon name="hero-plus" class="size-4" />
-            </.link>
-          </div>
-
-          <nav
-            :if={!@agent_navigation}
-            id="workspace-session-groups"
-            class="space-y-1.5"
-            aria-label="Workspace agent sessions"
-          >
-            <.session_group
-              :for={group <- visible_groups(@workspace_groups)}
-              group={group}
-              prefix="workspace"
-              session_id={@session_id}
-              delete_session_id={@delete_session_id}
-            />
-            <p
-              :if={visible_groups(@workspace_groups) == []}
-              class="px-2 py-3 text-xs leading-5 text-base-content/40"
-            >
-              No sessions yet.
-            </p>
-          </nav>
-        </div>
 
         <div class="mt-5 border-t border-base-content/10 pt-4">
           <h2 class="mb-2 px-2 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
@@ -332,35 +291,6 @@ defmodule WebAppWeb.SessionComponents do
     activity = conversation["last_activity_at"]
     read = conversation["last_read_at"]
     activity != nil && (read == nil || activity > read)
-  end
-
-  defp visible_groups(groups), do: Enum.reject(groups, &(&1.key == :others))
-
-  attr :group, :map, required: true
-  attr :prefix, :string, required: true
-  attr :session_id, :string, default: nil
-  attr :delete_session_id, :string, default: nil
-
-  defp session_group(assigns) do
-    ~H"""
-    <details id={"#{@prefix}-session-group-#{@group.key}"} open class="group">
-      <summary class="flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1.5 text-xs font-semibold text-base-content/55 transition-colors hover:bg-base-content/5 hover:text-base-content focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-        <.icon
-          name="hero-chevron-right"
-          class="size-3 shrink-0 transition-transform group-open:rotate-90"
-        />
-        <span class="truncate">{@group.label}</span>
-      </summary>
-      <div class="mt-0.5 space-y-0.5 pl-2">
-        <.session_row
-          :for={session <- @group.sessions}
-          session={session}
-          selected={session.id == @session_id}
-          delete_session_id={@delete_session_id}
-        />
-      </div>
-    </details>
-    """
   end
 
   attr :automation, :map, required: true

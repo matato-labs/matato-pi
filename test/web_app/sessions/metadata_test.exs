@@ -21,8 +21,6 @@ defmodule WebApp.Sessions.MetadataTest do
         Store.create(%{
           id: id,
           name: "Conversation #{index}",
-          project_path: Store.config_root!(),
-          relative_project: ".",
           source: "general",
           status: "stopped",
           agent_id: if(index == 3, do: nil, else: agent.id),
@@ -52,14 +50,13 @@ defmodule WebApp.Sessions.MetadataTest do
                pinned_at: DateTime.utc_now(),
                agent_id: nil,
                session_file: "/forged",
-               project_path: "/forged",
                source: "extension",
                status: "working"
              })
 
     assert_receive :changed
 
-    for key <- ~w(agent_id session_file project relative_project source status last_activity_at) do
+    for key <- ~w(agent_id session_file source status last_activity_at) do
       assert pinned[key] == before[key]
     end
 
@@ -111,7 +108,6 @@ defmodule WebApp.Sessions.MetadataTest do
 
     assert {:error, _reason} =
              Sessions.register(%{
-               "relative_project" => ".",
                "name" => "Forged",
                "session_file" => path
              })

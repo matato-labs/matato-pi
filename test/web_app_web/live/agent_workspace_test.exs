@@ -55,6 +55,7 @@ defmodule WebAppWeb.AgentWorkspaceTest do
 
     {:ok, edit, _} = live(conn, "/agents/#{profile.id}/edit")
     assert has_element?(edit, "#agent-form [name='profile[key]'][readonly]")
+    refute has_element?(edit, "#agent-form [name*='project']")
     edit |> form("#agent-form", profile: %{name: "Renamed", enabled: false}) |> render_submit()
     assert Agents.get(profile.id).name == "Renamed"
     refute Agents.get(profile.id).enabled
@@ -156,8 +157,6 @@ defmodule WebAppWeb.AgentWorkspaceTest do
         id: id,
         name: name,
         agent_id: agent_id,
-        project_path: Store.config_root!(),
-        relative_project: ".",
         source: "general",
         status: "stopped"
       })

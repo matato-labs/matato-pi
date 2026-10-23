@@ -3,9 +3,9 @@ defmodule WebAppWeb.AgentLive do
 
   alias WebApp.{Automations, Sessions}
 
-  alias WebAppWeb.{AgentTranscript, SessionComponents, WorkspaceNavigation}
+  alias WebAppWeb.{AgentTranscript, ConversationNavigation, SessionComponents}
 
-  on_mount WorkspaceNavigation
+  on_mount ConversationNavigation
 
   @max_prompt_bytes 100_000
 
@@ -22,7 +22,6 @@ defmodule WebAppWeb.AgentLive do
       assign(socket,
         page_title: "Matato Agent",
         sessions: sessions,
-        workspace_groups: Sessions.workspace_groups(sessions),
         automation_groups: Sessions.automation_groups(sessions, Automations.list()),
         general_sessions: Sessions.general_sessions(sessions),
         session_id: nil,
@@ -55,7 +54,7 @@ defmodule WebAppWeb.AgentLive do
         metadata -> metadata["agent_id"]
       end
 
-    socket = WorkspaceNavigation.select(socket, agent_id)
+    socket = ConversationNavigation.select(socket, agent_id)
 
     case Sessions.read_view(id) do
       {:ok, %{sequence: sequence, view: snapshot}} ->
@@ -86,7 +85,7 @@ defmodule WebAppWeb.AgentLive do
   end
 
   def handle_params(params, _uri, socket) do
-    {:noreply, socket |> unsubscribe_session() |> WorkspaceNavigation.select(params["agent"])}
+    {:noreply, socket |> unsubscribe_session() |> ConversationNavigation.select(params["agent"])}
   end
 
   @impl true
@@ -312,11 +311,10 @@ defmodule WebAppWeb.AgentLive do
 
     assign(socket,
       sessions: sessions,
-      workspace_groups: Sessions.workspace_groups(sessions),
       automation_groups: Sessions.automation_groups(sessions, Automations.list()),
       general_sessions: Sessions.general_sessions(sessions)
     )
-    |> WorkspaceNavigation.refresh()
+    |> ConversationNavigation.refresh()
   end
 
   defp session_name(id) do

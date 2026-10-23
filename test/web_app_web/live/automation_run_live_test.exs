@@ -38,8 +38,6 @@ defmodule WebAppWeb.AutomationRunLiveTest do
       Store.create(%{
         id: id,
         name: job_name,
-        project_path: System.tmp_dir!(),
-        relative_project: ".",
         session_file: session_file,
         pi_session_id: id,
         source: "automation",
@@ -94,8 +92,6 @@ defmodule WebAppWeb.AutomationRunLiveTest do
           Store.create(%{
             id: id,
             name: automation.job_name,
-            project_path: System.tmp_dir!(),
-            relative_project: ".",
             source: "automation",
             status: "settled"
           })

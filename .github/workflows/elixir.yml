@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MIX_ENV: test
-      RUSTLER_PRECOMPILED_GLOBAL_CACHE_PATH: ${{ runner.temp }}/precompiledNifs
+      RUSTLER_PRECOMPILED_GLOBAL_CACHE_PATH: ${{ github.workspace }}/_build/precompiledNifs
     steps:
       - uses: actions/checkout@v4
       - uses: erlef/setup-beam@v1

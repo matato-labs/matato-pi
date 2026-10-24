@@ -2,7 +2,31 @@ name: Elixir
 
 on:
   pull_request:
+    branches: [main]
+    paths:
+      - lib/**
+      - test/**
+      - config/**
+      - priv/**
+      - assets/**
+      - mix.exs
+      - mix.lock
+      - .formatter.exs
+      - .credo.exs
+      - .github/workflows/elixir.yml
   push:
+    branches: [main]
+    paths:
+      - lib/**
+      - test/**
+      - config/**
+      - priv/**
+      - assets/**
+      - mix.exs
+      - mix.lock
+      - .formatter.exs
+      - .credo.exs
+      - .github/workflows/elixir.yml
 
 permissions:
   contents: read

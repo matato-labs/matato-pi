@@ -2,7 +2,15 @@ name: TypeScript
 
 on:
   pull_request:
+    branches: [main]
+    paths:
+      - pi-package/**
+      - .github/workflows/typescript.yml
   push:
+    branches: [main]
+    paths:
+      - pi-package/**
+      - .github/workflows/typescript.yml
 
 permissions:
   contents: read

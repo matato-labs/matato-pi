@@ -2,7 +2,39 @@ name: Atlas
 
 on:
   pull_request:
+    branches: [main]
+    paths:
+      - lib/**
+      - test/**
+      - config/**
+      - priv/**
+      - assets/**
+      - pi-package/**
+      - mix.exs
+      - mix.lock
+      - .formatter.exs
+      - .credo.exs
+      - atlas.json
+      - .atlasignore
+      - .gitignore
+      - .github/workflows/atlas.yml
   push:
+    branches: [main]
+    paths:
+      - lib/**
+      - test/**
+      - config/**
+      - priv/**
+      - assets/**
+      - pi-package/**
+      - mix.exs
+      - mix.lock
+      - .formatter.exs
+      - .credo.exs
+      - atlas.json
+      - .atlasignore
+      - .gitignore
+      - .github/workflows/atlas.yml
 
 permissions:
   contents: read

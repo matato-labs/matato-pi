@@ -101,8 +101,12 @@ if System.get_env("PHX_SERVER") do
   config :web_app, WebAppWeb.Endpoint, server: true
 end
 
-config :web_app, WebAppWeb.Endpoint,
-  http: [port: String.to_integer(System.get_env("PORT", "4000"))]
+http_port = String.to_integer(System.get_env("PORT", "4000"))
+
+config :web_app,
+  automation_api_url: System.get_env("PI_BOT_API_URL") || "http://127.0.0.1:#{http_port}"
+
+config :web_app, WebAppWeb.Endpoint, http: [port: http_port]
 
 if config_env() == :dev do
   # Reload browser tabs when matching files change.

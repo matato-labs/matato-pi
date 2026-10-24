@@ -15,6 +15,8 @@ defmodule WebApp.Sessions.AgentTest do
     import json, os, sys
     with open("#{root}/arguments.json", "w") as file:
       json.dump(sys.argv[1:], file)
+    with open("#{root}/automationEnv.json", "w") as file:
+      json.dump({key: os.environ.get(key) for key in ["PI_BOT_API_URL", "PI_BOT_AGENT_ID"]}, file)
     with open("#{root}/mix_env", "w") as file:
       file.write(os.environ.get("MIX_ENV", "unset"))
     with open("#{root}/cwd", "w") as file:
@@ -55,7 +57,14 @@ defmodule WebApp.Sessions.AgentTest do
     File.chmod!(executable, 0o700)
     File.touch!(Path.join(root, "session.jsonl"))
 
-    on_exit(fn -> File.rm_rf!(root) end)
+    old_url = Application.get_env(:web_app, :automation_api_url)
+    Application.put_env(:web_app, :automation_api_url, "http://127.0.0.1:45678")
+
+    on_exit(fn ->
+      Application.put_env(:web_app, :automation_api_url, old_url)
+      File.rm_rf!(root)
+    end)
+
     %{executable: executable, root: root}
   end
 
@@ -82,9 +91,21 @@ defmodule WebApp.Sessions.AgentTest do
     assert "--approve" in arguments
 
     for flag <-
-          ~w(--extension --no-extensions --skill --no-skills --prompt-template --no-prompt-templates) do
+          ~w(--no-extensions --no-skills --prompt-template --no-prompt-templates) do
       refute flag in arguments
     end
+
+    assert [
+             "--extension",
+             Application.app_dir(:web_app, "priv/piAutomation/extensions/automations.ts")
+           ] in Enum.chunk_every(arguments, 2, 1, :discard)
+
+    assert ["--skill", Application.app_dir(:web_app, "priv/piAutomation/skills")] in Enum.chunk_every(
+             arguments,
+             2,
+             1,
+             :discard
+           )
 
     refute Application.fetch_env!(:web_app, :pi_package_root) in arguments
     assert "--append-system-prompt" in arguments
@@ -109,6 +130,7 @@ defmodule WebApp.Sessions.AgentTest do
        working_directory: context.root,
        executable: context.executable,
        profile: %{
+         id: 42,
          name: "Support",
          instructions: "/etc/passwd",
          model: "test-provider/test-model",
@@ -124,6 +146,11 @@ defmodule WebApp.Sessions.AgentTest do
     assert ["--model", "test-provider/test-model"] in Enum.chunk_every(arguments, 2, 1, :discard)
     assert Enum.chunk_every(arguments, 2, 1, :discard) |> Enum.member?(["--thinking", "high"])
     assert "Agent Support:\n/etc/passwd" in arguments
+
+    environment =
+      context.root |> Path.join("automationEnv.json") |> File.read!() |> Jason.decode!()
+
+    assert environment["PI_BOT_AGENT_ID"] == "42"
     assert "--approve" in arguments
     refute "--tools" in arguments
     refute "--no-tools" in arguments
@@ -140,6 +167,7 @@ defmodule WebApp.Sessions.AgentTest do
        working_directory: context.root,
        executable: context.executable,
        profile: %{
+         id: 43,
          name: "Default",
          instructions: "",
          model: nil,
@@ -156,8 +184,18 @@ defmodule WebApp.Sessions.AgentTest do
 
   test "runs Pi without a Mix environment without changing the parent environment", context do
     original_mix_env = System.fetch_env("MIX_ENV")
+    original_id = System.get_env("PI_BOT_AGENT_ID")
     System.put_env("MIX_ENV", "prod")
-    on_exit(fn -> restore_mix_env(original_mix_env) end)
+    System.put_env("PI_BOT_AGENT_ID", "999")
+
+    on_exit(fn ->
+      restore_mix_env(original_mix_env)
+
+      if original_id,
+        do: System.put_env("PI_BOT_AGENT_ID", original_id),
+        else: System.delete_env("PI_BOT_AGENT_ID")
+    end)
+
     id = "test-#{System.unique_integer([:positive])}"
 
     start_supervised!(
@@ -172,6 +210,13 @@ defmodule WebApp.Sessions.AgentTest do
     assert :ok = Agent.await_ready(id)
     assert File.read!(Path.join(context.root, "mix_env")) == "unset"
     assert System.get_env("MIX_ENV") == "prod"
+
+    environment =
+      context.root |> Path.join("automationEnv.json") |> File.read!() |> Jason.decode!()
+
+    assert environment["PI_BOT_AGENT_ID"] == nil
+    assert environment["PI_BOT_API_URL"] == "http://127.0.0.1:45678"
+    assert System.get_env("PI_BOT_AGENT_ID") == "999"
   end
 
   test "discovers in order, keeps rejection nonfatal, and allows browser dialog responses",

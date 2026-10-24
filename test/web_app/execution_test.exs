@@ -10,12 +10,19 @@ defmodule WebApp.ExecutionTest do
     File.mkdir_p!(directory)
     old_path = System.get_env("PATH")
     old_storage = Application.get_env(:web_app, :automation_storage_path)
+    old_id = System.get_env("PI_BOT_AGENT_ID")
+    System.put_env("PI_BOT_AGENT_ID", "999")
     System.put_env("PATH", "#{directory}:#{old_path}")
     Application.put_env(:web_app, :automation_storage_path, Path.join(directory, "config"))
 
     on_exit(fn ->
       System.put_env("PATH", old_path)
       Application.put_env(:web_app, :automation_storage_path, old_storage)
+
+      if old_id,
+        do: System.put_env("PI_BOT_AGENT_ID", old_id),
+        else: System.delete_env("PI_BOT_AGENT_ID")
+
       File.rm_rf!(directory)
     end)
 
@@ -72,6 +79,8 @@ defmodule WebApp.ExecutionTest do
     args = Path.join(directory, "args")
     cwd = Path.join(directory, "cwd")
     pi_config = Path.join(directory, "pi-config")
+    pi_id = Path.join(directory, "piId")
+    pi_url = Path.join(directory, "piUrl")
     script_config = Path.join(directory, "script-config")
     marker = Path.join(directory, "post-marker")
 
@@ -84,7 +93,7 @@ defmodule WebApp.ExecutionTest do
     executable(
       directory,
       "pi",
-      "#!/bin/sh\nprintf '%s\\n' \"$@\" > #{args}\nprintf '%s' \"$PI_BOT_CONFIG\" > #{pi_config}\npwd > #{cwd}\nIFS= read -r line\nprintf '%s\\n' '{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"stopReason\":\"stop\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}}' '{\"type\":\"agent_settled\"}'\n"
+      "#!/bin/sh\nprintf '%s\\n' \"$@\" > #{args}\nprintf '%s' \"$PI_BOT_CONFIG\" > #{pi_config}\nprintf '%s' \"${PI_BOT_AGENT_ID-unset}\" > #{pi_id}\nprintf '%s' \"$PI_BOT_API_URL\" > #{pi_url}\npwd > #{cwd}\nIFS= read -r line\nprintf '%s\\n' '{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"stopReason\":\"stop\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}}' '{\"type\":\"agent_settled\"}'\n"
     )
 
     File.mkdir_p!(Path.join(directory, "scripts"))
@@ -106,6 +115,19 @@ defmodule WebApp.ExecutionTest do
     assert File.read!(args) =~ "--thinking\noff\n"
     assert File.read!(cwd) |> String.trim() == Path.join(directory, "config")
     assert File.read!(pi_config) == Path.join(directory, "config")
+    assert File.read!(pi_id) == "unset"
+
+    assert File.read!(pi_url) ==
+             WebApp.PiPackage.env() |> Map.new() |> Map.fetch!(~c"PI_BOT_API_URL") |> to_string()
+
+    assert File.read!(args) =~
+             "--extension\n#{Application.app_dir(:web_app, "priv/piAutomation/extensions/automations.ts")}\n"
+
+    assert File.read!(args) =~
+             "--skill\n#{Application.app_dir(:web_app, "priv/piAutomation/skills")}\n"
+
+    refute File.read!(args) =~ "--no-extensions"
+    refute File.read!(args) =~ "--no-skills"
     assert File.read!(script_config) == Path.join(directory, "config")
   end
 

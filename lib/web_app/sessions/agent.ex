@@ -52,7 +52,8 @@ defmodule WebApp.Sessions.Agent do
     stderr_path =
       Path.join(stderr_dir, ".stderr-#{options[:id]}-#{System.unique_integer([:positive])}")
 
-    port = open_port(executable, args, options[:working_directory], stderr_path)
+    port =
+      open_port(executable, args, options[:working_directory], stderr_path, options[:profile])
 
     state = %{
       id: options[:id],
@@ -237,7 +238,7 @@ defmodule WebApp.Sessions.Agent do
   end
 
   defp pi_args(options) do
-    ["--mode", "rpc", "--name", options[:name], "--approve"]
+    (["--mode", "rpc", "--name", options[:name], "--approve"] ++ WebApp.PiPackage.args())
     |> add_identity(options[:identity])
     |> add_model(WebApp.Settings.resolve(options[:profile] || %{}))
     |> add_profile(options[:profile])
@@ -262,7 +263,7 @@ defmodule WebApp.Sessions.Agent do
       else: args ++ ["--append-system-prompt", "Agent #{profile.name}:\n#{profile.instructions}"]
   end
 
-  defp open_port(executable, args, working_directory, stderr_path) do
+  defp open_port(executable, args, working_directory, stderr_path, profile) do
     shell = System.find_executable("sh") || raise "sh executable not found"
     script = ~S|stderr="$1"; shift; exec "$@" 2>"$stderr"|
     shell_args = ["-c", script, "pi-bot", stderr_path, executable | args]
@@ -273,7 +274,7 @@ defmodule WebApp.Sessions.Agent do
       :use_stdio,
       {:args, Enum.map(shell_args, &String.to_charlist/1)},
       {:cd, String.to_charlist(working_directory)},
-      {:env, [{~c"MIX_ENV", false}]}
+      {:env, [{~c"MIX_ENV", false} | WebApp.PiPackage.env(profile)]}
     ])
   end
 

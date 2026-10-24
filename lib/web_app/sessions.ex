@@ -1,7 +1,10 @@
 defmodule WebApp.Sessions do
   import Kernel, except: [apply: 2]
 
-  use Boundary, top_level?: true, deps: [WebApp.Data, WebApp.Agents, WebApp.Settings], exports: []
+  use Boundary,
+    top_level?: true,
+    deps: [WebApp.Data, WebApp.Agents, WebApp.Settings, WebApp.PiPackage],
+    exports: []
 
   alias WebApp.Sessions.{Agent, Catalog, Fanout, Registry, State, Store, Transcript}
 

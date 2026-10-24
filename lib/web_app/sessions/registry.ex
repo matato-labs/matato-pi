@@ -240,8 +240,8 @@ defmodule WebApp.Sessions.Registry do
 
   defp available_profile(metadata) do
     case Agents.get(metadata["agent_id"]) do
-      %{enabled: true, archived_at: nil} -> :ok
-      _profile -> {:error, "Agent is disabled, archived, or missing"}
+      %{archived_at: nil} -> :ok
+      _profile -> {:error, "Agent is archived or missing"}
     end
   end
 

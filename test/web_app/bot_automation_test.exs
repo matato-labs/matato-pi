@@ -10,7 +10,6 @@ defmodule WebApp.BotAutomationTest do
   setup do
     {:ok, bot} =
       Agents.create(%{
-        key: "automation-bot-#{System.unique_integer([:positive])}",
         name: "Automation bot",
         instructions: "Use bot instructions",
         model: "bot-provider/bot-model"
@@ -109,15 +108,12 @@ defmodule WebApp.BotAutomationTest do
     assert failed["status"] == "failed"
   end
 
-  test "does not run disabled or archived bots as free automations", %{bot: bot} do
+  test "does not run archived bots as free automations", %{bot: bot} do
     {:ok, automation} = Automations.create(attributes(%{agent_id: bot.id}))
-    {:ok, _bot} = Agents.update(bot, %{enabled: false})
+    {:ok, _bot} = Agents.archive(bot)
 
-    assert capture_log(fn -> Runner.run(automation) end) =~ "disabled, archived, or missing"
+    assert capture_log(fn -> Runner.run(automation) end) =~ "archived"
     assert Sessions.automation_runs(Sessions.list(), automation.job_name) == []
-
-    {:ok, _bot} = Agents.archive(Agents.get(bot.id))
-    assert capture_log(fn -> Runner.run(automation) end) =~ "disabled, archived, or missing"
   end
 
   defp attributes(overrides) do

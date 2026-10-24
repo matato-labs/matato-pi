@@ -49,7 +49,7 @@ defmodule WebApp.Sessions.Store do
 
       session ->
         session
-        |> Ecto.Changeset.cast(attributes, [:name, :pinned_at, :archived_at, :last_read_at])
+        |> Ecto.Changeset.cast(attributes, [:name, :pinned_at, :archived_at])
         |> Ecto.Changeset.validate_required([:name])
         |> Repo.update()
         |> result()
@@ -59,8 +59,6 @@ defmodule WebApp.Sessions.Store do
         end)
     end
   end
-
-  def mark_read(id), do: update_metadata(id, %{last_read_at: DateTime.utc_now()})
 
   def get(id), do: Repo.get(Session, id) |> to_metadata()
   def exists?, do: Repo.exists?(Session)
@@ -285,7 +283,6 @@ defmodule WebApp.Sessions.Store do
       "agent_id" => session.agent_id,
       "pinned_at" => iso8601(session.pinned_at),
       "archived_at" => iso8601(session.archived_at),
-      "last_read_at" => iso8601(session.last_read_at),
       "last_activity_at" => iso8601(session.last_activity_at),
       "created_at" => DateTime.to_iso8601(session.inserted_at),
       "updated_at" => DateTime.to_iso8601(session.updated_at)

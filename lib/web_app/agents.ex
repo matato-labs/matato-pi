@@ -25,7 +25,6 @@ defmodule WebApp.Agents do
   def archive(profile) do
     profile
     |> Ecto.Changeset.change(archived_at: DateTime.utc_now())
-    |> Ecto.Changeset.force_change(:enabled, false)
     |> Repo.update()
     |> broadcast()
   end

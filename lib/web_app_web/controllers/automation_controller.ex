@@ -59,11 +59,9 @@ defmodule WebAppWeb.AutomationController do
       :enabled,
       :schedule,
       :user_prompt,
-      :daily_session,
       :can_overlap,
       :model,
       :thinking_level,
-      :can_launch_sub_agents,
       :monitor,
       :use_skill
     ])

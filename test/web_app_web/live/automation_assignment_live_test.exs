@@ -8,8 +8,8 @@ defmodule WebAppWeb.AutomationAssignmentLiveTest do
 
   setup do
     suffix = System.unique_integer([:positive])
-    {:ok, agent} = Agents.create(%{name: "Owner #{suffix}", key: "owner-#{suffix}"})
-    {:ok, other} = Agents.create(%{name: "Other #{suffix}", key: "other-#{suffix}"})
+    {:ok, agent} = Agents.create(%{name: "Owner #{suffix}"})
+    {:ok, other} = Agents.create(%{name: "Other #{suffix}"})
 
     on_exit(fn ->
       Repo.delete!(agent)

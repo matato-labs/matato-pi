@@ -97,7 +97,7 @@ defmodule WebAppWeb.ConversationNavigation do
   end
 
   defp handle_event(event, %{"id" => id}, socket)
-       when event in ["pin_conversation", "archive_conversation", "read_conversation"] do
+       when event in ["pin_conversation", "archive_conversation"] do
     record = Sessions.get(id)
     now = DateTime.utc_now() |> DateTime.to_iso8601()
 
@@ -105,7 +105,6 @@ defmodule WebAppWeb.ConversationNavigation do
       case event do
         "pin_conversation" -> %{pinned_at: if(record["pinned_at"], do: nil, else: now)}
         "archive_conversation" -> %{archived_at: if(record["archived_at"], do: nil, else: now)}
-        "read_conversation" -> %{last_read_at: now}
       end
 
     case Sessions.update_metadata(id, attrs) do

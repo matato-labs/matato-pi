@@ -19,10 +19,6 @@
           >
             {profile.name}
             <span :if={profile.archived_at} class="block text-xs text-base-content/65">Archived</span>
-            <span
-              :if={!profile.enabled && !profile.archived_at}
-              class="block text-xs text-base-content/65"
-            >Disabled</span>
           </.link>
         </nav>
         <section :if={@form} aria-labelledby="agent-form-title">
@@ -37,13 +33,6 @@
             class="space-y-5"
           >
             <.input field={@form[:name]} label="Name" required />
-            <.input
-              field={@form[:key]}
-              label="Key"
-              placeholder="A unique lowercase key. It cannot be changed after creation."
-              required
-              readonly={@profile.id != nil}
-            />
             <.input field={@form[:instructions]} type="textarea" label="Instructions" rows="7" />
             <p :if={@profile.archived_at} id="agent-archived-state" class="text-sm text-warning">
               This agent is archived. Existing conversations are preserved.

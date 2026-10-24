@@ -21,7 +21,6 @@ defmodule WebApp.Sessions do
   defdelegate list_for_agent(agent_id), to: Store
   defdelegate list_for_agent(agent_id, options), to: Store
   defdelegate update_metadata(id, attrs), to: Store
-  defdelegate mark_read(id), to: Store
   defdelegate open(id), to: Registry
   defdelegate open(id, identity), to: Registry
   defdelegate stop(id), to: Registry

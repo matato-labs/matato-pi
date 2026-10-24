@@ -6,6 +6,7 @@ defmodule WebApp.Settings.Configuration do
   schema "settings" do
     field(:model, :string)
     field(:thinking_level, :string, default: "off")
+    timestamps(type: :utc_datetime_usec)
   end
 
   def changeset(configuration, attributes) do

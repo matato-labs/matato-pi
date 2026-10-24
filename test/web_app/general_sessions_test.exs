@@ -75,7 +75,6 @@ defmodule WebApp.Sessions.GeneralTest do
        context do
     {:ok, profile} =
       WebApp.Agents.create(%{
-        key: "runtime-#{System.unique_integer([:positive])}",
         name: "Runtime",
         model: "exact-provider/exact-model",
         instructions: "Follow this profile"

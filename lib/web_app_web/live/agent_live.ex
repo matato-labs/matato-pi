@@ -58,8 +58,6 @@ defmodule WebAppWeb.AgentLive do
 
     case Sessions.read_view(id) do
       {:ok, %{sequence: sequence, view: snapshot}} ->
-        Sessions.mark_read(id)
-
         {:noreply,
          socket
          |> assign(

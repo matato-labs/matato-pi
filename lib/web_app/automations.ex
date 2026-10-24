@@ -19,7 +19,6 @@ defmodule WebApp.Automations do
     :enabled,
     :schedule,
     :user_prompt,
-    :daily_session,
     :can_overlap,
     :model,
     :thinking_level,
@@ -32,10 +31,8 @@ defmodule WebApp.Automations do
     :enabled,
     :schedule,
     :user_prompt,
-    :daily_session,
     :model,
     :thinking_level,
-    can_launch_sub_agents: false,
     can_overlap: false,
     monitor: false,
     use_skill: false

@@ -40,7 +40,7 @@
               phx-click="start_general"
               disabled={
                 @selected_agent &&
-                  (!@selected_agent.enabled || @selected_agent.archived_at != nil)
+                  @selected_agent.archived_at != nil
               }
               class="btn btn-primary mb-6 w-full"
             ><.icon name="hero-plus" class="size-4" /> New conversation</button>

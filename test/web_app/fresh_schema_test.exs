@@ -33,7 +33,36 @@ defmodule WebApp.FreshSchemaTest do
       assert %WebApp.Settings.Configuration{thinking_level: "off", model: nil} =
                WebApp.Settings.get()
 
-      assert_raise Exqlite.Error, fn -> Repo.query!("INSERT INTO settings (id) VALUES (2)") end
+      configuration = WebApp.Settings.get()
+      assert %DateTime{} = configuration.inserted_at
+      assert configuration.updated_at == configuration.inserted_at
+
+      earlier = ~U[2000-01-01 00:00:00.000000Z]
+
+      Repo.update_all(WebApp.Settings.Configuration,
+        set: [inserted_at: earlier, updated_at: earlier]
+      )
+
+      assert {:ok, updated} = WebApp.Settings.update(%{model: "audit-model"})
+      assert updated.inserted_at == earlier
+      assert DateTime.compare(updated.updated_at, earlier) == :gt
+      assert WebApp.Settings.get().updated_at == updated.updated_at
+
+      assert_raise Exqlite.Error, fn ->
+        Repo.query!(
+          "INSERT INTO settings (id, inserted_at, updated_at) VALUES (2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+      end
+
+      for table <- ~w(settings agents remote_sessions automations) do
+        columns = Repo.query!("PRAGMA table_info(#{table})").rows
+
+        for field <- ~w(inserted_at updated_at) do
+          assert Enum.any?(columns, fn column ->
+                   Enum.at(column, 1) == field and Enum.at(column, 3) == 1
+                 end)
+        end
+      end
 
       for table <- ~w(settings agents) do
         columns = Repo.query!("PRAGMA table_info(#{table})").rows |> Enum.map(&Enum.at(&1, 1))
@@ -42,10 +71,27 @@ defmodule WebApp.FreshSchemaTest do
         assert "thinking_level" in columns
       end
 
+      agent_columns =
+        Repo.query!("PRAGMA table_info(agents)").rows |> Enum.map(&Enum.at(&1, 1))
+
+      refute "key" in agent_columns
+      refute "enabled" in agent_columns
+      assert "avatar_ref" in agent_columns
+      assert "archived_at" in agent_columns
+
       assert "agents" in tables
       assert "automations" in tables
       assert "remote_sessions" in tables
       for table <- ~w(bots messages tasks runs channel_settings), do: refute(table in tables)
+
+      automation_columns =
+        Repo.query!("PRAGMA table_info(automations)").rows |> Enum.map(&Enum.at(&1, 1))
+
+      for field <- [:daily_session, :can_launch_sub_agents] do
+        refute Atom.to_string(field) in automation_columns
+        refute field in WebApp.Automations.Record.__schema__(:fields)
+        refute Map.has_key?(WebApp.Automations.__struct__(), field)
+      end
 
       assert [[_, _, "agents", "agent_id", "id", _, "RESTRICT", _]] =
                Repo.query!("PRAGMA foreign_key_list(automations)").rows
@@ -55,16 +101,18 @@ defmodule WebApp.FreshSchemaTest do
 
       refute "project_path" in columns
       refute "relative_project" in columns
+      refute "last_read_at" in columns
+      refute :last_read_at in WebApp.Sessions.Session.__schema__(:fields)
       refute :project_path in WebApp.Sessions.Session.__schema__(:fields)
       refute :relative_project in WebApp.Sessions.Session.__schema__(:fields)
 
       seeds = Application.app_dir(:web_app, "priv/repo/seeds.exs")
       Code.eval_file(seeds)
       assert [specialist, support] = Agents.list()
-      assert specialist.key == "specialist"
-      assert support.key == "support"
+      assert specialist.name == "Specialist"
+      assert support.name == "Support"
       assert is_nil(support.model)
-      {:ok, support} = Agents.update(support, %{name: "Operator edit", instructions: "Keep this"})
+      {:ok, support} = Agents.update(support, %{instructions: "Keep this"})
       Code.eval_file(seeds)
       assert Agents.get(support.id).instructions == "Keep this"
       assert length(Agents.list()) == 2

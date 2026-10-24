@@ -76,7 +76,7 @@ defmodule WebApp.SettingsTest do
     old_path = System.fetch_env!("PATH")
     System.put_env("PATH", "#{root}:#{old_path}")
     before_ids = MapSet.new(Sessions.list(), & &1["id"])
-    {:ok, bot} = Agents.create(%{key: "defaults-bot", name: "Defaults bot"})
+    {:ok, bot} = Agents.create(%{name: "Defaults bot"})
 
     {:ok, automation} =
       Automations.create(%{

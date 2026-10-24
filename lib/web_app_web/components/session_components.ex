@@ -62,8 +62,7 @@ defmodule WebAppWeb.SessionComponents do
             aria-label="New session"
             disabled={
               @agent_navigation && @agent_navigation.selected_agent &&
-                (!@agent_navigation.selected_agent.enabled ||
-                   @agent_navigation.selected_agent.archived_at != nil)
+                @agent_navigation.selected_agent.archived_at != nil
             }
             class="rounded-md p-1 text-base-content/45 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
           ><.icon name="hero-plus" class="size-4" /></button>

@@ -76,7 +76,6 @@ defmodule WebApp.Sessions.RegistrationTest do
   test "canonical aliases cannot overwrite agent-linked session mappings", context do
     {:ok, profile} =
       WebApp.Agents.create(%{
-        key: "registration-#{System.unique_integer([:positive])}",
         name: "Registered"
       })
 

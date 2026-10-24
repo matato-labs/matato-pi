@@ -12,7 +12,6 @@ defmodule WebApp.Sessions.Session do
     field(:agent_id, :integer)
     field(:pinned_at, :utc_datetime_usec)
     field(:archived_at, :utc_datetime_usec)
-    field(:last_read_at, :utc_datetime_usec)
     field(:last_activity_at, :utc_datetime_usec)
     timestamps(type: :utc_datetime)
   end
@@ -29,7 +28,6 @@ defmodule WebApp.Sessions.Session do
       :agent_id,
       :pinned_at,
       :archived_at,
-      :last_read_at,
       :last_activity_at
     ])
     |> validate_required([:id, :name, :source, :status])

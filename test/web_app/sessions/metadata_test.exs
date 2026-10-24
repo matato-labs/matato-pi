@@ -6,7 +6,7 @@ defmodule WebApp.Sessions.MetadataTest do
 
   setup do
     {:ok, agent} =
-      Agents.create(%{key: "metadata-#{System.unique_integer([:positive])}", name: "Metadata"})
+      Agents.create(%{name: "Metadata #{System.unique_integer([:positive])}"})
 
     ids = for _ <- 1..4, do: Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
 
@@ -61,9 +61,6 @@ defmodule WebApp.Sessions.MetadataTest do
     end
 
     assert Enum.map(Sessions.list_for_agent(agent.id), & &1["id"]) == [a, c, b]
-    assert {:ok, read} = Sessions.mark_read(a)
-    assert read["last_read_at"]
-    assert read["last_activity_at"] == before["last_activity_at"]
     assert {:ok, _session} = Sessions.update_metadata(a, %{archived_at: DateTime.utc_now()})
     assert Enum.map(Sessions.list_for_agent(agent.id), & &1["id"]) == [c, b]
     assert [%{"id" => ^a}] = Sessions.list_for_agent(agent.id, archived: true)
@@ -115,9 +112,15 @@ defmodule WebApp.Sessions.MetadataTest do
     assert Sessions.get(id) == before
   end
 
-  test "disabled agents cannot create or restart workers", %{agent: agent, ids: [id | _]} do
+  test "archived agents cannot create or restart workers and retain history", %{
+    agent: agent,
+    ids: [id | _]
+  } do
+    before = Sessions.get(id)
     {:ok, _agent} = Agents.archive(agent)
     assert {:error, _reason} = Sessions.create_general(%{agent_id: agent.id})
     assert {:error, _reason} = Sessions.open(id)
+    assert Sessions.get(id) == before
+    assert Enum.any?(Sessions.list_for_agent(agent.id), &(&1["id"] == id))
   end
 end

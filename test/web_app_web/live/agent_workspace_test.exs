@@ -8,8 +8,8 @@ defmodule WebAppWeb.AgentWorkspaceTest do
 
   setup do
     suffix = System.unique_integer([:positive])
-    {:ok, agent} = Agents.create(%{name: "Support #{suffix}", key: "support-#{suffix}"})
-    {:ok, other} = Agents.create(%{name: "Specialist #{suffix}", key: "specialist-#{suffix}"})
+    {:ok, agent} = Agents.create(%{name: "Support #{suffix}"})
+    {:ok, other} = Agents.create(%{name: "Specialist #{suffix}"})
 
     on_exit(fn ->
       Repo.delete!(agent)
@@ -20,48 +20,51 @@ defmodule WebAppWeb.AgentWorkspaceTest do
   end
 
   test "creates, validates, edits and archives an agent", %{conn: conn} do
-    key = "new-#{System.unique_integer([:positive])}"
+    name = "New#{System.unique_integer([:positive])}"
     {:ok, view, _} = live(conn, "/agents/new")
 
     view
-    |> form("#agent-form", profile: %{name: "New", key: "invalid key"})
+    |> form("#agent-form", profile: %{name: "  "})
     |> render_submit()
 
-    assert has_element?(view, "#agent-form [name='profile[key]'][placeholder]")
+    assert has_element?(view, "#agent-form .text-error")
+    assert has_element?(view, "#agent-form [name='profile[name]'][required]")
+    assert has_element?(view, "#agent-form textarea[name='profile[instructions]']")
 
-    for field <- ~w(avatar_ref provider model thinking_level enabled) do
+    for field <- ~w(key avatar_ref provider model thinking_level enabled) do
       refute has_element?(view, "#agent-form [name='profile[#{field}]']")
     end
 
-    refute Enum.any?(Agents.list(), &(&1.key == key))
+    refute Enum.any?(Agents.list(), &(&1.name == name))
 
     view
     |> form("#agent-form",
       profile: %{
-        name: "New",
-        key: key,
+        name: " #{name} ",
         instructions: "Help carefully"
       }
     )
     |> render_submit()
 
-    profile = Enum.find(Agents.list(), &(&1.key == key))
+    profile = Enum.find(Agents.list(), &(&1.name == name))
     on_exit(fn -> Repo.delete!(profile) end)
     assert_redirect(view, "/?agent=#{profile.id}")
     assert profile.instructions == "Help carefully"
     assert is_nil(profile.thinking_level)
-    assert profile.enabled
+    assert is_nil(profile.archived_at)
     assert is_nil(profile.model)
     assert is_nil(profile.avatar_ref)
     {:ok, workspace, _} = live(conn, "/?agent=#{profile.id}")
     assert has_element?(workspace, "#select-agent-#{profile.id}", "NE")
 
     {:ok, edit, _} = live(conn, "/agents/#{profile.id}/edit")
-    assert has_element?(edit, "#agent-form [name='profile[key]'][readonly]")
+    refute has_element?(edit, "#agent-form [name='profile[key]']")
+    refute has_element?(edit, "#agent-form [name='profile[enabled]']")
+    assert has_element?(edit, "#agent-form [name='profile[name]']:not([readonly])")
     refute has_element?(edit, "#agent-form [name*='project']")
     edit |> form("#agent-form", profile: %{name: "Renamed Agent Extra"}) |> render_submit()
     assert Agents.get(profile.id).name == "Renamed Agent Extra"
-    assert Agents.get(profile.id).enabled
+    assert is_nil(Agents.get(profile.id).archived_at)
 
     {:ok, renamed, _} = live(conn, "/?agent=#{profile.id}")
     assert has_element?(renamed, "#select-agent-#{profile.id}", "RA")
@@ -136,6 +139,7 @@ defmodule WebAppWeb.AgentWorkspaceTest do
 
   test "offline render derives its agent and never starts Pi", %{conn: conn, agent: agent} do
     id = record(agent.id, "Offline conversation")
+    before = Sessions.get(id)
     root = Path.join(System.tmp_dir!(), "pi-render-#{System.unique_integer([:positive])}")
     File.mkdir_p!(root)
     marker = Path.join(root, "launched")
@@ -162,7 +166,7 @@ defmodule WebAppWeb.AgentWorkspaceTest do
     assert has_element?(view, "#resume-button")
     refute has_element?(view, "#model-select")
     refute File.exists?(marker)
-    assert Sessions.get(id)["last_read_at"]
+    assert Sessions.get(id) == before
   end
 
   defp record(agent_id, name) do

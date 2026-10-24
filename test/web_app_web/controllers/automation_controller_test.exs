@@ -14,21 +14,21 @@ defmodule WebAppWeb.AutomationControllerTest do
         "enabled" => true,
         "schedule" => "0 9 * * *",
         "user_prompt" => "Review open work.",
-        "daily_session" => false,
         "can_overlap" => false,
         "model" => "model",
         "thinking_level" => "low",
-        "can_launch_sub_agents" => false,
         "use_skill" => false
       })
 
     automation = json_response(conn, 201)["automation"]
     assert %{"monitor" => false} = automation
     refute Map.has_key?(automation, "bot_id")
+    refute Map.has_key?(automation, "daily_session")
+    refute Map.has_key?(automation, "can_launch_sub_agents")
   end
 
   test "creates, reads, updates, and deletes automations", %{conn: conn} do
-    {:ok, bot} = WebApp.Agents.create(%{key: "api-bot", name: "API bot"})
+    {:ok, bot} = WebApp.Agents.create(%{name: "API bot"})
     on_exit(fn -> WebApp.Data.Repo.delete!(bot) end)
     bot_id = bot.id
 
@@ -38,11 +38,9 @@ defmodule WebAppWeb.AutomationControllerTest do
       "enabled" => true,
       "schedule" => "0 9 * * *",
       "user_prompt" => "Review open work.",
-      "daily_session" => false,
       "can_overlap" => true,
       "model" => "model",
       "thinking_level" => "low",
-      "can_launch_sub_agents" => false,
       "monitor" => true,
       "use_skill" => true
     }

@@ -6,28 +6,27 @@ defmodule WebApp.Repo.Migrations.CreatePersistenceTables do
       add(:id, :integer, primary_key: true, check: %{name: "settings_singleton", expr: "id = 1"})
       add(:model, :string)
       add(:thinking_level, :string, null: false, default: "off")
+      timestamps(type: :utc_datetime_usec)
     end
 
-    execute("INSERT INTO settings (id) VALUES (1)", "DELETE FROM settings WHERE id = 1")
+    execute(
+      "INSERT INTO settings (id, inserted_at, updated_at) VALUES (1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+      "DELETE FROM settings WHERE id = 1"
+    )
 
     create table(:agents) do
-      add(:key, :string, null: false)
       add(:name, :string, null: false)
       add(:avatar_ref, :string)
       add(:instructions, :text, null: false, default: "")
       add(:model, :string)
       add(:thinking_level, :string)
-      add(:enabled, :boolean, null: false, default: true)
-
-      add(:archived_at, :utc_datetime_usec,
-        check: %{name: "agents_archived_disabled", expr: "archived_at IS NULL OR enabled = 0"}
-      )
+      add(:archived_at, :utc_datetime_usec)
 
       timestamps(type: :utc_datetime_usec)
     end
 
-    create(unique_index(:agents, [:key]))
-    create(index(:agents, [:archived_at, :enabled, :name, :id]))
+    create(unique_index(:agents, [:name]))
+    create(index(:agents, [:archived_at, :name, :id]))
 
     create table(:remote_sessions, primary_key: false) do
       add(:id, :string, primary_key: true)
@@ -37,7 +36,6 @@ defmodule WebApp.Repo.Migrations.CreatePersistenceTables do
       add(:agent_id, references(:agents, on_delete: :restrict))
       add(:pinned_at, :utc_datetime_usec)
       add(:archived_at, :utc_datetime_usec)
-      add(:last_read_at, :utc_datetime_usec)
       add(:last_activity_at, :utc_datetime_usec)
       add(:source, :string, null: false, default: "web")
       add(:status, :string, null: false)
@@ -58,10 +56,8 @@ defmodule WebApp.Repo.Migrations.CreatePersistenceTables do
       add(:use_skill, :boolean, null: false, default: false)
       add(:can_overlap, :boolean, null: false, default: false)
       add(:monitor, :boolean, null: false, default: false)
-      add(:daily_session, :boolean, null: false, default: false)
       add(:model, :string)
       add(:thinking_level, :string)
-      add(:can_launch_sub_agents, :boolean, null: false, default: false)
       timestamps(type: :utc_datetime)
     end
 

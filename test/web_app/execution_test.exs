@@ -116,11 +116,7 @@ defmodule WebApp.ExecutionTest do
     assert File.read!(pi_config) == Path.join(directory, "config")
     assert File.read!(pi_id) == "unset"
 
-    assert File.read!(args) =~
-             "--extension\n#{Path.expand("pi-package/extensions/automations.ts")}\n"
-
-    assert File.read!(args) =~
-             "--skill\n#{Path.expand("pi-package/skills")}\n"
+    assert File.read!(args) =~ "--extension\n#{Path.expand("pi-package")}\n"
 
     refute File.read!(args) =~ "--no-extensions"
     refute File.read!(args) =~ "--no-skills"

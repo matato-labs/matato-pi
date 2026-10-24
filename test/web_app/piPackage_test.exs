@@ -8,12 +8,7 @@ defmodule WebApp.PiPackageTest do
     on_exit(fn -> Application.put_env(:web_app, :pi_package_root, old_config) end)
     Application.put_env(:web_app, :pi_package_root, "/unused")
 
-    assert PiPackage.args() == [
-             "--extension",
-             Path.expand("pi-package/extensions/automations.ts"),
-             "--skill",
-             Path.expand("pi-package/skills")
-           ]
+    assert PiPackage.args() == ["--extension", Path.expand("pi-package")]
   end
 
   test "child context carries a profile ID only when associated and resources exist" do

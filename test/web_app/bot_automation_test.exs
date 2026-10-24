@@ -92,8 +92,7 @@ defmodule WebApp.BotAutomationTest do
     assert ["--model", "bot-provider/bot-model"] in Enum.chunk_every(args, 2, 1, :discard)
     refute "automation-model" in args
     assert "Agent Automation bot:\nUse bot instructions" in args
-    assert "--extension" in args
-    assert "--skill" in args
+    assert ["--extension", Path.expand("pi-package")] in Enum.chunk_every(args, 2, 1, :discard)
     refute "--session" in args
     context = Path.join(root, "context.json") |> File.read!() |> Jason.decode!()
     assert context["profile"] == to_string(bot.id)

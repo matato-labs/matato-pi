@@ -89,12 +89,7 @@ defmodule WebApp.Sessions.AgentTest do
       refute flag in arguments
     end
 
-    assert [
-             "--extension",
-             Path.expand("pi-package/extensions/automations.ts")
-           ] in Enum.chunk_every(arguments, 2, 1, :discard)
-
-    assert ["--skill", Path.expand("pi-package/skills")] in Enum.chunk_every(
+    assert ["--extension", Path.expand("pi-package")] in Enum.chunk_every(
              arguments,
              2,
              1,

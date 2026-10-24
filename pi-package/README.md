@@ -17,9 +17,10 @@ numeric `PI_BOT_AGENT_ID` if intentionally acting for a known profile.
 Without `PI_BOT_AGENT_ID`, `target: "current"` fails clearly; standalone jobs
 remain available. Do not infer IDs from names or conversation IDs.
 
-The server automatically supplies the extension with `--extension` and the skill
-with `--skill` to both conversation and standalone automation Pi children. It
-keeps normal installed resources enabled; no installation/settings mutation is
+The server automatically supplies the package directory with `--extension` to
+both conversation and standalone automation Pi children. Pi loads the resources
+declared in `package.json`, so adding resources needs no Elixir changes. It keeps
+normal installed resources enabled; no installation/settings mutation is
 needed for server children. Resources live in the root-level `pi-package` folder.
 The server resolves this folder relative to its source checkout, independently
 of `PI_BOT_PACKAGE_ROOT` (the automation skill-hook lookup setting). It is not

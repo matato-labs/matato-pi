@@ -5,12 +5,7 @@ defmodule WebApp.PiPackage do
   def args do
     root = Path.expand("../../pi-package", __DIR__)
 
-    [
-      "--extension",
-      Path.join(root, "extensions/automations.ts"),
-      "--skill",
-      Path.join(root, "skills")
-    ]
+    ["--extension", root]
   end
 
   def env(profile \\ nil) do

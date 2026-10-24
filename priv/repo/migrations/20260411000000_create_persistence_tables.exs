@@ -4,7 +4,6 @@ defmodule WebApp.Repo.Migrations.CreatePersistenceTables do
   def change do
     create table(:settings, primary_key: false) do
       add(:id, :integer, primary_key: true, check: %{name: "settings_singleton", expr: "id = 1"})
-      add(:provider, :string)
       add(:model, :string)
       add(:thinking_level, :string, null: false, default: "off")
     end
@@ -16,7 +15,6 @@ defmodule WebApp.Repo.Migrations.CreatePersistenceTables do
       add(:name, :string, null: false)
       add(:avatar_ref, :string)
       add(:instructions, :text, null: false, default: "")
-      add(:provider, :string)
       add(:model, :string)
       add(:thinking_level, :string)
       add(:enabled, :boolean, null: false, default: true)

@@ -113,7 +113,6 @@ defmodule WebApp.Execution do
     settings = WebApp.Settings.resolve(options)
 
     ["--mode", "rpc", "--name", options.name, "--approve"] ++
-      optional_arg("--provider", settings.provider) ++
       optional_arg("--model", settings.model) ++
       optional_arg("--thinking", settings.thinking_level) ++
       optional_arg("--skill", skill_path) ++ Map.get(options, :session_args, [])

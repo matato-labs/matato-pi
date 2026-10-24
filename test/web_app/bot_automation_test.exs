@@ -13,8 +13,7 @@ defmodule WebApp.BotAutomationTest do
         key: "automation-bot-#{System.unique_integer([:positive])}",
         name: "Automation bot",
         instructions: "Use bot instructions",
-        provider: "bot-provider",
-        model: "bot-model"
+        model: "bot-provider/bot-model"
       })
 
     on_exit(fn ->
@@ -88,8 +87,8 @@ defmodule WebApp.BotAutomationTest do
              command_path |> File.read!() |> Jason.decode!()
 
     args = args_path |> File.read!() |> Jason.decode!()
-    assert "bot-provider" in args
-    assert "bot-model" in args
+    refute "--provider" in args
+    assert ["--model", "bot-provider/bot-model"] in Enum.chunk_every(args, 2, 1, :discard)
     refute "automation-model" in args
     assert "Agent Automation bot:\nUse bot instructions" in args
 

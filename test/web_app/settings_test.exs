@@ -5,47 +5,47 @@ defmodule WebApp.SettingsTest do
   alias WebApp.Data.Repo
 
   setup do
-    previous = Settings.get() |> Map.take([:provider, :model, :thinking_level])
+    previous = Settings.get() |> Map.take([:model, :thinking_level])
     on_exit(fn -> Settings.update(previous) end)
     :ok
   end
 
-  test "persists one configuration and validates model pairs and thinking levels" do
+  test "persists and normalizes model-only configuration and validates thinking levels" do
     assert {:ok, configuration} =
-             Settings.update(%{provider: " example ", model: " model ", thinking_level: "high"})
+             Settings.update(%{model: " example/model ", thinking_level: "high"})
 
     assert configuration.id == 1
-    assert Settings.get().provider == "example"
-    assert Settings.get().model == "model"
+    assert Settings.get().model == "example/model"
     assert Settings.get().thinking_level == "high"
 
     assert {:error, changeset} = Settings.update(%{thinking_level: "invalid"})
     assert changeset.errors[:thinking_level]
     assert Settings.get().thinking_level == "high"
 
-    assert {:error, changeset} = Settings.update(%{provider: ""})
+    assert {:error, changeset} = Settings.update(%{model: String.duplicate("x", 241)})
     assert changeset.errors[:model]
+    assert Settings.get().model == "example/model"
 
-    assert {:ok, cleared} = Settings.update(%{provider: " ", model: ""})
-    assert is_nil(cleared.provider)
+    assert {:ok, cleared} = Settings.update(%{model: "  "})
     assert is_nil(cleared.model)
   end
 
   test "resolves defaults without overriding explicit values" do
     Settings.update(%{
-      provider: "default-provider",
       model: "default-model",
       thinking_level: "high"
     })
 
-    assert %{provider: "default-provider", model: "default-model", thinking_level: "high"} =
-             Settings.resolve()
+    assert Settings.resolve() == %{model: "default-model", thinking_level: "high"}
 
-    assert %{provider: "other", model: "other-model", thinking_level: "off"} =
-             Settings.resolve(%{provider: "other", model: "other-model", thinking_level: "off"})
+    assert Settings.resolve(%{model: "other-model", thinking_level: "off"}) ==
+             %{model: "other-model", thinking_level: "off"}
 
-    assert %{provider: nil, model: "provider/automation-model", thinking_level: "high"} =
-             Settings.resolve(%{model: "provider/automation-model"})
+    assert Settings.resolve(%{model: "provider/automation-model"}) ==
+             %{model: "provider/automation-model", thinking_level: "high"}
+
+    assert Settings.resolve(%{model: nil, thinking_level: nil}) ==
+             %{model: "default-model", thinking_level: "high"}
   end
 
   test "new bot sessions, general sessions, and free automations use project defaults" do
@@ -99,7 +99,7 @@ defmodule WebApp.SettingsTest do
     assert is_nil(bot.thinking_level)
     assert is_nil(automation.model)
     assert is_nil(automation.thinking_level)
-    Settings.update(%{provider: "global-provider", model: "global-model", thinking_level: "high"})
+    Settings.update(%{model: "global-model", thinking_level: "high"})
 
     assert {:ok, _id} = Sessions.create_general()
     assert_defaults(args_path, "global-model")
@@ -108,6 +108,15 @@ defmodule WebApp.SettingsTest do
     assert {:ok, _response} = Execution.run(%{name: "defaults-job", prompt: "Review"}, {nil, nil})
     assert_defaults(args_path, "global-model")
 
+    assert {:ok, _response} =
+             Execution.run(
+               %{name: "defaults-job", prompt: "Review", model: "provider/automation-model"},
+               {nil, nil}
+             )
+
+    assert_defaults(args_path, "provider/automation-model")
+    assert Settings.get().model == "global-model"
+
     Settings.update(%{model: "updated-model"})
     assert {:ok, _id} = Sessions.create_general(%{agent_id: bot.id})
     assert_defaults(args_path, "updated-model")
@@ -115,7 +124,7 @@ defmodule WebApp.SettingsTest do
 
   defp assert_defaults(path, model) do
     args = path |> File.read!() |> Jason.decode!()
-    assert ["--provider", "global-provider"] in Enum.chunk_every(args, 2, 1, :discard)
+    refute "--provider" in args
     assert ["--model", model] in Enum.chunk_every(args, 2, 1, :discard)
     assert ["--thinking", "high"] in Enum.chunk_every(args, 2, 1, :discard)
   end

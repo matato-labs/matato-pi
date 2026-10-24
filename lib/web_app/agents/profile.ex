@@ -7,7 +7,6 @@ defmodule WebApp.Agents.Profile do
     field(:name, :string)
     field(:avatar_ref, :string)
     field(:instructions, :string, default: "")
-    field(:provider, :string)
     field(:model, :string)
     field(:thinking_level, :string)
     field(:enabled, :boolean, default: true)
@@ -22,7 +21,6 @@ defmodule WebApp.Agents.Profile do
       :name,
       :avatar_ref,
       :instructions,
-      :provider,
       :model,
       :thinking_level,
       :enabled
@@ -36,12 +34,10 @@ defmodule WebApp.Agents.Profile do
     |> validate_format(:avatar_ref, ~r/\A[\p{L}\p{N}]+\z/u,
       message: "use up to three letters or numbers for avatar initials"
     )
-    |> validate_length(:provider, max: 240)
     |> validate_length(:model, max: 240)
     |> validate_format(:key, ~r/\A[a-z][a-z0-9-]*\z/)
     |> validate_inclusion(:thinking_level, ~w(off minimal low medium high xhigh max))
     |> validate_length(:instructions, max: 65_536, count: :bytes)
-    |> validate_model_pair()
     |> immutable_key(profile)
     |> validate_archive(profile)
     |> check_constraint(:enabled,
@@ -52,7 +48,7 @@ defmodule WebApp.Agents.Profile do
   end
 
   defp normalize_text(changeset) do
-    Enum.reduce([:key, :name, :avatar_ref, :provider, :model], changeset, fn field, changeset ->
+    Enum.reduce([:key, :name, :avatar_ref, :model], changeset, fn field, changeset ->
       update_change(changeset, field, fn
         nil -> nil
         value -> if String.trim(value) == "", do: nil, else: String.trim(value)
@@ -72,12 +68,6 @@ defmodule WebApp.Agents.Profile do
     if is_nil(get_field(changeset, :instructions)),
       do: put_change(changeset, :instructions, ""),
       else: changeset
-  end
-
-  defp validate_model_pair(changeset) do
-    if is_nil(get_field(changeset, :provider)) == is_nil(get_field(changeset, :model)),
-      do: changeset,
-      else: add_error(changeset, :model, "provider and model must both be set or both be blank")
   end
 
   defp immutable_key(changeset, %{id: nil}), do: changeset

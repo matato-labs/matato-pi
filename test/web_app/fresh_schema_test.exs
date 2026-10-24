@@ -30,10 +30,17 @@ defmodule WebApp.FreshSchemaTest do
 
       assert "settings" in tables
 
-      assert %WebApp.Settings.Configuration{thinking_level: "off", model: nil, provider: nil} =
+      assert %WebApp.Settings.Configuration{thinking_level: "off", model: nil} =
                WebApp.Settings.get()
 
       assert_raise Exqlite.Error, fn -> Repo.query!("INSERT INTO settings (id) VALUES (2)") end
+
+      for table <- ~w(settings agents) do
+        columns = Repo.query!("PRAGMA table_info(#{table})").rows |> Enum.map(&Enum.at(&1, 1))
+        refute "provider" in columns
+        assert "model" in columns
+        assert "thinking_level" in columns
+      end
 
       assert "agents" in tables
       assert "automations" in tables
@@ -56,7 +63,7 @@ defmodule WebApp.FreshSchemaTest do
       assert [specialist, support] = Agents.list()
       assert specialist.key == "specialist"
       assert support.key == "support"
-      assert is_nil(support.provider) and is_nil(support.model)
+      assert is_nil(support.model)
       {:ok, support} = Agents.update(support, %{name: "Operator edit", instructions: "Keep this"})
       Code.eval_file(seeds)
       assert Agents.get(support.id).instructions == "Keep this"

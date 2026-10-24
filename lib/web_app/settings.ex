@@ -16,7 +16,6 @@ defmodule WebApp.Settings do
     model = Map.get(overrides, :model)
 
     %{
-      provider: if(model, do: Map.get(overrides, :provider), else: defaults.provider),
       model: model || defaults.model,
       thinking_level: Map.get(overrides, :thinking_level) || defaults.thinking_level
     }

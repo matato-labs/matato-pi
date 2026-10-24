@@ -51,7 +51,6 @@ defmodule WebAppWeb.AgentWorkspaceTest do
     assert profile.instructions == "Help carefully"
     assert is_nil(profile.thinking_level)
     assert profile.enabled
-    assert is_nil(profile.provider)
     assert is_nil(profile.model)
     assert is_nil(profile.avatar_ref)
     {:ok, workspace, _} = live(conn, "/?agent=#{profile.id}")

@@ -250,7 +250,6 @@ defmodule WebApp.Sessions.Agent do
   defp add_identity(args, identity), do: args ++ ["--append-system-prompt", identity]
 
   defp add_model(args, settings) do
-    args = if settings.provider, do: args ++ ["--provider", settings.provider], else: args
     args = if settings.model, do: args ++ ["--model", settings.model], else: args
     args ++ ["--thinking", settings.thinking_level]
   end

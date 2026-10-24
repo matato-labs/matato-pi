@@ -6,9 +6,9 @@ defmodule WebAppWeb.SettingsLiveTest do
 
   setup do
     configuration = Settings.get()
-    attrs = Map.take(configuration, [:provider, :model, :thinking_level])
+    attrs = Map.take(configuration, [:model, :thinking_level])
     on_exit(fn -> Settings.update(attrs) end)
-    {:ok, _} = Settings.update(%{provider: nil, model: nil, thinking_level: "off"})
+    {:ok, _} = Settings.update(%{model: nil, thinking_level: "off"})
     :ok
   end
 
@@ -22,47 +22,48 @@ defmodule WebAppWeb.SettingsLiveTest do
 
     refute has_element?(view, "#project-defaults-help")
     refute has_element?(view, "#project-settings h1")
-    assert has_element?(view, "#project-settings-form [name='configuration[provider]']")
+    refute has_element?(view, "#project-settings-form [name='configuration[provider]']")
     assert has_element?(view, "#project-settings-form [name='configuration[model]']")
     assert has_element?(view, "#project-settings-form option[value='off'][selected]")
 
     view
     |> form("#project-settings-form",
-      configuration: %{provider: "anthropic", model: "claude-sonnet-4-6", thinking_level: "high"}
+      configuration: %{model: "anthropic/claude-sonnet-4-6", thinking_level: "high"}
     )
     |> render_submit()
 
-    assert %{provider: "anthropic", model: "claude-sonnet-4-6", thinking_level: "high"} =
+    assert %{model: "anthropic/claude-sonnet-4-6", thinking_level: "high"} =
              Settings.get()
 
     assert has_element?(view, "#flash-info", "Project defaults saved")
     {:ok, refreshed, _} = live(conn, "/settings")
-    assert has_element?(refreshed, "#project-settings-form [value='claude-sonnet-4-6']")
+    assert has_element?(refreshed, "#project-settings-form [value='anthropic/claude-sonnet-4-6']")
 
     refreshed
     |> form("#project-settings-form",
-      configuration: %{provider: "", model: "", thinking_level: "off"}
+      configuration: %{model: "", thinking_level: "off"}
     )
     |> render_submit()
 
-    assert %{provider: nil, model: nil, thinking_level: "off"} = Settings.get()
+    assert %{model: nil, thinking_level: "off"} = Settings.get()
   end
 
-  test "shows invalid model pair without changing saved defaults", %{conn: conn} do
+  test "shows invalid model without changing saved defaults", %{conn: conn} do
     {:ok, view, _} = live(conn, "/settings")
+    invalid_model = String.duplicate("m", 241)
 
     view
-    |> form("#project-settings-form", configuration: %{provider: "anthropic", model: ""})
+    |> form("#project-settings-form", configuration: %{model: invalid_model})
     |> render_change()
 
     assert has_element?(view, "#project-settings-form .text-error")
 
     view
-    |> form("#project-settings-form", configuration: %{provider: "anthropic", model: ""})
+    |> form("#project-settings-form", configuration: %{model: invalid_model})
     |> render_submit()
 
     assert has_element?(view, "#project-settings-form .text-error")
-    assert %{provider: nil, model: nil, thinking_level: "off"} = Settings.get()
+    assert %{model: nil, thinking_level: "off"} = Settings.get()
     refute has_element?(view, "#flash-info")
   end
 end

@@ -111,8 +111,7 @@ defmodule WebApp.Sessions.AgentTest do
        profile: %{
          name: "Support",
          instructions: "/etc/passwd",
-         provider: "test-provider",
-         model: "test-model",
+         model: "test-provider/test-model",
          thinking_level: "high"
        }}
     )
@@ -120,10 +119,9 @@ defmodule WebApp.Sessions.AgentTest do
     assert :ok = Agent.await_ready(id)
     arguments = context.root |> Path.join("arguments.json") |> File.read!() |> Jason.decode!()
 
-    assert Enum.chunk_every(arguments, 2, 1, :discard)
-           |> Enum.member?(["--provider", "test-provider"])
+    refute "--provider" in arguments
 
-    assert Enum.chunk_every(arguments, 2, 1, :discard) |> Enum.member?(["--model", "test-model"])
+    assert ["--model", "test-provider/test-model"] in Enum.chunk_every(arguments, 2, 1, :discard)
     assert Enum.chunk_every(arguments, 2, 1, :discard) |> Enum.member?(["--thinking", "high"])
     assert "Agent Support:\n/etc/passwd" in arguments
     assert "--approve" in arguments
@@ -144,7 +142,6 @@ defmodule WebApp.Sessions.AgentTest do
        profile: %{
          name: "Default",
          instructions: "",
-         provider: nil,
          model: nil,
          thinking_level: "off"
        }}

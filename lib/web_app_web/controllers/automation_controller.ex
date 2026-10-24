@@ -22,25 +22,29 @@ defmodule WebAppWeb.AutomationController do
   end
 
   def update(conn, %{"id" => id} = params) do
-    with {:ok, automation_id} <- parse_id(id) do
-      case Automations.update(automation_id, Map.delete(params, "id")) do
-        {:ok, automation} -> json(conn, %{automation: data(automation)})
-        {:error, :not_found} -> not_found(conn)
-        {:error, changeset} -> invalid(conn, changeset)
-      end
-    else
-      _ -> not_found(conn)
+    case parse_id(id) do
+      {:ok, automation_id} ->
+        case Automations.update(automation_id, Map.delete(params, "id")) do
+          {:ok, automation} -> json(conn, %{automation: data(automation)})
+          {:error, :not_found} -> not_found(conn)
+          {:error, changeset} -> invalid(conn, changeset)
+        end
+
+      :error ->
+        not_found(conn)
     end
   end
 
   def delete(conn, %{"id" => id}) do
-    with {:ok, automation_id} <- parse_id(id) do
-      case Automations.delete(automation_id) do
-        {:ok, _automation} -> send_resp(conn, :no_content, "")
-        {:error, :not_found} -> not_found(conn)
-      end
-    else
-      _ -> not_found(conn)
+    case parse_id(id) do
+      {:ok, automation_id} ->
+        case Automations.delete(automation_id) do
+          {:ok, _automation} -> send_resp(conn, :no_content, "")
+          {:error, :not_found} -> not_found(conn)
+        end
+
+      :error ->
+        not_found(conn)
     end
   end
 

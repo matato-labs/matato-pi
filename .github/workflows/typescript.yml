@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -21,5 +25,7 @@ jobs:
           cache: npm
           cache-dependency-path: pi-package/package-lock.json
       - run: npm ci --ignore-scripts
-      - run: npm run check
-      - run: npm test
+      - name: Lint, check formatting, and typecheck
+        run: npm run check
+      - name: Run tests
+        run: npm test

@@ -39,43 +39,7 @@ defmodule WebAppWeb.AgentTranscript do
       />
     </div>
 
-    <details
-      :if={@item.kind == :work_turn}
-      id={@id}
-      data-work-id={String.replace_prefix(@id, "messages-", "")}
-      phx-hook="WorkDisclosure"
-      open={Map.get(@item, :expanded?, false)}
-      class="group mt-8 w-full text-sm text-base-content/70"
-    >
-      <summary class="flex cursor-pointer list-none items-center gap-2 text-xs font-medium text-base-content/55 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-        <.icon name="hero-chevron-down" class="size-3 transition-transform group-open:rotate-180" />
-        <span>{work_label(@item)}</span>
-      </summary>
-      <div class="space-y-4 pt-3">
-        <div :for={message <- @item.messages} class="space-y-1">
-          <p class="whitespace-pre-wrap">{message.text}</p>
-          <.copy_message_button id={"#{@id}-#{message.id}-copy"} text={message.text} />
-        </div>
-        <details
-          :if={@item.traces != []}
-          id={"#{@id}-activity"}
-          class="group/activity text-xs text-base-content/60"
-        >
-          <summary class="flex cursor-pointer list-none items-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-            <.icon name="hero-wrench-screwdriver" class="size-3.5" />
-            <span>Activity ({length(@item.traces)})</span>
-          </summary>
-          <div class="mt-3 max-h-96 space-y-2 overflow-y-auto px-1">
-            <.transcript_item
-              :for={trace <- @item.traces}
-              id={trace.id}
-              item={trace}
-              expanded={false}
-            />
-          </div>
-        </details>
-      </div>
-    </details>
+    <.work_turn :if={@item.kind == :work_turn} id={@id} item={@item} />
 
     <section
       :if={@item.kind == :agent_error}
@@ -114,6 +78,50 @@ defmodule WebAppWeb.AgentTranscript do
         <span class="font-mono font-medium">{@item.tool.name}</span>
       </summary>
       <pre class="mt-3 max-h-72 overflow-auto rounded-lg bg-base-200 p-3 font-mono text-[0.7rem] leading-5 text-base-content/65">{tool_output(@item.tool)}</pre>
+    </details>
+    """
+  end
+
+  attr(:id, :string, required: true)
+  attr(:item, :map, required: true)
+
+  defp work_turn(assigns) do
+    ~H"""
+    <details
+      id={@id}
+      data-work-id={String.replace_prefix(@id, "messages-", "")}
+      phx-hook="WorkDisclosure"
+      open={Map.get(@item, :expanded?, false)}
+      class="group mt-8 w-full text-sm text-base-content/70"
+    >
+      <summary class="flex cursor-pointer list-none items-center gap-2 text-xs font-medium text-base-content/55 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <.icon name="hero-chevron-down" class="size-3 transition-transform group-open:rotate-180" />
+        <span>{work_label(@item)}</span>
+      </summary>
+      <div class="space-y-4 pt-3">
+        <div :for={message <- @item.messages} class="space-y-1">
+          <p class="whitespace-pre-wrap">{message.text}</p>
+          <.copy_message_button id={"#{@id}-#{message.id}-copy"} text={message.text} />
+        </div>
+        <details
+          :if={@item.traces != []}
+          id={"#{@id}-activity"}
+          class="group/activity text-xs text-base-content/60"
+        >
+          <summary class="flex cursor-pointer list-none items-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <.icon name="hero-wrench-screwdriver" class="size-3.5" />
+            <span>Activity ({length(@item.traces)})</span>
+          </summary>
+          <div class="mt-3 max-h-96 space-y-2 overflow-y-auto px-1">
+            <.transcript_item
+              :for={trace <- @item.traces}
+              id={trace.id}
+              item={trace}
+              expanded={false}
+            />
+          </div>
+        </details>
+      </div>
     </details>
     """
   end

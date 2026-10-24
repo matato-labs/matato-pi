@@ -3,10 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "keywords": ["pi-package"],
+  "keywords": [
+    "pi-package"
+  ],
   "pi": {
-    "extensions": ["./extensions/automations.ts"],
-    "skills": ["./skills"]
+    "extensions": [
+      "./extensions/automations.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
@@ -15,10 +21,17 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.2.0",
     "@types/node": "^22.0.0",
+    "oxfmt": "0.74.0",
+    "oxlint": "1.89.0",
     "typescript": "^5.9.0"
   },
   "scripts": {
-    "check": "tsc --noEmit",
+    "check": "npm run lint && npm run format:check && npm run typecheck",
+    "lint": "oxlint --deny-warnings extensions tests",
+    "lint:fix": "npm run lint -- --fix",
+    "format": "oxfmt extensions tests",
+    "format:check": "npm run format -- --check",
+    "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts"
   }
 }

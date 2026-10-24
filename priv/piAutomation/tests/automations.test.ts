@@ -3,7 +3,13 @@ import { after, before, test } from "node:test";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { Value } from "typebox/value";
-import { createTool, deleteTool, getTool, listTool, updateTool } from "../extensions/automations.ts";
+import {
+  createTool,
+  deleteTool,
+  getTool,
+  listTool,
+  updateTool,
+} from "../extensions/automations.ts";
 
 type Call = { method: string; path: string; body: string };
 const calls: Array<Call> = [];
@@ -38,7 +44,11 @@ const attributes = { job_name: "review", schedule: "0 9 * * *", user_prompt: "Re
 test("current creation resolves the profile and defaults enabled; explicit false stays false", async () => {
   process.env.PI_BOT_AGENT_ID = "42";
   await createTool.execute("a", { ...attributes, target: "current" });
-  assert.deepEqual(calls.at(-1), { method: "POST", path: "/api/automations", body: JSON.stringify({ enabled: true, ...attributes, agent_id: 42 }) });
+  assert.deepEqual(calls.at(-1), {
+    method: "POST",
+    path: "/api/automations",
+    body: JSON.stringify({ enabled: true, ...attributes, agent_id: 42 }),
+  });
   await createTool.execute("b", { ...attributes, target: "current", enabled: false });
   assert.equal(JSON.parse(calls.at(-1)!.body).enabled, false);
 });
@@ -54,15 +64,25 @@ test("unavailable or invalid current profile fails without sending a mutation", 
     if (id === undefined) delete process.env.PI_BOT_AGENT_ID;
     else process.env.PI_BOT_AGENT_ID = id;
     const count = calls.length;
-    await assert.rejects(createTool.execute("a", { ...attributes, target: "current" }), /No current profile ID/);
-    await assert.rejects(updateTool.execute("b", { id: 7, target: "current" }), /No current profile ID/);
+    await assert.rejects(
+      createTool.execute("a", { ...attributes, target: "current" }),
+      /No current profile ID/,
+    );
+    await assert.rejects(
+      updateTool.execute("b", { id: 7, target: "current" }),
+      /No current profile ID/,
+    );
     assert.equal(calls.length, count);
   }
 });
 
 test("partial update preserves all omitted fields and allows explicit detachment", async () => {
   await updateTool.execute("a", { id: 7, user_prompt: "New work" });
-  assert.deepEqual(calls.at(-1), { method: "PATCH", path: "/api/automations/7", body: '{"user_prompt":"New work"}' });
+  assert.deepEqual(calls.at(-1), {
+    method: "PATCH",
+    path: "/api/automations/7",
+    body: '{"user_prompt":"New work"}',
+  });
   await updateTool.execute("b", { id: 7, target: "standalone", enabled: false, model: null });
   assert.deepEqual(JSON.parse(calls.at(-1)!.body), { enabled: false, model: null, agent_id: null });
   process.env.PI_BOT_AGENT_ID = "43";
@@ -87,7 +107,10 @@ test("HTTP validation and missing-job errors are visible, never retried", async 
     status = code;
     response = '{"errors":{"schedule":["is invalid"]}}';
     const count = calls.length;
-    await assert.rejects(updateTool.execute("a", { id: 7, schedule: "bad" }), new RegExp(`HTTP ${code}.*schedule`));
+    await assert.rejects(
+      updateTool.execute("a", { id: 7, schedule: "bad" }),
+      new RegExp(`HTTP ${code}.*schedule`),
+    );
     assert.equal(calls.length, count + 1);
   }
   status = 200;

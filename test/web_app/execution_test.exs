@@ -121,10 +121,10 @@ defmodule WebApp.ExecutionTest do
              WebApp.PiPackage.env() |> Map.new() |> Map.fetch!(~c"PI_BOT_API_URL") |> to_string()
 
     assert File.read!(args) =~
-             "--extension\n#{Application.app_dir(:web_app, "priv/piAutomation/extensions/automations.ts")}\n"
+             "--extension\n#{Path.expand("pi-package/extensions/automations.ts")}\n"
 
     assert File.read!(args) =~
-             "--skill\n#{Application.app_dir(:web_app, "priv/piAutomation/skills")}\n"
+             "--skill\n#{Path.expand("pi-package/skills")}\n"
 
     refute File.read!(args) =~ "--no-extensions"
     refute File.read!(args) =~ "--no-skills"

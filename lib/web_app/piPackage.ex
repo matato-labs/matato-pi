@@ -3,7 +3,7 @@ defmodule WebApp.PiPackage do
   use Boundary, top_level?: true, exports: []
 
   def args do
-    root = Application.app_dir(:web_app, "priv/piAutomation")
+    root = Application.fetch_env!(:web_app, :pi_package_root)
 
     [
       "--extension",

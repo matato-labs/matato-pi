@@ -97,10 +97,10 @@ defmodule WebApp.Sessions.AgentTest do
 
     assert [
              "--extension",
-             Application.app_dir(:web_app, "priv/piAutomation/extensions/automations.ts")
+             Path.expand("pi-package/extensions/automations.ts")
            ] in Enum.chunk_every(arguments, 2, 1, :discard)
 
-    assert ["--skill", Application.app_dir(:web_app, "priv/piAutomation/skills")] in Enum.chunk_every(
+    assert ["--skill", Path.expand("pi-package/skills")] in Enum.chunk_every(
              arguments,
              2,
              1,

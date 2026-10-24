@@ -3,7 +3,7 @@
 Install from a checkout (Pi 1.2.0+):
 
 ```sh
-pi install /absolute/path/to/pi-bot/priv/piAutomation
+pi install /absolute/path/to/pi-bot/pi-package
 ```
 
 This is a **local package path**, not the repository root or a git subdirectory
@@ -23,7 +23,10 @@ remain available. Do not infer IDs from names or conversation IDs.
 The server automatically supplies the extension with `--extension` and the skill
 with `--skill` to both conversation and standalone automation Pi children. It
 keeps normal installed resources enabled; no installation/settings mutation is
-needed for server children. Resources live in `priv`, including in releases.
+needed for server children. Resources live in the root-level `pi-package` folder.
+For releases, deploy that folder separately and set `PI_BOT_PACKAGE_ROOT` to its
+absolute path; it is not bundled in the OTP release. The same path supplies the
+extension and skills for server children and automation skill hooks.
 Each child gets `PI_BOT_API_URL` and its own numeric `PI_BOT_AGENT_ID` (explicitly
 unset for standalone); the server never changes its global environment per
 session. By default the API origin is `http://127.0.0.1:<endpoint HTTP port>`
@@ -47,7 +50,7 @@ No worker, database client, or new scheduler is included.
 ## Development checks
 
 ```sh
-cd priv/piAutomation
+cd pi-package
 npm install --ignore-scripts
 npm run check
 npm test

@@ -52,7 +52,9 @@ defmodule WebApp.BotAutomationTest do
 
     File.write!(executable, """
     #!/usr/bin/env python3
-    import json, sys
+    import json, os, sys
+    with open(#{inspect(Path.join(root, "context.json"))}, "w") as output:
+      json.dump({"profile": os.environ.get("PI_BOT_AGENT_ID")}, output)
     with open(#{inspect(args_path)}, "w") as output:
       json.dump(sys.argv, output)
     for line in sys.stdin:
@@ -90,6 +92,10 @@ defmodule WebApp.BotAutomationTest do
     assert ["--model", "bot-provider/bot-model"] in Enum.chunk_every(args, 2, 1, :discard)
     refute "automation-model" in args
     assert "Agent Automation bot:\nUse bot instructions" in args
+    assert ["--extension", Path.expand("pi-package")] in Enum.chunk_every(args, 2, 1, :discard)
+    refute "--session" in args
+    context = Path.join(root, "context.json") |> File.read!() |> Jason.decode!()
+    assert context["profile"] == to_string(bot.id)
 
     assert [run] = Sessions.automation_runs(Sessions.list(), automation.job_name)
     assert run["agent_id"] == bot.id
@@ -106,6 +112,8 @@ defmodule WebApp.BotAutomationTest do
       |> Enum.find(&(&1["name"] == automation.job_name and &1["id"] != run["id"]))
 
     assert failed["status"] == "failed"
+    assert failed["id"] != run["id"]
+    refute "--session" in (args_path |> File.read!() |> Jason.decode!())
   end
 
   test "does not run archived bots as free automations", %{bot: bot} do

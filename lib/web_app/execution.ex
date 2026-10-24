@@ -1,6 +1,6 @@
 defmodule WebApp.Execution do
   @moduledoc "Skill scripts and Pi RPC execution for automations."
-  use Boundary, top_level?: true, deps: [WebApp.Settings], exports: []
+  use Boundary, top_level?: true, deps: [WebApp.Settings, WebApp.PiPackage], exports: []
   require Logger
 
   def prepare(nil), do: {:ok, {nil, nil}}
@@ -113,6 +113,7 @@ defmodule WebApp.Execution do
     settings = WebApp.Settings.resolve(options)
 
     ["--mode", "rpc", "--name", options.name, "--approve"] ++
+      WebApp.PiPackage.args() ++
       optional_arg("--model", settings.model) ++
       optional_arg("--thinking", settings.thinking_level) ++
       optional_arg("--skill", skill_path) ++ Map.get(options, :session_args, [])
@@ -131,9 +132,10 @@ defmodule WebApp.Execution do
        {:env,
         [
           {~c"MIX_ENV", false}
-          | Enum.map(execution_env(), fn {key, value} ->
-              {String.to_charlist(key), String.to_charlist(value)}
-            end)
+          | WebApp.PiPackage.env() ++
+              Enum.map(execution_env(), fn {key, value} ->
+                {String.to_charlist(key), String.to_charlist(value)}
+              end)
         ]},
        {:args, Enum.map(args, &String.to_charlist/1)}
      ])}

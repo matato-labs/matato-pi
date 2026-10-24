@@ -5,6 +5,16 @@ defmodule WebApp.Sessions.MetadataTest do
   alias WebApp.Sessions.{Session, Store}
 
   setup do
+    original_root = Application.fetch_env!(:web_app, :session_dir)
+    root = Path.join(System.tmp_dir!(), "metadata-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(root)
+    Application.put_env(:web_app, :session_dir, root)
+
+    on_exit(fn ->
+      Application.put_env(:web_app, :session_dir, original_root)
+      File.rm_rf!(root)
+    end)
+
     {:ok, agent} =
       Agents.create(%{name: "Metadata #{System.unique_integer([:positive])}"})
 

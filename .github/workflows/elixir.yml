@@ -21,14 +21,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: erlef/setup-beam@v1
         with:
-          otp-version: '29'
+          # OTP 29's HTTP header limit breaks upstream native-artifact downloads.
+          otp-version: '28'
           elixir-version: '1.20.4'
       - uses: actions/cache@v4
         with:
           path: |
             deps
             _build/test
-          key: ${{ runner.os }}-otp29-elixir1.20.4-${{ hashFiles('mix.lock') }}
+          key: ${{ runner.os }}-otp28-elixir1.20.4-${{ hashFiles('mix.lock') }}
       - run: mix deps.get --check-locked
       - name: Compile, lint, check formatting, and test
         run: mix precommit

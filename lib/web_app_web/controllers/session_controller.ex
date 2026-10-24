@@ -4,14 +4,7 @@ defmodule WebAppWeb.SessionController do
   alias WebApp.Sessions
 
   def create(conn, params) do
-    result =
-      case params do
-        %{"session_file" => _file} -> Sessions.register(params)
-        empty when map_size(empty) == 0 -> create_general()
-        _unsupported -> {:error, "session_file is required to register a session"}
-      end
-
-    case result do
+    case create_session(params) do
       {:ok, session} ->
         conn |> put_status(:created) |> json(%{session: session})
 
@@ -23,6 +16,12 @@ defmodule WebAppWeb.SessionController do
         conn |> put_status(:unprocessable_entity) |> json(%{error: message})
     end
   end
+
+  defp create_session(%{"session_file" => _file} = params), do: Sessions.register(params)
+  defp create_session(params) when map_size(params) == 0, do: create_general()
+
+  defp create_session(_params),
+    do: {:error, "session_file is required to register a session"}
 
   defp create_general do
     with {:ok, id} <- Sessions.create_general(), do: {:ok, Sessions.get(id)}

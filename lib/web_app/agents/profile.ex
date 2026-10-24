@@ -37,11 +37,17 @@ defmodule WebApp.Agents.Profile do
 
   defp normalize_text(changeset) do
     Enum.reduce([:name, :avatar_ref, :model], changeset, fn field, changeset ->
-      update_change(changeset, field, fn
-        nil -> nil
-        value -> if String.trim(value) == "", do: nil, else: String.trim(value)
-      end)
+      update_change(changeset, field, &trim_text/1)
     end)
+  end
+
+  defp trim_text(nil), do: nil
+
+  defp trim_text(value) do
+    case String.trim(value) do
+      "" -> nil
+      text -> text
+    end
   end
 
   defp normalize_instructions(changeset) do

@@ -42,6 +42,7 @@ defmodule WebApp.MixProject do
   defp deps do
     [
       {:boundary, "~> 0.11", runtime: false},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:phoenix, "~> 1.8.15"},
       {:cors_plug, "~> 3.0"},
       {:phoenix_html, "~> 4.1"},
@@ -105,7 +106,13 @@ defmodule WebApp.MixProject do
         "esbuild web_app --minify",
         "phx.digest"
       ],
-      precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"],
+      precommit: [
+        "compile --warnings-as-errors",
+        "deps.unlock --check-unused",
+        "format --check-formatted",
+        "credo",
+        "test --warnings-as-errors"
+      ],
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"]
     ]
   end

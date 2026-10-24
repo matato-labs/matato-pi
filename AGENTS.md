@@ -2,7 +2,9 @@ This is a web application written using the Phoenix web framework.
 
 ## Project guidelines
 
-- Use `MIX_ENV=test mix precommit` when you are done with all changes and fix any pending issues
+- Use `MIX_ENV=test mix precommit` when you are done with all changes and fix any pending issues. This checks compilation warnings, unused dependencies, formatting, Credo lint, and tests without rewriting files.
+- For `pi-package`, run `npm ci --ignore-scripts`, `npm run check`, and `npm test` from that directory.
+- Run `atlas report -f .` and `atlas check -f .` from the repository root after changes. Analyze the whole project and fix findings; passing Atlas does not replace tests. `atlas.json` permits four parameters for Phoenix callbacks; `.atlasignore` excludes only third-party vendor assets.
 - Use the already included and available `:req` (`Req`) library for HTTP requests, **avoid** `:httpoison`, `:tesla`, and `:httpc`. Req is included by default and is the preferred HTTP client for Phoenix apps
 
 ### Phoenix v1.8 guidelines

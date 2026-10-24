@@ -8,7 +8,8 @@ defmodule WebApp.Sessions.GeneralTest do
     root = Path.join(System.tmp_dir!(), "general-#{System.unique_integer([:positive])}")
     config = Path.join(root, "config")
     executable = Path.join(root, "pi")
-    File.mkdir_p!(root)
+    session_root = Path.join(root, "sessions")
+    File.mkdir_p!(session_root)
 
     File.write!(executable, """
     #!/usr/bin/env python3
@@ -30,8 +31,10 @@ defmodule WebApp.Sessions.GeneralTest do
     existing_ids = MapSet.new(Store.list(), & &1["id"])
     old_path = System.fetch_env!("PATH")
     old_config = Application.fetch_env!(:web_app, :automation_storage_path)
+    old_session_root = Application.fetch_env!(:web_app, :session_dir)
     System.put_env("PATH", "#{root}:#{old_path}")
     Application.put_env(:web_app, :automation_storage_path, config)
+    Application.put_env(:web_app, :session_dir, session_root)
 
     on_exit(fn ->
       Store.list()
@@ -43,6 +46,7 @@ defmodule WebApp.Sessions.GeneralTest do
 
       System.put_env("PATH", old_path)
       Application.put_env(:web_app, :automation_storage_path, old_config)
+      Application.put_env(:web_app, :session_dir, old_session_root)
       File.rm_rf!(root)
     end)
 

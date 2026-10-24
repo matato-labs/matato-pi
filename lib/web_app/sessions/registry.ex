@@ -15,8 +15,7 @@ defmodule WebApp.Sessions.Registry do
     do:
       with(
         :ok <- GenServer.call(__MODULE__, {:open, id, identity}),
-        :ok <- Agent.await_ready(id),
-        do: :ok
+        do: Agent.await_ready(id)
       )
 
   def create_general(options \\ %{}) do
@@ -224,14 +223,18 @@ defmodule WebApp.Sessions.Registry do
     if Agent.whereis(metadata["id"]) do
       :ok
     else
-      with {:ok, metadata} <- Store.validate_metadata(metadata),
-           :ok <- ensure_unique_writer(metadata),
-           :ok <- available_profile(metadata) do
-        case start(metadata, identity) do
-          {:ok, _pid} -> :ok
-          {:error, {:already_started, _pid}} -> :ok
-          {:error, reason} -> {:error, reason}
-        end
+      start_validated(metadata, identity)
+    end
+  end
+
+  defp start_validated(metadata, identity) do
+    with {:ok, metadata} <- Store.validate_metadata(metadata),
+         :ok <- ensure_unique_writer(metadata),
+         :ok <- available_profile(metadata) do
+      case start(metadata, identity) do
+        {:ok, _pid} -> :ok
+        {:error, {:already_started, _pid}} -> :ok
+        {:error, reason} -> {:error, reason}
       end
     end
   end

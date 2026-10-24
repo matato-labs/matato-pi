@@ -79,9 +79,8 @@ defmodule WebApp.Automations do
   defp insert(automation) do
     changeset = Record.changeset(%Record{}, Map.from_struct(automation))
 
-    with {:ok, _record} <- Repo.insert(changeset) do
-      :ok
-    else
+    case Repo.insert(changeset) do
+      {:ok, _record} -> :ok
       {:error, reason} -> Repo.rollback(reason)
     end
   end

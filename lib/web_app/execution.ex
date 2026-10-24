@@ -85,7 +85,7 @@ defmodule WebApp.Execution do
               do: "Pi settled without a successful assistant turn",
               else: nil
 
-          await_settled(port, "", options.name, "", required)
+          await_settled(port, "", options.name, {"", required})
         end
       after
         close_port(port)
@@ -159,43 +159,39 @@ defmodule WebApp.Execution do
     ArgumentError -> {:error, "Pi exited before accepting prompt"}
   end
 
-  defp await_settled(port, buffer, name, response, failure) do
+  defp await_settled(port, buffer, name, result) do
     receive do
-      {^port, {:data, chunk}} -> process_output(port, buffer <> chunk, name, response, failure)
+      {^port, {:data, chunk}} -> process_output(port, buffer <> chunk, name, result)
       {^port, {:exit_status, 0}} -> {:error, "Pi exited before settling"}
       {^port, {:exit_status, status}} -> {:error, "Pi exited with status #{status}"}
     end
   end
 
-  defp process_output(port, output, name, response, failure) do
-    case String.split(output, "\n") do
-      [partial] ->
-        await_settled(port, partial, name, response, failure)
+  defp process_output(port, output, name, {response, failure}) do
+    {complete, [partial]} = output |> String.split("\n") |> Enum.split(-1)
 
-      lines ->
-        {complete, [partial]} = Enum.split(lines, -1)
+    {response, failure, state} =
+      Enum.reduce(complete, {response, failure, nil}, &process_line(&1, &2, name))
 
-        {response, failure, state} =
-          Enum.reduce(complete, {response, failure, nil}, fn line, {text, error, state} ->
-            event =
-              case Jason.decode(line) do
-                {:ok, value} -> value
-                _ -> %{}
-              end
-
-            log_progress(name, event)
-            next_state = rpc_state(event)
-
-            {append_response(event, text), failure(event, error),
-             if(match?({:error, _}, next_state), do: next_state, else: state || next_state)}
-          end)
-
-        case state do
-          :settled -> if failure, do: {:error, failure}, else: {:ok, response}
-          {:error, reason} -> {:error, reason}
-          nil -> await_settled(port, partial, name, response, failure)
-        end
+    case state do
+      :settled -> if failure, do: {:error, failure}, else: {:ok, response}
+      {:error, reason} -> {:error, reason}
+      nil -> await_settled(port, partial, name, {response, failure})
     end
+  end
+
+  defp process_line(line, {text, error, state}, name) do
+    event =
+      case Jason.decode(line) do
+        {:ok, value} -> value
+        _ -> %{}
+      end
+
+    log_progress(name, event)
+    next_state = rpc_state(event)
+
+    {append_response(event, text), failure(event, error),
+     if(match?({:error, _}, next_state), do: next_state, else: state || next_state)}
   end
 
   defp close_port(port) do

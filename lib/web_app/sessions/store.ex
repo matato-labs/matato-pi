@@ -140,15 +140,8 @@ defmodule WebApp.Sessions.Store do
   def validate_session_file(nil, _source), do: {:ok, nil}
 
   def validate_session_file(path, source) when is_binary(path) do
-    root = Application.fetch_env!(:web_app, :session_dir) |> Path.expand()
-
-    allowed =
-      session_path_allowed?(path, root) or
-        (source == "automation" and
-           session_path_allowed?(path, Path.join(config_root!(), "sessions/automations")))
-
     cond do
-      !allowed ->
+      !session_file_allowed?(path, source) ->
         {:error, "Invalid session path"}
 
       File.exists?(path) and !File.regular?(path) ->
@@ -166,6 +159,14 @@ defmodule WebApp.Sessions.Store do
   end
 
   def validate_session_file(_path, _source), do: {:error, "Invalid session path"}
+
+  defp session_file_allowed?(path, source) do
+    root = Application.fetch_env!(:web_app, :session_dir) |> Path.expand()
+
+    session_path_allowed?(path, root) or
+      (source == "automation" and
+         session_path_allowed?(path, Path.join(config_root!(), "sessions/automations")))
+  end
 
   defp registration_allowed(file) do
     case Repo.get_by(Session, session_file: file) do

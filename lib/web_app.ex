@@ -1,11 +1,10 @@
 defmodule WebApp do
   use Boundary,
-    deps: [WebApp.Automations, WebApp.Data, WebApp.Sessions],
+    deps: [WebApp.Agents, WebApp.Automations, WebApp.Data, WebApp.Sessions],
     exports: []
 
   def prepare do
     Calendar.put_time_zone_database(Tzdata.TimeZoneDatabase)
-    WebApp.Sessions.validate_workspace!()
     Logger.add_handlers(:web_app)
     OpentelemetryBandit.setup()
     OpentelemetryPhoenix.setup(adapter: :bandit, liveview: true)

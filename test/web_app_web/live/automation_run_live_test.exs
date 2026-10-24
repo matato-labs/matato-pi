@@ -38,8 +38,6 @@ defmodule WebAppWeb.AutomationRunLiveTest do
       Store.create(%{
         id: id,
         name: job_name,
-        project_path: System.tmp_dir!(),
-        relative_project: ".",
         session_file: session_file,
         pi_session_id: id,
         source: "automation",
@@ -52,11 +50,9 @@ defmodule WebAppWeb.AutomationRunLiveTest do
         enabled: true,
         schedule: "0 0 1 1 *",
         user_prompt: "Review",
-        daily_session: false,
         can_overlap: false,
         model: "model",
         thinking_level: "off",
-        can_launch_sub_agents: false,
         monitor: true,
         use_skill: false
       })
@@ -94,8 +90,6 @@ defmodule WebAppWeb.AutomationRunLiveTest do
           Store.create(%{
             id: id,
             name: automation.job_name,
-            project_path: System.tmp_dir!(),
-            relative_project: ".",
             source: "automation",
             status: "settled"
           })

@@ -1,8 +1,20 @@
 <Layouts.app flash={@flash}>
   <div class="h-screen overflow-hidden bg-base-300 text-base-content">
-    <div class="grid h-full lg:grid-cols-[17rem_minmax(0,1fr)]">
+    <div class="grid h-full pl-16 lg:grid-cols-[4rem_minmax(0,1fr)_17rem] lg:pl-0">
       <SessionComponents.sidebar
-        workspace_groups={@workspace_groups}
+        agent_navigation={
+          %{
+            agents: @agents,
+            selected_agent_id: @selected_agent_id,
+            selected_agent: @selected_agent,
+            conversation_form: @conversation_form,
+            show_archived: @show_archived,
+            conversation_count: @conversation_count,
+            conversation_limit: @conversation_limit,
+            conversation_offset: @conversation_offset
+          }
+        }
+        conversations={@streams.conversations}
         automation_groups={@automation_groups}
         general_sessions={@general_sessions}
         session_id={@session_id}
@@ -18,7 +30,7 @@
       >
       </div>
 
-      <main class="relative flex h-full min-h-0 flex-col overflow-hidden bg-base-300 pt-16 lg:pt-0">
+      <main class="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-base-300 pt-16 lg:col-start-2 lg:row-start-1 lg:pt-0">
         <SessionComponents.chat_header
           chat_name={@chat_name}
           mobile_sidebar_open={@mobile_sidebar_open}
@@ -38,6 +50,19 @@
                 role="status"
               >
                 The previous run was interrupted. Completed history was restored; prompts were not replayed.
+              </div>
+              <div
+                :if={@session.status in [:stopped, :interrupted, :failed]}
+                id="offline-session"
+                class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-base-content/15 px-4 py-3 text-sm text-base-content/75"
+              >
+                <p>Conversation is offline. Send a message to continue, or resume Pi.</p>
+                <button
+                  id="resume-button"
+                  type="button"
+                  phx-click="resume"
+                  class="btn btn-outline btn-sm"
+                ><.icon name="hero-play" class="size-4" /> Resume</button>
               </div>
 
               <div
@@ -238,10 +263,15 @@
                   id="composer-message"
                   name={@composer_form[:message].name}
                   rows="3"
-                  placeholder="Ask Pi to work on a task…"
+                  placeholder={
+                    if @selected_agent,
+                      do: "Message #{@selected_agent.name}…",
+                      else: "Message Pi…"
+                  }
+                  aria-label="Message"
                   aria-controls="slash-command-picker"
                   aria-expanded={@draft != "" && String.starts_with?(@draft, "/")}
-                  class="w-full resize-none bg-transparent text-sm leading-6 placeholder:text-base-content/30 focus:outline-none"
+                  class="w-full resize-none bg-transparent text-sm leading-6 placeholder:text-base-content/65 focus:outline-none"
                 >{@composer_form[:message].value}</textarea>
                 <div class="mt-1 flex flex-nowrap items-center gap-y-1">
                   <label :if={@available_models != []} class="relative flex shrink-0 items-center">
@@ -295,6 +325,13 @@
                   </label>
                   <div class="ml-auto flex shrink-0 items-center gap-2">
                     <button
+                      id="composer-send"
+                      type="submit"
+                      disabled={String.trim(@draft) == ""}
+                      phx-disable-with="Sending…"
+                      class="btn btn-sm btn-primary"
+                    ><.icon name="hero-paper-airplane" class="size-3.5" /> Send</button>
+                    <button
                       :if={@session.status in [:working, :retrying, :compacting]}
                       name="behavior"
                       value="steer"
@@ -302,7 +339,7 @@
                       hidden
                     >Steer</button>
                     <button
-                      :if={@session.status not in [:stopped, :failed]}
+                      :if={@session.status not in [:stopped, :interrupted, :failed]}
                       id="stop-button"
                       type="button"
                       phx-click="stop"

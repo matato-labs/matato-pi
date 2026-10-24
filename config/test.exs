@@ -1,9 +1,9 @@
 import Config
 
 test_storage =
-  Path.join(System.tmp_dir!(), "matato-pi-test-#{System.system_time(:microsecond)}")
+  Path.join(System.tmp_dir!(), "pi-bot-test-#{System.system_time(:microsecond)}")
 
-database_path = Path.join(test_storage, "matato-pi.sqlite3")
+database_path = Path.join(test_storage, "pi-bot.sqlite3")
 File.mkdir_p!(test_storage)
 
 config :web_app,

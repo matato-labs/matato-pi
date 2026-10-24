@@ -3,20 +3,31 @@ defmodule WebAppWeb.SessionComponents do
 
   import WebAppWeb.CoreComponents
 
-  attr :workspace_groups, :list, required: true
   attr :automation_groups, :list, required: true
   attr :general_sessions, :list, default: []
   attr :session_id, :string, default: nil
   attr :delete_session_id, :string, default: nil
   attr :mobile_sidebar_open, :boolean, required: true
+  attr :agent_navigation, :map, default: nil
+  attr :conversations, Phoenix.LiveView.LiveStream, default: nil
 
   def sidebar(assigns) do
+    agent_id = assigns.agent_navigation && assigns.agent_navigation.selected_agent_id
+
+    assigns =
+      assign(
+        assigns,
+        :automation_groups,
+        Enum.filter(assigns.automation_groups, &(&1.agent_id == agent_id))
+      )
+
     ~H"""
+    <.agent_rail :if={@agent_navigation} navigation={@agent_navigation} />
     <aside
       id="session-sidebar"
       class={[
-        "fixed inset-y-0 left-0 z-30 w-72 overflow-y-auto border-r border-base-content/10 bg-base-200 shadow-2xl transition-transform duration-200 ease-out lg:static lg:z-auto lg:w-auto lg:translate-x-0 lg:shadow-none",
-        !@mobile_sidebar_open && "-translate-x-full"
+        "fixed inset-y-0 right-0 z-30 w-[min(17rem,calc(100vw-4rem))] overflow-y-auto border-l border-base-content/10 bg-base-200 shadow-2xl transition-transform duration-200 ease-out lg:relative lg:col-start-3 lg:row-start-1 lg:z-auto lg:w-auto lg:translate-x-0 lg:shadow-none",
+        !@mobile_sidebar_open && "translate-x-full"
       ]}
     >
       <div class="flex items-center justify-between gap-3 px-5 py-5">
@@ -24,7 +35,11 @@ defmodule WebAppWeb.SessionComponents do
           <div class="grid size-8 place-items-center rounded-lg bg-primary text-primary-content">
             <.icon name="hero-command-line" class="size-4" />
           </div>
-          <p class="text-sm font-semibold tracking-tight">Matato Agent</p>
+          <p class="text-sm font-semibold tracking-tight">
+            {if @agent_navigation && @agent_navigation.selected_agent,
+              do: @agent_navigation.selected_agent.name,
+              else: "Pi Bot"}
+          </p>
         </div>
         <button
           type="button"
@@ -45,10 +60,21 @@ defmodule WebAppWeb.SessionComponents do
             type="button"
             phx-click="start_general"
             aria-label="New session"
+            disabled={
+              @agent_navigation && @agent_navigation.selected_agent &&
+                @agent_navigation.selected_agent.archived_at != nil
+            }
             class="rounded-md p-1 text-base-content/45 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
           ><.icon name="hero-plus" class="size-4" /></button>
         </div>
-        <nav id="general-sessions" class="space-y-0.5" aria-label="Sessions">
+        <.conversation_list
+          :if={@agent_navigation}
+          navigation={@agent_navigation}
+          conversations={@conversations}
+          session_id={@session_id}
+          delete_session_id={@delete_session_id}
+        />
+        <nav :if={!@agent_navigation} id="general-sessions" class="space-y-0.5" aria-label="Sessions">
           <.session_row
             :for={session <- @general_sessions}
             session={session}
@@ -59,37 +85,6 @@ defmodule WebAppWeb.SessionComponents do
             No sessions yet.
           </p>
         </nav>
-
-        <div class="mt-5 border-t border-base-content/10 pt-4">
-          <div class="mb-2 flex items-center justify-between px-2">
-            <h2 class="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
-              Workspace
-            </h2>
-            <.link
-              navigate="/"
-              class="rounded-md p-1 text-base-content/45 transition-colors hover:bg-base-content/5 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              aria-label="New workspace session"
-            >
-              <.icon name="hero-plus" class="size-4" />
-            </.link>
-          </div>
-
-          <nav id="workspace-session-groups" class="space-y-1.5" aria-label="Workspace agent sessions">
-            <.session_group
-              :for={group <- visible_groups(@workspace_groups)}
-              group={group}
-              prefix="workspace"
-              session_id={@session_id}
-              delete_session_id={@delete_session_id}
-            />
-            <p
-              :if={visible_groups(@workspace_groups) == []}
-              class="px-2 py-3 text-xs leading-5 text-base-content/40"
-            >
-              No sessions yet.
-            </p>
-          </nav>
-        </div>
 
         <div class="mt-5 border-t border-base-content/10 pt-4">
           <h2 class="mb-2 px-2 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
@@ -110,32 +105,126 @@ defmodule WebAppWeb.SessionComponents do
     """
   end
 
-  defp visible_groups(groups), do: Enum.reject(groups, &(&1.key == :others))
+  attr :navigation, :map, required: true
 
-  attr :group, :map, required: true
-  attr :prefix, :string, required: true
+  defp agent_rail(assigns) do
+    ~H"""
+    <nav
+      id="agent-rail"
+      aria-label="Agents"
+      class="fixed inset-y-0 left-0 z-10 flex w-16 flex-col items-center gap-3 overflow-y-auto border-r border-base-content/10 bg-base-300 py-4 lg:relative lg:col-start-1 lg:row-start-1"
+    >
+      <.link
+        id="unassigned-agent"
+        navigate="/"
+        aria-label="Unassigned conversations"
+        title="Unassigned conversations"
+        aria-current={if !@navigation.selected_agent_id, do: "page"}
+        class={["agent-avatar", !@navigation.selected_agent_id && "agent-avatar-selected"]}
+      >
+        <.icon name="hero-chat-bubble-left-right" class="size-5" />
+      </.link>
+      <div class="h-px w-7 bg-base-content/10" />
+      <.link
+        :for={agent <- @navigation.agents}
+        id={"select-agent-#{agent.id}"}
+        navigate={"/?agent=#{agent.id}"}
+        aria-label={agent.name}
+        title={agent.name}
+        aria-current={if agent.id == @navigation.selected_agent_id, do: "page"}
+        class={["agent-avatar", agent.id == @navigation.selected_agent_id && "agent-avatar-selected"]}
+      >
+        {agent_initials(agent)}
+      </.link>
+      <.link
+        id="create-agent-link"
+        navigate="/agents/new"
+        aria-label="Create agent"
+        title="Create agent"
+        class="agent-avatar"
+      ><.icon name="hero-plus" class="size-5" /></.link>
+      <.link
+        id="project-settings-link"
+        navigate="/settings"
+        aria-label="Project settings"
+        title="Project settings"
+        class="agent-avatar mt-auto"
+      ><.icon name="hero-cog-6-tooth" class="size-5" /></.link>
+    </nav>
+    """
+  end
+
+  defp agent_initials(%{name: name}) do
+    case String.split(name) do
+      [word] -> String.slice(word, 0, 2)
+      words -> words |> Enum.take(2) |> Enum.map_join(&String.first/1)
+    end
+    |> String.upcase()
+  end
+
+  attr :navigation, :map, required: true
+  attr :conversations, Phoenix.LiveView.LiveStream, required: true
   attr :session_id, :string, default: nil
+
   attr :delete_session_id, :string, default: nil
 
-  defp session_group(assigns) do
+  defp conversation_list(assigns) do
     ~H"""
-    <details id={"#{@prefix}-session-group-#{@group.key}"} open class="group">
-      <summary class="flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1.5 text-xs font-semibold text-base-content/55 transition-colors hover:bg-base-content/5 hover:text-base-content focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-        <.icon
-          name="hero-chevron-right"
-          class="size-3 shrink-0 transition-transform group-open:rotate-90"
-        />
-        <span class="truncate">{@group.label}</span>
-      </summary>
-      <div class="mt-0.5 space-y-0.5 pl-2">
-        <.session_row
-          :for={session <- @group.sessions}
-          session={session}
-          selected={session.id == @session_id}
-          delete_session_id={@delete_session_id}
-        />
+    <div id="conversation-navigation">
+      <div id="conversations" phx-update="stream" class="space-y-1">
+        <p
+          id="conversations-empty"
+          class="hidden px-2 py-3 text-xs leading-5 text-base-content/65 only:block"
+        >
+          No sessions yet.
+        </p>
+        <div
+          :for={{dom_id, conversation} <- @conversations}
+          id={dom_id}
+          class={session_row_class(conversation["id"] == @session_id)}
+        >
+          <.link
+            navigate={"/sessions/#{conversation["id"]}"}
+            class="min-w-0 flex-1 rounded focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <span class="block truncate">{conversation["name"] || "Untitled conversation"}</span>
+          </.link>
+          <.inline_delete_button
+            id={conversation["id"]}
+            label={conversation["name"] || "Untitled conversation"}
+            item_type="session"
+            confirming?={@delete_session_id == conversation["id"]}
+          />
+        </div>
       </div>
-    </details>
+      <nav
+        :if={
+          @navigation.conversation_offset > 0 ||
+            @navigation.conversation_count > @navigation.conversation_limit
+        }
+        aria-label="Conversation pages"
+        class="mt-3 flex items-center justify-between gap-2"
+      >
+        <button
+          id="previous-conversations"
+          type="button"
+          phx-click="previous_conversations"
+          disabled={@navigation.conversation_offset == 0}
+          class="btn btn-ghost btn-sm"
+        >Previous</button>
+        <span class="text-xs tabular-nums text-base-content/65">{div(
+          @navigation.conversation_offset,
+          50
+        ) + 1}</span>
+        <button
+          id="more-conversations"
+          type="button"
+          phx-click="more_conversations"
+          disabled={@navigation.conversation_count <= @navigation.conversation_limit}
+          class="btn btn-ghost btn-sm"
+        >Next</button>
+      </nav>
+    </div>
     """
   end
 
@@ -163,13 +252,13 @@ defmodule WebAppWeb.SessionComponents do
     ~H"""
     <header
       id="chat-header"
-      class="fixed inset-x-0 top-0 z-10 flex min-h-16 shrink-0 items-center gap-3 border-b border-base-content/10 bg-base-300 px-5 lg:static lg:px-8"
+      class="fixed left-16 right-0 top-0 z-10 flex min-h-16 shrink-0 items-center gap-3 border-b border-base-content/10 bg-base-300 px-5 lg:static lg:px-8"
     >
       <button
         id="mobile-menu-button"
         type="button"
         phx-click="toggle_mobile_sidebar"
-        class="grid size-9 place-items-center rounded-md text-base-content/65 transition-colors hover:bg-base-content/8 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:hidden"
+        class="order-last ml-auto grid size-9 place-items-center rounded-md text-base-content/65 transition-colors hover:bg-base-content/8 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:hidden"
         aria-controls="session-sidebar"
         aria-expanded={to_string(@mobile_sidebar_open)}
         aria-label={if @mobile_sidebar_open, do: "Close menu", else: "Open menu"}
@@ -177,7 +266,7 @@ defmodule WebAppWeb.SessionComponents do
         <.icon name="hero-bars-3" class="size-5" />
       </button>
       <div class="flex min-w-0 items-center gap-2">
-        <h1 class="truncate text-sm font-semibold tracking-tight">{@chat_name || "Matato Agent"}</h1>
+        <h1 class="truncate text-sm font-semibold tracking-tight">{@chat_name || "Pi Bot"}</h1>
       </div>
     </header>
     """
@@ -192,14 +281,14 @@ defmodule WebAppWeb.SessionComponents do
         id="mobile-menu-button"
         type="button"
         phx-click="toggle_mobile_sidebar"
-        class="grid size-9 place-items-center rounded-md text-base-content/65 transition-colors hover:bg-base-content/8 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        class="order-last ml-auto grid size-9 place-items-center rounded-md text-base-content/65 transition-colors hover:bg-base-content/8 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         aria-controls="session-sidebar"
         aria-expanded={to_string(@mobile_sidebar_open)}
         aria-label={if @mobile_sidebar_open, do: "Close menu", else: "Open menu"}
       >
         <.icon name="hero-bars-3" class="size-5" />
       </button>
-      <p class="text-sm font-semibold tracking-tight">Matato Agent</p>
+      <p class="text-sm font-semibold tracking-tight">Pi Bot</p>
     </header>
     """
   end

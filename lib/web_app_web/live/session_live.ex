@@ -2,7 +2,9 @@ defmodule WebAppWeb.SessionLive do
   use WebAppWeb, :live_view
 
   alias WebApp.{Automations, Sessions}
-  alias WebAppWeb.SessionComponents
+  alias WebAppWeb.{ConversationNavigation, SessionComponents}
+
+  on_mount ConversationNavigation
 
   @impl true
   def mount(_params, _session, socket) do
@@ -15,23 +17,25 @@ defmodule WebAppWeb.SessionLive do
 
     {:ok,
      assign(socket,
-       page_title: "New Matato session",
-       projects: Sessions.workspace_directories(),
+       page_title: "New Pi Bot session",
        sessions: sessions,
-       workspace_groups: Sessions.workspace_groups(sessions),
        automation_groups: Sessions.automation_groups(sessions, Automations.list()),
        general_sessions: Sessions.general_sessions(sessions),
        session_id: nil,
        delete_session_id: nil,
        mobile_sidebar_open: false,
-       error: nil,
-       start_form: to_form(%{"project" => ""}, as: :session)
+       error: nil
      )}
   end
 
   @impl true
+  def handle_params(params, _uri, socket) do
+    {:noreply, ConversationNavigation.select(socket, params["agent"])}
+  end
+
+  @impl true
   def handle_event("confirm_delete_session", %{"id" => id}, socket),
-    do: {:noreply, assign(socket, delete_session_id: id)}
+    do: {:noreply, socket |> assign(delete_session_id: id) |> ConversationNavigation.refresh()}
 
   def handle_event("toggle_mobile_sidebar", _params, socket),
     do: {:noreply, update(socket, :mobile_sidebar_open, &(!&1))}
@@ -47,7 +51,6 @@ defmodule WebAppWeb.SessionLive do
         {:noreply,
          assign(socket,
            sessions: sessions,
-           workspace_groups: Sessions.workspace_groups(sessions),
            automation_groups: Sessions.automation_groups(sessions, Automations.list()),
            general_sessions: Sessions.general_sessions(sessions),
            delete_session_id: nil,
@@ -60,24 +63,9 @@ defmodule WebAppWeb.SessionLive do
   end
 
   def handle_event("start_general", _params, socket) do
-    case Sessions.create_general() do
+    case Sessions.create_general(%{agent_id: socket.assigns.selected_agent_id}) do
       {:ok, id} -> {:noreply, push_navigate(socket, to: "/sessions/#{id}")}
       {:error, error} -> {:noreply, assign(socket, error: error)}
-    end
-  end
-
-  def handle_event("start", %{"session" => params}, socket) do
-    relative = params["project"] || ""
-
-    cond do
-      byte_size(relative) > 1_024 ->
-        {:noreply, assign(socket, error: "Project path is too long")}
-
-      true ->
-        case Sessions.create(relative) do
-          {:ok, id} -> {:noreply, push_navigate(socket, to: "/sessions/#{id}")}
-          {:error, error} -> {:noreply, assign(socket, error: error)}
-        end
     end
   end
 
@@ -88,9 +76,9 @@ defmodule WebAppWeb.SessionLive do
     {:noreply,
      assign(socket,
        sessions: sessions,
-       workspace_groups: Sessions.workspace_groups(sessions),
        automation_groups: Sessions.automation_groups(sessions, Automations.list()),
        general_sessions: Sessions.general_sessions(sessions)
-     )}
+     )
+     |> ConversationNavigation.refresh()}
   end
 end

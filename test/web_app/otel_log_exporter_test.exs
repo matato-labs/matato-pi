@@ -9,7 +9,7 @@ defmodule WebApp.OtelLogExporterTest do
                    "attributes" => [
                      %{
                        "key" => "service.name",
-                       "value" => %{"stringValue" => "matato-pi-web"}
+                       "value" => %{"stringValue" => "pi-bot-web"}
                      }
                    ]
                  },

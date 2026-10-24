@@ -8,7 +8,6 @@ defmodule WebAppWeb.SessionComponentsTest do
   test "shows generic sessions without bots or plugin controls" do
     html =
       render_component(&SessionComponents.sidebar/1,
-        workspace_groups: [],
         automation_groups: [],
         general_sessions: [
           %{id: "general-1", title: "New session", status: "settled", source: "general"}
@@ -17,12 +16,13 @@ defmodule WebAppWeb.SessionComponentsTest do
       )
 
     document = LazyHTML.from_fragment(html)
-    assert LazyHTML.query(document, "#session-sidebar button[phx-click='start_general']") != []
 
-    assert LazyHTML.query(
-             document,
-             "#session-sidebar a[aria-label='New workspace session'][href='/']"
-           ) != []
+    refute Enum.empty?(
+             LazyHTML.query(document, "#session-sidebar button[phx-click='start_general']")
+           )
+
+    assert Enum.empty?(LazyHTML.query(document, "#workspace-session-groups"))
+    assert Enum.empty?(LazyHTML.query(document, "a[aria-label='New workspace session']"))
 
     assert html =~ ~s(id="general-sessions")
     assert html =~ ~s(href="/sessions/general-1")
@@ -30,17 +30,11 @@ defmodule WebAppWeb.SessionComponentsTest do
     refute html =~ ~s(id="bots")
   end
 
-  test "historical conversations remain clickable workspace sessions" do
+  test "historical conversations remain clickable in the legacy sidebar" do
     html =
       render_component(&SessionComponents.sidebar/1,
-        workspace_groups: [
-          %{
-            key: :root,
-            label: "Workspace",
-            sessions: [
-              %{id: "historicalId", title: "Conversation", status: "stopped", source: "bot_chat"}
-            ]
-          }
+        general_sessions: [
+          %{id: "historicalId", title: "Conversation", status: "stopped", source: "bot_chat"}
         ],
         automation_groups: [],
         mobile_sidebar_open: false
@@ -55,11 +49,11 @@ defmodule WebAppWeb.SessionComponentsTest do
   test "renders one automation link with status counts and no run links" do
     html =
       render_component(&SessionComponents.sidebar/1,
-        workspace_groups: [],
         automation_groups: [
           %{
             key: 12,
             id: 12,
+            agent_id: nil,
             label: "Daily review",
             count: 4,
             status_counts: %{working: 1, finished: 2, failed: 1},

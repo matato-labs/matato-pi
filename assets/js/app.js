@@ -54,12 +54,10 @@ const workDisclosure = {
 
 const transcript = {
   mounted() {
-    this.el.addEventListener("toggle", event => {
-      if (event.target instanceof HTMLDetailsElement) this.scrollToBottom()
-    }, true)
     this.scrollToBottom()
   },
   beforeUpdate() {
+    this.followBottom = this.el.scrollHeight - this.el.scrollTop - this.el.clientHeight < 96
     this.openDetails = new Set(
       [...this.el.querySelectorAll("details[open]")].map(detail => detail.id),
     )
@@ -69,7 +67,7 @@ const transcript = {
       const detail = this.el.querySelector(`#${CSS.escape(id)}`)
       if (detail instanceof HTMLDetailsElement) detail.open = true
     })
-    this.scrollToBottom()
+    if (this.followBottom) this.scrollToBottom()
   },
   scrollToBottom() {
     requestAnimationFrame(() => this.el.scrollTo({top: this.el.scrollHeight, behavior: "auto"}))

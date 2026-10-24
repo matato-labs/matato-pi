@@ -1,7 +1,7 @@
 defmodule WebApp.Automations do
   use Boundary,
     top_level?: true,
-    deps: [WebApp.Data, WebApp.Execution, WebApp.Sessions],
+    deps: [WebApp.Data, WebApp.Execution, WebApp.Sessions, WebApp.Agents],
     exports: []
 
   import Ecto.Query
@@ -19,7 +19,6 @@ defmodule WebApp.Automations do
     :enabled,
     :schedule,
     :user_prompt,
-    :daily_session,
     :can_overlap,
     :model,
     :thinking_level,
@@ -27,14 +26,13 @@ defmodule WebApp.Automations do
   ]
   defstruct [
     :id,
+    :agent_id,
     :job_name,
     :enabled,
     :schedule,
     :user_prompt,
-    :daily_session,
     :model,
     :thinking_level,
-    can_launch_sub_agents: false,
     can_overlap: false,
     monitor: false,
     use_skill: false

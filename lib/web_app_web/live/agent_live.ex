@@ -3,7 +3,9 @@ defmodule WebAppWeb.AgentLive do
 
   alias WebApp.{Automations, Sessions}
 
-  alias WebAppWeb.{AgentTranscript, SessionComponents}
+  alias WebAppWeb.{AgentTranscript, ConversationNavigation, SessionComponents}
+
+  on_mount ConversationNavigation
 
   @max_prompt_bytes 100_000
 
@@ -18,9 +20,8 @@ defmodule WebAppWeb.AgentLive do
 
     socket =
       assign(socket,
-        page_title: "Matato Agent",
+        page_title: "Pi Bot",
         sessions: sessions,
-        workspace_groups: Sessions.workspace_groups(sessions),
         automation_groups: Sessions.automation_groups(sessions, Automations.list()),
         general_sessions: Sessions.general_sessions(sessions),
         session_id: nil,
@@ -47,10 +48,16 @@ defmodule WebAppWeb.AgentLive do
     socket = unsubscribe_session(socket)
     if connected?(socket), do: Sessions.subscribe_agent(id)
 
-    case Sessions.open(id) do
-      :ok ->
-        %{sequence: sequence, view: snapshot} = Sessions.snapshot_with_sequence(id)
+    agent_id =
+      case Sessions.get(id) do
+        nil -> nil
+        metadata -> metadata["agent_id"]
+      end
 
+    socket = ConversationNavigation.select(socket, agent_id)
+
+    case Sessions.read_view(id) do
+      {:ok, %{sequence: sequence, view: snapshot}} ->
         {:noreply,
          socket
          |> assign(
@@ -75,11 +82,13 @@ defmodule WebAppWeb.AgentLive do
     end
   end
 
-  def handle_params(_params, _uri, socket), do: {:noreply, unsubscribe_session(socket)}
+  def handle_params(params, _uri, socket) do
+    {:noreply, socket |> unsubscribe_session() |> ConversationNavigation.select(params["agent"])}
+  end
 
   @impl true
   def handle_event("confirm_delete_session", %{"id" => id}, socket),
-    do: {:noreply, assign(socket, delete_session_id: id)}
+    do: {:noreply, socket |> assign(delete_session_id: id) |> ConversationNavigation.refresh()}
 
   def handle_event("toggle_work", %{"id" => id, "open" => "true"}, socket),
     do: {:noreply, update(socket, :expanded_work_ids, &MapSet.put(&1, id))}
@@ -100,7 +109,7 @@ defmodule WebAppWeb.AgentLive do
     do: {:noreply, assign(socket, mobile_sidebar_open: false)}
 
   def handle_event("start_general", _params, socket) do
-    case Sessions.create_general() do
+    case Sessions.create_general(%{agent_id: socket.assigns.selected_agent_id}) do
       {:ok, id} -> {:noreply, push_navigate(socket, to: "/sessions/#{id}")}
       {:error, error} -> {:noreply, assign(socket, error: error)}
     end
@@ -257,10 +266,22 @@ defmodule WebAppWeb.AgentLive do
 
       true ->
         case command(socket, %{"type" => type, "message" => message}) do
-          :ok -> {:noreply, socket |> set_draft("") |> assign(error: nil)}
+          :ok -> sent(socket)
+          {:ok, _data} -> sent(socket)
           {:error, error} -> {:noreply, assign(socket, error: error)}
         end
     end
+  end
+
+  defp sent(socket) do
+    socket = set_draft(socket, "")
+
+    socket =
+      if socket.assigns.session.status in [:stopped, :interrupted, :failed],
+        do: resync_session(socket, socket.assigns.session_id),
+        else: assign(socket, error: nil)
+
+    {:noreply, socket}
   end
 
   defp run_command(socket, command) do
@@ -272,7 +293,9 @@ defmodule WebAppWeb.AgentLive do
   end
 
   defp command(socket, command) do
-    Sessions.command(socket.assigns.session_id, command)
+    with :ok <- Sessions.open(socket.assigns.session_id) do
+      Sessions.command(socket.assigns.session_id, command)
+    end
   catch
     :exit, _reason -> {:error, "Agent process is unavailable. Resume the session to reconnect."}
   end
@@ -286,10 +309,10 @@ defmodule WebAppWeb.AgentLive do
 
     assign(socket,
       sessions: sessions,
-      workspace_groups: Sessions.workspace_groups(sessions),
       automation_groups: Sessions.automation_groups(sessions, Automations.list()),
       general_sessions: Sessions.general_sessions(sessions)
     )
+    |> ConversationNavigation.refresh()
   end
 
   defp session_name(id) do
@@ -309,7 +332,8 @@ defmodule WebAppWeb.AgentLive do
   end
 
   defp assign_composer_options(socket) do
-    if connected?(socket) do
+    if connected?(socket) and
+         socket.assigns.session.status not in [:stopped, :interrupted, :failed] do
       socket = sync_model_state(socket)
 
       assign(socket,
@@ -317,12 +341,14 @@ defmodule WebAppWeb.AgentLive do
         thinking_levels: thinking_levels(socket)
       )
     else
-      socket
+      assign(socket, available_models: [], thinking_levels: [])
     end
+  catch
+    :exit, _reason -> assign(socket, available_models: [], thinking_levels: [])
   end
 
   defp sync_model_state(socket) do
-    case command(socket, %{"type" => "get_state"}) do
+    case Sessions.command(socket.assigns.session_id, %{"type" => "get_state"}) do
       {:ok, data} ->
         session =
           socket.assigns.session
@@ -342,7 +368,7 @@ defmodule WebAppWeb.AgentLive do
   end
 
   defp available_models(socket) do
-    case command(socket, %{"type" => "get_available_models"}) do
+    case Sessions.command(socket.assigns.session_id, %{"type" => "get_available_models"}) do
       {:ok, %{"models" => models}} -> models_with_current(socket.assigns.session.model, models)
       _result -> []
     end
@@ -356,18 +382,22 @@ defmodule WebAppWeb.AgentLive do
   end
 
   defp thinking_levels(socket) do
-    case command(socket, %{"type" => "get_available_thinking_levels"}) do
+    case Sessions.command(socket.assigns.session_id, %{"type" => "get_available_thinking_levels"}) do
       {:ok, %{"levels" => levels}} -> levels
       _result -> []
     end
   end
 
   defp resync_session(socket, id) do
-    %{sequence: sequence, view: snapshot} = Sessions.snapshot_with_sequence(id)
+    case Sessions.read_view(id) do
+      {:ok, %{sequence: sequence, view: snapshot}} ->
+        socket
+        |> assign(last_sequence: sequence, error: nil)
+        |> sync_session(snapshot)
 
-    socket
-    |> assign(last_sequence: sequence, error: nil)
-    |> sync_session(snapshot)
+      {:error, error} ->
+        assign(socket, error: error)
+    end
   end
 
   defp reconcile_timeline(socket) do

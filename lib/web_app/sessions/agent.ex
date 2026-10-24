@@ -52,11 +52,11 @@ defmodule WebApp.Sessions.Agent do
     stderr_path =
       Path.join(stderr_dir, ".stderr-#{options[:id]}-#{System.unique_integer([:positive])}")
 
-    port = open_port(executable, args, options[:project], stderr_path)
+    port =
+      open_port(executable, args, options[:working_directory], stderr_path, options[:profile])
 
     state = %{
       id: options[:id],
-      project: options[:project],
       port: port,
       stderr_path: stderr_path,
       buffer: "",
@@ -238,53 +238,43 @@ defmodule WebApp.Sessions.Agent do
   end
 
   defp pi_args(options) do
-    package_root = Application.fetch_env!(:web_app, :pi_package_root)
-    project_skills = Path.join(options[:project], ".pi/skills")
-    project_prompts = Path.join(options[:project], ".pi/prompts")
-
-    [
-      "--mode",
-      "rpc",
-      "--name",
-      options[:name],
-      "--approve",
-      "--no-extensions",
-      "--extension",
-      package_root,
-      "--no-skills",
-      "--skill",
-      Path.join(package_root, "skills"),
-      "--no-prompt-templates",
-      "--prompt-template",
-      Path.join(package_root, "prompts")
-    ]
-    |> add_resource("--skill", project_skills)
-    |> add_resource("--prompt-template", project_prompts)
+    (["--mode", "rpc", "--name", options[:name], "--approve"] ++ WebApp.PiPackage.args())
     |> add_identity(options[:identity])
+    |> add_model(WebApp.Settings.resolve(options[:profile] || %{}))
+    |> add_profile(options[:profile])
     |> then(fn args ->
       if options[:session_file], do: args ++ ["--session", options[:session_file]], else: args
     end)
   end
 
-  defp add_resource(args, flag, path) do
-    if File.dir?(path), do: args ++ [flag, path], else: args
-  end
-
   defp add_identity(args, nil), do: args
   defp add_identity(args, identity), do: args ++ ["--append-system-prompt", identity]
 
-  defp open_port(executable, args, project, stderr_path) do
+  defp add_model(args, settings) do
+    args = if settings.model, do: args ++ ["--model", settings.model], else: args
+    args ++ ["--thinking", settings.thinking_level]
+  end
+
+  defp add_profile(args, nil), do: args
+
+  defp add_profile(args, profile) do
+    if profile.instructions == "",
+      do: args,
+      else: args ++ ["--append-system-prompt", "Agent #{profile.name}:\n#{profile.instructions}"]
+  end
+
+  defp open_port(executable, args, working_directory, stderr_path, profile) do
     shell = System.find_executable("sh") || raise "sh executable not found"
     script = ~S|stderr="$1"; shift; exec "$@" 2>"$stderr"|
-    shell_args = ["-c", script, "matato-pi", stderr_path, executable | args]
+    shell_args = ["-c", script, "pi-bot", stderr_path, executable | args]
 
     Port.open({:spawn_executable, String.to_charlist(shell)}, [
       :binary,
       :exit_status,
       :use_stdio,
       {:args, Enum.map(shell_args, &String.to_charlist/1)},
-      {:cd, String.to_charlist(project)},
-      {:env, [{~c"MIX_ENV", false}]}
+      {:cd, String.to_charlist(working_directory)},
+      {:env, [{~c"MIX_ENV", false} | WebApp.PiPackage.env(profile)]}
     ])
   end
 

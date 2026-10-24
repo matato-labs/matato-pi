@@ -1,9 +1,12 @@
 defmodule WebApp.Sessions do
   import Kernel, except: [apply: 2]
 
-  use Boundary, top_level?: true, deps: [WebApp.Data], exports: []
+  use Boundary,
+    top_level?: true,
+    deps: [WebApp.Data, WebApp.Agents, WebApp.Settings, WebApp.PiPackage],
+    exports: []
 
-  alias WebApp.Sessions.{Agent, Catalog, Fanout, Registry, State, Store, Transcript, Workspace}
+  alias WebApp.Sessions.{Agent, Catalog, Fanout, Registry, State, Store, Transcript}
 
   def child_specs do
     [
@@ -14,22 +17,25 @@ defmodule WebApp.Sessions do
     ]
   end
 
-  defdelegate validate_workspace!(), to: Workspace, as: :validate!
   defdelegate list(), to: Registry
   defdelegate subscribe(), to: Registry, as: :subscribe
   defdelegate create_general(), to: Registry
-  defdelegate create(relative), to: Registry
-  defdelegate create(relative, options), to: Registry
+  defdelegate create_general(options), to: Registry
+  defdelegate list_for_agent(agent_id), to: Store
+  defdelegate list_for_agent(agent_id, options), to: Store
+  defdelegate update_metadata(id, attrs), to: Store
   defdelegate open(id), to: Registry
   defdelegate open(id, identity), to: Registry
   defdelegate stop(id), to: Registry
   defdelegate delete(id), to: Registry
+  defdelegate run_automation(agent_id, name, prompt), to: WebApp.Sessions.Automation, as: :run
   defdelegate register_automation(name), to: Registry
   defdelegate complete_automation(id, status), to: Registry
 
   defdelegate register(attributes), to: Store
   defdelegate get(id), to: Store
   defdelegate load_automation_transcript(metadata), to: Transcript, as: :load
+  defdelegate read_view(id), to: Transcript
 
   defdelegate snapshot(id), to: Agent
   defdelegate snapshot_with_sequence(id), to: Agent
@@ -42,8 +48,6 @@ defmodule WebApp.Sessions do
   defdelegate subscribe_agent(id), to: Fanout, as: :subscribe
   defdelegate unsubscribe_agent(id), to: Fanout, as: :unsubscribe
 
-  defdelegate workspace_directories(), to: Workspace, as: :directories
-  defdelegate workspace_groups(records), to: Catalog
   defdelegate general_sessions(records), to: Catalog
   defdelegate automation_groups(records, automations), to: Catalog
   defdelegate automation_runs(records, name), to: Catalog

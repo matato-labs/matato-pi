@@ -1,7 +1,7 @@
 defmodule WebApp.OtelLogExporter do
   use GenServer
 
-  @service_name "matato-pi-web"
+  @service_name "pi-bot-web"
 
   def start_link(endpoint), do: GenServer.start_link(__MODULE__, endpoint, name: __MODULE__)
 

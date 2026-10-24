@@ -1,16 +1,11 @@
 import Config
 
-workspace = System.get_env("WORKSPACE")
 time_zone = WebApp.TimeZone.configured()
 
 config :web_app,
   time_zone: time_zone
 
 config :web_app, WebApp.Automations.Scheduler, timezone: time_zone
-
-if config_env() != :test and (is_nil(workspace) or String.trim(workspace) == "") do
-  raise "WORKSPACE is required and must point to an accessible directory"
-end
 
 expand_path = fn
   "~" -> System.user_home!()
@@ -23,21 +18,20 @@ pi_session_dir =
     Path.join([System.user_home!(), ".pi", "agent", "sessions"])
 
 config :web_app,
-  workspace: workspace || System.tmp_dir!(),
   session_dir: expand_path.(pi_session_dir),
-  pi_package_root: System.get_env("MATATO_PI_PACKAGE_ROOT") || Path.expand("../..", __DIR__)
+  pi_package_root: System.get_env("PI_BOT_PACKAGE_ROOT") || Path.expand("..", __DIR__)
 
 if config_env() != :test do
-  matato_pi_config =
-    System.get_env("MATATO_PI_CONFIG") || Path.join(System.user_home!(), ".config/matato-pi")
+  pi_bot_config =
+    System.get_env("PI_BOT_CONFIG") || Path.join(System.user_home!(), ".config/pi-bot")
 
-  matato_pi_config = expand_path.(matato_pi_config)
-  File.mkdir_p!(matato_pi_config)
-  File.chmod!(matato_pi_config, 0o700)
-  database_path = Path.join(matato_pi_config, "matato-pi.sqlite3")
+  pi_bot_config = expand_path.(pi_bot_config)
+  File.mkdir_p!(pi_bot_config)
+  File.chmod!(pi_bot_config, 0o700)
+  database_path = Path.join(pi_bot_config, "pi-bot.sqlite3")
 
   config :web_app,
-    automation_storage_path: matato_pi_config,
+    automation_storage_path: pi_bot_config,
     database_path: database_path
 
   config :web_app, WebApp.Data.Repo,
@@ -47,7 +41,7 @@ if config_env() != :test do
     journal_mode: :wal,
     foreign_keys: :on
 
-  log_dir = Path.join(matato_pi_config, "logs")
+  log_dir = Path.join(pi_bot_config, "logs")
   File.mkdir_p!(log_dir)
 
   config :web_app, :logger, [
@@ -67,7 +61,7 @@ if config_env() != :test do
   ]
 end
 
-config :opentelemetry, :resource, service: [name: "matato-pi-web"]
+config :opentelemetry, :resource, service: [name: "pi-bot-web"]
 
 if config_env() == :prod do
   otel_endpoint = System.get_env("OTEL_ENDPOINT", "http://localhost:4318") |> String.trim()

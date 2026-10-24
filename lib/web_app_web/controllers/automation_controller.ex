@@ -54,15 +54,14 @@ defmodule WebAppWeb.AutomationController do
   defp data(automation) do
     Map.take(automation, [
       :id,
+      :agent_id,
       :job_name,
       :enabled,
       :schedule,
       :user_prompt,
-      :daily_session,
       :can_overlap,
       :model,
       :thinking_level,
-      :can_launch_sub_agents,
       :monitor,
       :use_skill
     ])

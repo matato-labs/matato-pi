@@ -3,7 +3,7 @@ defmodule WebAppWeb.AgentLiveTest do
 
   import Phoenix.LiveViewTest
 
-  alias WebApp.Sessions.{Agent, Fanout, State, Store, Workspace}
+  alias WebApp.Sessions.{Agent, Fanout, State, Store}
 
   setup do
     root = Path.join(System.tmp_dir!(), "agent-live-#{System.unique_integer([:positive])}")
@@ -28,6 +28,11 @@ defmodule WebAppWeb.AgentLiveTest do
       elif command["type"] == "set_model":
         model = {"provider": command["provider"], "id": command["modelId"], "name": command["modelId"]}
         response["data"] = model
+      elif command["type"] in ["prompt", "follow_up", "steer"]:
+        response["data"] = {"disposition": "accepted"}
+        if command.get("message") == "Reject this":
+          response["success"] = False
+          response["error"] = "Prompt rejected"
       elif command["type"] == "get_messages":
         response["data"] = {"messages": [{"role": "user", "content": "First prompt", "timestamp": 1000}, {"role": "assistant", "content": [{"type": "text", "text": "First reply"}], "timestamp": 3000}]}
       elif command["type"] == "get_commands":
@@ -47,12 +52,15 @@ defmodule WebAppWeb.AgentLiveTest do
 
     File.chmod!(executable, 0o700)
     id = Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
-    project = Path.join(Workspace.root(), "agent-live-#{id}")
-    File.mkdir_p!(project)
     Fanout.subscribe(id)
 
     start_supervised!(
-      {Agent, id: id, name: "test", project: project, executable: executable, interrupted: false},
+      {Agent,
+       id: id,
+       name: "test",
+       working_directory: Store.config_root!(),
+       executable: executable,
+       interrupted: false},
       id: id
     )
 
@@ -63,8 +71,6 @@ defmodule WebAppWeb.AgentLiveTest do
       Store.create(%{
         id: id,
         name: "test",
-        project_path: project,
-        relative_project: Path.relative_to(project, Workspace.root()),
         source: "web",
         status: "settled"
       })
@@ -73,7 +79,6 @@ defmodule WebAppWeb.AgentLiveTest do
       :ok = Store.delete(id)
 
       File.rm_rf!(root)
-      File.rm_rf!(project)
     end)
 
     %{id: id, root: root}
@@ -290,6 +295,14 @@ defmodule WebAppWeb.AgentLiveTest do
     |> render_submit()
 
     assert command_types(root) |> Enum.member?("prompt")
+  end
+
+  test "keeps a rejected prompt draft", %{conn: conn, id: id} do
+    {:ok, view, _html} = live(conn, ~p"/sessions/#{id}")
+    view |> form("#composer-form", composer: %{message: "Reject this"}) |> render_change()
+    view |> form("#composer-form", composer: %{message: "Reject this"}) |> render_submit()
+    assert has_element?(view, "#composer-message", "Reject this")
+    assert has_element?(view, "#session-error", "Prompt rejected")
   end
 
   test "queues normal input while active, keeps Steer immediate, and clears processed queue", %{

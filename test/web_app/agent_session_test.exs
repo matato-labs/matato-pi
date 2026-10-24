@@ -15,8 +15,12 @@ defmodule WebApp.Sessions.AgentTest do
     import json, os, sys
     with open("#{root}/arguments.json", "w") as file:
       json.dump(sys.argv[1:], file)
+    with open("#{root}/automationEnv.json", "w") as file:
+      json.dump({key: os.environ.get(key) for key in ["PI_BOT_AGENT_ID"]}, file)
     with open("#{root}/mix_env", "w") as file:
       file.write(os.environ.get("MIX_ENV", "unset"))
+    with open("#{root}/cwd", "w") as file:
+      file.write(os.getcwd())
     for line in sys.stdin:
       command = json.loads(line)
       with open("#{root}/commands.jsonl", "a") as file:
@@ -32,7 +36,7 @@ defmodule WebApp.Sessions.AgentTest do
         if os.environ.get("REJECT_COMMANDS"):
           print(json.dumps({"id": id, "type": "response", "command": type, "success": False, "error": "unavailable"}), flush=True)
         else:
-          data = {"commands": [{"name": "plan", "description": "Plan the work", "source": "prompt", "sourceInfo": {"path": "#{root}/.pi/prompts/plan.md", "scope": "project"}}, {"name": "skill:review", "description": "Review the work", "source": "skill", "sourceInfo": {"path": "#{root}/.pi/skills/review/SKILL.md", "scope": "project"}}]}
+          data = {"commands": [{"name": "plan", "description": "Plan the work", "source": "prompt", "sourceInfo": {"path": "#{root}/prompts/plan.md", "scope": "user"}}, {"name": "skill:review", "description": "Review the work", "source": "skill", "sourceInfo": {"path": "#{root}/skills/review/SKILL.md", "scope": "user"}}]}
           print(json.dumps({"id": id, "type": "response", "command": type, "success": True, "data": data}), flush=True)
       elif type == "reject":
         print(json.dumps({"id": id, "type": "response", "command": type, "success": False, "error": "rejected"}), flush=True)
@@ -54,10 +58,12 @@ defmodule WebApp.Sessions.AgentTest do
     File.touch!(Path.join(root, "session.jsonl"))
 
     on_exit(fn -> File.rm_rf!(root) end)
+
     %{executable: executable, root: root}
   end
 
-  test "loads only Matato and project .pi command resources", context do
+  test "uses Pi resource discovery without loading the project directory as an extension",
+       context do
     File.mkdir_p!(Path.join(context.root, ".pi/skills"))
     File.mkdir_p!(Path.join(context.root, ".pi/prompts"))
     File.mkdir_p!(Path.join(context.root, ".agents/skills"))
@@ -67,7 +73,7 @@ defmodule WebApp.Sessions.AgentTest do
       {Agent,
        id: id,
        name: "test",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        identity: "You are Test, tester. Test agent sessions.",
        interrupted: false},
@@ -77,32 +83,115 @@ defmodule WebApp.Sessions.AgentTest do
     assert :ok = Agent.await_ready(id)
     arguments = context.root |> Path.join("arguments.json") |> File.read!() |> Jason.decode!()
     assert "--approve" in arguments
-    assert "--extension" in arguments
-    assert "--no-extensions" in arguments
-    assert Application.fetch_env!(:web_app, :pi_package_root) in arguments
-    assert "--no-skills" in arguments
-    assert "--no-prompt-templates" in arguments
+
+    for flag <-
+          ~w(--no-extensions --no-skills --prompt-template --no-prompt-templates) do
+      refute flag in arguments
+    end
+
+    assert ["--extension", Path.expand("pi-package")] in Enum.chunk_every(
+             arguments,
+             2,
+             1,
+             :discard
+           )
+
+    refute Application.fetch_env!(:web_app, :pi_package_root) in arguments
     assert "--append-system-prompt" in arguments
 
     assert "You are Test, tester. Test agent sessions." in arguments
-    assert Path.join(context.root, ".pi/skills") in arguments
-    assert Path.join(context.root, ".pi/prompts") in arguments
+    assert File.read!(Path.join(context.root, "cwd")) == context.root
+    refute Path.join(context.root, ".pi/skills") in arguments
+    refute Path.join(context.root, ".pi/prompts") in arguments
     refute Path.join(context.root, ".agents/skills") in arguments
     refute "--no-approve" in arguments
     refute "--session-dir" in arguments
   end
 
+  test "applies profile instructions and model defaults without changing shared access",
+       context do
+    id = "profile-#{System.unique_integer([:positive])}"
+
+    start_supervised!(
+      {Agent,
+       id: id,
+       name: "Profile chat",
+       working_directory: context.root,
+       executable: context.executable,
+       profile: %{
+         id: 42,
+         name: "Support",
+         instructions: "/etc/passwd",
+         model: "test-provider/test-model",
+         thinking_level: "high"
+       }}
+    )
+
+    assert :ok = Agent.await_ready(id)
+    arguments = context.root |> Path.join("arguments.json") |> File.read!() |> Jason.decode!()
+
+    refute "--provider" in arguments
+
+    assert ["--model", "test-provider/test-model"] in Enum.chunk_every(arguments, 2, 1, :discard)
+    assert Enum.chunk_every(arguments, 2, 1, :discard) |> Enum.member?(["--thinking", "high"])
+    assert "Agent Support:\n/etc/passwd" in arguments
+
+    environment =
+      context.root |> Path.join("automationEnv.json") |> File.read!() |> Jason.decode!()
+
+    assert environment["PI_BOT_AGENT_ID"] == "42"
+    assert "--approve" in arguments
+    refute "--tools" in arguments
+    refute "--no-tools" in arguments
+    refute "--session-dir" in arguments
+  end
+
+  test "blank profile model inherits Pi configuration", context do
+    id = "profile-#{System.unique_integer([:positive])}"
+
+    start_supervised!(
+      {Agent,
+       id: id,
+       name: "Default chat",
+       working_directory: context.root,
+       executable: context.executable,
+       profile: %{
+         id: 43,
+         name: "Default",
+         instructions: "",
+         model: nil,
+         thinking_level: "off"
+       }}
+    )
+
+    assert :ok = Agent.await_ready(id)
+    arguments = context.root |> Path.join("arguments.json") |> File.read!() |> Jason.decode!()
+    refute "--provider" in arguments
+    refute "--model" in arguments
+    refute "--append-system-prompt" in arguments
+  end
+
   test "runs Pi without a Mix environment without changing the parent environment", context do
     original_mix_env = System.fetch_env("MIX_ENV")
+    original_id = System.get_env("PI_BOT_AGENT_ID")
     System.put_env("MIX_ENV", "prod")
-    on_exit(fn -> restore_mix_env(original_mix_env) end)
+    System.put_env("PI_BOT_AGENT_ID", "999")
+
+    on_exit(fn ->
+      restore_mix_env(original_mix_env)
+
+      if original_id,
+        do: System.put_env("PI_BOT_AGENT_ID", original_id),
+        else: System.delete_env("PI_BOT_AGENT_ID")
+    end)
+
     id = "test-#{System.unique_integer([:positive])}"
 
     start_supervised!(
       {Agent,
        id: id,
        name: "test",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        interrupted: false}
     )
@@ -110,6 +199,12 @@ defmodule WebApp.Sessions.AgentTest do
     assert :ok = Agent.await_ready(id)
     assert File.read!(Path.join(context.root, "mix_env")) == "unset"
     assert System.get_env("MIX_ENV") == "prod"
+
+    environment =
+      context.root |> Path.join("automationEnv.json") |> File.read!() |> Jason.decode!()
+
+    assert environment["PI_BOT_AGENT_ID"] == nil
+    assert System.get_env("PI_BOT_AGENT_ID") == "999"
   end
 
   test "discovers in order, keeps rejection nonfatal, and allows browser dialog responses",
@@ -121,7 +216,7 @@ defmodule WebApp.Sessions.AgentTest do
       {Agent,
        id: id,
        name: "test",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        interrupted: false}
     )
@@ -188,7 +283,7 @@ defmodule WebApp.Sessions.AgentTest do
       {Agent,
        id: id,
        name: "test",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        interrupted: false}
     )
@@ -210,7 +305,7 @@ defmodule WebApp.Sessions.AgentTest do
       {Agent,
        id: id,
        name: "test",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        interrupted: false}
     )
@@ -232,7 +327,7 @@ defmodule WebApp.Sessions.AgentTest do
       {Agent,
        id: id,
        name: "test",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        interrupted: false}
     )
@@ -252,7 +347,7 @@ defmodule WebApp.Sessions.AgentTest do
       {Agent,
        id: id,
        name: "test",
-       project: context.root,
+       working_directory: context.root,
        executable: context.executable,
        interrupted: false}
     )
@@ -290,7 +385,11 @@ defmodule WebApp.Sessions.AgentTest do
       capture_log(fn ->
         start_supervised!(
           {Agent,
-           id: id, name: "test", project: context.root, executable: executable, interrupted: false}
+           id: id,
+           name: "test",
+           working_directory: context.root,
+           executable: executable,
+           interrupted: false}
         )
 
         assert {:error, _reason} = Agent.await_ready(id)
@@ -310,7 +409,7 @@ defmodule WebApp.Sessions.AgentTest do
         {Agent,
          id: id,
          name: "test",
-         project: context.root,
+         working_directory: context.root,
          executable: context.executable,
          interrupted: false}
       )

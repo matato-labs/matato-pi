@@ -16,8 +16,7 @@ defmodule WebApp.AutomationsTest do
   test "stores replacement automations for the shared database" do
     automation = %{
       automation("stored", "* * * * *")
-      | can_launch_sub_agents: true,
-        can_overlap: true
+      | can_overlap: true
     }
 
     assert :ok = Automations.replace([automation])
@@ -25,7 +24,6 @@ defmodule WebApp.AutomationsTest do
     assert [
              %Automations{
                job_name: "stored",
-               can_launch_sub_agents: true,
                can_overlap: true
              }
            ] = Automations.list()
@@ -45,11 +43,12 @@ defmodule WebApp.AutomationsTest do
     pi_path = Path.join(pi_dir, "pi")
     prompt_path = temp_path()
     mix_env_path = temp_path()
+    args_path = temp_path()
     File.mkdir_p!(pi_dir)
 
     File.write!(
       pi_path,
-      "#!/bin/sh\nIFS= read -r line\nprintf '%s' \"$line\" > #{prompt_path}\nprintf '%s' \"${MIX_ENV-unset}\" > #{mix_env_path}\nprintf '{\"type\":\"agent_settled\"}\\n'\n"
+      "#!/bin/sh\nprintf '%s\\n' \"$@\" > #{args_path}\nIFS= read -r line\nprintf '%s' \"$line\" > #{prompt_path}\nprintf '%s' \"${MIX_ENV-unset}\" > #{mix_env_path}\nprintf '{\"type\":\"agent_settled\"}\\n'\n"
     )
 
     File.chmod!(pi_path, 0o755)
@@ -62,6 +61,7 @@ defmodule WebApp.AutomationsTest do
       restore_mix_env(original_mix_env)
       File.rm(prompt_path)
       File.rm(mix_env_path)
+      File.rm(args_path)
       File.rm_rf!(pi_dir)
     end)
 
@@ -71,6 +71,11 @@ defmodule WebApp.AutomationsTest do
     assert File.read!(mix_env_path) == "unset"
     assert prompt =~ "Run it"
     refute prompt =~ "/skill:"
+    args = args_path |> File.read!() |> String.split("\n", trim: true)
+
+    for flag <- ~w(--session --session-id --no-extensions --no-tools) do
+      refute flag in args
+    end
   end
 
   test "registers monitored automation work while it is running" do
@@ -119,19 +124,18 @@ defmodule WebApp.AutomationsTest do
                %{id: 1, job_name: job_name, enabled: true, monitor: true}
              ])
 
-    assert %{"pi_session_id" => ^id, "session_file" => session_file, "project" => project} =
-             Store.get(id)
-
-    assert project == Store.config_root!()
+    assert %{"pi_session_id" => ^id, "session_file" => session_file} = metadata = Store.get(id)
+    refute Map.has_key?(metadata, "project")
+    refute Map.has_key?(metadata, "relative_project")
+    working_directory = Store.config_root!()
     assert String.ends_with?(session_file, "/sessions/automations/#{id}.jsonl")
 
-    assert %{"id" => ^id, "type" => "session", "cwd" => ^project} =
+    assert %{"id" => ^id, "type" => "session", "cwd" => ^working_directory} =
              session_file |> File.read!() |> Jason.decode!()
-
-    assert File.read!(args_path) =~ "--session\n#{session_file}\n"
 
     File.write!(gate_path, "")
     Task.await(task)
+    assert File.read!(args_path) =~ "--session\n#{session_file}\n"
     _ = :sys.get_state(Registry)
     assert_receive :changed
     assert %{"status" => "settled"} = Store.get(id)
@@ -347,7 +351,6 @@ defmodule WebApp.AutomationsTest do
       enabled: true,
       schedule: schedule,
       user_prompt: "Run it",
-      daily_session: false,
       can_overlap: false,
       model: "model",
       thinking_level: "off",

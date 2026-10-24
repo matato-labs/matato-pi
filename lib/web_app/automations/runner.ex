@@ -3,6 +3,13 @@ defmodule WebApp.Automations.Runner do
 
   alias WebApp.{Automations, Execution, Sessions}
 
+  def run(%Automations{agent_id: agent_id} = automation) when not is_nil(agent_id) do
+    case Sessions.run_automation(agent_id, automation.job_name, automation.user_prompt) do
+      :ok -> Logger.info("Automation completed: #{automation.job_name}")
+      {:error, reason} -> failure(automation, reason)
+    end
+  end
+
   def run(%Automations{} = automation) do
     Logger.debug("Automation started: #{automation.job_name}")
     skill_name = if automation.use_skill, do: automation.job_name, else: nil
@@ -29,7 +36,7 @@ defmodule WebApp.Automations.Runner do
       skill_name: skill_name,
       model: automation.model,
       thinking_level: automation.thinking_level,
-      session_args: session_args(automation, monitor)
+      session_args: session_args(monitor)
     }
 
     result = Execution.run(options, prepared)
@@ -65,11 +72,6 @@ defmodule WebApp.Automations.Runner do
   defp finish_automation_monitor(%{id: id}, {:error, _}),
     do: Sessions.complete_automation(id, :failed)
 
-  defp session_args(_automation, %{session_file: file}), do: ["--session", file]
-  defp session_args(%{daily_session: false}, nil), do: []
-
-  defp session_args(automation, nil) do
-    date = Date.utc_today() |> Date.to_iso8601()
-    ["--session-id", "#{automation.job_name}-#{date}"]
-  end
+  defp session_args(%{session_file: file}), do: ["--session", file]
+  defp session_args(nil), do: []
 end

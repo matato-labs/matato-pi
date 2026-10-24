@@ -1,6 +1,6 @@
 defmodule WebApp.Execution do
   @moduledoc "Skill scripts and Pi RPC execution for automations."
-  use Boundary, top_level?: true, deps: [], exports: []
+  use Boundary, top_level?: true, deps: [WebApp.Settings, WebApp.PiPackage], exports: []
   require Logger
 
   def prepare(nil), do: {:ok, {nil, nil}}
@@ -110,9 +110,12 @@ defmodule WebApp.Execution do
   end
 
   defp pi_args(options, skill_path) do
+    settings = WebApp.Settings.resolve(options)
+
     ["--mode", "rpc", "--name", options.name, "--approve"] ++
-      optional_arg("--model", Map.get(options, :model)) ++
-      optional_arg("--thinking", Map.get(options, :thinking_level)) ++
+      WebApp.PiPackage.args() ++
+      optional_arg("--model", settings.model) ++
+      optional_arg("--thinking", settings.thinking_level) ++
       optional_arg("--skill", skill_path) ++ Map.get(options, :session_args, [])
   end
 
@@ -129,9 +132,10 @@ defmodule WebApp.Execution do
        {:env,
         [
           {~c"MIX_ENV", false}
-          | Enum.map(execution_env(), fn {key, value} ->
-              {String.to_charlist(key), String.to_charlist(value)}
-            end)
+          | WebApp.PiPackage.env() ++
+              Enum.map(execution_env(), fn {key, value} ->
+                {String.to_charlist(key), String.to_charlist(value)}
+              end)
         ]},
        {:args, Enum.map(args, &String.to_charlist/1)}
      ])}
@@ -139,7 +143,7 @@ defmodule WebApp.Execution do
     error -> {:error, Exception.message(error)}
   end
 
-  defp execution_env, do: [{"MATATO_PI_CONFIG", storage_path()}]
+  defp execution_env, do: [{"PI_BOT_CONFIG", storage_path()}]
   defp storage_path, do: Application.fetch_env!(:web_app, :automation_storage_path)
 
   defp send_prompt(port, options, output) do

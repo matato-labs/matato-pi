@@ -24,9 +24,9 @@ The server automatically supplies the extension with `--extension` and the skill
 with `--skill` to both conversation and standalone automation Pi children. It
 keeps normal installed resources enabled; no installation/settings mutation is
 needed for server children. Resources live in the root-level `pi-package` folder.
-For releases, deploy that folder separately and set `PI_BOT_PACKAGE_ROOT` to its
-absolute path; it is not bundled in the OTP release. The same path supplies the
-extension and skills for server children and automation skill hooks.
+The server resolves this folder relative to its source checkout, independently
+of `PI_BOT_PACKAGE_ROOT` (the automation skill-hook lookup setting). It is not
+bundled in OTP releases; keep the source checkout available at its build path.
 Each child gets `PI_BOT_API_URL` and its own numeric `PI_BOT_AGENT_ID` (explicitly
 unset for standalone); the server never changes its global environment per
 session. By default the API origin is `http://127.0.0.1:<endpoint HTTP port>`

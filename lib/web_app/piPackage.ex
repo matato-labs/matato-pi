@@ -3,7 +3,7 @@ defmodule WebApp.PiPackage do
   use Boundary, top_level?: true, exports: []
 
   def args do
-    root = Application.fetch_env!(:web_app, :pi_package_root)
+    root = Path.expand("../../pi-package", __DIR__)
 
     [
       "--extension",

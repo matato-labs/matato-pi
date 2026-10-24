@@ -26,32 +26,16 @@ defmodule WebApp.PiPackageTest do
     assert config[:automation_api_url] == "http://private.example:4444"
   end
 
-  test "package resources default to the root folder and support a deployed package path" do
-    old_root = System.get_env("PI_BOT_PACKAGE_ROOT")
+  test "package resources use the checkout independently of automation skill lookup config" do
     old_config = Application.fetch_env!(:web_app, :pi_package_root)
-
-    on_exit(fn ->
-      if old_root,
-        do: System.put_env("PI_BOT_PACKAGE_ROOT", old_root),
-        else: System.delete_env("PI_BOT_PACKAGE_ROOT")
-
-      Application.put_env(:web_app, :pi_package_root, old_config)
-    end)
-
-    System.delete_env("PI_BOT_PACKAGE_ROOT")
-    config = Config.Reader.read!("config/runtime.exs", env: :test) |> Keyword.fetch!(:web_app)
-    assert config[:pi_package_root] == Path.expand("pi-package")
-
-    System.put_env("PI_BOT_PACKAGE_ROOT", "/srv/pi-package")
-    config = Config.Reader.read!("config/runtime.exs", env: :test) |> Keyword.fetch!(:web_app)
-    assert config[:pi_package_root] == "/srv/pi-package"
-    Application.put_env(:web_app, :pi_package_root, config[:pi_package_root])
+    on_exit(fn -> Application.put_env(:web_app, :pi_package_root, old_config) end)
+    Application.put_env(:web_app, :pi_package_root, "/unused")
 
     assert PiPackage.args() == [
              "--extension",
-             "/srv/pi-package/extensions/automations.ts",
+             Path.expand("pi-package/extensions/automations.ts"),
              "--skill",
-             "/srv/pi-package/skills"
+             Path.expand("pi-package/skills")
            ]
   end
 

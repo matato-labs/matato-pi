@@ -14,9 +14,8 @@ defmodule WebApp.PiPackage do
   end
 
   def env(profile \\ nil) do
-    url = Application.fetch_env!(:web_app, :automation_api_url)
     id = if profile, do: to_charlist(to_string(profile.id)), else: false
 
-    [{~c"PI_BOT_API_URL", to_charlist(url)}, {~c"PI_BOT_AGENT_ID", id}]
+    [{~c"PI_BOT_AGENT_ID", id}]
   end
 end

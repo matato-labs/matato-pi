@@ -16,7 +16,7 @@ defmodule WebApp.Sessions.AgentTest do
     with open("#{root}/arguments.json", "w") as file:
       json.dump(sys.argv[1:], file)
     with open("#{root}/automationEnv.json", "w") as file:
-      json.dump({key: os.environ.get(key) for key in ["PI_BOT_API_URL", "PI_BOT_AGENT_ID"]}, file)
+      json.dump({key: os.environ.get(key) for key in ["PI_BOT_AGENT_ID"]}, file)
     with open("#{root}/mix_env", "w") as file:
       file.write(os.environ.get("MIX_ENV", "unset"))
     with open("#{root}/cwd", "w") as file:
@@ -57,13 +57,7 @@ defmodule WebApp.Sessions.AgentTest do
     File.chmod!(executable, 0o700)
     File.touch!(Path.join(root, "session.jsonl"))
 
-    old_url = Application.get_env(:web_app, :automation_api_url)
-    Application.put_env(:web_app, :automation_api_url, "http://127.0.0.1:45678")
-
-    on_exit(fn ->
-      Application.put_env(:web_app, :automation_api_url, old_url)
-      File.rm_rf!(root)
-    end)
+    on_exit(fn -> File.rm_rf!(root) end)
 
     %{executable: executable, root: root}
   end
@@ -215,7 +209,6 @@ defmodule WebApp.Sessions.AgentTest do
       context.root |> Path.join("automationEnv.json") |> File.read!() |> Jason.decode!()
 
     assert environment["PI_BOT_AGENT_ID"] == nil
-    assert environment["PI_BOT_API_URL"] == "http://127.0.0.1:45678"
     assert System.get_env("PI_BOT_AGENT_ID") == "999"
   end
 

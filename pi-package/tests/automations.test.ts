@@ -22,18 +22,21 @@ const server = createServer(async (req, res) => {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(status === 204 ? undefined : response);
 });
-const originalUrl = process.env.PI_BOT_API_URL;
+const originalFetch = globalThis.fetch;
 const originalId = process.env.PI_BOT_AGENT_ID;
 before(async () => {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
   assert(address && typeof address !== "string");
-  process.env.PI_BOT_API_URL = `http://127.0.0.1:${address.port}`;
+  globalThis.fetch = (input, init) => {
+    assert(input instanceof URL);
+    assert.equal(input.origin, "http://127.0.0.1:4000");
+    return originalFetch(new URL(input.pathname, `http://127.0.0.1:${address.port}`), init);
+  };
 });
 after(async () => {
-  if (originalUrl === undefined) delete process.env.PI_BOT_API_URL;
-  else process.env.PI_BOT_API_URL = originalUrl;
+  globalThis.fetch = originalFetch;
   if (originalId === undefined) delete process.env.PI_BOT_AGENT_ID;
   else process.env.PI_BOT_AGENT_ID = originalId;
   server.close();
@@ -116,11 +119,7 @@ test("HTTP validation and missing-job errors are visible, never retried", async 
   status = 200;
 });
 
-test("missing API configuration and cancellation report clear failures", async () => {
-  const url = process.env.PI_BOT_API_URL;
-  delete process.env.PI_BOT_API_URL;
-  await assert.rejects(listTool.execute("a", {}), /PI_BOT_API_URL is required/);
-  process.env.PI_BOT_API_URL = url;
+test("cancellation reports a clear failure", async () => {
   await assert.rejects(listTool.execute("b", {}, AbortSignal.abort()), /not retried/);
 });
 

@@ -54,7 +54,7 @@ defmodule WebApp.BotAutomationTest do
     #!/usr/bin/env python3
     import json, os, sys
     with open(#{inspect(Path.join(root, "context.json"))}, "w") as output:
-      json.dump({"profile": os.environ.get("PI_BOT_AGENT_ID"), "url": os.environ.get("PI_BOT_API_URL")}, output)
+      json.dump({"profile": os.environ.get("PI_BOT_AGENT_ID")}, output)
     with open(#{inspect(args_path)}, "w") as output:
       json.dump(sys.argv, output)
     for line in sys.stdin:
@@ -97,7 +97,6 @@ defmodule WebApp.BotAutomationTest do
     refute "--session" in args
     context = Path.join(root, "context.json") |> File.read!() |> Jason.decode!()
     assert context["profile"] == to_string(bot.id)
-    assert context["url"] != nil
 
     assert [run] = Sessions.automation_runs(Sessions.list(), automation.job_name)
     assert run["agent_id"] == bot.id

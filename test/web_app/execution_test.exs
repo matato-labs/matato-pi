@@ -80,7 +80,6 @@ defmodule WebApp.ExecutionTest do
     cwd = Path.join(directory, "cwd")
     pi_config = Path.join(directory, "pi-config")
     pi_id = Path.join(directory, "piId")
-    pi_url = Path.join(directory, "piUrl")
     script_config = Path.join(directory, "script-config")
     marker = Path.join(directory, "post-marker")
 
@@ -93,7 +92,7 @@ defmodule WebApp.ExecutionTest do
     executable(
       directory,
       "pi",
-      "#!/bin/sh\nprintf '%s\\n' \"$@\" > #{args}\nprintf '%s' \"$PI_BOT_CONFIG\" > #{pi_config}\nprintf '%s' \"${PI_BOT_AGENT_ID-unset}\" > #{pi_id}\nprintf '%s' \"$PI_BOT_API_URL\" > #{pi_url}\npwd > #{cwd}\nIFS= read -r line\nprintf '%s\\n' '{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"stopReason\":\"stop\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}}' '{\"type\":\"agent_settled\"}'\n"
+      "#!/bin/sh\nprintf '%s\\n' \"$@\" > #{args}\nprintf '%s' \"$PI_BOT_CONFIG\" > #{pi_config}\nprintf '%s' \"${PI_BOT_AGENT_ID-unset}\" > #{pi_id}\npwd > #{cwd}\nIFS= read -r line\nprintf '%s\\n' '{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"stopReason\":\"stop\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}}' '{\"type\":\"agent_settled\"}'\n"
     )
 
     File.mkdir_p!(Path.join(directory, "scripts"))
@@ -116,9 +115,6 @@ defmodule WebApp.ExecutionTest do
     assert File.read!(cwd) |> String.trim() == Path.join(directory, "config")
     assert File.read!(pi_config) == Path.join(directory, "config")
     assert File.read!(pi_id) == "unset"
-
-    assert File.read!(pi_url) ==
-             WebApp.PiPackage.env() |> Map.new() |> Map.fetch!(~c"PI_BOT_API_URL") |> to_string()
 
     assert File.read!(args) =~
              "--extension\n#{Path.expand("pi-package/extensions/automations.ts")}\n"

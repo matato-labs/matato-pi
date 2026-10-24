@@ -66,10 +66,7 @@ function association(value: Target) {
 }
 
 async function request(method: string, path: string, signal?: AbortSignal, body?: string) {
-  const base = process.env.PI_BOT_API_URL;
-  if (!base)
-    throw new Error("PI_BOT_API_URL is required (server origin, e.g. http://127.0.0.1:4000).");
-  const url = new URL(`/api/automations${path}`, base);
+  const url = new URL(`/api/automations${path}`, "http://127.0.0.1:4000");
   const response = await fetch(url, {
     method,
     headers: {

@@ -40,6 +40,8 @@ defmodule WebApp.Sessions do
   defdelegate snapshot(id), to: Agent
   defdelegate snapshot_with_sequence(id), to: Agent
   defdelegate command(id, command), to: Agent
+  defdelegate authorize_peer(id, token), to: Agent
+  defdelegate peer_context(id), to: Agent
   defdelegate owner_command(id, owner, command), to: Agent
   defdelegate claim(id, owner), to: Agent
   defdelegate release(id, owner), to: Agent

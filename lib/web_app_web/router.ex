@@ -16,6 +16,19 @@ defmodule WebAppWeb.Router do
     plug :accepts, ["json"]
   end
 
+  pipeline :peer do
+    plug WebAppWeb.PeerAuth
+  end
+
+  scope "/api/internal", WebAppWeb do
+    pipe_through [:api, :peer]
+
+    get "/agents", CoordinationController, :agents
+    post "/coordinate-bots", CoordinationController, :coordinate
+    get "/assignment-status", CoordinationController, :status
+    get "/threads", CoordinationController, :threads
+  end
+
   scope "/", WebAppWeb do
     pipe_through :browser
 

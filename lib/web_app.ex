@@ -1,6 +1,6 @@
 defmodule WebApp do
   use Boundary,
-    deps: [WebApp.Agents, WebApp.Automations, WebApp.Data, WebApp.Sessions],
+    deps: [WebApp.Agents, WebApp.Automations, WebApp.Coordination, WebApp.Data, WebApp.Sessions],
     exports: []
 
   def prepare do
@@ -20,7 +20,7 @@ defmodule WebApp do
       ] ++
       WebApp.Data.child_specs() ++
       WebApp.Sessions.child_specs() ++
-      WebApp.Automations.child_specs()
+      WebApp.Coordination.child_specs() ++ WebApp.Automations.child_specs()
   end
 
   def enable_log_exporter(endpoint) do

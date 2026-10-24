@@ -1,11 +1,18 @@
 defmodule WebApp.ArchitectureTest do
   use ExUnit.Case, async: true
 
-  @domains [WebApp.Agents, WebApp.Automations, WebApp.Sessions, WebApp.Settings]
+  @domains [
+    WebApp.Agents,
+    WebApp.Automations,
+    WebApp.Coordination,
+    WebApp.Sessions,
+    WebApp.Settings
+  ]
   @exported_schemas [WebApp.Agents.Profile, WebApp.Settings.Configuration]
 
   @controller_domains %{
     WebAppWeb.AutomationController => WebApp.Automations,
+    WebAppWeb.CoordinationController => WebApp.Coordination,
     WebAppWeb.SessionController => WebApp.Sessions
   }
 

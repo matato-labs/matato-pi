@@ -19,10 +19,10 @@ defmodule WebAppWeb.Router do
   scope "/api/internal", WebAppWeb do
     pipe_through :api
 
-    get "/agents", CoordinationController, :agents
-    post "/coordinate-bots", CoordinationController, :coordinate
-    get "/assignment-status", CoordinationController, :status
-    get "/threads", CoordinationController, :threads
+    get "/agents", BotMessageController, :agents
+    post "/bot-messages", BotMessageController, :send_message
+    get "/bot-messages", BotMessageController, :message_status
+    get "/threads", BotMessageController, :threads
   end
 
   scope "/", WebAppWeb do

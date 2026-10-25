@@ -4,16 +4,16 @@ import { createServer, type IncomingHttpHeaders } from "node:http";
 import { once } from "node:events";
 import { Value } from "typebox/value";
 import {
-  assignmentStatusTool,
-  coordinateBotsTool,
+  botMessageStatusTool,
+  sendBotMessageTool,
   listBotsTool,
   listThreadsTool,
-} from "../extensions/coordination.ts";
+} from "../extensions/bot-messages.ts";
 
 type Call = { method: string; path: string; headers: IncomingHttpHeaders; body: string };
 const calls: Array<Call> = [];
 let status = 200;
-let response = '{"requestId":"request1","outcome":"queued","threadId":"thread1"}';
+let response = '{"messageId":"message1","outcome":"queued","threadId":"thread1"}';
 let location = "";
 let onReceipt: (() => void) | undefined;
 const server = createServer(async (req, res) => {
@@ -63,10 +63,12 @@ after(async () => {
 const brief = { bot_ids: ["teammate"], message: "Review this change" };
 
 test("direct tools use loopback and PORT with session routing without authentication", async () => {
-  const result = await coordinateBotsTool.execute("call", brief);
+  assert.equal(sendBotMessageTool.name, "send_bot_message");
+  assert.equal(botMessageStatusTool.name, "bot_message_status");
+  const result = await sendBotMessageTool.execute("call", brief);
   const call = calls.at(-1)!;
   assert.equal(call.method, "POST");
-  assert.equal(call.path, "/api/internal/coordinate-bots");
+  assert.equal(call.path, "/api/internal/bot-messages");
   assert.equal(call.headers.authorization, undefined);
   assert.equal(call.headers["x-pi-bot-session"], sessionId);
   assert.equal(call.headers["content-type"], "application/json");
@@ -95,9 +97,9 @@ test("forwards every optional field, including unsupported group_id for explicit
     consult: true,
     done_when: "Tests pass",
   };
-  await coordinateBotsTool.execute("call", options);
+  await sendBotMessageTool.execute("call", options);
   assert.deepEqual(JSON.parse(calls.at(-1)!.body), options);
-  await coordinateBotsTool.execute("call", {
+  await sendBotMessageTool.execute("call", {
     ...brief,
     rework: false,
     in_my_folder: true,
@@ -113,18 +115,20 @@ test("forwards every optional field, including unsupported group_id for explicit
   });
 });
 
-test("status encodes request IDs, preserves zero wait, and omits absent query fields", async () => {
-  await assignmentStatusTool.execute("status", {});
-  assert.equal(calls.at(-1)!.path, "/api/internal/assignment-status");
-  await assignmentStatusTool.execute("status", { id: "request /?&", wait_ms: 0 });
+test("status encodes message IDs, preserves zero wait, and omits absent query fields", async () => {
+  response = '{"messages":[{"messageId":"message1","outcome":"queued"}]}';
+  const result = await botMessageStatusTool.execute("status", {});
+  assert.deepEqual(result.content, [{ type: "text", text: response }]);
+  assert.equal(calls.at(-1)!.path, "/api/internal/bot-messages");
+  await botMessageStatusTool.execute("status", { id: "message /?&", wait_ms: 0 });
   const url = new URL(calls.at(-1)!.path, baseUrl);
-  assert.equal(url.searchParams.get("id"), "request /?&");
+  assert.equal(url.searchParams.get("id"), "message /?&");
   assert.equal(url.searchParams.get("wait_ms"), "0");
   assert.equal(calls.at(-1)!.method, "GET");
 });
 
 test("schemas match upstream bounds and reject impersonation, extra fields and camelCase aliases", () => {
-  const schema = coordinateBotsTool.parameters;
+  const schema = sendBotMessageTool.parameters;
   assert(Value.Check(schema, brief));
   assert(
     Value.Check(schema, {
@@ -155,10 +159,10 @@ test("schemas match upstream bounds and reject impersonation, extra fields and c
     assert.equal(Value.Check(schema, { ...brief, ...patch }), false, JSON.stringify(patch));
   assert.equal(Value.Check(schema, { bot_ids: ["a"] }), false);
   for (const waitMs of [0, 240_000])
-    assert(Value.Check(assignmentStatusTool.parameters, { wait_ms: waitMs }));
+    assert(Value.Check(botMessageStatusTool.parameters, { wait_ms: waitMs }));
   for (const waitMs of [-1, 240_001, 1.5, "10"])
-    assert.equal(Value.Check(assignmentStatusTool.parameters, { wait_ms: waitMs }), false);
-  assert.equal(Value.Check(assignmentStatusTool.parameters, { id: 1 }), false);
+    assert.equal(Value.Check(botMessageStatusTool.parameters, { wait_ms: waitMs }), false);
+  assert.equal(Value.Check(botMessageStatusTool.parameters, { id: 1 }), false);
   assert.equal(Value.Check(listBotsTool.parameters, { sender: "other" }), false);
   assert.equal(Value.Check(listThreadsTool.parameters, { bot_id: "other" }), false);
 });
@@ -171,7 +175,7 @@ test("missing session identity fails without invoking fetch", async () => {
   };
   try {
     delete process.env.PI_BOT_SESSION_ID;
-    await assert.rejects(coordinateBotsTool.execute("call", brief), /No request sent/);
+    await assert.rejects(sendBotMessageTool.execute("call", brief), /No request sent/);
     assert.equal(count, 0);
   } finally {
     process.env.PI_BOT_SESSION_ID = sessionId;
@@ -200,7 +204,7 @@ test("HTTP failures are not retried and cannot disclose server error bodies", as
       status = code;
       response = `private ${sessionId} ${baseUrl}/private`;
       const count = calls.length;
-      await assert.rejects(coordinateBotsTool.execute("call", brief), (error: Error) => {
+      await assert.rejects(sendBotMessageTool.execute("call", brief), (error: Error) => {
         assert.match(error.message, new RegExp(`HTTP ${code}`));
         assert.match(error.message, /Delivery may have occurred/);
         assert(!error.message.includes(sessionId));
@@ -221,7 +225,7 @@ test("redirects fail without following or resending a mutation", async () => {
   const count = calls.length;
   try {
     await assert.rejects(
-      coordinateBotsTool.execute("call", brief),
+      sendBotMessageTool.execute("call", brief),
       /redirect.*No retry.*Delivery may have occurred/,
     );
     assert.equal(calls.length, count + 1);
@@ -234,7 +238,7 @@ test("redirects fail without following or resending a mutation", async () => {
 test("pre-cancellation sends no mutation; response cancellation and timeout have uncertain delivery, no retries or leaked causes", async (context) => {
   const count = calls.length;
   await assert.rejects(
-    coordinateBotsTool.execute("call", brief, AbortSignal.abort()),
+    sendBotMessageTool.execute("call", brief, AbortSignal.abort()),
     /cancellation.*Delivery may have occurred/,
   );
   assert.equal(calls.length, count);
@@ -242,7 +246,7 @@ test("pre-cancellation sends no mutation; response cancellation and timeout have
     AbortSignal.abort(new Error(`timeout ${sessionId}`)),
   );
   await assert.rejects(
-    coordinateBotsTool.execute("call", brief),
+    sendBotMessageTool.execute("call", brief),
     /timeout.*Delivery may have occurred/,
   );
   assert.equal(calls.length, count);
@@ -261,7 +265,7 @@ test("pre-cancellation sends no mutation; response cancellation and timeout have
     );
   };
   try {
-    await assert.rejects(coordinateBotsTool.execute("call", brief), (error: Error) => {
+    await assert.rejects(sendBotMessageTool.execute("call", brief), (error: Error) => {
       assert.match(error.message, /Delivery may have occurred/);
       assert(!error.message.includes(sessionId));
       assert(!error.message.includes(baseUrl));
@@ -284,7 +288,7 @@ test("cancellation or timeout after POST receipt never resends potentially deliv
     onReceipt = () => controller.abort(new Error(`private cause ${sessionId}`));
     try {
       await assert.rejects(
-        coordinateBotsTool.execute(
+        sendBotMessageTool.execute(
           "call",
           brief,
           mode === "cancel" ? controller.signal : undefined,
@@ -304,13 +308,13 @@ test("cancellation or timeout after POST receipt never resends potentially deliv
   }
 });
 
-test("external long-poll timeout allows the full requested wait plus transport margin", async (context) => {
+test("status preserves the wait timeout margin without claiming host support", async (context) => {
   let timeoutMs = 0;
   context.mock.method(AbortSignal, "timeout", (delay: number) => {
     timeoutMs = delay;
     return new AbortController().signal;
   });
-  await assignmentStatusTool.execute("status", { wait_ms: 240_000 });
+  await botMessageStatusTool.execute("status", { wait_ms: 240_000 });
   assert.equal(timeoutMs, 255_000);
 });
 
@@ -327,7 +331,7 @@ test("invalid ports and network exceptions never leak causes or retry", async ()
     }
     assert.equal(attempts, 0);
     process.env.PORT = new URL(baseUrl).port;
-    await assert.rejects(coordinateBotsTool.execute("call", brief), (error: Error) => {
+    await assert.rejects(sendBotMessageTool.execute("call", brief), (error: Error) => {
       assert(!error.message.includes(sessionId));
       assert(!error.message.includes(baseUrl));
       return true;

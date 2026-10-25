@@ -1,21 +1,21 @@
-defmodule WebAppWeb.CoordinationController do
+defmodule WebAppWeb.BotMessageController do
   use WebAppWeb, :controller
 
-  alias WebApp.Coordination
+  alias WebApp.BotMessages
 
   plug :source_session
 
   def agents(conn, _params),
-    do: respond(conn, Coordination.list_bots(conn.assigns.source_session_id))
+    do: respond(conn, BotMessages.list_bots(conn.assigns.source_session_id))
 
-  def coordinate(conn, params),
-    do: respond(conn, Coordination.coordinate(conn.assigns.source_session_id, params))
+  def send_message(conn, params),
+    do: respond(conn, BotMessages.send_message(conn.assigns.source_session_id, params))
 
-  def status(conn, params),
-    do: respond(conn, Coordination.status(conn.assigns.source_session_id, params))
+  def message_status(conn, params),
+    do: respond(conn, BotMessages.message_status(conn.assigns.source_session_id, params))
 
   def threads(conn, _params),
-    do: respond(conn, Coordination.list_threads(conn.assigns.source_session_id))
+    do: respond(conn, BotMessages.list_threads(conn.assigns.source_session_id))
 
   defp source_session(conn, _options) do
     case get_req_header(conn, "x-pi-bot-session") do

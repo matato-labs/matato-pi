@@ -1,4 +1,4 @@
-defmodule WebApp.Coordination.Message do
+defmodule WebApp.BotMessages.Message do
   use Ecto.Schema
 
   @primary_key {:id, :string, autogenerate: false}

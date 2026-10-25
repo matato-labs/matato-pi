@@ -1,5 +1,5 @@
-defmodule WebApp.CoordinationTest do
-  use WebApp.CoordinationCase, async: false
+defmodule WebApp.BotMessagesTest do
+  use WebApp.BotMessagesCase, async: false
 
   test "validates unsupported host features and never admits partial invalid batches", c do
     for extra <- [
@@ -8,7 +8,7 @@ defmodule WebApp.CoordinationTest do
           %{"bot_ids" => [to_string(c.recipient.id), "missing"]}
         ] do
       assert {:error, _} =
-               Coordination.coordinate(
+               BotMessages.send_message(
                  c.source,
                  Map.merge(%{"bot_ids" => [to_string(c.recipient.id)], "message" => "x"}, extra)
                )
@@ -27,11 +27,11 @@ defmodule WebApp.CoordinationTest do
 
     {:ok, source_context} = Sessions.peer_context(c.source)
 
-    assert {:ok, %{"assignments" => [%{"requestId" => id, "outcome" => "queued"}]}} =
-             Coordination.coordinate(c.source, params)
+    assert {:ok, %{"messages" => [%{"messageId" => id, "outcome" => "queued"}]}} =
+             BotMessages.send_message(c.source, params)
 
-    assert {:ok, %{"assignments" => [%{"requestId" => ^id}]}} =
-             Coordination.coordinate(c.source, params)
+    assert {:ok, %{"messages" => [%{"messageId" => ^id}]}} =
+             BotMessages.send_message(c.source, params)
 
     await_completed(id)
     await_delivery(id, "consumed")
@@ -50,11 +50,12 @@ defmodule WebApp.CoordinationTest do
 
     assert message.message =~ "Consultation only:"
 
-    assert {:ok, %{"assignments" => [%{"outcome" => "completed"}]}} =
-             Coordination.status(c.source, %{"id" => id})
+    assert {:ok, %{"messages" => [%{"outcome" => "completed"}]}} =
+             BotMessages.message_status(c.source, %{"id" => id})
 
-    assert {:ok, %{"threads" => threads}} = Coordination.list_threads(c.source)
-    assert Enum.any?(threads, &(&1["id"] == message.session_id))
+    assert {:ok, %{"threads" => threads}} = BotMessages.list_threads(c.source)
+    thread = Enum.find(threads, &(&1["id"] == message.session_id))
+    assert [%{"messageId" => ^id}] = thread["messages"]
     assert length(result_prompts(c)) == 1
   end
 
@@ -65,17 +66,17 @@ defmodule WebApp.CoordinationTest do
       "reply" => "none"
     }
 
-    {:ok, %{"assignments" => [%{"requestId" => id}]}} = Coordination.coordinate(c.source, params)
+    {:ok, %{"messages" => [%{"messageId" => id}]}} = BotMessages.send_message(c.source, params)
     message = Repo.get!(Message, id)
     message |> Ecto.Changeset.change(status: "failed") |> Repo.update!()
 
     for _ <- 1..63, do: recovery_leaf(c, message.parent_id, status: "failed")
 
-    assert {:ok, %{"assignments" => [%{"requestId" => ^id}]}} =
-             Coordination.coordinate(c.source, params)
+    assert {:ok, %{"messages" => [%{"messageId" => ^id}]}} =
+             BotMessages.send_message(c.source, params)
 
-    assert {:error, "Assignment request budget (64)"} =
-             Coordination.coordinate(c.source, %{params | "message" => "New work"})
+    assert {:error, "Message budget (64)"} =
+             BotMessages.send_message(c.source, %{params | "message" => "New work"})
 
     assert Repo.aggregate(from(m in Message, where: m.parent_id == ^message.parent_id), :count) ==
              64
@@ -88,8 +89,8 @@ defmodule WebApp.CoordinationTest do
     grandchild = recovery_leaf(c, parent.id, status: "waiting")
     leaf = recovery_leaf(c, grandchild.id, session_id: c.source)
 
-    assert {:error, "Assignment depth limit (4)"} =
-             Coordination.coordinate(c.source, %{
+    assert {:error, "Message depth limit (4)"} =
+             BotMessages.send_message(c.source, %{
                "bot_ids" => [to_string(c.recipient.id)],
                "message" => "Too deep"
              })
@@ -98,8 +99,8 @@ defmodule WebApp.CoordinationTest do
   end
 
   test "reply none executes but disables result delivery", c do
-    assert {:ok, %{"assignments" => [%{"requestId" => id}]}} =
-             Coordination.coordinate(c.source, %{
+    assert {:ok, %{"messages" => [%{"messageId" => id}]}} =
+             BotMessages.send_message(c.source, %{
                "bot_ids" => [to_string(c.recipient.id)],
                "message" => "One way",
                "reply" => "none"
@@ -118,26 +119,26 @@ defmodule WebApp.CoordinationTest do
       "reply" => "none"
     }
 
-    {:ok, %{"assignments" => [%{"requestId" => first}]}} = Coordination.coordinate(c.source, base)
+    {:ok, %{"messages" => [%{"messageId" => first}]}} = BotMessages.send_message(c.source, base)
     await_completed(first)
     first_session = Repo.get!(Message, first).session_id
-    assert {:error, _} = Coordination.coordinate(c.source, %{base | "message" => "Another pass"})
+    assert {:error, _} = BotMessages.send_message(c.source, %{base | "message" => "Another pass"})
 
-    {:ok, %{"assignments" => [%{"requestId" => second}]}} =
-      Coordination.coordinate(c.source, Map.put(base, "rework", true))
+    {:ok, %{"messages" => [%{"messageId" => second}]}} =
+      BotMessages.send_message(c.source, Map.put(base, "rework", true))
 
     await_completed(second)
     assert Repo.get!(Message, second).session_id == first_session
 
-    {:ok, %{"assignments" => [%{"requestId" => third}]}} =
-      Coordination.coordinate(c.source, Map.merge(base, %{"rework" => true, "thread" => "new"}))
+    {:ok, %{"messages" => [%{"messageId" => third}]}} =
+      BotMessages.send_message(c.source, Map.merge(base, %{"rework" => true, "thread" => "new"}))
 
     await_completed(third)
     assert Repo.get!(Message, third).thread_mode == "new"
     refute Repo.get!(Message, third).session_id == first_session
 
-    {:ok, %{"assignments" => [%{"requestId" => fourth}]}} =
-      Coordination.coordinate(c.source, Map.put(base, "rework", true))
+    {:ok, %{"messages" => [%{"messageId" => fourth}]}} =
+      BotMessages.send_message(c.source, Map.put(base, "rework", true))
 
     await_completed(fourth)
     assert Repo.get!(Message, fourth).session_id == first_session
@@ -151,16 +152,16 @@ defmodule WebApp.CoordinationTest do
       "reply" => "none"
     }
 
-    {:ok, %{"assignments" => [%{"requestId" => first}]}} =
-      Coordination.coordinate(c.source, params)
+    {:ok, %{"messages" => [%{"messageId" => first}]}} =
+      BotMessages.send_message(c.source, params)
 
     await_completed(first)
     session = Repo.get!(Message, first).session_id
     :ok = Sessions.stop(session)
     Sessions.delete(session)
 
-    {:ok, %{"assignments" => [%{"requestId" => second}]}} =
-      Coordination.coordinate(c.source, Map.put(params, "rework", true))
+    {:ok, %{"messages" => [%{"messageId" => second}]}} =
+      BotMessages.send_message(c.source, Map.put(params, "rework", true))
 
     await_completed(second)
     replacement = Repo.get!(Message, second).session_id
@@ -169,8 +170,8 @@ defmodule WebApp.CoordinationTest do
   end
 
   test "nested parent is the dispatched message and cannot target its ancestor", c do
-    {:ok, %{"assignments" => [%{"requestId" => id}]}} =
-      Coordination.coordinate(c.source, %{
+    {:ok, %{"messages" => [%{"messageId" => id}]}} =
+      BotMessages.send_message(c.source, %{
         "bot_ids" => [to_string(c.recipient.id)],
         "message" => "KEEP_RUNNING",
         "reply" => "none"
@@ -180,7 +181,7 @@ defmodule WebApp.CoordinationTest do
     parent = Repo.get!(Message, id)
 
     assert {:error, reason} =
-             Coordination.coordinate(parent.session_id, %{
+             BotMessages.send_message(parent.session_id, %{
                "bot_ids" => [to_string(c.sender.id)],
                "message" => "Do not cycle"
              })
@@ -199,8 +200,8 @@ defmodule WebApp.CoordinationTest do
       Repo.delete!(third)
     end)
 
-    {:ok, %{"assignments" => [%{"requestId" => child}]}} =
-      Coordination.coordinate(parent.session_id, %{
+    {:ok, %{"messages" => [%{"messageId" => child}]}} =
+      BotMessages.send_message(parent.session_id, %{
         "bot_ids" => [to_string(third.id)],
         "message" => "Nested answer"
       })
@@ -220,11 +221,11 @@ defmodule WebApp.CoordinationTest do
       "reply" => "none"
     }
 
-    {:ok, %{"assignments" => [%{"requestId" => first}]}} = Coordination.coordinate(c.source, base)
+    {:ok, %{"messages" => [%{"messageId" => first}]}} = BotMessages.send_message(c.source, base)
     await_completed(first)
 
-    {:ok, %{"assignments" => [%{"requestId" => second}]}} =
-      Coordination.coordinate(
+    {:ok, %{"messages" => [%{"messageId" => second}]}} =
+      BotMessages.send_message(
         c.source,
         Map.merge(base, %{"message" => "NO_OUTPUT", "rework" => true})
       )
@@ -237,8 +238,8 @@ defmodule WebApp.CoordinationTest do
   end
 
   test "captures the current reply from events instead of conversation history", c do
-    {:ok, %{"assignments" => [%{"requestId" => id}]}} =
-      Coordination.coordinate(c.source, %{
+    {:ok, %{"messages" => [%{"messageId" => id}]}} =
+      BotMessages.send_message(c.source, %{
         "bot_ids" => [to_string(c.recipient.id)],
         "message" => "KEEP_RUNNING",
         "reply" => "none"
@@ -264,8 +265,8 @@ defmodule WebApp.CoordinationTest do
   end
 
   test "streamed runtime activity refreshes the tree watchdog without completing work", c do
-    {:ok, %{"assignments" => [%{"requestId" => id}]}} =
-      Coordination.coordinate(c.source, %{
+    {:ok, %{"messages" => [%{"messageId" => id}]}} =
+      BotMessages.send_message(c.source, %{
         "bot_ids" => [to_string(c.recipient.id)],
         "message" => "KEEP_RUNNING",
         "reply" => "none"
@@ -297,8 +298,8 @@ defmodule WebApp.CoordinationTest do
   end
 
   test "stalled trees fail without replaying recipient work", c do
-    {:ok, %{"assignments" => [%{"requestId" => id}]}} =
-      Coordination.coordinate(c.source, %{
+    {:ok, %{"messages" => [%{"messageId" => id}]}} =
+      BotMessages.send_message(c.source, %{
         "bot_ids" => [to_string(c.recipient.id)],
         "message" => "KEEP_RUNNING",
         "reply" => "none"
@@ -323,8 +324,8 @@ defmodule WebApp.CoordinationTest do
 
   test "provider errors and extension-handled prompts are explicit failures", c do
     for message <- ["HANDLED", "PROVIDER_ERROR"] do
-      {:ok, %{"assignments" => [%{"requestId" => id}]}} =
-        Coordination.coordinate(c.source, %{
+      {:ok, %{"messages" => [%{"messageId" => id}]}} =
+        BotMessages.send_message(c.source, %{
           "bot_ids" => [to_string(c.recipient.id)],
           "message" => message,
           "reply" => "none"
@@ -336,8 +337,8 @@ defmodule WebApp.CoordinationTest do
   end
 
   test "owed child reports prevent early parent settlement and resume after consumption", c do
-    {:ok, %{"assignments" => [%{"requestId" => id}]}} =
-      Coordination.coordinate(c.source, %{
+    {:ok, %{"messages" => [%{"messageId" => id}]}} =
+      BotMessages.send_message(c.source, %{
         "bot_ids" => [to_string(c.recipient.id)],
         "message" => "KEEP_RUNNING",
         "reply" => "none"
@@ -374,8 +375,8 @@ defmodule WebApp.CoordinationTest do
   end
 
   test "a teammate result never reopens an explicitly stopped sender", c do
-    {:ok, %{"assignments" => [%{"requestId" => id}]}} =
-      Coordination.coordinate(c.source, %{
+    {:ok, %{"messages" => [%{"messageId" => id}]}} =
+      BotMessages.send_message(c.source, %{
         "bot_ids" => [to_string(c.recipient.id)],
         "message" => "KEEP_RUNNING"
       })

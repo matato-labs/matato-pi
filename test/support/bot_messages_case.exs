@@ -1,26 +1,26 @@
-defmodule WebApp.CoordinationCase do
+defmodule WebApp.BotMessagesCase do
   use ExUnit.CaseTemplate
   import Ecto.Query
   alias WebApp.{Agents, Sessions}
-  alias WebApp.Coordination.{Message, Worker}
+  alias WebApp.BotMessages.{Message, Worker}
   alias WebApp.Data.Repo
 
   using do
     quote do
       import Ecto.Query
-      import WebApp.CoordinationCase
-      alias WebApp.{Agents, Coordination, Sessions}
-      alias WebApp.Coordination.{Delivery, Message, Worker}
+      import WebApp.BotMessagesCase
+      alias WebApp.{Agents, BotMessages, Sessions}
+      alias WebApp.BotMessages.{Delivery, Message, Worker}
       alias WebApp.Data.Repo
     end
   end
 
   setup do
     :sys.replace_state(WebApp.Sessions.Registry, &%{&1 | creation_times: []})
-    root = Path.join(System.tmp_dir!(), "coordination#{System.unique_integer([:positive])}")
+    root = Path.join(System.tmp_dir!(), "bot_messages#{System.unique_integer([:positive])}")
     File.mkdir_p!(root)
     executable = Path.join(root, "pi")
-    File.cp!(Path.expand("../fixtures/coordination_pi.py", __DIR__), executable)
+    File.cp!(Path.expand("../fixtures/bot_messages_pi.py", __DIR__), executable)
     File.chmod!(executable, 0o755)
     old_path = System.fetch_env!("PATH")
     old_storage = Application.fetch_env!(:web_app, :automation_storage_path)
@@ -90,7 +90,7 @@ defmodule WebApp.CoordinationCase do
   def result_prompts(c) do
     Enum.filter(
       commands(c),
-      &String.contains?(Map.get(&1, "message", ""), "Harness coordination result")
+      &String.contains?(Map.get(&1, "message", ""), "Harness bot message result")
     )
   end
 

@@ -4,7 +4,7 @@ defmodule WebApp.ArchitectureTest do
   @domains [
     WebApp.Agents,
     WebApp.Automations,
-    WebApp.Coordination,
+    WebApp.BotMessages,
     WebApp.Sessions,
     WebApp.Settings
   ]
@@ -12,7 +12,7 @@ defmodule WebApp.ArchitectureTest do
 
   @controller_domains %{
     WebAppWeb.AutomationController => WebApp.Automations,
-    WebAppWeb.CoordinationController => WebApp.Coordination,
+    WebAppWeb.BotMessageController => WebApp.BotMessages,
     WebAppWeb.SessionController => WebApp.Sessions
   }
 

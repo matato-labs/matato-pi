@@ -1,5 +1,5 @@
-defmodule WebApp.Coordination do
-  @moduledoc "Durable direct assignments. Receipts acknowledge admission, not task completion."
+defmodule WebApp.BotMessages do
+  @moduledoc "Durable direct bot messages. Receipts acknowledge admission, not task completion."
   use Boundary,
     top_level?: true,
     deps: [WebApp.Data, WebApp.Agents, WebApp.Sessions],
@@ -7,13 +7,13 @@ defmodule WebApp.Coordination do
 
   import Ecto.Query
   alias WebApp.{Agents, Sessions}
-  alias WebApp.Coordination.{Message, Worker}
+  alias WebApp.BotMessages.{Message, Worker}
   alias WebApp.Data.Repo
 
   def child_specs, do: [Worker]
 
-  def coordinate(source, params),
-    do: GenServer.call(Worker, {:coordinate, source, params}, 60_000)
+  def send_message(source, params),
+    do: GenServer.call(Worker, {:send_message, source, params}, 60_000)
 
   def list_bots(source) do
     with {:ok, context} <- peer_context(source) do
@@ -36,7 +36,7 @@ defmodule WebApp.Coordination do
     end
   end
 
-  def status(source, params) when is_map(params) do
+  def message_status(source, params) when is_map(params) do
     with {:ok, _} <- peer_context(source),
          :ok <- status_options(params) do
       query =
@@ -52,7 +52,7 @@ defmodule WebApp.Coordination do
           _ -> where(query, [a], false)
         end
 
-      {:ok, %{"assignments" => Enum.map(Repo.all(query), &receipt/1)}}
+      {:ok, %{"messages" => Enum.map(Repo.all(query), &receipt/1)}}
     end
   end
 
@@ -84,10 +84,10 @@ defmodule WebApp.Coordination do
 
       threads =
         Enum.map(threads, fn thread ->
-          assignments =
+          messages =
             rows |> Enum.filter(&(&1.session_id == thread["id"])) |> Enum.map(&receipt/1)
 
-          Map.put(thread, "assignments", assignments)
+          Map.put(thread, "messages", messages)
         end)
 
       {:ok, %{"threads" => threads}}
@@ -97,7 +97,7 @@ defmodule WebApp.Coordination do
   # shortcut: thread IDs appear after dispatch; reserve sessions at admission for immediate links.
   def receipt(a),
     do: %{
-      "requestId" => a.id,
+      "messageId" => a.id,
       "outcome" => a.status,
       "threadId" => a.session_id,
       "botId" => to_string(a.recipient_id),
@@ -120,7 +120,7 @@ defmodule WebApp.Coordination do
 
     cond do
       Enum.any?(Map.keys(params), &(&1 not in allowed)) ->
-        {:error, "Unsupported coordination option (rooms, teams and approvals are unavailable)"}
+        {:error, "Unsupported bot messaging option (rooms, teams and approvals are unavailable)"}
 
       not is_list(params["bot_ids"]) or length(params["bot_ids"]) not in 1..4 ->
         {:error, "bot_ids must contain 1–4 targets"}
@@ -174,7 +174,7 @@ defmodule WebApp.Coordination do
         {:error, "External-runtime long polling is unsupported"}
 
       Map.has_key?(params, "id") && not is_binary(params["id"]) ->
-        {:error, "id must be an assignment requestId"}
+        {:error, "id must be a messageId"}
 
       true ->
         :ok

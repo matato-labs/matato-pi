@@ -1,11 +1,11 @@
-defmodule WebApp.CoordinationRecoveryTest do
-  use WebApp.CoordinationCase, async: false
+defmodule WebApp.BotMessagesRecoveryTest do
+  use WebApp.BotMessagesCase, async: false
 
   test "definitely rejected result retries and consumes only one delivery", c do
     File.write!(Path.join(c.root, "rejectResult"), "reject once")
 
-    {:ok, %{"assignments" => [%{"requestId" => id}]}} =
-      Coordination.coordinate(c.source, %{
+    {:ok, %{"messages" => [%{"messageId" => id}]}} =
+      BotMessages.send_message(c.source, %{
         "bot_ids" => [to_string(c.recipient.id)],
         "message" => "Answer"
       })
@@ -159,8 +159,8 @@ defmodule WebApp.CoordinationRecoveryTest do
   end
 
   test "worker-only restart reconnects to live recipient without replaying its prompt", c do
-    {:ok, %{"assignments" => [%{"requestId" => id}]}} =
-      Coordination.coordinate(c.source, %{
+    {:ok, %{"messages" => [%{"messageId" => id}]}} =
+      BotMessages.send_message(c.source, %{
         "bot_ids" => [to_string(c.recipient.id)],
         "message" => "KEEP_RUNNING",
         "reply" => "none"
@@ -186,14 +186,14 @@ defmodule WebApp.CoordinationRecoveryTest do
              commands(c),
              &String.contains?(
                Map.get(&1, "message", ""),
-               "Harness coordination assignment #{id}"
+               "Harness bot message #{id}"
              )
            ) == 1
   end
 
   test "worker recovery preserves a reply captured before settlement", c do
-    {:ok, %{"assignments" => [%{"requestId" => id}]}} =
-      Coordination.coordinate(c.source, %{
+    {:ok, %{"messages" => [%{"messageId" => id}]}} =
+      BotMessages.send_message(c.source, %{
         "bot_ids" => [to_string(c.recipient.id)],
         "message" => "KEEP_RUNNING",
         "reply" => "none"

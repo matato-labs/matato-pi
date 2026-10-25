@@ -3,7 +3,7 @@ defmodule WebAppWeb do
     deps: [
       WebApp.Agents,
       WebApp.Automations,
-      WebApp.Coordination,
+      WebApp.BotMessages,
       WebApp.Data,
       WebApp.Sessions,
       WebApp.Settings

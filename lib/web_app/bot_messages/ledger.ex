@@ -1,8 +1,8 @@
-defmodule WebApp.Coordination.Ledger do
+defmodule WebApp.BotMessages.Ledger do
   @moduledoc false
   import Ecto.Query, except: [update: 2]
   alias WebApp.{Agents, Sessions}
-  alias WebApp.Coordination.Message
+  alias WebApp.BotMessages.Message
   alias WebApp.Data.Repo
 
   def settle(message, status, result),

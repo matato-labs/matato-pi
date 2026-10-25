@@ -1,4 +1,4 @@
-defmodule WebAppWeb.CoordinationControllerTest do
+defmodule WebAppWeb.BotMessageControllerTest do
   use WebAppWeb.ConnCase, async: false
 
   import Ecto.Query
@@ -6,7 +6,7 @@ defmodule WebAppWeb.CoordinationControllerTest do
   alias WebApp.Data.Repo
 
   setup do
-    root = Path.join(System.tmp_dir!(), "coordinationApi#{System.unique_integer([:positive])}")
+    root = Path.join(System.tmp_dir!(), "bot_messages_api#{System.unique_integer([:positive])}")
     File.mkdir_p!(root)
     executable = Path.join(root, "pi")
 
@@ -40,7 +40,7 @@ defmodule WebAppWeb.CoordinationControllerTest do
     assert_receive {:agent_update, ^source, _, {:event, %{"type" => "agent_start"}}}
 
     on_exit(fn ->
-      :sys.get_state(WebApp.Coordination.Worker)
+      :sys.get_state(WebApp.BotMessages.Worker)
 
       Repo.delete_all(
         from(m in "bot_messages", where: m.recipient_id in ^[source_bot.id, target_bot.id])
@@ -67,9 +67,9 @@ defmodule WebAppWeb.CoordinationControllerTest do
     assert %{"bots" => bots} = request(c) |> get("/api/internal/agents") |> json_response(200)
     assert Enum.any?(bots, &(&1["id"] == to_string(c.target.id)))
 
-    assert %{"assignments" => [%{"requestId" => id, "outcome" => "queued"}]} =
+    assert %{"messages" => [%{"messageId" => id, "outcome" => "queued"}]} =
              request(c)
-             |> post("/api/internal/coordinate-bots", %{
+             |> post("/api/internal/bot-messages", %{
                "bot_ids" => [to_string(c.target.id)],
                "message" => "Answer this consultation",
                "consult" => true
@@ -77,16 +77,16 @@ defmodule WebAppWeb.CoordinationControllerTest do
              |> json_response(200)
 
     assert_receive {:agent_update, _, _, {:event, %{"type" => "message_end"}}}, 6000
-    :sys.get_state(WebApp.Coordination.Worker)
+    :sys.get_state(WebApp.BotMessages.Worker)
     assert {:ok, _data} = Sessions.command(c.source, %{"type" => "prompt", "message" => "hold"})
 
     assert %{
-             "assignments" => [
-               %{"requestId" => ^id, "outcome" => "completed", "result" => result}
+             "messages" => [
+               %{"messageId" => ^id, "outcome" => "completed", "result" => result}
              ]
            } =
              request(c)
-             |> get("/api/internal/assignment-status", %{"id" => id})
+             |> get("/api/internal/bot-messages", %{"id" => id})
              |> json_response(200)
 
     assert result =~ "API specialist answer"
@@ -98,7 +98,7 @@ defmodule WebAppWeb.CoordinationControllerTest do
       assert %{"error" => error} =
                request(c)
                |> post(
-                 "/api/internal/coordinate-bots",
+                 "/api/internal/bot-messages",
                  Map.merge(
                    %{"bot_ids" => [to_string(c.target.id)], "message" => "No work"},
                    extra

@@ -12,11 +12,11 @@ for line in sys.stdin:
     kind = command['type']
     message = command.get('message', '')
     rejection = os.path.join(root, 'rejectResult')
-    if 'Harness coordination result' in message and os.path.exists(rejection):
+    if 'Harness bot message result' in message and os.path.exists(rejection):
         os.remove(rejection)
         print(json.dumps({'id': command['id'], 'type': 'response', 'command': kind, 'success': False, 'error': 'Prompt rate limit exceeded'}), flush=True)
         continue
-    if 'Harness coordination result' in message:
+    if 'Harness bot message result' in message:
         with open(os.path.join(root, 'accepted_results'), 'a') as log:
             log.write(json.dumps(command) + '\n')
     data = {'model': None, 'isStreaming': False, 'isCompacting': False, 'sessionFile': session, 'sessionId': 'fake'} if kind == 'get_state' else {'messages': []} if kind == 'get_messages' else {'commands': []}

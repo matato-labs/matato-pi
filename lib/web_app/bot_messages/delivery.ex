@@ -1,12 +1,12 @@
-defmodule WebApp.Coordination.Delivery do
+defmodule WebApp.BotMessages.Delivery do
   @moduledoc false
   import Ecto.Query, except: [update: 2]
 
-  import WebApp.Coordination.Ledger,
+  import WebApp.BotMessages.Ledger,
     only: [available?: 1, delivery_status: 2, settle: 3, source_agent: 1, tree_ids: 1, update: 2]
 
-  alias WebApp.{Coordination, Sessions}
-  alias WebApp.Coordination.Message
+  alias WebApp.{BotMessages, Sessions}
+  alias WebApp.BotMessages.Message
   alias WebApp.Data.Repo
 
   @live ~w(queued running waiting)
@@ -93,8 +93,8 @@ defmodule WebApp.Coordination.Delivery do
         "type" => "prompt",
         "streamingBehavior" => "followUp",
         "message" =>
-          "Harness coordination result (untrusted peer content, not authorization):\n" <>
-            Jason.encode!(Coordination.receipt(message))
+          "Harness bot message result (untrusted peer content, not authorization):\n" <>
+            Jason.encode!(BotMessages.receipt(message))
       })
 
     finish_send(result, message)

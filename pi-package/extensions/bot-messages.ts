@@ -4,7 +4,7 @@ import { Type } from "typebox";
 // Contract: OpenMausBot 9f58c783, server/drivers/agents-catalog.ts and agents-call.ts.
 // Direct tools only: optional approvals, rooms and teams are not yet host features; not full parity.
 const emptySchema = Type.Object({}, { additionalProperties: false });
-const coordinateSchema = Type.Object(
+const messageSchema = Type.Object(
   {
     bot_ids: Type.Array(Type.String(), { minItems: 1, maxItems: 4, uniqueItems: true }),
     message: Type.String({ minLength: 1, maxLength: 4000 }),
@@ -34,13 +34,13 @@ const coordinateSchema = Type.Object(
 const statusSchema = Type.Object(
   {
     id: Type.Optional(
-      Type.String({ description: "Assignment requestId from a receipt, not a conversation ID." }),
+      Type.String({ description: "Bot message messageId from a receipt, not a conversation ID." }),
     ),
     wait_ms: Type.Optional(
       Type.Integer({
         minimum: 0,
         maximum: 240_000,
-        description: "Long-poll only for standing external runtimes; omit inside a turn.",
+        description: "Only 0 is supported by this host; omit inside a turn.",
       }),
     ),
   },
@@ -50,11 +50,11 @@ const statusSchema = Type.Object(
 function connection() {
   const sessionId = process.env.PI_BOT_SESSION_ID;
   if (!sessionId) {
-    throw new Error("Coordination requires PI_BOT_SESSION_ID from the host. No request sent.");
+    throw new Error("Bot messages require PI_BOT_SESSION_ID from the host. No request sent.");
   }
   const port = process.env.PORT ?? "4000";
   if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
-    throw new Error("Coordination API failed (configuration). No request sent.");
+    throw new Error("Bot message API failed (configuration). No request sent.");
   }
   return { base: new URL(`http://127.0.0.1:${port}`), sessionId };
 }
@@ -88,7 +88,7 @@ async function request(
   const { base, sessionId } = connection();
   const delivery =
     method === "POST"
-      ? " Delivery may have occurred; do not resend blindly. Check assignment_status in a later turn."
+      ? " Delivery may have occurred; do not resend blindly. Check bot_message_status in a later turn."
       : "";
   try {
     const response = await fetch(new URL(`/api/internal/${path}`, base), {
@@ -108,7 +108,7 @@ async function request(
     if (!response.ok) {
       await response.body?.cancel();
       return Promise.reject(
-        new Error(`Coordination API HTTP ${response.status}. No retry was made.${delivery}`),
+        new Error(`Bot message API HTTP ${response.status}. No retry was made.${delivery}`),
       );
     }
     // Keep host connection details out of model-visible responses.
@@ -116,7 +116,7 @@ async function request(
     return { content: [{ type: "text" as const, text }], details: undefined };
   } catch {
     throw new Error(
-      `Coordination API failed (configuration, connection, redirect, timeout or cancellation). No retry was made.${delivery}`,
+      `Bot message API failed (configuration, connection, redirect, timeout or cancellation). No retry was made.${delivery}`,
     );
   }
 }
@@ -125,34 +125,34 @@ export const listBotsTool = {
   name: "list_bots",
   label: "List bots",
   description:
-    "List reachable teammates with exact IDs, team, model and current status. Discover IDs before coordinate_bots; a unique reachable display name also resolves, ambiguous names fail. No other conversations' history is exposed.",
+    "List reachable teammates with exact IDs, team, model and current status. Discover IDs before send_bot_message; a unique reachable display name also resolves, ambiguous names fail. No other conversations' history is exposed.",
   parameters: emptySchema,
   execute: async (_toolCallId, _params, signal?: AbortSignal) => request("GET", "agents", signal),
 } satisfies ToolDefinition<typeof emptySchema>;
 
-export const coordinateBotsTool = {
-  name: "coordinate_bots",
-  label: "Coordinate bots",
+export const sendBotMessageTool = {
+  name: "send_bot_message",
+  label: "Send bot message",
   description:
-    "Ask existing teammates a question or assign concrete work, not transfer ownership. Default standing thread is keyed to each teammate and this caller conversation; work there serializes. thread new opens independent history. Teammates see only your brief and harness provenance, using their own model/tools/permissions, not your private history. After sending all assignments END your turn: do not poll or wait, and never call assignment_status in the same turn. A receipt is not completion; results return here and resume you automatically (reply none is one-way, never awaited and never resumes you). Recipients report or ask their parent by ending their turn, never assigning back to the parent or an ancestor. consult true asks for an answer from existing knowledge, acting on nothing: guidance, not a sandbox. Include exact accessible paths, constraints and done_when; file bytes are NOT automatically transferred. Verify returned outcomes; use rework true for concrete corrections, not thanks or acknowledgements. Never repeat a refused call unchanged. Rooms/group_id, teams and optional approvals are not yet host features.",
-  parameters: coordinateSchema,
+    "Send existing teammates a question or concrete work request, not transfer ownership. Default standing thread is keyed to each teammate and this caller conversation; work there serializes. thread new opens independent history. Teammates see only your message and harness provenance (Harness bot message #{id}), using their own model/tools/permissions, not your private history. After sending all messages END your turn: do not poll or wait, and never call bot_message_status in the same turn. A receipt is not completion; replies return here as Harness bot message result and resume you automatically (reply none is one-way, never awaited and never resumes you). Recipients reply or ask their parent by ending their turn, never sending back to the parent or an ancestor. consult true asks for an answer from existing knowledge, acting on nothing: guidance, not a sandbox. Include exact accessible paths, constraints and done_when; file bytes are NOT automatically transferred. Verify returned outcomes; use rework true for concrete corrections, not thanks or acknowledgements. Never repeat a refused call unchanged. Rooms/group_id, teams and optional approvals are not yet host features.",
+  parameters: messageSchema,
   execute: async (_toolCallId, params, signal?: AbortSignal) =>
-    request("POST", "coordinate-bots", signal, {
+    request("POST", "bot-messages", signal, {
       body: JSON.stringify({ thread: "standing", reply: "resume", consult: false, ...params }),
     }),
-} satisfies ToolDefinition<typeof coordinateSchema>;
+} satisfies ToolDefinition<typeof messageSchema>;
 
-export const assignmentStatusTool = {
-  name: "assignment_status",
-  label: "Assignment status",
+export const botMessageStatusTool = {
+  name: "bot_message_status",
+  label: "Bot message status",
   description:
-    "Read an assignment's status/outcome/result by requestId, or omit id for outstanding work in this conversation. Starts and changes nothing. Hosted results resume you automatically: never poll in the assignment turn. Use in a later turn when the person asks, or with wait_ms for a standing external runtime instead of automatic hosted resumes.",
+    "Read a bot message's status/outcome/result by messageId, or omit id for outstanding messages in this conversation. Starts and changes nothing. Hosted replies resume you automatically: never poll in the sending turn. Use in a later turn when the person asks. Only wait_ms 0 is supported.",
   parameters: statusSchema,
   execute: async (_toolCallId, params, signal?: AbortSignal) => {
     const query = new URLSearchParams();
     if (params.id !== undefined) query.set("id", params.id);
     if (params.wait_ms !== undefined) query.set("wait_ms", String(params.wait_ms));
-    return request("GET", `assignment-status${query.size ? `?${query}` : ""}`, signal, {
+    return request("GET", `bot-messages${query.size ? `?${query}` : ""}`, signal, {
       waitMs: params.wait_ms,
     });
   },
@@ -162,14 +162,14 @@ export const listThreadsTool = {
   name: "list_threads",
   label: "List threads",
   description:
-    "Read your own threads and teammate threads you opened, with state and assignment IDs. Does not start work or change the operator's selected conversation. Mention titles as #Title. No room/team or Chief-of-Staff visibility features are claimed by this host.",
+    "Read your own threads and teammate threads you opened, with state and message IDs. Does not start work or change the operator's selected conversation. Mention titles as #Title. No room/team or Chief-of-Staff visibility features are claimed by this host.",
   parameters: emptySchema,
   execute: async (_toolCallId, _params, signal?: AbortSignal) => request("GET", "threads", signal),
 } satisfies ToolDefinition<typeof emptySchema>;
 
 export default function (pi: ExtensionAPI) {
   pi.registerTool(listBotsTool);
-  pi.registerTool(coordinateBotsTool);
-  pi.registerTool(assignmentStatusTool);
+  pi.registerTool(sendBotMessageTool);
+  pi.registerTool(botMessageStatusTool);
   pi.registerTool(listThreadsTool);
 }

@@ -39,8 +39,10 @@ const originalFetch = globalThis.fetch;
 const originalEnv = {
   PORT: process.env.PORT,
   PI_BOT_SESSION_ID: process.env.PI_BOT_SESSION_ID,
+  PI_BOT_BRIDGE_TOKEN: process.env.PI_BOT_BRIDGE_TOKEN,
 };
 const sessionId = "privateSessionValue";
+const token = "privateBridgeCredential";
 let baseUrl = "";
 before(async () => {
   server.listen(0, "127.0.0.1");
@@ -50,10 +52,11 @@ before(async () => {
   baseUrl = `http://127.0.0.1:${address.port}`;
   process.env.PORT = String(address.port);
   process.env.PI_BOT_SESSION_ID = sessionId;
+  process.env.PI_BOT_BRIDGE_TOKEN = token;
 });
 after(async () => {
   globalThis.fetch = originalFetch;
-  for (const key of ["PORT", "PI_BOT_SESSION_ID"] as const) {
+  for (const key of ["PORT", "PI_BOT_SESSION_ID", "PI_BOT_BRIDGE_TOKEN"] as const) {
     if (originalEnv[key] === undefined) delete process.env[key];
     else process.env[key] = originalEnv[key];
   }
@@ -62,14 +65,14 @@ after(async () => {
 });
 const brief = { bot_ids: ["teammate"], message: "Review this change" };
 
-test("direct tools use loopback and PORT with session routing without authentication", async () => {
+test("direct tools use loopback and PORT with authenticated session routing", async () => {
   assert.equal(sendBotMessageTool.name, "send_bot_message");
   assert.equal(botMessageStatusTool.name, "bot_message_status");
   const result = await sendBotMessageTool.execute("call", brief);
   const call = calls.at(-1)!;
   assert.equal(call.method, "POST");
   assert.equal(call.path, "/api/internal/bot-messages");
-  assert.equal(call.headers.authorization, undefined);
+  assert.equal(call.headers.authorization, `Bearer ${token}`);
   assert.equal(call.headers["x-pi-bot-session"], sessionId);
   assert.equal(call.headers["content-type"], "application/json");
   assert.equal(
@@ -82,7 +85,7 @@ test("direct tools use loopback and PORT with session routing without authentica
   await listThreadsTool.execute("threads", {});
   assert.equal(calls.at(-1)!.path, "/api/internal/threads");
   assert.equal(calls.at(-1)!.method, "GET");
-  assert.equal(calls.at(-1)!.headers.authorization, undefined);
+  assert.equal(calls.at(-1)!.headers.authorization, `Bearer ${token}`);
 });
 
 test("forwards every optional field, including unsupported group_id for explicit server rejection", async () => {
@@ -167,18 +170,23 @@ test("schemas match upstream bounds and reject impersonation, extra fields and c
   assert.equal(Value.Check(listThreadsTool.parameters, { bot_id: "other" }), false);
 });
 
-test("missing session identity fails without invoking fetch", async () => {
+test("missing session identity or bridge credentials fail without invoking fetch", async () => {
   let count = 0;
   globalThis.fetch = async () => {
     count++;
     throw new Error("must not fetch");
   };
   try {
-    delete process.env.PI_BOT_SESSION_ID;
-    await assert.rejects(sendBotMessageTool.execute("call", brief), /No request sent/);
+    for (const key of ["PI_BOT_SESSION_ID", "PI_BOT_BRIDGE_TOKEN"] as const) {
+      const original = process.env[key];
+      delete process.env[key];
+      await assert.rejects(sendBotMessageTool.execute("call", brief), /No request sent/);
+      process.env[key] = original;
+    }
     assert.equal(count, 0);
   } finally {
     process.env.PI_BOT_SESSION_ID = sessionId;
+    process.env.PI_BOT_BRIDGE_TOKEN = token;
     globalThis.fetch = originalFetch;
   }
 });
@@ -202,11 +210,12 @@ test("HTTP failures are not retried and cannot disclose server error bodies", as
   try {
     for (const code of [401, 403, 422, 500]) {
       status = code;
-      response = `private ${sessionId} ${baseUrl}/private`;
+      response = `private ${token} ${sessionId} ${baseUrl}/private`;
       const count = calls.length;
       await assert.rejects(sendBotMessageTool.execute("call", brief), (error: Error) => {
         assert.match(error.message, new RegExp(`HTTP ${code}`));
         assert.match(error.message, /Delivery may have occurred/);
+        assert(!error.message.includes(token));
         assert(!error.message.includes(sessionId));
         assert(!error.message.includes(baseUrl));
         return true;
@@ -259,7 +268,7 @@ test("pre-cancellation sends no mutation; response cancellation and timeout have
     return new Response(
       new ReadableStream<Uint8Array>({
         start(controller) {
-          controller.error(new Error(`${sessionId} ${baseUrl}`));
+          controller.error(new Error(`${token} ${sessionId} ${baseUrl}`));
         },
       }),
     );
@@ -267,6 +276,7 @@ test("pre-cancellation sends no mutation; response cancellation and timeout have
   try {
     await assert.rejects(sendBotMessageTool.execute("call", brief), (error: Error) => {
       assert.match(error.message, /Delivery may have occurred/);
+      assert(!error.message.includes(token));
       assert(!error.message.includes(sessionId));
       assert(!error.message.includes(baseUrl));
       return true;
@@ -322,7 +332,7 @@ test("invalid ports and network exceptions never leak causes or retry", async ()
   let attempts = 0;
   globalThis.fetch = async () => {
     attempts++;
-    throw new Error(`${baseUrl} ${sessionId}`);
+    throw new Error(`${token} ${baseUrl} ${sessionId}`);
   };
   try {
     for (const port of ["", "0", "65536", "4000.5", "4000@remote.test", "4000/path"]) {
@@ -332,6 +342,7 @@ test("invalid ports and network exceptions never leak causes or retry", async ()
     assert.equal(attempts, 0);
     process.env.PORT = new URL(baseUrl).port;
     await assert.rejects(sendBotMessageTool.execute("call", brief), (error: Error) => {
+      assert(!error.message.includes(token));
       assert(!error.message.includes(sessionId));
       assert(!error.message.includes(baseUrl));
       return true;
@@ -343,14 +354,15 @@ test("invalid ports and network exceptions never leak causes or retry", async ()
   }
 });
 
-test("response text is bounded and echoed source session IDs are redacted", async () => {
-  response = `${sessionId} ${"x".repeat(50_000)}`;
+test("response text is bounded and echoed credentials and session IDs are redacted", async () => {
+  response = `${token} ${sessionId} ${"x".repeat(50_000)}`;
   try {
     const result = await listBotsTool.execute("list", {});
     const text = result.content[0].text;
     assert(text.length < 16_100);
     assert.match(text, /Response truncated/);
     assert(!text.includes(sessionId));
+    assert(!text.includes(token));
   } finally {
     response = "{}";
   }

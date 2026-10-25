@@ -34,13 +34,26 @@ defmodule WebAppWeb.Router do
     plug :require_api_scope, "automations:write"
   end
 
+  pipeline :bot_message_read do
+    plug :require_api_scope, "bot_messages:read"
+  end
+
+  pipeline :bot_message_write do
+    plug :require_api_scope, "bot_messages:write"
+  end
+
   scope "/api/internal", WebAppWeb do
-    pipe_through :api
+    pipe_through [:api, :bot_message_read]
 
     get "/agents", BotMessageController, :agents
-    post "/bot-messages", BotMessageController, :send_message
     get "/bot-messages", BotMessageController, :message_status
     get "/threads", BotMessageController, :threads
+  end
+
+  scope "/api/internal", WebAppWeb do
+    pipe_through [:api, :bot_message_write]
+
+    post "/bot-messages", BotMessageController, :send_message
   end
 
   scope "/", WebAppWeb do

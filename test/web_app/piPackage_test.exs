@@ -18,15 +18,25 @@ defmodule WebApp.PiPackageTest do
     assert environment[~c"PI_BOT_AGENT_ID"] == ~c"42"
     assert environment[~c"PI_BOT_SESSION_ID"] == ~c"conversation"
 
-    assert %{execution_identity: 42} =
+    assert %{execution_identity: 42, session_id: "conversation", scopes: scopes} =
              environment[~c"PI_BOT_BRIDGE_TOKEN"] |> List.to_string() |> WebApp.Bridge.scope()
+
+    assert "bot_messages:read" in scopes
+    assert "bot_messages:write" in scopes
 
     for {name, false} <- PiPackage.env_vars_to_unset_in_child() do
       assert Map.fetch!(environment, name) == false
     end
 
     for environment <- [PiPackage.env(), PiPackage.env(nil, context), PiPackage.env(%{id: 42})] do
-      assert Map.new(environment)[~c"PI_BOT_SESSION_ID"] == false
+      environment = Map.new(environment)
+      assert environment[~c"PI_BOT_SESSION_ID"] == false
+
+      assert %{session_id: nil, scopes: scopes} =
+               environment[~c"PI_BOT_BRIDGE_TOKEN"] |> List.to_string() |> WebApp.Bridge.scope()
+
+      refute "bot_messages:read" in scopes
+      refute "bot_messages:write" in scopes
     end
   end
 

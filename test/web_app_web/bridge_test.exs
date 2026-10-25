@@ -37,7 +37,7 @@ defmodule WebAppWeb.BridgeTest do
       start_supervised!(
         {Task,
          fn ->
-           send(parent, {:issued, Bridge.issue(%{id: 42})})
+           send(parent, {:issued, Bridge.issue(%{id: 42}, "conversation")})
 
            receive do
              :stop -> :ok
@@ -46,7 +46,9 @@ defmodule WebAppWeb.BridgeTest do
       )
 
     assert_receive {:issued, token}
-    assert Bridge.scope(token)
+    assert %{session_id: "conversation", scopes: scopes} = Bridge.scope(token)
+    assert "bot_messages:read" in scopes
+    assert "bot_messages:write" in scopes
     monitor = Process.monitor(owner)
     send(owner, :stop)
     assert_receive {:DOWN, ^monitor, :process, ^owner, :normal}

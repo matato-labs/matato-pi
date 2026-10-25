@@ -11,7 +11,8 @@ defmodule WebApp.PiPackage do
   def env(profile \\ nil, context \\ nil) do
     id = if profile, do: to_charlist(to_string(profile.id)), else: false
 
-    token = WebApp.Bridge.issue(profile)
+    session_id = if profile && context, do: context.session_id
+    token = WebApp.Bridge.issue(profile, session_id)
 
     [
       {~c"PI_BOT_AGENT_ID", id},

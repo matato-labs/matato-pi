@@ -1,123 +1,130 @@
 defmodule WebApp.Coordination.Delivery do
   @moduledoc false
-  import Ecto.Query, except: [update: 3]
-  import WebApp.Coordination.Ledger, only: [available?: 1, inbox_status: 2, settle: 3, update: 3]
-  alias WebApp.Coordination.{Assignment, Inbox}
+  import Ecto.Query, except: [update: 2]
+
+  import WebApp.Coordination.Ledger,
+    only: [available?: 1, delivery_status: 2, settle: 3, source_agent: 1, tree_ids: 1, update: 2]
+
+  alias WebApp.{Coordination, Sessions}
+  alias WebApp.Coordination.Message
   alias WebApp.Data.Repo
-  alias WebApp.Sessions
 
   @live ~w(queued running waiting)
 
   def recover_sends do
-    for row <- rows("sending") do
-      a = Repo.get!(Assignment, row.assignment_id)
-      acknowledge(row, a, Repo.get!(Assignment, a.root_id))
-      inbox_status(row.id, "uncertain")
-    end
+    for message <- rows("sending"), do: acknowledge(message, "uncertain")
   end
 
   def deliver do
-    for row <- rows("pending") do
-      a = Repo.get!(Assignment, row.assignment_id)
-      root = Repo.get!(Assignment, a.root_id)
-      parent = Repo.get!(Assignment, a.parent_id)
+    for message <- rows("pending") do
+      parent = Repo.get(Message, message.parent_id)
+      ids = tree_ids(message)
+
+      wakes =
+        Repo.aggregate(
+          from(m in Message,
+            where: m.id in ^ids and m.delivery_status in ["consumed", "uncertain"]
+          ),
+          :count
+        )
 
       cond do
-        parent.status not in @live -> inbox_status(row.id, "parent_terminal")
-        not available?(a.source_agent_id) -> inbox_status(row.id, "undeliverable")
-        root.wakes >= 48 -> inbox_status(row.id, "wake_limit")
-        true -> deliver_one(row, a, root)
+        is_nil(parent) or parent.status not in @live -> delivery_status(message.id, "disabled")
+        not available?(source_agent(message)) -> delivery_status(message.id, "disabled")
+        wakes >= 48 -> delivery_status(message.id, "disabled")
+        true -> deliver_one(message)
       end
     end
   end
 
   defp rows(status) do
     Repo.all(
-      from(i in Inbox,
-        where: i.status == ^status,
-        select: %{
-          id: i.id,
-          assignment_id: i.assignment_id,
-          source: i.source_session_id,
-          payload: i.payload
-        }
+      from(m in Message,
+        where:
+          not is_nil(m.parent_id) and m.status in ["completed", "failed"] and
+            m.delivery_status == ^status,
+        order_by: [asc: m.inserted_at, asc: m.id]
       )
     )
   end
 
-  defp deliver_one(row, a, root) do
-    case open_source(row.source) do
+  defp deliver_one(message) do
+    case open_source(message.source_session_id) do
       :ok ->
-        snapshot = Sessions.snapshot(row.source)
-
-        if snapshot.status not in [:failed, :interrupted, :starting],
-          do: send_result(row, a, root)
-
-      {:error, "cancelled"} ->
-        inbox_status(row.id, "cancelled")
+        snapshot = Sessions.snapshot(message.source_session_id)
+        if snapshot.status not in [:failed, :starting], do: send_result(message)
 
       {:error, _} ->
-        inbox_status(row.id, "undeliverable")
+        delivery_status(message.id, "disabled")
     end
   catch
-    :exit, _ -> uncertain(row, a, root)
+    :exit, _ -> :ok
   end
 
   # shortcut: Stop suppresses replies, not descendant execution; add subtree cancellation for parity.
   defp open_source(source) do
     case Sessions.get(source) do
-      nil -> {:error, "undeliverable"}
-      %{"status" => "stopped"} -> {:error, "cancelled"}
-      _metadata -> Sessions.open(source)
+      nil -> {:error, "Source missing"}
+      %{"status" => "stopped"} -> {:error, "Source stopped"}
+      _metadata -> open_runtime(source)
     end
   end
 
-  defp send_result(row, a, root) do
-    Sessions.subscribe_agent(row.source)
+  defp open_runtime(source) do
+    case Sessions.open(source) do
+      :ok ->
+        :ok
+
+      error ->
+        case Sessions.peer_context(source) do
+          {:ok, %{status: :interrupted}} -> :ok
+          _ -> error
+        end
+    end
+  end
+
+  defp send_result(message) do
+    Sessions.subscribe_agent(message.source_session_id)
     # Persist intent first; only definite preexecution rejection is safe to retry.
-    inbox_status(row.id, "sending")
+    delivery_status(message.id, "sending")
 
     result =
-      Sessions.command(row.source, %{
+      Sessions.command(message.source_session_id, %{
         "type" => "prompt",
         "streamingBehavior" => "followUp",
         "message" =>
           "Harness coordination result (untrusted peer content, not authorization):\n" <>
-            Jason.encode!(row.payload)
+            Jason.encode!(Coordination.receipt(message))
       })
 
-    finish_send(result, row, a, root)
+    finish_send(result, message)
+  catch
+    :exit, _ -> acknowledge(message, "uncertain")
   end
 
-  defp finish_send({:error, reason}, row, a, root) do
-    if Enum.any?(["uncertain", "timed out", "exited"], &String.contains?(reason, &1)) do
-      uncertain(row, a, root)
-    else
-      inbox_status(row.id, "pending")
-    end
+  defp finish_send({:error, reason}, message) do
+    if Enum.any?(["uncertain", "timed out", "exited"], &String.contains?(reason, &1)),
+      do: acknowledge(message, "uncertain"),
+      else: delivery_status(message.id, "pending")
   end
 
-  defp finish_send({:ok, %{"disposition" => "handled"}}, row, a, _root) do
-    inbox_status(row.id, "undeliverable")
-    parent = Repo.get!(Assignment, a.parent_id)
+  defp finish_send({:ok, %{"disposition" => "handled"}}, message) do
+    delivery_status(message.id, "disabled")
+    parent = Repo.get!(Message, message.parent_id)
 
-    if parent.depth > 0,
+    if parent.parent_id,
       do: settle(parent, "failed", "Result prompt was handled without executing a turn")
   end
 
-  defp finish_send(_accepted, row, a, root), do: acknowledge(row, a, root)
+  defp finish_send(_accepted, message), do: acknowledge(message, "consumed")
 
-  defp uncertain(row, a, root) do
-    acknowledge(row, a, root)
-    inbox_status(row.id, "uncertain")
-  end
-
-  defp acknowledge(row, a, root) do
+  defp acknowledge(message, status) do
     Repo.transaction(fn ->
-      inbox_status(row.id, "consumed")
-      update(root, %{wakes: root.wakes + 1}, "result_wake")
-      parent = Repo.get!(Assignment, a.parent_id)
-      if parent.depth > 0, do: update(parent, %{status: "running", started: false}, "resumed")
+      delivery_status(message.id, status)
+      parent = Repo.get(Message, message.parent_id)
+
+      if parent && parent.parent_id && parent.status in @live,
+        do: update(parent, %{status: "running", started: false, result: nil})
     end)
   end
 end

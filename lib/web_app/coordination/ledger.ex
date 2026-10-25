@@ -1,59 +1,54 @@
 defmodule WebApp.Coordination.Ledger do
   @moduledoc false
-  import Ecto.Query, except: [update: 3]
-  alias WebApp.{Agents, Coordination}
-  alias WebApp.Coordination.{Event, Inbox}
+  import Ecto.Query, except: [update: 2]
+  alias WebApp.{Agents, Sessions}
+  alias WebApp.Coordination.Message
   alias WebApp.Data.Repo
 
-  def settle(a, status, result) do
-    Repo.transaction(fn ->
-      a = update(a, %{status: status, result: String.slice(result, 0, 24_000)}, status)
+  def settle(message, status, result),
+    do: update(message, %{status: status, result: String.slice(result, 0, 24_000)})
 
-      if a.options["reply"] != "none" do
-        now = DateTime.utc_now()
+  def update(message, attrs), do: message |> Ecto.Changeset.change(attrs) |> Repo.update!()
 
-        Repo.insert_all(
-          Inbox,
-          [
-            %{
-              assignment_id: a.id,
-              source_session_id: a.source_session_id,
-              payload: Coordination.receipt(a),
-              status: "pending",
-              inserted_at: now,
-              updated_at: now
-            }
-          ],
-          on_conflict: :nothing
-        )
-      end
-    end)
-  end
-
-  def inbox_status(id, status) do
-    Repo.update_all(from(i in Inbox, where: i.id == ^id),
-      set: [status: status, updated_at: DateTime.utc_now()]
+  def delivery_status(id, status) do
+    Repo.update_all(from(m in Message, where: m.id == ^id),
+      set: [delivery_status: status, updated_at: DateTime.utc_now()]
     )
   end
 
-  def available?(id) do
+  def available?(id) when is_integer(id) do
     case Agents.get(id) do
       nil -> false
       profile -> is_nil(profile.archived_at)
     end
   end
 
-  def update(a, attrs, kind) do
-    a = a |> Ecto.Changeset.change(attrs) |> Repo.update!()
-    event(a, kind)
-    a
+  def available?(_id), do: false
+
+  def source_agent(message) do
+    case Sessions.get(message.source_session_id) do
+      nil -> nil
+      source -> source["agent_id"]
+    end
   end
 
-  def event(a, kind) do
-    now = DateTime.utc_now()
+  def lineage(%{parent_id: nil} = message), do: [message]
+  def lineage(message), do: [message | lineage(Repo.get!(Message, message.parent_id))]
 
-    Repo.insert_all(Event, [
-      %{assignment_id: a.id, kind: kind, data: %{}, inserted_at: now, updated_at: now}
-    ])
+  def tree_ids(message) do
+    root = message |> lineage() |> List.last()
+
+    Repo.query!(
+      """
+      WITH RECURSIVE tree(id) AS (
+        SELECT id FROM bot_messages WHERE id = ?
+        UNION
+        SELECT m.id FROM bot_messages m JOIN tree t ON m.parent_id = t.id
+      )
+      SELECT id FROM tree
+      """,
+      [root.id]
+    ).rows
+    |> List.flatten()
   end
 end

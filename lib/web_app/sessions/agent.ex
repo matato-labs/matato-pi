@@ -64,7 +64,6 @@ defmodule WebApp.Sessions.Agent do
       id: options[:id],
       agent_id: if(options[:profile], do: options[:profile].id),
       generation: Ecto.UUID.generate(),
-      message_offset: 0,
       port: port,
       stderr_path: stderr_path,
       buffer: "",
@@ -100,7 +99,6 @@ defmodule WebApp.Sessions.Agent do
       %{
         agent_id: state.agent_id,
         generation: state.generation,
-        message_offset: state.message_offset,
         status: state.view.status
       }}, state}
   end
@@ -406,15 +404,10 @@ defmodule WebApp.Sessions.Agent do
   end
 
   defp publish_event(event, state) do
-    {event, state} =
-      if event["type"] == "agent_start" do
-        offset = length(state.view.messages)
-
-        {Map.put(event, "hostMessageOffset", offset),
-         %{state | generation: Ecto.UUID.generate(), message_offset: offset}}
-      else
-        {event, state}
-      end
+    state =
+      if event["type"] == "agent_start",
+        do: %{state | generation: Ecto.UUID.generate()},
+        else: state
 
     event = State.cap_event(event)
     publish_capped_event(event, state)

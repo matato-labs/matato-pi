@@ -7,7 +7,7 @@ defmodule WebApp.Coordination do
 
   import Ecto.Query
   alias WebApp.{Agents, Sessions}
-  alias WebApp.Coordination.{Assignment, Worker}
+  alias WebApp.Coordination.{Message, Worker}
   alias WebApp.Data.Repo
 
   def child_specs, do: [Worker]
@@ -40,8 +40,8 @@ defmodule WebApp.Coordination do
     with {:ok, _} <- peer_context(source),
          :ok <- status_options(params) do
       query =
-        from(a in Assignment,
-          where: a.source_session_id == ^source and a.depth > 0,
+        from(a in Message,
+          where: a.source_session_id == ^source and not is_nil(a.parent_id),
           order_by: [asc: a.inserted_at, asc: a.id]
         )
 
@@ -64,7 +64,7 @@ defmodule WebApp.Coordination do
 
       opened =
         Repo.all(
-          from(a in Assignment,
+          from(a in Message,
             where: a.source_session_id == ^source and not is_nil(a.session_id),
             select: a.session_id
           )
@@ -76,7 +76,9 @@ defmodule WebApp.Coordination do
         |> Enum.map(&Map.take(&1, ["id", "name", "agent_id", "status"]))
 
       rows =
-        Repo.all(from(a in Assignment, where: a.source_session_id == ^source and a.depth > 0))
+        Repo.all(
+          from(a in Message, where: a.source_session_id == ^source and not is_nil(a.parent_id))
+        )
 
       threads = Enum.uniq_by(own ++ threads, & &1["id"])
 

@@ -42,18 +42,9 @@ defmodule WebAppWeb.CoordinationControllerTest do
     on_exit(fn ->
       :sys.get_state(WebApp.Coordination.Worker)
 
-      ids =
-        Repo.all(
-          from(a in "coordination_assignments",
-            where: a.source_agent_id in ^[source_bot.id, target_bot.id],
-            select: a.id
-          )
-        )
-
-      Repo.delete_all(from(i in "coordination_inbox", where: i.assignment_id in ^ids))
-      Repo.delete_all(from(e in "coordination_events", where: e.assignment_id in ^ids))
-      Repo.delete_all(from(a in "coordination_assignments", where: a.id in ^ids))
-      Repo.delete_all(from(t in "coordination_threads", where: t.source_session_id == ^source))
+      Repo.delete_all(
+        from(m in "bot_messages", where: m.recipient_id in ^[source_bot.id, target_bot.id])
+      )
 
       for bot <- [source_bot, target_bot] do
         for session <- Sessions.list_for_agent(bot.id) do
@@ -118,9 +109,7 @@ defmodule WebAppWeb.CoordinationControllerTest do
       assert is_binary(error)
     end
 
-    refute Repo.exists?(
-             from(a in "coordination_assignments", where: a.source_session_id == ^c.source)
-           )
+    refute Repo.exists?(from(a in "bot_messages", where: a.source_session_id == ^c.source))
   end
 
   test "API requires a source session ID, not authentication", c do

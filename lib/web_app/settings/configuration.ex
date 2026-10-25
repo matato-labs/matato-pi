@@ -2,10 +2,11 @@ defmodule WebApp.Settings.Configuration do
   use Ecto.Schema
   import Ecto.Changeset
 
-  @primary_key false
-  embedded_schema do
+  @primary_key {:id, :id, autogenerate: false}
+  schema "settings" do
     field(:model, :string)
     field(:thinking_level, :string, default: "off")
+    timestamps(type: :utc_datetime_usec)
   end
 
   def changeset(configuration, attributes) do

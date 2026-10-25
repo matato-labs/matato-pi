@@ -3,37 +3,14 @@ defmodule WebApp.Settings do
 
   import Ecto.Query
   alias WebApp.Data.Repo
-  alias WebApp.Settings.{Configuration, Encryption, KeyValue, Secret}
+  alias WebApp.Settings.{Configuration, Encryption, Secret}
 
-  @keys [model: "execution.model", thinking_level: "execution.thinkingLevel"]
-
-  def get do
-    values = Repo.all(KeyValue) |> Map.new(&{&1.key, &1.value["value"]})
-
-    %Configuration{
-      model: Map.get(values, @keys[:model]),
-      thinking_level: Map.get(values, @keys[:thinking_level], "off")
-    }
-  end
+  def get, do: Repo.get!(Configuration, 1)
 
   def change(configuration, attributes \\ %{}),
     do: Configuration.changeset(configuration, attributes)
 
-  def update(attributes) do
-    changeset = get() |> change(attributes)
-
-    case Ecto.Changeset.apply_action(changeset, :update) do
-      {:ok, configuration} ->
-        Repo.transact(fn ->
-          Enum.each(changeset.changes, &persist_setting/1)
-
-          {:ok, configuration}
-        end)
-
-      error ->
-        error
-    end
-  end
+  def update(attributes), do: get() |> change(attributes) |> Repo.update()
 
   def resolve(overrides \\ %{}) do
     defaults = get()
@@ -81,9 +58,6 @@ defmodule WebApp.Settings do
     Repo.delete_all(from(secret in Secret, where: secret.key == ^key))
     :ok
   end
-
-  defp persist_setting({field, value}),
-    do: upsert(KeyValue, Keyword.fetch!(@keys, field), %{value: %{"value" => value}})
 
   defp upsert(schema, key, attributes) do
     now = DateTime.utc_now()

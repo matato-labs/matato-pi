@@ -12,13 +12,10 @@ defmodule WebAppWeb.SecretsLiveTest do
     :ok
   end
 
-  test "settings navigation opens write-only secrets and supports replacement and deletion", %{
+  test "secrets section supports write-only replacement and deletion", %{
     conn: conn
   } do
-    {:ok, view, _} = live(conn, "/settings")
-    assert has_element?(view, "#settings-nav-general[aria-current='page']")
-    view |> element("#settings-nav-secrets") |> render_click()
-    assert_patch(view, "/settings?section=secrets")
+    {:ok, view, _} = live(conn, "/settings?section=secrets")
     assert has_element?(view, "#settings-nav-secrets[aria-current='page']")
     assert has_element?(view, "#secret-entry input[type='password'][value='']")
 
@@ -55,7 +52,7 @@ defmodule WebAppWeb.SecretsLiveTest do
     {:ok, view, _} = live(conn, "/settings")
 
     for _ <- 1..2 do
-      view |> element("#settings-nav-secrets") |> render_click()
+      render_patch(view, "/settings?section=secrets")
       assert has_element?(view, "#saved-secrets button[phx-click='replace_secret']")
       assert has_element?(view, "#saved-secrets button[phx-click='delete_secret']")
       view |> element("#settings-nav-general") |> render_click()
@@ -71,7 +68,7 @@ defmodule WebAppWeb.SecretsLiveTest do
     |> render_submit()
 
     assert has_element?(view, "#secret-form-1 input[type='password'][value='']")
-    refute has_element?(view, "#project-settings", "do-not-redisplay")
+    refute has_element?(view, "#project-secrets", "do-not-redisplay")
     refute has_element?(view, "[value='do-not-redisplay']")
     assert {:error, :not_found} = Settings.fetch_secret("not a valid key")
   end

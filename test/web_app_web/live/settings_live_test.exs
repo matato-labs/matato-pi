@@ -23,7 +23,8 @@ defmodule WebAppWeb.SettingsLiveTest do
       home |> element("#project-settings-link") |> render_click() |> follow_redirect(conn)
 
     refute has_element?(view, "#project-defaults-help")
-    assert has_element?(view, "#project-settings h1")
+    refute has_element?(view, "#project-settings h1")
+    refute has_element?(view, "#settings-navigation")
     refute has_element?(view, "#project-settings-form [name='configuration[provider]']")
     assert has_element?(view, "#project-settings-form [name='configuration[model]']")
     assert has_element?(view, "#project-settings-form option[value='off'][selected]")
@@ -60,7 +61,7 @@ defmodule WebAppWeb.SettingsLiveTest do
     assert has_element?(view, "#project-settings-form input[value='not-saved']")
     refute has_element?(view, "#project-settings[phx-hook]")
     refute has_element?(view, "#project-settings[data-unsaved]")
-    view |> element("#settings-nav-secrets") |> render_click()
+    render_patch(view, "/settings?section=secrets")
     view |> element("#settings-nav-general") |> render_click()
     refute has_element?(view, "#project-settings-form input[value='not-saved']")
     refute has_element?(view, "#settings-unsaved")

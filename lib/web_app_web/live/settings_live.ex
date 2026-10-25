@@ -10,7 +10,7 @@ defmodule WebAppWeb.SettingsLive do
     {:ok,
      socket
      |> assign(
-       page_title: "Settings",
+       page_title: "Project settings",
        section: "general",
        configuration: configuration,
        secrets_configured: Settings.secrets_configured?(),

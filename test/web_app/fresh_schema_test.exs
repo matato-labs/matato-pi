@@ -44,7 +44,8 @@ defmodule WebApp.FreshSchemaTest do
       assert "secrets" in tables
       assert "administrators" in tables
       assert "account_tokens" in tables
-      refute "settings" in tables
+      assert "settings" in tables
+      assert [] = Repo.query!("SELECT * FROM configuration").rows
 
       secret_columns =
         Repo.query!("PRAGMA table_info(secrets)").rows |> Enum.map(&Enum.at(&1, 1))
@@ -57,23 +58,34 @@ defmodule WebApp.FreshSchemaTest do
       assert %WebApp.Settings.Configuration{thinking_level: "high", model: "preserved-model"} =
                WebApp.Settings.get()
 
-      [[inserted_at]] =
-        Repo.query!("SELECT inserted_at FROM configuration WHERE key = 'execution.model'").rows
+      [[inserted_at]] = Repo.query!("SELECT inserted_at FROM settings WHERE id = 1").rows
 
       assert {:ok, _updated} = WebApp.Settings.update(%{model: "audit-model"})
 
       assert [[^inserted_at]] =
-               Repo.query!("SELECT inserted_at FROM configuration WHERE key = 'execution.model'").rows
+               Repo.query!("SELECT inserted_at FROM settings WHERE id = 1").rows
 
-      assert WebApp.Settings.get().model == "audit-model"
+      assert [] = Repo.query!("SELECT * FROM configuration").rows
+
+      Repo.query!("""
+      INSERT INTO configuration (key, value, inserted_at, updated_at)
+      VALUES ('service.host', '{"value":"https://example.com"}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      """)
+
+      assert {:ok, _updated} = WebApp.Settings.update(%{model: "updated-model"})
+      assert WebApp.Settings.get().model == "updated-model"
+
+      assert [["service.host", "{\"value\":\"https://example.com\"}"]] =
+               Repo.query!("SELECT key, value FROM configuration").rows
 
       assert_raise Exqlite.Error, fn ->
         Repo.query!(
-          "INSERT INTO configuration (key, value, inserted_at, updated_at) VALUES ('execution.model', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+          "INSERT INTO configuration (key, value, inserted_at, updated_at) VALUES ('service.host', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
         )
       end
 
-      for table <- ~w(configuration secrets administrators agents remote_sessions automations) do
+      for table <-
+            ~w(settings configuration secrets administrators agents remote_sessions automations) do
         columns = Repo.query!("PRAGMA table_info(#{table})").rows
 
         for field <- ~w(inserted_at updated_at) do

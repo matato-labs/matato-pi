@@ -40,6 +40,7 @@ defmodule WebApp.Sessions do
   defdelegate snapshot(id), to: Agent
   defdelegate snapshot_with_sequence(id), to: Agent
   defdelegate command(id, command), to: Agent
+  defdelegate peer_context(id), to: Agent
   defdelegate respond(id, response), to: Agent
 
   defdelegate subscribe_agent(id), to: Fanout, as: :subscribe

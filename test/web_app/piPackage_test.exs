@@ -11,6 +11,19 @@ defmodule WebApp.PiPackageTest do
     assert PiPackage.args() == ["--extension", Path.expand("pi-package")]
   end
 
+  test "peer context passes only identity and is cleared for non-profile executions" do
+    context = %{session_id: "conversation"}
+
+    assert Map.new(PiPackage.env(%{id: 42}, context)) == %{
+             ~c"PI_BOT_AGENT_ID" => ~c"42",
+             ~c"PI_BOT_SESSION_ID" => ~c"conversation"
+           }
+
+    for environment <- [PiPackage.env(), PiPackage.env(nil, context), PiPackage.env(%{id: 42})] do
+      assert Map.new(environment)[~c"PI_BOT_SESSION_ID"] == false
+    end
+  end
+
   test "child context carries a profile ID only when associated and resources exist" do
     assert Map.new(PiPackage.env())[~c"PI_BOT_AGENT_ID"] == false
     assert Map.new(PiPackage.env(%{id: 42}))[~c"PI_BOT_AGENT_ID"] == ~c"42"

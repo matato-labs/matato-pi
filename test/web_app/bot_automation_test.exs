@@ -8,6 +8,8 @@ defmodule WebApp.BotAutomationTest do
   alias WebApp.Data.Repo
 
   setup do
+    :sys.replace_state(WebApp.Sessions.Registry, &%{&1 | creation_times: []})
+
     {:ok, bot} =
       Agents.create(%{
         name: "Automation bot",

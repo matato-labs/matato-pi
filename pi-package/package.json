@@ -8,7 +8,8 @@
   ],
   "pi": {
     "extensions": [
-      "./extensions/automations.ts"
+      "./extensions/automations.ts",
+      "./extensions/bot-messages.ts"
     ],
     "skills": [
       "./skills"

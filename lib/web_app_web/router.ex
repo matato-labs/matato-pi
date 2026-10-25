@@ -16,6 +16,15 @@ defmodule WebAppWeb.Router do
     plug :accepts, ["json"]
   end
 
+  scope "/api/internal", WebAppWeb do
+    pipe_through :api
+
+    get "/agents", BotMessageController, :agents
+    post "/bot-messages", BotMessageController, :send_message
+    get "/bot-messages", BotMessageController, :message_status
+    get "/threads", BotMessageController, :threads
+  end
+
   scope "/", WebAppWeb do
     pipe_through :browser
 

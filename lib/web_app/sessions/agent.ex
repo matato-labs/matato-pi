@@ -26,6 +26,12 @@ defmodule WebApp.Sessions.Agent do
   def command(id, command),
     do: GenServer.call(via(id), {:command, command}, @command_timeout + 1_000)
 
+  def peer_context(id) do
+    GenServer.call(via(id), :peer_context)
+  catch
+    :exit, _reason -> {:error, "Peer session is not active"}
+  end
+
   def respond(id, response), do: GenServer.call(via(id), {:respond, response})
   def stop(id), do: GenServer.stop(via(id), :normal)
   def whereis(id), do: GenServer.whereis(via(id))
@@ -50,6 +56,8 @@ defmodule WebApp.Sessions.Agent do
 
     state = %{
       id: options[:id],
+      agent_id: if(options[:profile], do: options[:profile].id),
+      generation: Ecto.UUID.generate(),
       port: port,
       stderr_path: stderr_path,
       buffer: "",
@@ -76,6 +84,16 @@ defmodule WebApp.Sessions.Agent do
 
   def handle_call(:snapshot_with_sequence, _from, state),
     do: {:reply, %{sequence: state.update_sequence, view: state.view}, state}
+
+  def handle_call(:peer_context, _from, state) do
+    {:reply,
+     {:ok,
+      %{
+        agent_id: state.agent_id,
+        generation: state.generation,
+        status: state.view.status
+      }}, state}
+  end
 
   def handle_call(:await_ready, from, %{view: %{status: :starting}} = state),
     do: {:noreply, %{state | startup_waiters: [from | state.startup_waiters]}}
@@ -232,7 +250,11 @@ defmodule WebApp.Sessions.Agent do
       :use_stdio,
       {:args, Enum.map(shell_args, &String.to_charlist/1)},
       {:cd, String.to_charlist(options[:working_directory])},
-      {:env, [{~c"MIX_ENV", false} | WebApp.PiPackage.env(options[:profile])]}
+      {:env,
+       [
+         {~c"MIX_ENV", false}
+         | WebApp.PiPackage.env(options[:profile], %{session_id: options[:id]})
+       ]}
     ])
   end
 
@@ -341,6 +363,11 @@ defmodule WebApp.Sessions.Agent do
   end
 
   defp publish_event(event, state) do
+    state =
+      if event["type"] == "agent_start",
+        do: %{state | generation: Ecto.UUID.generate()},
+        else: state
+
     event = State.cap_event(event)
     publish_capped_event(event, state)
   end

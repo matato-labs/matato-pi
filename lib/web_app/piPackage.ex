@@ -1,5 +1,5 @@
 defmodule WebApp.PiPackage do
-  @moduledoc "Pi automation resources and per-child connection context."
+  @moduledoc "Pi resources and per-child connection context."
   use Boundary, top_level?: true, exports: []
 
   def args do
@@ -8,9 +8,15 @@ defmodule WebApp.PiPackage do
     ["--extension", root]
   end
 
-  def env(profile \\ nil) do
+  def env(profile \\ nil, context \\ nil) do
     id = if profile, do: to_charlist(to_string(profile.id)), else: false
 
-    [{~c"PI_BOT_AGENT_ID", id}]
+    [{~c"PI_BOT_AGENT_ID", id} | peer_env(profile, context)]
   end
+
+  defp peer_env(%{id: _id}, %{session_id: session_id}) do
+    [{~c"PI_BOT_SESSION_ID", to_charlist(session_id)}]
+  end
+
+  defp peer_env(_profile, _context), do: [{~c"PI_BOT_SESSION_ID", false}]
 end

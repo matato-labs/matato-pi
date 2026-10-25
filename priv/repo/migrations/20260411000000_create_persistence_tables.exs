@@ -63,5 +63,27 @@ defmodule WebApp.Repo.Migrations.CreatePersistenceTables do
 
     create(unique_index(:automations, [:job_name]))
     create(index(:automations, [:agent_id]))
+
+    create table(:bot_messages, primary_key: false) do
+      add(:id, :string, primary_key: true)
+      add(:parent_id, :string)
+      add(:source_session_id, :string, null: false)
+      add(:recipient_id, :integer, null: false)
+      add(:session_id, :string)
+      add(:generation, :string, null: false)
+      add(:message, :text, null: false)
+      add(:thread_mode, :string, null: false, default: "standing")
+      add(:status, :string, null: false)
+      add(:result, :text)
+      add(:started, :boolean, null: false, default: false)
+      add(:delivery_status, :string, null: false, default: "disabled")
+      timestamps(type: :utc_datetime_usec)
+    end
+
+    create(index(:bot_messages, [:source_session_id, :generation]))
+    create(index(:bot_messages, [:session_id, :status]))
+    create(index(:bot_messages, [:source_session_id, :recipient_id, :thread_mode]))
+    create(index(:bot_messages, [:parent_id]))
+    create(index(:bot_messages, [:delivery_status, :status]))
   end
 end

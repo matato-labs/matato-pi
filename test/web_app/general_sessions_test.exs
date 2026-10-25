@@ -62,8 +62,8 @@ defmodule WebApp.Sessions.GeneralTest do
     assert File.read!(Path.join(context.root, "cwd")) == context.config
 
     assert Enum.any?(
-             Sessions.general_sessions(Sessions.list()),
-             &(&1.id == id && &1.source == "general")
+             Sessions.list_for_agent(nil),
+             &(&1["id"] == id && &1["source"] == "general")
            )
 
     GenServer.cast(Registry, {:prompt, id, "Plan the next release"})
@@ -84,6 +84,7 @@ defmodule WebApp.Sessions.GeneralTest do
         instructions: "Follow this profile"
       })
 
+    Code.ensure_loaded!(Agent)
     supervisor = Process.whereis(WebApp.Sessions.AgentSupervisor)
     :erlang.trace_pattern({Agent, :start_link, 1}, true, [])
     :erlang.trace(supervisor, true, [:call])
@@ -167,7 +168,7 @@ defmodule WebApp.Sessions.GeneralTest do
     assert {:ok, %{"name" => "Old bot conversation"}} =
              Store.get(id) |> Store.validate_metadata()
 
-    assert [%{id: ^id}] = Sessions.general_sessions([Store.get(id)])
+    assert Enum.any?(Sessions.list_for_agent(nil), &(&1["id"] == id))
     assert :ok = Sessions.open(id)
     assert Sessions.snapshot(id).messages == [message]
     assert File.read!(Path.join(context.root, "cwd")) == root

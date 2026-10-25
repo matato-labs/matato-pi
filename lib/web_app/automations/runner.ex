@@ -1,16 +1,17 @@
 defmodule WebApp.Automations.Runner do
   require Logger
 
-  alias WebApp.{Automations, Execution, Sessions}
+  alias WebApp.{Execution, Sessions}
+  alias WebApp.Automations.Record
 
-  def run(%Automations{agent_id: agent_id} = automation) when not is_nil(agent_id) do
+  def run(%Record{agent_id: agent_id} = automation) when not is_nil(agent_id) do
     case Sessions.run_automation(agent_id, automation.job_name, automation.user_prompt) do
       :ok -> Logger.info("Automation completed: #{automation.job_name}")
       {:error, reason} -> failure(automation, reason)
     end
   end
 
-  def run(%Automations{} = automation) do
+  def run(%Record{} = automation) do
     Logger.debug("Automation started: #{automation.job_name}")
     skill_name = if automation.use_skill, do: automation.job_name, else: nil
 

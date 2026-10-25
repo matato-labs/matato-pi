@@ -21,9 +21,7 @@ defmodule WebAppWeb.AgentLive do
     socket =
       assign(socket,
         page_title: "Pi Bot",
-        sessions: sessions,
         automation_groups: Sessions.automation_groups(sessions, Automations.list()),
-        general_sessions: Sessions.general_sessions(sessions),
         session_id: nil,
         chat_name: nil,
         delete_session_id: nil,
@@ -308,9 +306,7 @@ defmodule WebAppWeb.AgentLive do
     sessions = Sessions.list()
 
     assign(socket,
-      sessions: sessions,
-      automation_groups: Sessions.automation_groups(sessions, Automations.list()),
-      general_sessions: Sessions.general_sessions(sessions)
+      automation_groups: Sessions.automation_groups(sessions, Automations.list())
     )
     |> ConversationNavigation.refresh()
   end

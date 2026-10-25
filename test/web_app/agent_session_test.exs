@@ -283,15 +283,6 @@ defmodule WebApp.Sessions.AgentTest do
     assert {:error, "rejected"} = Agent.command(id, %{"type" => "reject"})
     assert Agent.snapshot(id).status == :settled
 
-    assert :owner = Agent.claim(id, self())
-    parent = self()
-    observer = spawn(fn -> send(parent, {:observer, Agent.claim(id, self())}) end)
-    assert_receive {:observer, :observer}
-    assert is_pid(observer)
-
-    assert {:error, "Only the interaction owner can control this session"} =
-             Agent.owner_command(id, observer, %{"type" => "prompt", "message" => "no"})
-
     assert :ok = Agent.command(id, %{"type" => "prompt", "message" => "from chat"})
     assert :ok = Agent.command(id, %{"type" => "dialog"})
 
@@ -303,12 +294,14 @@ defmodule WebApp.Sessions.AgentTest do
     assert dialog_event["id"] == "dialog-1"
     dialog = Agent.snapshot(id).dialog
 
-    assert {:error, "Only the interaction owner can answer"} =
-             Agent.respond(id, observer, %{
+    assert {:error, "This interaction is no longer pending"} =
+             Agent.respond(id, %{
                "type" => "extension_ui_response",
-               "id" => dialog["id"],
+               "id" => "stale-dialog",
                "confirmed" => true
              })
+
+    assert Agent.snapshot(id).dialog == dialog
 
     caller = self()
     ref = make_ref()

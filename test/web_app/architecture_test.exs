@@ -8,7 +8,11 @@ defmodule WebApp.ArchitectureTest do
     WebApp.Sessions,
     WebApp.Settings
   ]
-  @exported_schemas [WebApp.Agents.Profile, WebApp.Settings.Configuration]
+  @exported_schemas [
+    WebApp.Agents.Profile,
+    WebApp.Automations.Record,
+    WebApp.Settings.Configuration
+  ]
 
   @controller_domains %{
     WebAppWeb.AutomationController => WebApp.Automations,

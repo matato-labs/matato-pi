@@ -38,10 +38,8 @@ const server = createServer(async (req, res) => {
 const originalFetch = globalThis.fetch;
 const originalEnv = {
   PI_BOT_URL: process.env.PI_BOT_URL,
-  PI_BOT_TOKEN: process.env.PI_BOT_TOKEN,
   PI_BOT_SESSION_ID: process.env.PI_BOT_SESSION_ID,
 };
-const token = "privateBearerValue";
 const sessionId = "privateSessionValue";
 let baseUrl = "";
 before(async () => {
@@ -51,12 +49,11 @@ before(async () => {
   assert(address && typeof address !== "string");
   baseUrl = `http://127.0.0.1:${address.port}`;
   process.env.PI_BOT_URL = baseUrl;
-  process.env.PI_BOT_TOKEN = token;
   process.env.PI_BOT_SESSION_ID = sessionId;
 });
 after(async () => {
   globalThis.fetch = originalFetch;
-  for (const key of ["PI_BOT_URL", "PI_BOT_TOKEN", "PI_BOT_SESSION_ID"] as const) {
+  for (const key of ["PI_BOT_URL", "PI_BOT_SESSION_ID"] as const) {
     if (originalEnv[key] === undefined) delete process.env[key];
     else process.env[key] = originalEnv[key];
   }
@@ -65,12 +62,12 @@ after(async () => {
 });
 const brief = { bot_ids: ["teammate"], message: "Review this change" };
 
-test("direct tools use host URL, capability headers, defaults and receipt without claiming completion", async () => {
+test("direct tools use host URL and session routing without authentication", async () => {
   const result = await coordinateBotsTool.execute("call", brief);
   const call = calls.at(-1)!;
   assert.equal(call.method, "POST");
   assert.equal(call.path, "/api/internal/coordinate-bots");
-  assert.equal(call.headers.authorization, `Bearer ${token}`);
+  assert.equal(call.headers.authorization, undefined);
   assert.equal(call.headers["x-pi-bot-session"], sessionId);
   assert.equal(call.headers["content-type"], "application/json");
   assert.equal(
@@ -83,7 +80,7 @@ test("direct tools use host URL, capability headers, defaults and receipt withou
   await listThreadsTool.execute("threads", {});
   assert.equal(calls.at(-1)!.path, "/api/internal/threads");
   assert.equal(calls.at(-1)!.method, "GET");
-  assert.equal(calls.at(-1)!.headers.authorization, `Bearer ${token}`);
+  assert.equal(calls.at(-1)!.headers.authorization, undefined);
 });
 
 test("forwards every optional field, including unsupported group_id for explicit server rejection", async () => {
@@ -166,14 +163,14 @@ test("schemas match upstream bounds and reject impersonation, extra fields and c
   assert.equal(Value.Check(listThreadsTool.parameters, { bot_id: "other" }), false);
 });
 
-test("each missing credential fails closed without even invoking fetch", async () => {
+test("each missing connection setting fails without invoking fetch", async () => {
   let count = 0;
   globalThis.fetch = async () => {
     count++;
     throw new Error("must not fetch");
   };
   try {
-    for (const key of ["PI_BOT_URL", "PI_BOT_TOKEN", "PI_BOT_SESSION_ID"] as const) {
+    for (const key of ["PI_BOT_URL", "PI_BOT_SESSION_ID"] as const) {
       const value = process.env[key];
       delete process.env[key];
       await assert.rejects(coordinateBotsTool.execute("call", brief), /No request sent/);
@@ -185,16 +182,15 @@ test("each missing credential fails closed without even invoking fetch", async (
   }
 });
 
-test("HTTP failures are not retried and cannot disclose server error bodies or credentials", async () => {
+test("HTTP failures are not retried and cannot disclose server error bodies", async () => {
   try {
     for (const code of [401, 403, 422, 500]) {
       status = code;
-      response = `secret ${token} ${sessionId} ${baseUrl}/private`;
+      response = `private ${sessionId} ${baseUrl}/private`;
       const count = calls.length;
       await assert.rejects(coordinateBotsTool.execute("call", brief), (error: Error) => {
         assert.match(error.message, new RegExp(`HTTP ${code}`));
         assert.match(error.message, /Delivery may have occurred/);
-        assert(!error.message.includes(token));
         assert(!error.message.includes(sessionId));
         assert(!error.message.includes(baseUrl));
         return true;
@@ -209,7 +205,7 @@ test("HTTP failures are not retried and cannot disclose server error bodies or c
 
 test("redirects fail without following or resending a mutation", async () => {
   status = 307;
-  location = `${baseUrl}/credential-sink`;
+  location = `${baseUrl}/redirect-target`;
   const count = calls.length;
   try {
     await assert.rejects(
@@ -231,7 +227,7 @@ test("pre-cancellation sends no mutation; response cancellation and timeout have
   );
   assert.equal(calls.length, count);
   const timeout = context.mock.method(AbortSignal, "timeout", () =>
-    AbortSignal.abort(new Error(`timeout ${token}`)),
+    AbortSignal.abort(new Error(`timeout ${sessionId}`)),
   );
   await assert.rejects(
     coordinateBotsTool.execute("call", brief),
@@ -247,7 +243,7 @@ test("pre-cancellation sends no mutation; response cancellation and timeout have
     return new Response(
       new ReadableStream<Uint8Array>({
         start(controller) {
-          controller.error(new Error(`${token} ${sessionId} ${baseUrl}`));
+          controller.error(new Error(`${sessionId} ${baseUrl}`));
         },
       }),
     );
@@ -255,7 +251,6 @@ test("pre-cancellation sends no mutation; response cancellation and timeout have
   try {
     await assert.rejects(coordinateBotsTool.execute("call", brief), (error: Error) => {
       assert.match(error.message, /Delivery may have occurred/);
-      assert(!error.message.includes(token));
       assert(!error.message.includes(sessionId));
       assert(!error.message.includes(baseUrl));
       return true;
@@ -274,7 +269,7 @@ test("cancellation or timeout after POST receipt never resends potentially deliv
         ? context.mock.method(AbortSignal, "timeout", () => controller.signal)
         : undefined;
     const count = calls.length;
-    onReceipt = () => controller.abort(new Error(`private cause ${token}`));
+    onReceipt = () => controller.abort(new Error(`private cause ${sessionId}`));
     try {
       await assert.rejects(
         coordinateBotsTool.execute(
@@ -284,7 +279,7 @@ test("cancellation or timeout after POST receipt never resends potentially deliv
         ),
         (error: Error) => {
           assert.match(error.message, /No retry was made.*Delivery may have occurred/);
-          assert(!error.message.includes(token));
+          assert(!error.message.includes(sessionId));
           return true;
         },
       );
@@ -307,19 +302,18 @@ test("external long-poll timeout allows the full requested wait plus transport m
   assert.equal(timeoutMs, 255_000);
 });
 
-test("invalid credential-bearing URLs and network exceptions never leak causes or retry", async () => {
+test("invalid URLs and network exceptions never leak causes or retry", async () => {
   let attempts = 0;
   globalThis.fetch = async () => {
     attempts++;
-    throw new Error(`${baseUrl} ${token} ${sessionId}`);
+    throw new Error(`${baseUrl} ${sessionId}`);
   };
   try {
-    process.env.PI_BOT_URL = `http://user:${token}@127.0.0.1:1`;
+    process.env.PI_BOT_URL = "not-a-url";
     await assert.rejects(listBotsTool.execute("list", {}), /configuration/);
     assert.equal(attempts, 0);
     process.env.PI_BOT_URL = baseUrl;
     await assert.rejects(coordinateBotsTool.execute("call", brief), (error: Error) => {
-      assert(!error.message.includes(token));
       assert(!error.message.includes(sessionId));
       assert(!error.message.includes(baseUrl));
       return true;
@@ -331,14 +325,13 @@ test("invalid credential-bearing URLs and network exceptions never leak causes o
   }
 });
 
-test("response text is bounded and echoed credentials are redacted", async () => {
-  response = `${token} ${sessionId} ${"x".repeat(50_000)}`;
+test("response text is bounded and echoed source session IDs are redacted", async () => {
+  response = `${sessionId} ${"x".repeat(50_000)}`;
   try {
     const result = await listBotsTool.execute("list", {});
     const text = result.content[0].text;
     assert(text.length < 16_100);
     assert.match(text, /Response truncated/);
-    assert(!text.includes(token));
     assert(!text.includes(sessionId));
   } finally {
     response = "{}";

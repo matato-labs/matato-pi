@@ -26,12 +26,6 @@ defmodule WebApp.Sessions.Agent do
   def command(id, command),
     do: GenServer.call(via(id), {:command, command}, @command_timeout + 1_000)
 
-  def authorize_peer(id, token) do
-    GenServer.call(via(id), {:authorize_peer, token})
-  catch
-    :exit, _reason -> {:error, "Peer session is not active"}
-  end
-
   def peer_context(id) do
     GenServer.call(via(id), :peer_context)
   catch
@@ -64,13 +58,11 @@ defmodule WebApp.Sessions.Agent do
     stderr_path =
       Path.join(stderr_dir, ".stderr-#{options[:id]}-#{System.unique_integer([:positive])}")
 
-    token = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
-    port = open_port(executable, args, stderr_path, Keyword.put(options, :peer_token, token))
+    port = open_port(executable, args, stderr_path, options)
 
     state = %{
       id: options[:id],
       agent_id: if(options[:profile], do: options[:profile].id),
-      peer_token: token,
       generation: Ecto.UUID.generate(),
       message_offset: 0,
       port: port,
@@ -101,17 +93,6 @@ defmodule WebApp.Sessions.Agent do
 
   def handle_call(:snapshot_with_sequence, _from, state),
     do: {:reply, %{sequence: state.update_sequence, view: state.view}, state}
-
-  def handle_call({:authorize_peer, token}, _from, state) do
-    authorized =
-      is_binary(token) and byte_size(token) == byte_size(state.peer_token) and
-        :crypto.hash_equals(token, state.peer_token) and
-        not is_nil(state.agent_id) and
-        state.view.status in [:working, :retrying, :compacting, :waiting_for_input]
-
-    result = if authorized, do: :ok, else: {:error, "Peer session is not active or authorized"}
-    {:reply, result, state}
-  end
 
   def handle_call(:peer_context, _from, state) do
     {:reply,
@@ -269,14 +250,6 @@ defmodule WebApp.Sessions.Agent do
       do: {:noreply, clear_owner(state)}
 
   @impl true
-  def format_status(status) do
-    status
-    |> Map.update!(:state, &Map.put(&1, :peer_token, "[REDACTED]"))
-    |> Map.put(:message, :redacted)
-    |> Map.put(:log, [])
-  end
-
-  @impl true
   def terminate(_reason, state) do
     if Port.info(state.port), do: Port.close(state.port)
     File.rm(state.stderr_path)
@@ -323,10 +296,7 @@ defmodule WebApp.Sessions.Agent do
       {:env,
        [
          {~c"MIX_ENV", false}
-         | WebApp.PiPackage.env(options[:profile], %{
-             session_id: options[:id],
-             token: options[:peer_token]
-           })
+         | WebApp.PiPackage.env(options[:profile], %{session_id: options[:id]})
        ]}
     ])
   end

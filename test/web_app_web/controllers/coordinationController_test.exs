@@ -13,8 +13,6 @@ defmodule WebAppWeb.CoordinationControllerTest do
     File.write!(executable, """
     #!/usr/bin/env python3
     import json, os, sys
-    with open("#{root}/" + os.environ["PI_BOT_SESSION_ID"], "w") as f:
-      f.write(os.environ["PI_BOT_TOKEN"])
     for line in sys.stdin:
       cmd = json.loads(line)
       kind = cmd["type"]
@@ -40,7 +38,6 @@ defmodule WebAppWeb.CoordinationControllerTest do
     Sessions.subscribe_agent(source)
     Sessions.command(source, %{"type" => "prompt", "message" => "hold"})
     assert_receive {:agent_update, ^source, _, {:event, %{"type" => "agent_start"}}}
-    token = File.read!(Path.join(root, source))
 
     on_exit(fn ->
       :sys.get_state(WebApp.Coordination.Worker)
@@ -72,10 +69,10 @@ defmodule WebAppWeb.CoordinationControllerTest do
       File.rm_rf!(root)
     end)
 
-    %{source: source, token: token, target: target_bot}
+    %{source: source, target: target_bot}
   end
 
-  test "authenticated HTTP admission runs the recipient and returns its report", c do
+  test "HTTP admission needs no authentication and returns the recipient report", c do
     assert %{"bots" => bots} = request(c) |> get("/api/internal/agents") |> json_response(200)
     assert Enum.any?(bots, &(&1["id"] == to_string(c.target.id)))
 
@@ -102,7 +99,6 @@ defmodule WebAppWeb.CoordinationControllerTest do
              |> json_response(200)
 
     assert result =~ "API specialist answer"
-    refute result =~ c.token
   end
 
   test "API rejects forged sender fields and unsupported room routing without admitting work",
@@ -120,7 +116,6 @@ defmodule WebAppWeb.CoordinationControllerTest do
                |> json_response(422)
 
       assert is_binary(error)
-      refute error =~ c.token
     end
 
     refute Repo.exists?(
@@ -128,9 +123,20 @@ defmodule WebAppWeb.CoordinationControllerTest do
            )
   end
 
-  defp request(c) do
-    build_conn()
-    |> put_req_header("x-pi-bot-session", c.source)
-    |> put_req_header("authorization", "Bearer " <> c.token)
+  test "API requires a source session ID, not authentication", c do
+    for conn <- [build_conn(), put_req_header(build_conn(), "x-pi-bot-session", "")] do
+      assert %{"error" => "A source session ID is required"} =
+               conn |> get("/api/internal/agents") |> json_response(422)
+    end
+
+    assert %{"error" => _} =
+             build_conn()
+             |> put_req_header("x-pi-bot-session", "missing")
+             |> get("/api/internal/agents")
+             |> json_response(422)
+
+    assert %{"threads" => _} = request(c) |> get("/api/internal/threads") |> json_response(200)
   end
+
+  defp request(c), do: put_req_header(build_conn(), "x-pi-bot-session", c.source)
 end

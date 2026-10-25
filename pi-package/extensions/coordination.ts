@@ -50,10 +50,9 @@ const statusSchema = Type.Object(
 function connection() {
   const baseUrl = process.env.PI_BOT_URL;
   const sessionId = process.env.PI_BOT_SESSION_ID;
-  const token = process.env.PI_BOT_TOKEN;
-  if (!baseUrl || !sessionId || !token) {
+  if (!baseUrl || !sessionId) {
     throw new Error(
-      "Coordination requires PI_BOT_URL, PI_BOT_SESSION_ID and PI_BOT_TOKEN from the host. No request sent.",
+      "Coordination requires PI_BOT_URL and PI_BOT_SESSION_ID from the host. No request sent.",
     );
   }
   try {
@@ -61,7 +60,7 @@ function connection() {
     if (!validBase(base)) {
       throw new Error("Invalid host URL");
     }
-    return { base, token, sessionId };
+    return { base, sessionId };
   } catch {
     throw new Error("Coordination API failed (configuration). No request sent.");
   }
@@ -103,7 +102,7 @@ async function request(
   signal?: AbortSignal,
   options: { body?: string; waitMs?: number } = {},
 ) {
-  const { base, token, sessionId } = connection();
+  const { base, sessionId } = connection();
   const delivery =
     method === "POST"
       ? " Delivery may have occurred; do not resend blindly. Check assignment_status in a later turn."
@@ -113,7 +112,6 @@ async function request(
       method,
       headers: {
         Accept: "application/json",
-        Authorization: `Bearer ${token}`,
         "X-Pi-Bot-Session": sessionId,
         ...(options.body ? { "Content-Type": "application/json" } : {}),
       },
@@ -130,10 +128,8 @@ async function request(
         new Error(`Coordination API HTTP ${response.status}. No retry was made.${delivery}`),
       );
     }
-    // Never echo credentials, even if a host response accidentally includes them.
-    const text = (await responseText(response))
-      .replaceAll(token, "[redacted]")
-      .replaceAll(sessionId, "[redacted]");
+    // Keep host connection details out of model-visible responses.
+    const text = (await responseText(response)).replaceAll(sessionId, "[redacted]");
     return { content: [{ type: "text" as const, text }], details: undefined };
   } catch {
     throw new Error(

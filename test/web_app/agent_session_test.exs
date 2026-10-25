@@ -16,7 +16,7 @@ defmodule WebApp.Sessions.AgentTest do
     with open("#{root}/arguments.json", "w") as file:
       json.dump(sys.argv[1:], file)
     with open("#{root}/automationEnv.json", "w") as file:
-      json.dump({key: os.environ.get(key) for key in ["PI_BOT_AGENT_ID", "PI_BOT_SESSION_ID", "PI_BOT_TOKEN", "PI_BOT_URL"]}, file)
+      json.dump({key: os.environ.get(key) for key in ["PI_BOT_AGENT_ID", "PI_BOT_SESSION_ID", "PI_BOT_URL"]}, file)
     with open("#{root}/mix_env", "w") as file:
       file.write(os.environ.get("MIX_ENV", "unset"))
     with open("#{root}/cwd", "w") as file:
@@ -149,7 +149,7 @@ defmodule WebApp.Sessions.AgentTest do
     refute "--session-dir" in arguments
   end
 
-  test "peer capability is private, active-only and revoked when the runtime exits", context do
+  test "peer context tracks the runtime profile and turn generation", context do
     id = "peer#{System.unique_integer([:positive])}"
 
     pid =
@@ -167,25 +167,16 @@ defmodule WebApp.Sessions.AgentTest do
     environment =
       context.root |> Path.join("automationEnv.json") |> File.read!() |> Jason.decode!()
 
-    token = environment["PI_BOT_TOKEN"]
-    assert byte_size(token) >= 32
     assert environment["PI_BOT_SESSION_ID"] == id
     assert environment["PI_BOT_URL"] =~ "http://127.0.0.1:"
-    assert {:error, _reason} = Agent.authorize_peer(id, token)
     assert :ok = Agent.command(id, %{"type" => "peer_started"})
-    assert :ok = Agent.authorize_peer(id, token)
-    assert {:error, _reason} = Agent.authorize_peer(id, "invalid")
-    assert {:error, _reason} = Agent.authorize_peer(id, nil)
 
     assert {:ok, %{agent_id: 42, status: :working, generation: generation}} =
              Agent.peer_context(id)
 
     assert {:ok, ^generation} = Ecto.UUID.cast(generation)
-    refute inspect(Agent.snapshot(id)) =~ token
-    refute inspect(:sys.get_status(pid)) =~ token
-
     assert :ok = Agent.command(id, %{"type" => "peer_settled"})
-    assert {:error, _reason} = Agent.authorize_peer(id, token)
+    assert {:ok, %{status: :settled}} = Agent.peer_context(id)
     assert :ok = Agent.command(id, %{"type" => "peer_started"})
     assert {:ok, %{generation: second_turn}} = Agent.peer_context(id)
     assert second_turn != generation
@@ -193,7 +184,7 @@ defmodule WebApp.Sessions.AgentTest do
     monitor = Process.monitor(pid)
     assert :ok = Agent.stop(id)
     assert_receive {:DOWN, ^monitor, :process, ^pid, :normal}
-    assert {:error, _reason} = Agent.authorize_peer(id, token)
+    assert {:error, _reason} = Agent.peer_context(id)
 
     start_supervised!(
       {Agent,
@@ -206,10 +197,6 @@ defmodule WebApp.Sessions.AgentTest do
 
     assert :ok = Agent.await_ready(id)
     assert :ok = Agent.command(id, %{"type" => "peer_started"})
-    assert {:error, _reason} = Agent.authorize_peer(id, token)
-    fresh = context.root |> Path.join("automationEnv.json") |> File.read!() |> Jason.decode!()
-    assert fresh["PI_BOT_TOKEN"] != token
-    assert :ok = Agent.authorize_peer(id, fresh["PI_BOT_TOKEN"])
     assert {:ok, %{generation: new_generation}} = Agent.peer_context(id)
     assert new_generation != generation
   end
@@ -273,7 +260,6 @@ defmodule WebApp.Sessions.AgentTest do
 
     assert environment["PI_BOT_AGENT_ID"] == nil
     assert environment["PI_BOT_SESSION_ID"] == nil
-    assert environment["PI_BOT_TOKEN"] == nil
     assert environment["PI_BOT_URL"] == nil
     assert System.get_env("PI_BOT_AGENT_ID") == "999"
   end

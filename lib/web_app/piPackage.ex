@@ -14,15 +14,14 @@ defmodule WebApp.PiPackage do
     [{~c"PI_BOT_AGENT_ID", id} | peer_env(profile, context)]
   end
 
-  defp peer_env(%{id: _id}, %{session_id: session_id, token: token}) do
+  defp peer_env(%{id: _id}, %{session_id: session_id}) do
     [
       {~c"PI_BOT_SESSION_ID", to_charlist(session_id)},
-      {~c"PI_BOT_TOKEN", to_charlist(token)},
       {~c"PI_BOT_URL", Application.fetch_env!(:web_app, :peer_api_url) |> to_charlist()}
     ]
   end
 
   defp peer_env(_profile, _context) do
-    Enum.map(~w(PI_BOT_SESSION_ID PI_BOT_TOKEN PI_BOT_URL), &{to_charlist(&1), false})
+    Enum.map(~w(PI_BOT_SESSION_ID PI_BOT_URL), &{to_charlist(&1), false})
   end
 end

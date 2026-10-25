@@ -18,9 +18,7 @@ defmodule WebAppWeb.SessionLive do
     {:ok,
      assign(socket,
        page_title: "New Pi Bot session",
-       sessions: sessions,
        automation_groups: Sessions.automation_groups(sessions, Automations.list()),
-       general_sessions: Sessions.general_sessions(sessions),
        session_id: nil,
        delete_session_id: nil,
        mobile_sidebar_open: false,
@@ -50,9 +48,7 @@ defmodule WebAppWeb.SessionLive do
 
         {:noreply,
          assign(socket,
-           sessions: sessions,
            automation_groups: Sessions.automation_groups(sessions, Automations.list()),
-           general_sessions: Sessions.general_sessions(sessions),
            delete_session_id: nil,
            error: nil
          )}
@@ -75,9 +71,7 @@ defmodule WebAppWeb.SessionLive do
 
     {:noreply,
      assign(socket,
-       sessions: sessions,
-       automation_groups: Sessions.automation_groups(sessions, Automations.list()),
-       general_sessions: Sessions.general_sessions(sessions)
+       automation_groups: Sessions.automation_groups(sessions, Automations.list())
      )
      |> ConversationNavigation.refresh()}
   end

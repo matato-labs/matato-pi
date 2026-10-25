@@ -26,13 +26,7 @@ defmodule WebApp.Sessions.Agent do
   def command(id, command),
     do: GenServer.call(via(id), {:command, command}, @command_timeout + 1_000)
 
-  def owner_command(id, owner, command),
-    do: GenServer.call(via(id), {:owner_command, owner, command}, @command_timeout + 1_000)
-
-  def claim(id, owner, takeover \\ false), do: GenServer.call(via(id), {:claim, owner, takeover})
-  def release(id, owner), do: GenServer.cast(via(id), {:release, owner})
   def respond(id, response), do: GenServer.call(via(id), {:respond, response})
-  def respond(id, owner, response), do: GenServer.call(via(id), {:respond, owner, response})
   def stop(id), do: GenServer.stop(via(id), :normal)
   def whereis(id), do: GenServer.whereis(via(id))
 
@@ -63,8 +57,6 @@ defmodule WebApp.Sessions.Agent do
       startup_waiters: [],
       sequence: 0,
       update_sequence: 0,
-      owner: nil,
-      owner_monitor: nil,
       dialog_timer: nil,
       prompt_times: [],
       closing: false,
@@ -94,12 +86,6 @@ defmodule WebApp.Sessions.Agent do
 
   def handle_call(:await_ready, _from, state), do: {:reply, :ok, state}
 
-  def handle_call({:owner_command, owner, command}, from, state) do
-    if state.owner == owner,
-      do: handle_call({:command, command}, from, state),
-      else: {:reply, {:error, "Only the interaction owner can control this session"}, state}
-  end
-
   def handle_call({:command, _command}, _from, %{view: %{status: :starting}} = state),
     do: {:reply, {:error, "Pi is still starting"}, state}
 
@@ -123,22 +109,7 @@ defmodule WebApp.Sessions.Agent do
   def handle_call({:command, command}, from, state),
     do: {:noreply, send_command(state, command, :command, from)}
 
-  def handle_call({:claim, owner, takeover}, _from, state) do
-    cond do
-      state.owner == owner -> {:reply, :owner, state}
-      is_nil(state.owner) -> {:reply, :owner, set_owner(state, owner)}
-      takeover -> {:reply, :owner, set_owner(state, owner)}
-      true -> {:reply, :observer, state}
-    end
-  end
-
   def handle_call({:respond, response}, _from, state), do: deliver_response(response, state)
-
-  def handle_call({:respond, owner, response}, _from, %{owner: owner} = state),
-    do: deliver_response(response, state)
-
-  def handle_call({:respond, _owner, _response}, _from, state),
-    do: {:reply, {:error, "Only the interaction owner can answer"}, state}
 
   defp deliver_response(response, state) do
     if is_nil(state.view.dialog) or state.view.dialog["id"] != response["id"] do
@@ -150,12 +121,6 @@ defmodule WebApp.Sessions.Agent do
       {:reply, :ok, publish(%{state | view: State.clear_dialog(state.view)}, :dialog_cleared)}
     end
   end
-
-  @impl true
-  def handle_cast({:release, owner}, %{owner: owner} = state),
-    do: {:noreply, clear_owner(state)}
-
-  def handle_cast({:release, _owner}, state), do: {:noreply, state}
 
   @impl true
   def handle_info({port, {:data, chunk}}, %{port: port, closing: false} = state) do
@@ -222,12 +187,6 @@ defmodule WebApp.Sessions.Agent do
 
   def handle_info({:dialog_timeout, _id}, state), do: {:noreply, state}
   def handle_info(:stop_protocol_failure, state), do: {:stop, :normal, state}
-
-  def handle_info(
-        {:DOWN, monitor, :process, owner, _reason},
-        %{owner: owner, owner_monitor: monitor} = state
-      ),
-      do: {:noreply, clear_owner(state)}
 
   @impl true
   def terminate(_reason, state) do
@@ -434,18 +393,6 @@ defmodule WebApp.Sessions.Agent do
     do: Enum.each(pending, fn {_id, request} -> reply(request.from, {:error, error}) end)
 
   defp reply_waiters(waiters, response), do: Enum.each(waiters, &GenServer.reply(&1, response))
-
-  defp set_owner(state, owner) do
-    state = clear_owner(state)
-    publish(%{state | owner: owner, owner_monitor: Process.monitor(owner)}, {:owner, owner})
-  end
-
-  defp clear_owner(%{owner_monitor: nil} = state), do: %{state | owner: nil}
-
-  defp clear_owner(state) do
-    Process.demonitor(state.owner_monitor, [:flush])
-    publish(%{state | owner: nil, owner_monitor: nil}, {:owner, nil})
-  end
 
   defp schedule_dialog_timer(state, %{"timeout" => timeout, "id" => id})
        when is_integer(timeout) and timeout > 0,

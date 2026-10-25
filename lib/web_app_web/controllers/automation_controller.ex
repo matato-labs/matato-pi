@@ -2,12 +2,13 @@ defmodule WebAppWeb.AutomationController do
   use WebAppWeb, :controller
 
   alias WebApp.Automations
+  alias WebApp.Automations.Record
 
   def index(conn, _params), do: json(conn, %{automations: Enum.map(Automations.list(), &data/1)})
 
   def show(conn, %{"id" => id}) do
     with {:ok, automation_id} <- parse_id(id),
-         %Automations{} = automation <- Automations.get(automation_id) do
+         %Record{} = automation <- Automations.get(automation_id) do
       json(conn, %{automation: data(automation)})
     else
       _ -> not_found(conn)

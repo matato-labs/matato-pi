@@ -2,6 +2,7 @@ defmodule WebAppWeb.AutomationLive do
   use WebAppWeb, :live_view
 
   alias WebApp.{Agents, Automations, Sessions}
+  alias WebApp.Automations.Record
 
   @page_size 10
 
@@ -128,7 +129,7 @@ defmodule WebAppWeb.AutomationLive do
 
   defp load_automation(socket) do
     with {id, ""} <- Integer.parse(socket.assigns.automation_id),
-         %Automations{} = automation <- Automations.get(id) do
+         %Record{} = automation <- Automations.get(id) do
       all_runs = Sessions.automation_runs(Sessions.list(), automation.job_name)
       run_count = length(all_runs)
       page_count = max(div(run_count + @page_size - 1, @page_size), 1)

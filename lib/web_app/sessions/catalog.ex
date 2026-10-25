@@ -1,11 +1,4 @@
 defmodule WebApp.Sessions.Catalog do
-  def general_sessions(records) do
-    records
-    |> Enum.filter(&(is_nil(&1["agent_id"]) and &1["source"] != "automation"))
-    |> Enum.map(&normalize/1)
-    |> sort_runs()
-  end
-
   def automation_groups(records, automations) do
     runs =
       records

@@ -283,7 +283,6 @@ defmodule WebAppWeb.AgentLiveTest do
     id: id,
     root: root
   } do
-    :owner = Agent.claim(id, self())
     {:ok, view, _html} = live(conn, ~p"/sessions/#{id}")
 
     refute has_element?(view, "button[value='send']")

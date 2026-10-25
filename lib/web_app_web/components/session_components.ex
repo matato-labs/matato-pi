@@ -4,15 +4,14 @@ defmodule WebAppWeb.SessionComponents do
   import WebAppWeb.CoreComponents
 
   attr :automation_groups, :list, required: true
-  attr :general_sessions, :list, default: []
   attr :session_id, :string, default: nil
   attr :delete_session_id, :string, default: nil
   attr :mobile_sidebar_open, :boolean, required: true
-  attr :agent_navigation, :map, default: nil
-  attr :conversations, Phoenix.LiveView.LiveStream, default: nil
+  attr :agent_navigation, :map, required: true
+  attr :conversations, Phoenix.LiveView.LiveStream, required: true
 
   def sidebar(assigns) do
-    agent_id = assigns.agent_navigation && assigns.agent_navigation.selected_agent_id
+    agent_id = assigns.agent_navigation.selected_agent_id
 
     assigns =
       assign(
@@ -22,7 +21,7 @@ defmodule WebAppWeb.SessionComponents do
       )
 
     ~H"""
-    <.agent_rail :if={@agent_navigation} navigation={@agent_navigation} />
+    <.agent_rail navigation={@agent_navigation} />
     <aside
       id="session-sidebar"
       class={[
@@ -36,7 +35,7 @@ defmodule WebAppWeb.SessionComponents do
             <.icon name="hero-command-line" class="size-4" />
           </div>
           <p class="text-sm font-semibold tracking-tight">
-            {if @agent_navigation && @agent_navigation.selected_agent,
+            {if @agent_navigation.selected_agent,
               do: @agent_navigation.selected_agent.name,
               else: "Pi Bot"}
           </p>
@@ -61,30 +60,18 @@ defmodule WebAppWeb.SessionComponents do
             phx-click="start_general"
             aria-label="New session"
             disabled={
-              @agent_navigation && @agent_navigation.selected_agent &&
+              @agent_navigation.selected_agent &&
                 @agent_navigation.selected_agent.archived_at != nil
             }
             class="rounded-md p-1 text-base-content/45 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
           ><.icon name="hero-plus" class="size-4" /></button>
         </div>
         <.conversation_list
-          :if={@agent_navigation}
           navigation={@agent_navigation}
           conversations={@conversations}
           session_id={@session_id}
           delete_session_id={@delete_session_id}
         />
-        <nav :if={!@agent_navigation} id="general-sessions" class="space-y-0.5" aria-label="Sessions">
-          <.session_row
-            :for={session <- @general_sessions}
-            session={session}
-            selected={session.id == @session_id}
-            delete_session_id={@delete_session_id}
-          />
-          <p :if={@general_sessions == []} class="px-2 py-1 text-xs text-base-content/40">
-            No sessions yet.
-          </p>
-        </nav>
 
         <div class="mt-5 border-t border-base-content/10 pt-4">
           <h2 class="mb-2 px-2 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
@@ -293,32 +280,6 @@ defmodule WebAppWeb.SessionComponents do
     """
   end
 
-  attr :session, :map, required: true
-  attr :selected, :boolean, required: true
-  attr :delete_session_id, :string, default: nil
-
-  defp session_row(assigns) do
-    ~H"""
-    <div id={"session-#{@session.id}"} class={session_row_class(@selected)}>
-      <.link
-        :if={@session.source != "extension"}
-        navigate={"/sessions/#{@session.id}"}
-        class="flex min-w-0 flex-1 items-center gap-2"
-      >
-        <.session_row_content session={@session} />
-      </.link>
-      <.session_row_content :if={@session.source == "extension"} session={@session} />
-      <.inline_delete_button
-        :if={@session.source != "extension"}
-        id={@session.id}
-        label={@session.title}
-        item_type="session"
-        confirming?={@delete_session_id == @session.id}
-      />
-    </div>
-    """
-  end
-
   attr :id, :string, required: true
   attr :label, :string, required: true
   attr :item_type, :string, required: true
@@ -350,41 +311,6 @@ defmodule WebAppWeb.SessionComponents do
     </button>
     """
   end
-
-  attr :session, :map, required: true
-
-  defp session_row_content(assigns) do
-    ~H"""
-    <span class={["size-1.5 shrink-0 rounded-full", status_color(@session.status)]}></span>
-    <span class="min-w-0 flex-1 truncate">{@session.title}</span>
-    <span
-      :if={@session.source not in ["web", "general"]}
-      class="rounded bg-base-content/8 px-1 py-0.5 text-[0.6rem] font-medium uppercase tracking-wide text-base-content/45"
-    >
-      {@session.source}
-    </span>
-    <span class="sr-only">{status_label(@session.status)}</span>
-    """
-  end
-
-  def status_label("settled"), do: "Finished"
-  def status_label("waiting_for_input"), do: "Working"
-
-  def status_label(status) when status in ["starting", "working", "retrying", "compacting"],
-    do: "Working"
-
-  def status_label(status), do: status |> String.replace("_", " ") |> String.capitalize()
-
-  def status_color(status) when status in ["starting", "working", "retrying", "compacting"],
-    do: "bg-warning"
-
-  def status_color(status) when status in ["interrupted", "failed"], do: "bg-error"
-
-  def status_color(status) when status in ["stopped", "waiting_for_input"],
-    do: "bg-base-content/35"
-
-  def status_color("settled"), do: "bg-success/70"
-  def status_color(_status), do: "bg-base-content/35"
 
   defp automation_count_summary(%{count: 0}), do: "No runs"
 

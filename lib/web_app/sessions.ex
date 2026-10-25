@@ -40,15 +40,11 @@ defmodule WebApp.Sessions do
   defdelegate snapshot(id), to: Agent
   defdelegate snapshot_with_sequence(id), to: Agent
   defdelegate command(id, command), to: Agent
-  defdelegate owner_command(id, owner, command), to: Agent
-  defdelegate claim(id, owner), to: Agent
-  defdelegate release(id, owner), to: Agent
   defdelegate respond(id, response), to: Agent
 
   defdelegate subscribe_agent(id), to: Fanout, as: :subscribe
   defdelegate unsubscribe_agent(id), to: Fanout, as: :unsubscribe
 
-  defdelegate general_sessions(records), to: Catalog
   defdelegate automation_groups(records, automations), to: Catalog
   defdelegate automation_runs(records, name), to: Catalog
 

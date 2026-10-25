@@ -1,12 +1,15 @@
 defmodule WebAppWeb.AutomationControllerTest do
   use WebAppWeb.ConnCase, async: false
 
+  import WebApp.AutomationFixtures
+
   setup :authenticate_api
 
   alias WebApp.Automations
+  alias WebApp.Automations.Record
 
   setup do
-    :ok = Automations.replace([])
+    :ok = clear_automations()
   end
 
   test "defaults monitoring to disabled", %{conn: conn} do
@@ -24,6 +27,9 @@ defmodule WebAppWeb.AutomationControllerTest do
 
     automation = json_response(conn, 201)["automation"]
     assert %{"monitor" => false} = automation
+    refute Map.has_key?(automation, "__meta__")
+    refute Map.has_key?(automation, "inserted_at")
+    refute Map.has_key?(automation, "updated_at")
     refute Map.has_key?(automation, "bot_id")
     refute Map.has_key?(automation, "daily_session")
     refute Map.has_key?(automation, "can_launch_sub_agents")
@@ -59,7 +65,7 @@ defmodule WebAppWeb.AutomationControllerTest do
 
     conn = get(WebApp.AccountsFixtures.api_conn(build_conn()), "/api/automations")
     assert [%{"id" => ^id}] = json_response(conn, 200)["automations"]
-    assert %Automations{id: ^id} = Automations.get(id)
+    assert %Record{id: ^id} = Automations.get(id)
 
     conn = get(WebApp.AccountsFixtures.api_conn(build_conn()), "/api/automations/#{id}")
     assert %{"id" => ^id, "agent_id" => ^bot_id} = json_response(conn, 200)["automation"]

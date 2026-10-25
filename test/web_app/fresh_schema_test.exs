@@ -122,7 +122,6 @@ defmodule WebApp.FreshSchemaTest do
       for field <- [:daily_session, :can_launch_sub_agents] do
         refute Atom.to_string(field) in automation_columns
         refute field in WebApp.Automations.Record.__schema__(:fields)
-        refute Map.has_key?(WebApp.Automations.__struct__(), field)
       end
 
       assert [[_, _, "agents", "agent_id", "id", _, "RESTRICT", _]] =

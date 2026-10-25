@@ -2,39 +2,78 @@ defmodule WebApp.AutomationsTest do
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureLog
+  import WebApp.AutomationFixtures
 
   alias WebApp.Automations
-  alias WebApp.Automations.{Runner, Scheduler}
+  alias WebApp.Automations.{Record, Runner, Scheduler}
   alias WebApp.Sessions.{Catalog, Registry, Store}
 
   setup do
-    :ok = Automations.replace([])
-    _ = :sys.get_state(WebApp.Automations.Subscription)
+    :ok = clear_automations()
+    sync_subscription()
     :ok
   end
 
-  test "stores replacement automations for the shared database" do
-    automation = %{
-      automation("stored", "* * * * *")
-      | can_overlap: true
-    }
+  test "returns records from persistence APIs" do
+    automation = automation_fixture(%{job_name: "stored", can_overlap: true})
 
-    assert :ok = Automations.replace([automation])
+    assert %Record{job_name: "stored", can_overlap: true} = automation
+    assert [^automation] = Automations.list()
+    assert Automations.get(automation.id) == automation
 
-    assert [
-             %Automations{
-               job_name: "stored",
-               can_overlap: true
-             }
-           ] = Automations.list()
+    assert {:ok, %Record{enabled: false} = updated} =
+             Automations.update(automation.id, %{enabled: false})
+
+    assert Automations.get(automation.id) == updated
+    assert {:ok, %Record{id: id, enabled: false}} = Automations.delete(automation.id)
+    assert id == automation.id
+    assert Automations.get(automation.id) == nil
+    assert {:error, :not_found} = Automations.update(automation.id, %{enabled: true})
+    assert {:error, :not_found} = Automations.delete(automation.id)
   end
 
-  test "rejects replacement automations with duplicate job names" do
-    assert {:error, "Automation job names must be unique"} =
-             Automations.replace([
-               automation("duplicate", "* * * * *"),
-               automation("duplicate", "*/5 * * * *")
-             ])
+  test "rejects duplicate job names without changing existing automations" do
+    existing = automation_fixture(%{job_name: "duplicate"})
+    other = automation_fixture(%{job_name: "other"})
+
+    assert {:error, changeset} =
+             Automations.create(%{
+               job_name: "duplicate",
+               schedule: "*/5 * * * *",
+               user_prompt: "Run"
+             })
+
+    assert {"has already been taken", _} = changeset.errors[:job_name]
+
+    assert {:error, changeset} =
+             Automations.update(other.id, %{job_name: "duplicate", user_prompt: "Changed"})
+
+    assert {"has already been taken", _} = changeset.errors[:job_name]
+    assert Automations.list() == [existing, other]
+  end
+
+  test "rejects invalid schedules even when disabled without persisting partial changes" do
+    existing = automation_fixture()
+
+    assert {:error, changeset} =
+             Automations.create(%{
+               job_name: "invalid",
+               enabled: false,
+               schedule: "invalid",
+               user_prompt: "Run"
+             })
+
+    assert {"is invalid", _} = changeset.errors[:schedule]
+
+    assert {:error, changeset} =
+             Automations.update(existing.id, %{
+               enabled: false,
+               schedule: "invalid",
+               user_prompt: "Changed"
+             })
+
+    assert {"is invalid", _} = changeset.errors[:schedule]
+    assert Automations.list() == [existing]
   end
 
   test "runs a prompt-only automation without a skill" do
@@ -191,11 +230,11 @@ defmodule WebApp.AutomationsTest do
   end
 
   test "validates every schedule before atomically replacing enabled jobs" do
-    previous = automation("previous", "*/5 * * * * *")
+    previous = automation_fixture(%{job_name: "previous", schedule: "*/5 * * * * *"})
     invalid_disabled = %{automation("disabled", "not a cron expression") | enabled: false}
 
-    assert :ok = Automations.replace([previous])
     sync_subscription()
+    assert Automations.get(previous.id) == previous
 
     assert {:error, "Invalid schedule for disabled: " <> _reason} =
              Scheduler.replace([automation("next", "* * * * * *"), invalid_disabled])
@@ -346,7 +385,7 @@ defmodule WebApp.AutomationsTest do
   end
 
   defp automation(job_name, schedule) do
-    %Automations{
+    %Record{
       job_name: job_name,
       enabled: true,
       schedule: schedule,

@@ -14,6 +14,7 @@ defmodule WebApp.ArchitectureTest do
     WebApp.Accounts.Scope,
     WebApp.Accounts.Token,
     WebApp.Agents.Profile,
+    WebApp.Automations.Record,
     WebApp.Settings.Configuration
   ]
 

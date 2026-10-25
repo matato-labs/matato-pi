@@ -22,6 +22,9 @@ config :web_app, WebAppWeb.Endpoint,
   pubsub_server: WebApp.PubSub,
   live_view: [signing_salt: "OJn85pZV"]
 
+# Filter sensitive request parameters before Phoenix logs or telemetry can record them.
+config :phoenix, :filter_parameters, ["password", "token", "secret", "authorization"]
+
 # Configure LiveView
 config :phoenix_live_view,
   # the attribute set on all root tags. Used for Phoenix.LiveView.ColocatedCSS.

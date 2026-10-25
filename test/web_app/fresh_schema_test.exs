@@ -25,36 +25,67 @@ defmodule WebApp.FreshSchemaTest do
       assert [_initial] =
                Ecto.Migrator.run(Repo, migrations, :up, all: true, dynamic_repo: repo, log: false)
 
+      Repo.query!("UPDATE settings SET model = 'preserved-model', thinking_level = 'high'")
+
+      assert [20_260_412_000_000] =
+               Ecto.Migrator.run(
+                 Repo,
+                 [{20_260_412_000_000, WebApp.Repo.Migrations.CreateSettingsAndAccounts}],
+                 :up,
+                 all: true,
+                 dynamic_repo: repo,
+                 log: false
+               )
+
       tables =
         Repo.query!("SELECT name FROM sqlite_master WHERE type = 'table'").rows |> List.flatten()
 
+      assert "configuration" in tables
+      assert "secrets" in tables
+      assert "administrators" in tables
+      assert "account_tokens" in tables
       assert "settings" in tables
+      assert [] = Repo.query!("SELECT * FROM configuration").rows
 
-      assert %WebApp.Settings.Configuration{thinking_level: "off", model: nil} =
+      secret_columns =
+        Repo.query!("PRAGMA table_info(secrets)").rows |> Enum.map(&Enum.at(&1, 1))
+
+      refute "key_version" in secret_columns
+
+      assert [[_, _, "administrators", "administrator_id", "id", _, "CASCADE", _]] =
+               Repo.query!("PRAGMA foreign_key_list(account_tokens)").rows
+
+      assert %WebApp.Settings.Configuration{thinking_level: "high", model: "preserved-model"} =
                WebApp.Settings.get()
 
-      configuration = WebApp.Settings.get()
-      assert %DateTime{} = configuration.inserted_at
-      assert configuration.updated_at == configuration.inserted_at
+      [[inserted_at]] = Repo.query!("SELECT inserted_at FROM settings WHERE id = 1").rows
 
-      earlier = ~U[2000-01-01 00:00:00.000000Z]
+      assert {:ok, _updated} = WebApp.Settings.update(%{model: "audit-model"})
 
-      Repo.update_all(WebApp.Settings.Configuration,
-        set: [inserted_at: earlier, updated_at: earlier]
-      )
+      assert [[^inserted_at]] =
+               Repo.query!("SELECT inserted_at FROM settings WHERE id = 1").rows
 
-      assert {:ok, updated} = WebApp.Settings.update(%{model: "audit-model"})
-      assert updated.inserted_at == earlier
-      assert DateTime.compare(updated.updated_at, earlier) == :gt
-      assert WebApp.Settings.get().updated_at == updated.updated_at
+      assert [] = Repo.query!("SELECT * FROM configuration").rows
+
+      Repo.query!("""
+      INSERT INTO configuration (key, value, inserted_at, updated_at)
+      VALUES ('service.host', '{"value":"https://example.com"}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      """)
+
+      assert {:ok, _updated} = WebApp.Settings.update(%{model: "updated-model"})
+      assert WebApp.Settings.get().model == "updated-model"
+
+      assert [["service.host", "{\"value\":\"https://example.com\"}"]] =
+               Repo.query!("SELECT key, value FROM configuration").rows
 
       assert_raise Exqlite.Error, fn ->
         Repo.query!(
-          "INSERT INTO settings (id, inserted_at, updated_at) VALUES (2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+          "INSERT INTO configuration (key, value, inserted_at, updated_at) VALUES ('service.host', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
         )
       end
 
-      for table <- ~w(settings agents remote_sessions automations) do
+      for table <-
+            ~w(settings configuration secrets administrators agents remote_sessions automations) do
         columns = Repo.query!("PRAGMA table_info(#{table})").rows
 
         for field <- ~w(inserted_at updated_at) do
@@ -64,12 +95,13 @@ defmodule WebApp.FreshSchemaTest do
         end
       end
 
-      for table <- ~w(settings agents) do
-        columns = Repo.query!("PRAGMA table_info(#{table})").rows |> Enum.map(&Enum.at(&1, 1))
-        refute "provider" in columns
-        assert "model" in columns
-        assert "thinking_level" in columns
-      end
+      configuration_columns =
+        Repo.query!("PRAGMA table_info(configuration)").rows |> Enum.map(&Enum.at(&1, 1))
+
+      assert "key" in configuration_columns
+      assert "value" in configuration_columns
+      refute "model" in configuration_columns
+      refute "thinking_level" in configuration_columns
 
       agent_columns =
         Repo.query!("PRAGMA table_info(agents)").rows |> Enum.map(&Enum.at(&1, 1))

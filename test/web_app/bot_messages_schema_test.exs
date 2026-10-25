@@ -3,13 +3,13 @@ defmodule WebApp.BotMessagesSchemaTest do
 
   alias WebApp.MigrationRepo, as: Repo
 
-  test "one fresh migration creates the final schema and supports rollback" do
+  test "persistence migration creates the bot messaging schema and supports rollback" do
     root = Path.join(System.tmp_dir!(), "bot-schema-#{System.unique_integer([:positive])}")
     File.mkdir_p!(root)
     on_exit(fn -> File.rm_rf!(root) end)
     start_supervised!({Repo, database: Path.join(root, "fresh.sqlite3"), pool_size: 1})
     path = Application.app_dir(:web_app, "priv/repo/migrations")
-    assert [file] = Path.wildcard(Path.join(path, "*.exs"))
+    file = Path.join(path, "20260411000000_create_persistence_tables.exs")
 
     unless Code.ensure_loaded?(WebApp.Repo.Migrations.CreatePersistenceTables),
       do: Code.require_file(file)

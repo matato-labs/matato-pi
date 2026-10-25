@@ -6,7 +6,7 @@ description: Manage pi-bot scheduled jobs using automationList, automationGet, a
 # Pi-bot automations
 
 Use the automation tools, not files, SQL, a new worker, or another scheduler.
-The tools use the running server's existing HTTP API and scheduler.
+The tools use the running server's authenticated HTTP API and scheduler. Phoenix supplies a narrowly scoped bridge credential in `PI_BOT_BRIDGE_TOKEN` for each child process. The tools connect to `http://localhost:$PORT`, with `PORT` defaulting to 4000. The credential is required; there is no unauthenticated fallback. Never request, print, or pass credentials as tool/model input. If bridge context is missing, report the configuration error rather than bypassing authentication.
 
 - List/get jobs to identify the exact job before updating or deleting. Preserve unrelated jobs and fields. These tools see ALL jobs; profile association is not an authorization boundary. Only mutate jobs requested by the user.
 - New jobs are **enabled by default**. Pass `enabled: false` only if the user asks for disabled/draft jobs. Warn that enabled jobs can run on the next scheduled tick.
@@ -19,6 +19,6 @@ The tools use the running server's existing HTTP API and scheduler.
 - Updates are partial. Omit `target` to preserve association and omit `enabled` to preserve enabled state. Explicit `target: "standalone"` detaches a job; `target: "current"` associates it with this profile.
 - `can_overlap` defaults to false. Do not enable overlap unless needed/requested.
 - Delete only when requested, using the verified job ID. Deleting/disabling does not cancel a running process.
-- HTTP errors include the server's validation details. No automatic mutation retries: after connection/timeout errors, list/get to check whether the operation took effect before retrying.
+- HTTP errors include the server's validation details with the bridge token redacted. No automatic mutation retries: after connection/timeout errors, list/get to check whether the operation took effect before retrying.
 
 For installation and environment setup, see [../../README.md](../../README.md).

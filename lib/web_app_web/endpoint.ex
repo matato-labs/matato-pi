@@ -1,13 +1,14 @@
 defmodule WebAppWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :web_app
 
-  # The session will be stored in the cookie and signed,
-  # this means its contents can be read but not tampered with.
-  # Set :encryption_salt if you would also like to encrypt it.
+  # Keep the opaque session credential encrypted as well as signed.
   @session_options [
     store: :cookie,
     key: "_web_app_key",
     signing_salt: "5qj54SzM",
+    encryption_salt: "administrator session v1",
+    http_only: true,
+    secure: Application.compile_env(:web_app, :secure_session_cookie, Mix.env() == :prod),
     same_site: "Lax"
   ]
 

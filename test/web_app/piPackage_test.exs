@@ -11,13 +11,19 @@ defmodule WebApp.PiPackageTest do
     assert PiPackage.args() == ["--extension", Path.expand("pi-package")]
   end
 
-  test "peer context passes only identity and is cleared for non-profile executions" do
+  test "peer context preserves bridge credentials and secret stripping and is cleared without a profile" do
     context = %{session_id: "conversation"}
+    environment = Map.new(PiPackage.env(%{id: 42}, context))
 
-    assert Map.new(PiPackage.env(%{id: 42}, context)) == %{
-             ~c"PI_BOT_AGENT_ID" => ~c"42",
-             ~c"PI_BOT_SESSION_ID" => ~c"conversation"
-           }
+    assert environment[~c"PI_BOT_AGENT_ID"] == ~c"42"
+    assert environment[~c"PI_BOT_SESSION_ID"] == ~c"conversation"
+
+    assert %{execution_identity: 42} =
+             environment[~c"PI_BOT_BRIDGE_TOKEN"] |> List.to_string() |> WebApp.Bridge.scope()
+
+    for {name, false} <- PiPackage.env_vars_to_unset_in_child() do
+      assert Map.fetch!(environment, name) == false
+    end
 
     for environment <- [PiPackage.env(), PiPackage.env(nil, context), PiPackage.env(%{id: 42})] do
       assert Map.new(environment)[~c"PI_BOT_SESSION_ID"] == false

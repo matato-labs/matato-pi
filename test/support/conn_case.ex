@@ -31,6 +31,14 @@ defmodule WebAppWeb.ConnCase do
     end
   end
 
+  def authenticate_administrator(%{conn: conn}) do
+    {:ok, conn: WebApp.AccountsFixtures.log_in_administrator(conn)}
+  end
+
+  def authenticate_api(%{conn: conn}) do
+    {:ok, conn: WebApp.AccountsFixtures.api_conn(conn)}
+  end
+
   setup _tags do
     {:ok, conn: Phoenix.ConnTest.build_conn()}
   end

@@ -1,6 +1,8 @@
 defmodule WebAppWeb.AutomationRunLiveTest do
   use WebAppWeb.ConnCase, async: false
 
+  setup :authenticate_administrator
+
   import Phoenix.LiveViewTest
 
   alias WebApp.Automations

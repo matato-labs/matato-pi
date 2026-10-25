@@ -7,6 +7,16 @@ config :web_app,
 
 config :web_app, WebApp.Automations.Scheduler, timezone: time_zone
 
+secrets_key = System.get_env("PI_BOT_SECRETS_KEY")
+
+if config_env() == :prod and is_nil(secrets_key) do
+  raise "PI_BOT_SECRETS_KEY must be a base64-encoded 32-byte key"
+end
+
+if secrets_key do
+  config :web_app, :secrets_key, WebApp.Settings.load_encryption_key(secrets_key)
+end
+
 expand_path = fn
   "~" -> System.user_home!()
   "~/" <> path -> Path.join(System.user_home!(), path)
@@ -101,8 +111,9 @@ if System.get_env("PHX_SERVER") do
   config :web_app, WebAppWeb.Endpoint, server: true
 end
 
-config :web_app, WebAppWeb.Endpoint,
-  http: [port: String.to_integer(System.get_env("PORT", "4000"))]
+port = System.get_env("PORT", "4000")
+
+config :web_app, WebAppWeb.Endpoint, http: [port: String.to_integer(port)]
 
 if config_env() == :dev do
   # Reload browser tabs when matching files change.

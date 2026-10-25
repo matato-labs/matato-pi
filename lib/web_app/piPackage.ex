@@ -12,12 +12,10 @@ defmodule WebApp.PiPackage do
     id = if profile, do: to_charlist(to_string(profile.id)), else: false
 
     token = WebApp.Bridge.issue(profile)
-    url = Application.fetch_env!(:web_app, :bridge_url)
 
     [
       {~c"PI_BOT_AGENT_ID", id},
-      {~c"PI_BOT_BRIDGE_TOKEN", String.to_charlist(token)},
-      {~c"PI_BOT_BRIDGE_URL", String.to_charlist(url)}
+      {~c"PI_BOT_BRIDGE_TOKEN", String.to_charlist(token)}
       | env_vars_to_unset_in_child()
     ]
   end

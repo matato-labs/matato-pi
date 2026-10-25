@@ -113,8 +113,6 @@ end
 
 port = System.get_env("PORT", "4000")
 
-config :web_app, :bridge_url, System.get_env("PI_BOT_BRIDGE_URL") || "http://127.0.0.1:#{port}"
-
 config :web_app, WebAppWeb.Endpoint, http: [port: String.to_integer(port)]
 
 if config_env() == :dev do

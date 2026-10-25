@@ -28,7 +28,7 @@ const server = createServer(async (req, res) => {
 const originalFetch = globalThis.fetch;
 const originalId = process.env.PI_BOT_AGENT_ID;
 const originalToken = process.env.PI_BOT_BRIDGE_TOKEN;
-const originalUrl = process.env.PI_BOT_BRIDGE_URL;
+const originalPort = process.env.PORT;
 const token = "test-bridge-secret";
 let bridgeUrl: string;
 let fetchAttempts = 0;
@@ -38,18 +38,19 @@ before(async () => {
   const address = server.address();
   assert(address && typeof address !== "string");
   bridgeUrl = `http://127.0.0.1:${address.port}`;
-  process.env.PI_BOT_BRIDGE_URL = bridgeUrl;
+  process.env.PORT = String(address.port);
   process.env.PI_BOT_BRIDGE_TOKEN = token;
   globalThis.fetch = (input, init) => {
     fetchAttempts++;
     assert(input instanceof URL);
-    assert.equal(input.origin, bridgeUrl);
+    assert.equal(input.hostname, "localhost");
+    assert.equal(input.port, process.env.PORT || "4000");
     const headers = new Headers(init?.headers);
     assert.equal(headers.get("Authorization"), `Bearer ${token}`);
     assert.equal(headers.get("Accept"), "application/json");
     assert.equal(headers.get("Content-Type"), init?.body ? "application/json" : null);
     assert.equal(init?.redirect, "error");
-    return originalFetch(input, init);
+    return originalFetch(new URL(`${input.pathname}${input.search}`, bridgeUrl), init);
   };
 });
 after(async () => {
@@ -58,8 +59,8 @@ after(async () => {
   else process.env.PI_BOT_AGENT_ID = originalId;
   if (originalToken === undefined) delete process.env.PI_BOT_BRIDGE_TOKEN;
   else process.env.PI_BOT_BRIDGE_TOKEN = originalToken;
-  if (originalUrl === undefined) delete process.env.PI_BOT_BRIDGE_URL;
-  else process.env.PI_BOT_BRIDGE_URL = originalUrl;
+  if (originalPort === undefined) delete process.env.PORT;
+  else process.env.PORT = originalPort;
   server.close();
   await once(server, "close");
 });
@@ -158,60 +159,13 @@ test("missing bridge credentials never send a request", async () => {
   assert.equal(fetchAttempts, count);
 });
 
-test("missing or unsafe bridge URLs fail without exposing userinfo or sending requests", async () => {
-  const count = fetchAttempts;
+test("the API defaults to localhost port 4000", async () => {
+  const port = process.env.PORT;
   try {
-    delete process.env.PI_BOT_BRIDGE_URL;
-    await assert.rejects(listTool.execute("a", {}), /PI_BOT_BRIDGE_URL is required/);
-    for (const url of [
-      "not a URL",
-      `http://user:${token}@127.0.0.1:4000`,
-      "ftp://127.0.0.1",
-      "https://example.com",
-      "http://10.attacker.example",
-      "http://127.attacker.example",
-      "http://192.168.attacker.example",
-      "http://172.32.0.1",
-      "http://169.254.169.254",
-      "http://[2001:db8::1]",
-    ]) {
-      process.env.PI_BOT_BRIDGE_URL = url;
-      await assert.rejects(listTool.execute("b", {}), {
-        message:
-          "Invalid PI_BOT_BRIDGE_URL; expected a local/private HTTP(S) URL without userinfo.",
-      });
-    }
+    delete process.env.PORT;
+    await listTool.execute("a", {});
   } finally {
-    process.env.PI_BOT_BRIDGE_URL = bridgeUrl;
-  }
-  assert.equal(fetchAttempts, count);
-});
-
-test("local and private HTTP(S) addresses are accepted from runtime context", async () => {
-  const fetch = globalThis.fetch;
-  try {
-    for (const base of [
-      "http://localhost:4000",
-      "http://127.0.0.2:4000",
-      "https://10.0.0.1:4443",
-      "http://192.168.1.2",
-      "http://172.16.0.1",
-      "http://172.31.255.255",
-      "http://[::1]:4000",
-      "https://[fd00::1]",
-      "http://[fc00::1]",
-    ]) {
-      process.env.PI_BOT_BRIDGE_URL = base;
-      globalThis.fetch = async (input, init) => {
-        assert.equal(String(input), new URL("/api/automations", base).href);
-        assert.equal(new Headers(init?.headers).get("Authorization"), `Bearer ${token}`);
-        return new Response("{}");
-      };
-      await listTool.execute("a", {});
-    }
-  } finally {
-    globalThis.fetch = fetch;
-    process.env.PI_BOT_BRIDGE_URL = bridgeUrl;
+    process.env.PORT = port;
   }
 });
 

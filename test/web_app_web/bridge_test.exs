@@ -74,9 +74,6 @@ defmodule WebAppWeb.BridgeTest do
 
     assert env[~c"PI_BOT_AGENT_ID"] == ~c"7"
 
-    assert env[~c"PI_BOT_BRIDGE_URL"] ==
-             Application.fetch_env!(:web_app, :bridge_url) |> String.to_charlist()
-
     assert env[~c"PI_BOT_SECRETS_KEY"] == false
     assert env[~c"PI_BOT_SECRETS_KEY_FILE"] == false
     assert env[~c"SECRET_KEY_BASE"] == false

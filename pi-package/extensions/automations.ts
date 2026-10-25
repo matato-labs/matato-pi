@@ -1,6 +1,5 @@
 import type { ToolDefinition, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type, type Static } from "typebox";
-import { isIP } from "node:net";
 
 const target = Type.Union([Type.Literal("current"), Type.Literal("standalone")], {
   description:
@@ -66,44 +65,12 @@ function association(value: Target) {
   return { agent_id: Number(raw) };
 }
 
-function privateBridgeHost(host: string) {
-  return (
-    host === "localhost" ||
-    host === "[::1]" ||
-    (isIP(host) === 4 && /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) ||
-    /^\[f[cd][0-9a-f]{2}:/.test(host)
-  );
-}
-
-function bridgeUrl() {
-  const base = process.env.PI_BOT_BRIDGE_URL;
-  if (!base) throw new Error("PI_BOT_BRIDGE_URL is required; run with Phoenix bridge context.");
-  let url: URL;
-  try {
-    url = new URL(base);
-  } catch {
-    throw new Error(
-      "Invalid PI_BOT_BRIDGE_URL; expected a local/private HTTP(S) URL without userinfo.",
-    );
-  }
-  if (
-    !["http:", "https:"].includes(url.protocol) ||
-    url.username ||
-    url.password ||
-    !privateBridgeHost(url.hostname)
-  ) {
-    throw new Error(
-      "Invalid PI_BOT_BRIDGE_URL; expected a local/private HTTP(S) URL without userinfo.",
-    );
-  }
-  return url;
-}
-
 async function request(method: string, path: string, signal?: AbortSignal, body?: string) {
   const token = process.env.PI_BOT_BRIDGE_TOKEN;
   if (!token?.trim())
     throw new Error("PI_BOT_BRIDGE_TOKEN is required; run with Phoenix bridge context.");
-  const url = new URL(`/api/automations${path}`, bridgeUrl());
+  const url = new URL(`/api/automations${path}`, "http://localhost");
+  url.port = process.env.PORT || "4000";
   const failure = () =>
     new Error(
       `Automation API ${method} failed (connection, timeout or cancellation). Mutations are not retried; check the job before retrying.`,

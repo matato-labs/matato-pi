@@ -18,13 +18,20 @@ defmodule WebApp.PiPackage do
       {~c"PI_BOT_AGENT_ID", id},
       {~c"PI_BOT_BRIDGE_TOKEN", String.to_charlist(token)},
       {~c"PI_BOT_BRIDGE_URL", String.to_charlist(url)}
-      | private_env()
+      | env_vars_to_unset_in_child()
     ]
   end
 
   def revoke, do: WebApp.Bridge.revoke()
 
-  def private_env do
+  @doc """
+  Returns environment entries that prevent child processes from inheriting server secrets.
+
+  Each `{name, false}` entry tells `Port.open/2` to unset that variable in the
+  child process only. The server environment stays unchanged. For `System.cmd/3`,
+  callers must convert the name to a string and `false` to `nil`.
+  """
+  def env_vars_to_unset_in_child do
     Enum.map(
       ~w(SECRET_KEY_BASE PI_BOT_SECRETS_KEY PI_BOT_SECRETS_KEY_FILE PI_BOT_ADMIN_PASSWORD_FILE TELEGRAM_BOT_TOKEN DISCORD_BOT_TOKEN),
       &{String.to_charlist(&1), false}

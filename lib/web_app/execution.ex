@@ -65,7 +65,7 @@ defmodule WebApp.Execution do
              cd: skill_path,
              env:
                execution_env() ++
-                 Enum.map(WebApp.PiPackage.private_env(), fn {key, false} ->
+                 Enum.map(WebApp.PiPackage.env_vars_to_unset_in_child(), fn {key, false} ->
                    {List.to_string(key), nil}
                  end),
              stderr_to_stdout: true

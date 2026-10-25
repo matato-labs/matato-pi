@@ -17,7 +17,7 @@ defmodule WebApp.PiPackage do
   defp peer_env(%{id: _id}, %{session_id: session_id}) do
     [
       {~c"PI_BOT_SESSION_ID", to_charlist(session_id)},
-      {~c"PI_BOT_URL", Application.fetch_env!(:web_app, :peer_api_url) |> to_charlist()}
+      {~c"PI_BOT_URL", ~c"http://127.0.0.1:#{System.get_env("PORT", "4000")}"}
     ]
   end
 

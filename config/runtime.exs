@@ -101,9 +101,8 @@ if System.get_env("PHX_SERVER") do
   config :web_app, WebAppWeb.Endpoint, server: true
 end
 
-port = String.to_integer(System.get_env("PORT", "4000"))
-config :web_app, :peer_api_url, "http://127.0.0.1:#{port}"
-config :web_app, WebAppWeb.Endpoint, http: [port: port]
+config :web_app, WebAppWeb.Endpoint,
+  http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
 if config_env() == :dev do
   # Reload browser tabs when matching files change.

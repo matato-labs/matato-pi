@@ -39,7 +39,6 @@ defmodule WebApp.Sessions.State do
   def apply(state, {:command_error, error}), do: command_error(state, error)
   def apply(state, {:exit, error}), do: exit(state, error)
   def apply(state, {:hint, _event}), do: state
-  def apply(state, {:owner, _owner}), do: state
 
   def apply(state, %{"type" => "agent_start"}),
     do: %{state | status: :working, interrupted?: false, run_started_at: now()}

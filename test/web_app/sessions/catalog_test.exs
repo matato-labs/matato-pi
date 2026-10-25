@@ -3,24 +3,6 @@ defmodule WebApp.Sessions.CatalogTest do
 
   alias WebApp.Sessions.Catalog
 
-  test "flattens unassigned nonautomation sessions regardless of provenance" do
-    records = [
-      session("web", "2026-01-01", "web"),
-      session("general", "2026-01-03", "general"),
-      session("extension", "2026-01-02", "extension"),
-      session("assigned", "2026-01-04", "general") |> Map.put("agent_id", 1),
-      session("automation", "2026-01-05", "automation")
-    ]
-
-    assert Enum.map(Catalog.general_sessions(records), & &1.id) == ["general", "extension", "web"]
-
-    for record <- Catalog.general_sessions(records) do
-      refute Map.has_key?(record, :project_root)
-      refute Map.has_key?(record, :project_label)
-      refute Map.has_key?(record, :group_key)
-    end
-  end
-
   test "retains monitored automation history and status counts" do
     records = [
       session("general", "2026-01-01", "general"),
@@ -53,18 +35,30 @@ defmodule WebApp.Sessions.CatalogTest do
 
   test "normalizes missing metadata and preserves explicit empty values" do
     records = [
-      %{"id" => "untitled", "created_at" => "created"},
-      %{"id" => "named", "name" => "Named", "updated_at" => "updated"},
-      %{"id" => "empty", "name" => "", "source" => "", "status" => "", "updated_at" => ""}
+      %{"id" => "untitled", "source" => "automation", "created_at" => "created"},
+      %{"id" => "named", "source" => "automation", "name" => "Named", "updated_at" => "updated"},
+      %{
+        "id" => "empty",
+        "source" => "automation",
+        "name" => "",
+        "status" => "",
+        "updated_at" => ""
+      }
     ]
 
-    assert [named, untitled, empty] = Catalog.general_sessions(records)
+    groups =
+      Catalog.automation_groups(records, [
+        %{id: 1, job_name: "Named", enabled: true, monitor: true},
+        %{id: 2, job_name: "Untitled session", enabled: true, monitor: true},
+        %{id: 3, job_name: "", enabled: true, monitor: true}
+      ])
+
+    assert [%{sessions: [named]}, %{sessions: [untitled]}, %{sessions: [empty]}] = groups
     assert named.title == "Named"
     assert untitled.title == "Untitled session"
-    assert untitled.source == "web"
     assert untitled.status == "interrupted"
     assert untitled.last_activity == "created"
-    assert empty.title == "" and empty.source == "" and empty.status == ""
+    assert empty.title == "" and empty.status == ""
     assert empty.last_activity == ""
   end
 

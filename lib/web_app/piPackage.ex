@@ -31,7 +31,7 @@ defmodule WebApp.PiPackage do
   """
   def env_vars_to_unset_in_child do
     Enum.map(
-      ~w(SECRET_KEY_BASE PI_BOT_SECRETS_KEY PI_BOT_SECRETS_KEY_FILE PI_BOT_ADMIN_PASSWORD_FILE TELEGRAM_BOT_TOKEN DISCORD_BOT_TOKEN),
+      ~w(SECRET_KEY_BASE PI_BOT_SECRETS_KEY PI_BOT_SECRETS_KEY_FILE TELEGRAM_BOT_TOKEN DISCORD_BOT_TOKEN),
       &{String.to_charlist(&1), false}
     )
   end

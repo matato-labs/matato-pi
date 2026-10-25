@@ -8,7 +8,11 @@ defmodule WebApp.AccountsFixtures do
 
   def administrator_fixture do
     Repo.get(Administrator, 1) ||
-      case Accounts.provision_administrator("admin@example.com", administrator_password()) do
+      case Accounts.register_administrator(%{
+             email: "admin@example.com",
+             password: administrator_password(),
+             password_confirmation: administrator_password()
+           }) do
         {:ok, administrator} -> administrator
         {:error, _changeset} -> Repo.get!(Administrator, 1)
       end

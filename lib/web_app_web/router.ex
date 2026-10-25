@@ -36,8 +36,10 @@ defmodule WebAppWeb.Router do
 
   scope "/", WebAppWeb do
     pipe_through :browser
-    live "/login", LoginLive, :new
+    get "/login", AuthController, :new
     post "/login", AuthController, :create
+    get "/signup", AuthController, :signup
+    post "/signup", AuthController, :register
     delete "/logout", AuthController, :delete
   end
 

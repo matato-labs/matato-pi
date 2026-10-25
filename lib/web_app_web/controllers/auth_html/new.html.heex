@@ -1,0 +1,84 @@
+<Layouts.app flash={@flash} current_scope={@current_scope}>
+  <main class="mx-auto w-full max-w-md px-6 py-16 sm:py-24">
+    <p class="mb-10 flex items-center gap-2 text-sm font-semibold text-base-content/65">
+      <.icon name="hero-command-line" class="size-5 text-primary" /> Pi Bot
+    </p>
+    <h1 class="text-3xl font-semibold tracking-tight">{@page_title}</h1>
+    <p class="mt-3 mb-8 text-sm leading-6 text-base-content/65">
+      <%= if @mode == :signup do %>
+        Set up the administrator account for this workspace. Only one account can be created.
+      <% else %>
+        Continue to your sessions and automations.
+      <% end %>
+    </p>
+    <.form
+      for={@form}
+      id={if(@mode == :signup, do: "signup-form", else: "login-form")}
+      action={if(@mode == :signup, do: "/signup", else: "/login")}
+      method="post"
+      class="space-y-5"
+    >
+      <p :if={@error} id="auth-error" role="alert" class="text-sm text-error">{@error}</p>
+      <p :if={@form.errors != []} id="signup-errors" role="alert" class="text-sm text-error">
+        Check the fields below. Enter your password again to continue.
+      </p>
+      <.input
+        field={@form[:email]}
+        type="email"
+        label="Email"
+        required
+        maxlength="254"
+        autocomplete="username"
+      />
+      <.input
+        field={@form[:password]}
+        type="password"
+        label="Password"
+        value=""
+        required
+        autocomplete={if(@mode == :signup, do: "new-password", else: "current-password")}
+        aria-describedby={if(@mode == :signup, do: "password-hint")}
+      />
+      <p :if={@mode == :signup} id="password-hint" class="text-xs leading-5 text-base-content/65">
+        Use at least 12 characters. Spaces and password managers are welcome.
+      </p>
+      <.input
+        :if={@mode == :signup}
+        field={@form[:password_confirmation]}
+        type="password"
+        label="Confirm password"
+        value=""
+        required
+        autocomplete="new-password"
+      />
+      <button
+        id={if(@mode == :signup, do: "signup-submit", else: "login-submit")}
+        type="submit"
+        class="btn btn-primary w-full"
+      >
+        {if(@mode == :signup, do: "Create account", else: "Sign in")}
+        <.icon name="hero-arrow-right" class="size-4" />
+      </button>
+    </.form>
+    <p class="mt-8 text-center text-sm text-base-content/65">
+      <%= cond do %>
+        <% @mode == :signup -> %>
+          Already have an account?
+          <.link
+            id="login-link"
+            href="/login"
+            class="font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2"
+          >Sign in</.link>
+        <% @registration_open? -> %>
+          New workspace?
+          <.link
+            id="signup-link"
+            href="/signup"
+            class="font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2"
+          >Create your account</.link>
+        <% true -> %>
+          Registration is closed for this workspace.
+      <% end %>
+    </p>
+  </main>
+</Layouts.app>

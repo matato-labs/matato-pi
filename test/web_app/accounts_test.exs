@@ -6,7 +6,7 @@ defmodule WebApp.AccountsTest do
   alias WebApp.Accounts.{Administrator, Token}
   alias WebApp.Data.Repo
 
-  test "password verification, singleton provisioning, and invalid credentials" do
+  test "password verification, singleton registration, and invalid credentials" do
     administrator = administrator_fixture()
 
     assert Accounts.authenticate(administrator.email, administrator_password()).id ==
@@ -15,8 +15,12 @@ defmodule WebApp.AccountsTest do
     refute Accounts.authenticate(administrator.email, "incorrect")
     refute Accounts.authenticate("nobody@example.com", administrator_password())
 
-    assert {:error, _} =
-             Accounts.provision_administrator("other@example.com", administrator_password())
+    assert {:error, :registration_closed} =
+             Accounts.register_administrator(%{
+               email: "other@example.com",
+               password: administrator_password(),
+               password_confirmation: administrator_password()
+             })
 
     assert Repo.aggregate(Administrator, :count) == 1
   end

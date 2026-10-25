@@ -23,11 +23,10 @@ defmodule WebAppWeb.AuthTest do
     end
   end
 
-  test "login is public but registration does not exist" do
-    {:ok, view, _html} = live(build_conn(), "/login")
-    assert has_element?(view, "#login-form[action='/login']")
-    assert has_element?(view, "#login-form input[name='_csrf_token']")
-    assert build_conn() |> get("/register") |> html_response(404)
+  test "login is public and includes a CSRF-protected form" do
+    document = build_conn() |> get("/login") |> html_response(200) |> LazyHTML.from_fragment()
+    assert document |> LazyHTML.query("#login-form[action='/login']") |> Enum.any?()
+    assert LazyHTML.query(document, "#login-form input[name='_csrf_token']") |> Enum.any?()
   end
 
   test "sign in renews and clears the session, sign out invalidates it" do
@@ -98,7 +97,11 @@ defmodule WebAppWeb.AuthTest do
         administrator: %{email: administrator.email, password: "wrong"}
       )
 
-    assert redirected_to(conn) == "/login"
+    document = conn |> html_response(422) |> LazyHTML.from_fragment()
+
+    assert document |> LazyHTML.query("#auth-error") |> LazyHTML.text() =~
+             "Invalid email or password"
+
     refute get_session(conn, :administrator_token)
   end
 

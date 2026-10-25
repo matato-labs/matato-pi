@@ -15,18 +15,40 @@ defmodule WebApp.Accounts do
 
   def available_scopes, do: @scopes
 
-  def provision_administrator(email, password) do
-    salt = :crypto.strong_rand_bytes(32)
+  def registration_open?, do: not Repo.exists?(Administrator)
 
+  def registration_changeset(attributes \\ %{}) do
     %Administrator{id: 1}
-    |> Ecto.Changeset.change(%{email: String.trim(email), password_salt: salt})
-    |> Ecto.Changeset.validate_required([:email])
+    |> Ecto.Changeset.cast(attributes, [:email, :password, :password_confirmation])
+    |> Ecto.Changeset.update_change(:email, &String.trim/1)
+    |> Ecto.Changeset.validate_required([:email, :password, :password_confirmation])
+    |> Ecto.Changeset.validate_length(:email, max: 254)
     |> Ecto.Changeset.validate_format(:email, ~r/^[^\s@]+@[^\s@]+$/)
-    |> validate_password(password)
-    |> Ecto.Changeset.put_change(:password_hash, password_hash(password, salt))
+    |> Ecto.Changeset.validate_length(:password, min: 12)
+    |> Ecto.Changeset.validate_length(:password, max: 1024, count: :bytes)
+    |> Ecto.Changeset.validate_confirmation(:password, required: true)
     |> Ecto.Changeset.unique_constraint(:id, name: :administrators_id_index)
+  end
+
+  def register_administrator(attributes) do
+    if registration_open?() do
+      attributes |> registration_changeset() |> insert_administrator()
+    else
+      {:error, :registration_closed}
+    end
+  end
+
+  defp insert_administrator(%{valid?: true} = changeset) do
+    salt = :crypto.strong_rand_bytes(32)
+    password = Ecto.Changeset.get_change(changeset, :password)
+
+    # The fixed primary key also prevents two concurrent first-account registrations.
+    changeset
+    |> Ecto.Changeset.change(password_salt: salt, password_hash: password_hash(password, salt))
     |> Repo.insert()
   end
+
+  defp insert_administrator(changeset), do: {:error, %{changeset | action: :insert}}
 
   def authenticate(email, password)
       when is_binary(email) and is_binary(password) and byte_size(password) <= 1024 do
@@ -144,10 +166,4 @@ defmodule WebApp.Accounts do
 
   defp password_hash(password, salt),
     do: :crypto.pbkdf2_hmac(:sha256, password, salt, @iterations, 32)
-
-  defp validate_password(changeset, password) do
-    if byte_size(password) >= 12 and byte_size(password) <= 1024,
-      do: changeset,
-      else: Ecto.Changeset.add_error(changeset, :password, "must be between 12 and 1024 bytes")
-  end
 end

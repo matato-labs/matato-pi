@@ -1,5 +1,7 @@
 defmodule WebAppWeb.SessionLiveTest do
-  use WebAppWeb.ConnCase, async: true
+  use WebAppWeb.ConnCase, async: false
+
+  setup :authenticate_administrator
 
   import Phoenix.LiveViewTest
 

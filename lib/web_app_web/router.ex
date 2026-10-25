@@ -2,6 +2,7 @@ defmodule WebAppWeb.Router do
   use WebAppWeb, :router
 
   import Phoenix.LiveDashboard.Router
+  import WebAppWeb.Auth
 
   pipeline :browser do
     plug :accepts, ["html"]
@@ -10,54 +11,87 @@ defmodule WebAppWeb.Router do
     plug :put_root_layout, html: {WebAppWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug :fetch_current_scope
+  end
+
+  pipeline :administrator do
+    plug :require_administrator
   end
 
   pipeline :api do
     plug :accepts, ["json"]
   end
 
+  pipeline :session_write do
+    plug :require_api_scope, "sessions:write"
+  end
+
+  pipeline :automation_read do
+    plug :require_api_scope, "automations:read"
+  end
+
+  pipeline :automation_write do
+    plug :require_api_scope, "automations:write"
+  end
+
   scope "/", WebAppWeb do
     pipe_through :browser
+    live "/login", LoginLive, :new
+    post "/login", AuthController, :create
+    delete "/logout", AuthController, :delete
+  end
 
-    live "/", SessionLive, :index
-    live "/settings", SettingsLive, :edit
-    live "/sessions/:id", AgentLive, :show
-    live "/agents", AgentSettingsLive, :index
-    live "/agents/new", AgentSettingsLive, :new
-    live "/agents/:id/edit", AgentSettingsLive, :edit
-    live "/automations/:id", AutomationLive, :show
-    live "/automation-runs/:id", AutomationRunLive, :show
+  scope "/", WebAppWeb do
+    pipe_through [:browser, :administrator]
+
+    live_session :administrator, on_mount: [{WebAppWeb.Auth, :require_administrator}] do
+      live "/", SessionLive, :index
+      live "/settings", SettingsLive, :edit
+      live "/settings/access", AccessLive, :index
+      live "/sessions/:id", AgentLive, :show
+      live "/agents", AgentSettingsLive, :index
+      live "/agents/new", AgentSettingsLive, :new
+      live "/agents/:id/edit", AgentSettingsLive, :edit
+      live "/automations/:id", AutomationLive, :show
+      live "/automation-runs/:id", AutomationRunLive, :show
+    end
   end
 
   scope "/api", WebAppWeb do
-    pipe_through :api
+    pipe_through [:api, :automation_read]
+    resources "/automations", AutomationController, only: [:index, :show]
+  end
 
-    resources "/automations", AutomationController,
-      only: [:index, :show, :create, :update, :delete]
+  scope "/api", WebAppWeb do
+    pipe_through [:api, :automation_write]
+    resources "/automations", AutomationController, only: [:create, :update, :delete]
+  end
 
+  scope "/api", WebAppWeb do
+    pipe_through [:api, :session_write]
     post "/sessions", SessionController, :create
   end
 
-  # Runtime observability dashboard. Available in every environment.
-  # Destructive dashboard actions stay disabled.
   scope "/" do
-    pipe_through :browser
+    pipe_through [:browser, :administrator]
 
     live_dashboard "/dashboard",
       metrics: WebAppWeb.Telemetry,
       ecto_repos: [WebApp.Data.Repo],
-      allow_destructive_actions: false
+      allow_destructive_actions: false,
+      on_mount: [{WebAppWeb.Auth, :require_administrator}]
   end
 
-  # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:web_app, :dev_routes) do
     scope "/dev" do
-      pipe_through :browser
+      pipe_through [:browser, :administrator]
 
       live_dashboard "/dashboard",
         metrics: WebAppWeb.Telemetry,
         ecto_repos: [WebApp.Data.Repo],
-        live_session_name: :dev_dashboard
+        allow_destructive_actions: false,
+        live_session_name: :dev_dashboard,
+        on_mount: [{WebAppWeb.Auth, :require_administrator}]
 
       forward "/mailbox", Plug.Swoosh.MailboxPreview
     end

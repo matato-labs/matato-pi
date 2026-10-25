@@ -8,7 +8,8 @@ File.mkdir_p!(test_storage)
 
 config :web_app,
   database_path: database_path,
-  automation_storage_path: test_storage
+  automation_storage_path: test_storage,
+  secret_keyring: %{active: "test", keys: %{"test" => :crypto.strong_rand_bytes(32)}}
 
 config :web_app, WebApp.Data.Repo,
   database: database_path,

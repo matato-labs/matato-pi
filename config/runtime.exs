@@ -7,6 +7,16 @@ config :web_app,
 
 config :web_app, WebApp.Automations.Scheduler, timezone: time_zone
 
+keyring_path = System.get_env("PI_BOT_SECRETS_KEY_FILE")
+
+if config_env() == :prod and is_nil(keyring_path) do
+  raise "PI_BOT_SECRETS_KEY_FILE must point to a private encryption keyring file"
+end
+
+if keyring_path do
+  config :web_app, :secret_keyring, WebApp.Settings.load_keyring(keyring_path)
+end
+
 expand_path = fn
   "~" -> System.user_home!()
   "~/" <> path -> Path.join(System.user_home!(), path)
@@ -101,8 +111,11 @@ if System.get_env("PHX_SERVER") do
   config :web_app, WebAppWeb.Endpoint, server: true
 end
 
-config :web_app, WebAppWeb.Endpoint,
-  http: [port: String.to_integer(System.get_env("PORT", "4000"))]
+port = System.get_env("PORT", "4000")
+
+config :web_app, :bridge_url, System.get_env("PI_BOT_BRIDGE_URL") || "http://127.0.0.1:#{port}"
+
+config :web_app, WebAppWeb.Endpoint, http: [port: String.to_integer(port)]
 
 if config_env() == :dev do
   # Reload browser tabs when matching files change.

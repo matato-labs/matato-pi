@@ -1,6 +1,8 @@
 defmodule WebAppWeb.SettingsLiveTest do
   use WebAppWeb.ConnCase, async: false
 
+  setup :authenticate_administrator
+
   import Phoenix.LiveViewTest
   alias WebApp.Settings
 
@@ -21,7 +23,7 @@ defmodule WebAppWeb.SettingsLiveTest do
       home |> element("#project-settings-link") |> render_click() |> follow_redirect(conn)
 
     refute has_element?(view, "#project-defaults-help")
-    refute has_element?(view, "#project-settings h1")
+    assert has_element?(view, "#project-settings h1")
     refute has_element?(view, "#project-settings-form [name='configuration[provider]']")
     assert has_element?(view, "#project-settings-form [name='configuration[model]']")
     assert has_element?(view, "#project-settings-form option[value='off'][selected]")
@@ -46,6 +48,22 @@ defmodule WebAppWeb.SettingsLiveTest do
     |> render_submit()
 
     assert %{model: nil, thinking_level: "off"} = Settings.get()
+  end
+
+  test "accepted section navigation discards unsaved defaults", %{conn: conn} do
+    {:ok, view, _} = live(conn, "/settings")
+
+    view
+    |> form("#project-settings-form", configuration: %{model: "not-saved"})
+    |> render_change()
+
+    assert has_element?(view, "#project-settings[data-unsaved='true']")
+    assert has_element?(view, "#settings-unsaved")
+    view |> element("#settings-nav-secrets") |> render_click()
+    view |> element("#settings-nav-general") |> render_click()
+    refute has_element?(view, "#project-settings-form input[value='not-saved']")
+    refute has_element?(view, "#settings-unsaved")
+    assert Settings.get().model == nil
   end
 
   test "shows invalid model without changing saved defaults", %{conn: conn} do

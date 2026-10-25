@@ -1,6 +1,8 @@
 defmodule WebAppWeb.DashboardTest do
   use WebAppWeb.ConnCase, async: false
 
+  setup :authenticate_administrator
+
   test "redirects /dashboard to the home page", %{conn: conn} do
     conn = get(conn, "/dashboard")
 

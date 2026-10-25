@@ -1,6 +1,8 @@
 defmodule WebAppWeb.SessionControllerTest do
   use WebAppWeb.ConnCase, async: false
 
+  setup :authenticate_api
+
   alias WebApp.Sessions.{Agent, Registry, Store}
 
   setup do
@@ -119,6 +121,7 @@ defmodule WebAppWeb.SessionControllerTest do
 
     assert %{"session" => session} =
              build_conn()
+             |> WebApp.AccountsFixtures.api_conn()
              |> post("/api/sessions", %{attributes | "name" => "Renamed"})
              |> json_response(201)
 
@@ -192,7 +195,7 @@ defmodule WebAppWeb.SessionControllerTest do
           %{"name" => "Incomplete"},
           %{"path" => "/tmp"}
         ] do
-      conn = post(build_conn(), "/api/sessions", attributes)
+      conn = post(WebApp.AccountsFixtures.api_conn(build_conn()), "/api/sessions", attributes)
 
       assert %{"error" => "session_file is required to register a session"} =
                json_response(conn, 422)

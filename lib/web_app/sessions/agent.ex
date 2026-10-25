@@ -231,6 +231,7 @@ defmodule WebApp.Sessions.Agent do
 
   @impl true
   def terminate(_reason, state) do
+    WebApp.PiPackage.revoke()
     if Port.info(state.port), do: Port.close(state.port)
     File.rm(state.stderr_path)
     :ok

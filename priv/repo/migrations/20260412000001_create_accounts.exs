@@ -1,0 +1,26 @@
+defmodule WebApp.Data.Repo.Migrations.CreateAccounts do
+  use Ecto.Migration
+
+  def change do
+    create table(:administrators, primary_key: false) do
+      add(:id, :integer, primary_key: true)
+      add(:email, :string, null: false)
+      add(:password_hash, :binary, null: false)
+      add(:password_salt, :binary, null: false)
+      timestamps(type: :utc_datetime)
+    end
+
+    create table(:account_tokens) do
+      add(:administrator_id, references(:administrators, on_delete: :delete_all), null: false)
+      add(:token_hash, :binary, null: false)
+      add(:kind, :string, null: false)
+      add(:name, :string)
+      add(:scopes, {:array, :string}, null: false, default: [])
+      add(:expires_at, :utc_datetime)
+      timestamps(type: :utc_datetime, updated_at: false)
+    end
+
+    create(unique_index(:account_tokens, [:token_hash]))
+    create(index(:account_tokens, [:administrator_id]))
+  end
+end

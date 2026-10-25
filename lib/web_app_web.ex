@@ -1,6 +1,14 @@
 defmodule WebAppWeb do
   use Boundary,
-    deps: [WebApp.Agents, WebApp.Automations, WebApp.Data, WebApp.Sessions, WebApp.Settings],
+    deps: [
+      WebApp.Accounts,
+      WebApp.Agents,
+      WebApp.Automations,
+      WebApp.Bridge,
+      WebApp.Data,
+      WebApp.Sessions,
+      WebApp.Settings
+    ],
     exports: [Endpoint]
 
   @moduledoc """

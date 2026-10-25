@@ -133,6 +133,48 @@ defmodule WebApp.ExecutionTest do
     refute File.exists?(Path.join(skill, "post-marker"))
   end
 
+  test "Pi and skill hooks do not inherit deployment secrets and completed runs revoke the bridge",
+       %{directory: directory} do
+    variables = ~w(SECRET_KEY_BASE PI_BOT_SECRETS_KEY_FILE TELEGRAM_BOT_TOKEN DISCORD_BOT_TOKEN)
+    previous = Map.new(variables, &{&1, System.get_env(&1)})
+    Enum.each(variables, &System.put_env(&1, "private-test-value"))
+
+    on_exit(fn ->
+      Enum.each(previous, fn
+        {key, nil} -> System.delete_env(key)
+        {key, value} -> System.put_env(key, value)
+      end)
+    end)
+
+    script = """
+    #!/usr/bin/env python3
+    import json, os, sys
+    with open(#{inspect(Path.join(directory, "environment"))} + os.path.basename(sys.argv[0]), "w") as output:
+      json.dump({key: os.environ.get(key) for key in #{inspect(variables ++ ["PI_BOT_BRIDGE_TOKEN"])}}, output)
+    if os.path.basename(sys.argv[0]) == "pi":
+      sys.stdin.readline()
+      print('{"type":"agent_settled"}', flush=True)
+    """
+
+    executable(directory, "pi", script)
+    executable(directory, "bun", script)
+    File.mkdir_p!(Path.join(directory, "scripts"))
+    File.write!(Path.join(directory, "scripts/postScript.ts"), "post")
+    assert {:ok, ""} = Execution.run(%{name: "private", prompt: "Review"}, {directory, nil})
+
+    environment = Path.join(directory, "environmentpi") |> File.read!() |> Jason.decode!()
+    hook_environment = Path.join(directory, "environmentbun") |> File.read!() |> Jason.decode!()
+
+    Enum.each(variables, fn key ->
+      assert environment[key] == nil
+      assert hook_environment[key] == nil
+      assert System.get_env(key) == "private-test-value"
+    end)
+
+    assert environment["PI_BOT_BRIDGE_TOKEN"]
+    refute WebApp.Bridge.scope(environment["PI_BOT_BRIDGE_TOKEN"])
+  end
+
   defp assert_failure(directory, event, message) do
     marker = Path.join(directory, "post-marker")
     executable(directory, "bun", "#!/bin/sh\ntouch #{marker}\n")

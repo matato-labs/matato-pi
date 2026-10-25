@@ -63,7 +63,11 @@ defmodule WebApp.Execution do
     if File.regular?(path) do
       case System.cmd("env", ["-u", "MIX_ENV", "bun", path],
              cd: skill_path,
-             env: execution_env(),
+             env:
+               execution_env() ++
+                 Enum.map(WebApp.PiPackage.private_env(), fn {key, false} ->
+                   {List.to_string(key), nil}
+                 end),
              stderr_to_stdout: true
            ) do
         {output, 0} -> {:ok, String.trim(output)}
@@ -140,7 +144,9 @@ defmodule WebApp.Execution do
        {:args, Enum.map(args, &String.to_charlist/1)}
      ])}
   rescue
-    error -> {:error, Exception.message(error)}
+    error ->
+      WebApp.PiPackage.revoke()
+      {:error, Exception.message(error)}
   end
 
   defp execution_env, do: [{"PI_BOT_CONFIG", storage_path()}]
@@ -195,6 +201,7 @@ defmodule WebApp.Execution do
   end
 
   defp close_port(port) do
+    WebApp.PiPackage.revoke()
     Port.close(port)
   rescue
     ArgumentError -> :ok

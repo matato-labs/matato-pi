@@ -11,26 +11,16 @@ defmodule WebApp.PiPackageTest do
     assert PiPackage.args() == ["--extension", Path.expand("pi-package")]
   end
 
-  test "peer context uses the listener port and is cleared for non-profile executions" do
-    previous = System.get_env("PORT")
-
-    on_exit(fn ->
-      if previous, do: System.put_env("PORT", previous), else: System.delete_env("PORT")
-    end)
-
-    System.put_env("PORT", "4321")
+  test "peer context passes only identity and is cleared for non-profile executions" do
     context = %{session_id: "conversation"}
-    environment = PiPackage.env(%{id: 42}, context) |> Map.new()
 
-    assert environment[~c"PI_BOT_URL"] == ~c"http://127.0.0.1:4321"
-    assert environment[~c"PI_BOT_SESSION_ID"] == ~c"conversation"
+    assert Map.new(PiPackage.env(%{id: 42}, context)) == %{
+             ~c"PI_BOT_AGENT_ID" => ~c"42",
+             ~c"PI_BOT_SESSION_ID" => ~c"conversation"
+           }
 
-    System.delete_env("PORT")
-    assert Map.new(PiPackage.env(%{id: 42}, context))[~c"PI_BOT_URL"] == ~c"http://127.0.0.1:4000"
-
-    for environment <- [PiPackage.env(), PiPackage.env(nil, context), PiPackage.env(%{id: 42})],
-        key <- ~w(PI_BOT_URL PI_BOT_SESSION_ID) do
-      assert Map.new(environment)[to_charlist(key)] == false
+    for environment <- [PiPackage.env(), PiPackage.env(nil, context), PiPackage.env(%{id: 42})] do
+      assert Map.new(environment)[~c"PI_BOT_SESSION_ID"] == false
     end
   end
 

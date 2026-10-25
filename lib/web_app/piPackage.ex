@@ -15,13 +15,8 @@ defmodule WebApp.PiPackage do
   end
 
   defp peer_env(%{id: _id}, %{session_id: session_id}) do
-    [
-      {~c"PI_BOT_SESSION_ID", to_charlist(session_id)},
-      {~c"PI_BOT_URL", ~c"http://127.0.0.1:#{System.get_env("PORT", "4000")}"}
-    ]
+    [{~c"PI_BOT_SESSION_ID", to_charlist(session_id)}]
   end
 
-  defp peer_env(_profile, _context) do
-    Enum.map(~w(PI_BOT_SESSION_ID PI_BOT_URL), &{to_charlist(&1), false})
-  end
+  defp peer_env(_profile, _context), do: [{~c"PI_BOT_SESSION_ID", false}]
 end

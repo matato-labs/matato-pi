@@ -37,7 +37,7 @@ const server = createServer(async (req, res) => {
 });
 const originalFetch = globalThis.fetch;
 const originalEnv = {
-  PI_BOT_URL: process.env.PI_BOT_URL,
+  PORT: process.env.PORT,
   PI_BOT_SESSION_ID: process.env.PI_BOT_SESSION_ID,
 };
 const sessionId = "privateSessionValue";
@@ -48,12 +48,12 @@ before(async () => {
   const address = server.address();
   assert(address && typeof address !== "string");
   baseUrl = `http://127.0.0.1:${address.port}`;
-  process.env.PI_BOT_URL = baseUrl;
+  process.env.PORT = String(address.port);
   process.env.PI_BOT_SESSION_ID = sessionId;
 });
 after(async () => {
   globalThis.fetch = originalFetch;
-  for (const key of ["PI_BOT_URL", "PI_BOT_SESSION_ID"] as const) {
+  for (const key of ["PORT", "PI_BOT_SESSION_ID"] as const) {
     if (originalEnv[key] === undefined) delete process.env[key];
     else process.env[key] = originalEnv[key];
   }
@@ -62,7 +62,7 @@ after(async () => {
 });
 const brief = { bot_ids: ["teammate"], message: "Review this change" };
 
-test("direct tools use host URL and session routing without authentication", async () => {
+test("direct tools use loopback and PORT with session routing without authentication", async () => {
   const result = await coordinateBotsTool.execute("call", brief);
   const call = calls.at(-1)!;
   assert.equal(call.method, "POST");
@@ -163,21 +163,33 @@ test("schemas match upstream bounds and reject impersonation, extra fields and c
   assert.equal(Value.Check(listThreadsTool.parameters, { bot_id: "other" }), false);
 });
 
-test("each missing connection setting fails without invoking fetch", async () => {
+test("missing session identity fails without invoking fetch", async () => {
   let count = 0;
   globalThis.fetch = async () => {
     count++;
     throw new Error("must not fetch");
   };
   try {
-    for (const key of ["PI_BOT_URL", "PI_BOT_SESSION_ID"] as const) {
-      const value = process.env[key];
-      delete process.env[key];
-      await assert.rejects(coordinateBotsTool.execute("call", brief), /No request sent/);
-      process.env[key] = value;
-    }
+    delete process.env.PI_BOT_SESSION_ID;
+    await assert.rejects(coordinateBotsTool.execute("call", brief), /No request sent/);
     assert.equal(count, 0);
   } finally {
+    process.env.PI_BOT_SESSION_ID = sessionId;
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("missing PORT defaults to loopback port 4000", async () => {
+  const port = process.env.PORT;
+  globalThis.fetch = async (input) => {
+    assert.equal(String(input), "http://127.0.0.1:4000/api/internal/agents");
+    return new Response("{}");
+  };
+  try {
+    delete process.env.PORT;
+    await listBotsTool.execute("list", {});
+  } finally {
+    process.env.PORT = port;
     globalThis.fetch = originalFetch;
   }
 });
@@ -302,17 +314,19 @@ test("external long-poll timeout allows the full requested wait plus transport m
   assert.equal(timeoutMs, 255_000);
 });
 
-test("invalid URLs and network exceptions never leak causes or retry", async () => {
+test("invalid ports and network exceptions never leak causes or retry", async () => {
   let attempts = 0;
   globalThis.fetch = async () => {
     attempts++;
     throw new Error(`${baseUrl} ${sessionId}`);
   };
   try {
-    process.env.PI_BOT_URL = "not-a-url";
-    await assert.rejects(listBotsTool.execute("list", {}), /configuration/);
+    for (const port of ["", "0", "65536", "4000.5", "4000@remote.test", "4000/path"]) {
+      process.env.PORT = port;
+      await assert.rejects(listBotsTool.execute("list", {}), /configuration/);
+    }
     assert.equal(attempts, 0);
-    process.env.PI_BOT_URL = baseUrl;
+    process.env.PORT = new URL(baseUrl).port;
     await assert.rejects(coordinateBotsTool.execute("call", brief), (error: Error) => {
       assert(!error.message.includes(sessionId));
       assert(!error.message.includes(baseUrl));
@@ -320,7 +334,7 @@ test("invalid URLs and network exceptions never leak causes or retry", async () 
     });
     assert.equal(attempts, 1);
   } finally {
-    process.env.PI_BOT_URL = baseUrl;
+    process.env.PORT = new URL(baseUrl).port;
     globalThis.fetch = originalFetch;
   }
 });

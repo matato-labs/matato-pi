@@ -48,32 +48,15 @@ const statusSchema = Type.Object(
 );
 
 function connection() {
-  const baseUrl = process.env.PI_BOT_URL;
   const sessionId = process.env.PI_BOT_SESSION_ID;
-  if (!baseUrl || !sessionId) {
-    throw new Error(
-      "Coordination requires PI_BOT_URL and PI_BOT_SESSION_ID from the host. No request sent.",
-    );
+  if (!sessionId) {
+    throw new Error("Coordination requires PI_BOT_SESSION_ID from the host. No request sent.");
   }
-  try {
-    const base = new URL(baseUrl);
-    if (!validBase(base)) {
-      throw new Error("Invalid host URL");
-    }
-    return { base, sessionId };
-  } catch {
+  const port = process.env.PORT ?? "4000";
+  if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
     throw new Error("Coordination API failed (configuration). No request sent.");
   }
-}
-
-function validBase(base: URL) {
-  return (
-    ["http:", "https:"].includes(base.protocol) &&
-    !base.username &&
-    !base.password &&
-    !base.search &&
-    !base.hash
-  );
+  return { base: new URL(`http://127.0.0.1:${port}`), sessionId };
 }
 
 async function responseText(response: Response) {

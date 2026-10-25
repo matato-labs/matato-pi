@@ -25,7 +25,6 @@ import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/web_app"
 import topbar from "../vendor/topbar.cjs"
 import {composer} from "./composer"
-import {settingsGuard} from "./settingsGuard"
 
 const messageCopy = {
   mounted() {
@@ -83,7 +82,6 @@ const liveSocket = new LiveSocket("/live", Socket, {
   hooks: {
     ...colocatedHooks,
     Composer: composer,
-    SettingsGuard: settingsGuard,
     MessageCopy: messageCopy,
     Transcript: transcript,
     WorkDisclosure: workDisclosure,

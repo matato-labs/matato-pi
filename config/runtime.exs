@@ -7,14 +7,14 @@ config :web_app,
 
 config :web_app, WebApp.Automations.Scheduler, timezone: time_zone
 
-keyring_path = System.get_env("PI_BOT_SECRETS_KEY_FILE")
+secrets_key = System.get_env("PI_BOT_SECRETS_KEY")
 
-if config_env() == :prod and is_nil(keyring_path) do
-  raise "PI_BOT_SECRETS_KEY_FILE must point to a private encryption keyring file"
+if config_env() == :prod and is_nil(secrets_key) do
+  raise "PI_BOT_SECRETS_KEY must be a base64-encoded 32-byte key"
 end
 
-if keyring_path do
-  config :web_app, :secret_keyring, WebApp.Settings.load_keyring(keyring_path)
+if secrets_key do
+  config :web_app, :secrets_key, WebApp.Settings.load_encryption_key(secrets_key)
 end
 
 expand_path = fn

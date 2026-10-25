@@ -4,13 +4,11 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - assets/js/**
       - pi-package/**
       - .github/workflows/typescript.yml
   push:
     branches: [main]
     paths:
-      - assets/js/**
       - pi-package/**
       - .github/workflows/typescript.yml
 
@@ -40,5 +38,3 @@ jobs:
         run: npm run check
       - name: Run tests
         run: npm test
-      - name: Test settings navigation guard
-        run: node --test ../assets/js/settingsGuard.test.mjs

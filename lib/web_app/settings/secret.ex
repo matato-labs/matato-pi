@@ -5,7 +5,6 @@ defmodule WebApp.Settings.Secret do
   @primary_key {:key, :string, autogenerate: false}
   schema "secrets" do
     field(:ciphertext, :binary, redact: true)
-    field(:key_version, :string)
     field(:value, :string, virtual: true, redact: true)
     timestamps(type: :utc_datetime_usec)
   end

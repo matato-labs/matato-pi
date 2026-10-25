@@ -1,10 +1,5 @@
 <Layouts.app flash={@flash} current_scope={@current_scope}>
-  <WebAppWeb.SettingsComponents.shell
-    id="project-settings"
-    section={@section}
-    guard="SettingsGuard"
-    unsaved={@dirty}
-  >
+  <WebAppWeb.SettingsComponents.shell id="project-settings" section={@section}>
     <section :if={@section == "general"} id="settings-general" class="min-w-0 md:order-1">
       <h2 class="text-xl font-semibold">General</h2>
       <p class="mb-7 mt-2 text-sm leading-6 text-base-content/75">
@@ -30,7 +25,6 @@
             class="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-content transition-colors hover:bg-primary/85 focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-50"
             phx-disable-with="Saving…"
           >Save defaults</button>
-          <span :if={@dirty} id="settings-unsaved" class="text-sm text-base-content/75">Unsaved changes</span>
         </div>
       </.form>
     </section>
@@ -46,7 +40,7 @@
         role="status"
         class="mt-5 rounded-lg border border-base-content/20 p-4 text-sm leading-6"
       >
-        Secret storage is unavailable. Set the deployment's PI_BOT_SECRETS_KEY_FILE to a private encryption keyring file, then restart Phoenix.
+        Secret storage is unavailable. Set the deployment's PI_BOT_SECRETS_KEY to a base64-encoded 32-byte key, then restart Phoenix.
       </p>
 
       <div id="secret-entry" class="mt-7">

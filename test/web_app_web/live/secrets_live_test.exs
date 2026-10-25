@@ -79,9 +79,9 @@ defmodule WebAppWeb.SecretsLiveTest do
   test "missing deployment key disables saving without affecting ordinary configuration", %{
     conn: conn
   } do
-    keyring = Application.fetch_env!(:web_app, :secret_keyring)
-    Application.delete_env(:web_app, :secret_keyring)
-    on_exit(fn -> Application.put_env(:web_app, :secret_keyring, keyring) end)
+    key = Application.fetch_env!(:web_app, :secrets_key)
+    Application.delete_env(:web_app, :secrets_key)
+    on_exit(fn -> Application.put_env(:web_app, :secrets_key, key) end)
     {:ok, view, _} = live(conn, "/settings?section=secrets")
     assert has_element?(view, "#secrets-unavailable")
     assert has_element?(view, "#save-secret[disabled]")

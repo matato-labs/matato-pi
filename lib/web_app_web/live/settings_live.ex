@@ -12,7 +12,6 @@ defmodule WebAppWeb.SettingsLive do
      |> assign(
        page_title: "Settings",
        section: "general",
-       dirty: false,
        configuration: configuration,
        secrets_configured: Settings.secrets_configured?(),
        secret_revision: 0,
@@ -34,8 +33,7 @@ defmodule WebAppWeb.SettingsLive do
       assign(socket,
         section: section,
         configuration: configuration,
-        form: to_form(Settings.change(configuration)),
-        dirty: false
+        form: to_form(Settings.change(configuration))
       )
 
     socket =
@@ -51,7 +49,7 @@ defmodule WebAppWeb.SettingsLive do
     changeset =
       socket.assigns.configuration |> Settings.change(attrs) |> Map.put(:action, :validate)
 
-    {:noreply, assign(socket, form: to_form(changeset), dirty: changeset.changes != %{})}
+    {:noreply, assign(socket, form: to_form(changeset))}
   end
 
   def handle_event("save", %{"configuration" => attrs}, socket) do
@@ -61,8 +59,7 @@ defmodule WebAppWeb.SettingsLive do
          socket
          |> assign(
            configuration: configuration,
-           form: to_form(Settings.change(configuration)),
-           dirty: false
+           form: to_form(Settings.change(configuration))
          )
          |> put_flash(:info, "Project defaults saved")}
 
@@ -86,8 +83,7 @@ defmodule WebAppWeb.SettingsLive do
          |> put_flash(:info, "Secret saved. Its value will not be shown again.")}
 
       {:error, :not_configured} ->
-        {:noreply,
-         put_flash(socket, :error, "Configure the deployment encryption keyring first.")}
+        {:noreply, put_flash(socket, :error, "Configure the deployment encryption key first.")}
 
       {:error, :invalid_secret} ->
         {:noreply,

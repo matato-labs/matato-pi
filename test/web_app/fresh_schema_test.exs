@@ -37,6 +37,16 @@ defmodule WebApp.FreshSchemaTest do
                  log: false
                )
 
+      assert [_single_key] =
+               Ecto.Migrator.run(
+                 Repo,
+                 [{20_260_412_000_002, WebApp.Repo.Migrations.UseSingleSecretsKey}],
+                 :up,
+                 all: true,
+                 dynamic_repo: repo,
+                 log: false
+               )
+
       tables =
         Repo.query!("SELECT name FROM sqlite_master WHERE type = 'table'").rows |> List.flatten()
 

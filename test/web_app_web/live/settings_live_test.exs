@@ -50,15 +50,16 @@ defmodule WebAppWeb.SettingsLiveTest do
     assert %{model: nil, thinking_level: "off"} = Settings.get()
   end
 
-  test "accepted section navigation discards unsaved defaults", %{conn: conn} do
+  test "section navigation discards unsaved defaults without a guard", %{conn: conn} do
     {:ok, view, _} = live(conn, "/settings")
 
     view
     |> form("#project-settings-form", configuration: %{model: "not-saved"})
     |> render_change()
 
-    assert has_element?(view, "#project-settings[data-unsaved='true']")
-    assert has_element?(view, "#settings-unsaved")
+    assert has_element?(view, "#project-settings-form input[value='not-saved']")
+    refute has_element?(view, "#project-settings[phx-hook]")
+    refute has_element?(view, "#project-settings[data-unsaved]")
     view |> element("#settings-nav-secrets") |> render_click()
     view |> element("#settings-nav-general") |> render_click()
     refute has_element?(view, "#project-settings-form input[value='not-saved']")

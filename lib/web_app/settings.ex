@@ -3,7 +3,7 @@ defmodule WebApp.Settings do
 
   import Ecto.Query
   alias WebApp.Data.Repo
-  alias WebApp.Settings.{Configuration, Keyring, KeyValue, Secret}
+  alias WebApp.Settings.{Configuration, Encryption, KeyValue, Secret}
 
   @keys [model: "execution.model", thinking_level: "execution.thinkingLevel"]
 
@@ -44,8 +44,8 @@ defmodule WebApp.Settings do
     }
   end
 
-  def load_keyring(path), do: Keyring.load_file(path)
-  def secrets_configured?, do: Keyring.configured?()
+  def load_encryption_key(encoded), do: Encryption.decode_key(encoded)
+  def secrets_configured?, do: Encryption.configured?()
 
   def list_secrets do
     Repo.all(
@@ -58,7 +58,7 @@ defmodule WebApp.Settings do
 
   def put_secret(attributes) when is_map(attributes) do
     with {:ok, secret} <- attributes |> Secret.changeset() |> Ecto.Changeset.apply_action(:insert),
-         {:ok, encrypted} <- Keyring.encrypt(secret.key, secret.value) do
+         {:ok, encrypted} <- Encryption.encrypt(secret.key, secret.value) do
       upsert(Secret, secret.key, encrypted)
       :ok
     else
@@ -73,7 +73,7 @@ defmodule WebApp.Settings do
   def fetch_secret(key) do
     case Repo.get(Secret, key) do
       nil -> {:error, :not_found}
-      secret -> Keyring.decrypt(secret)
+      secret -> Encryption.decrypt(secret)
     end
   end
 
@@ -82,29 +82,8 @@ defmodule WebApp.Settings do
     :ok
   end
 
-  def rotate_secrets do
-    if secrets_configured?(), do: rotate_configured_secrets(), else: {:error, :unavailable}
-  end
-
-  defp rotate_configured_secrets do
-    Repo.transact(fn ->
-      Enum.each(Repo.all(Secret), &rotate_secret/1)
-
-      {:ok, :rotated}
-    end)
-  end
-
   defp persist_setting({field, value}),
     do: upsert(KeyValue, Keyword.fetch!(@keys, field), %{value: %{"value" => value}})
-
-  defp rotate_secret(secret) do
-    with {:ok, value} <- Keyring.decrypt(secret),
-         {:ok, encrypted} <- Keyring.encrypt(secret.key, value) do
-      upsert(Secret, secret.key, encrypted)
-    else
-      _ -> Repo.rollback(:unavailable)
-    end
-  end
 
   defp upsert(schema, key, attributes) do
     now = DateTime.utc_now()

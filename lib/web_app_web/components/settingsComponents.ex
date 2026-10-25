@@ -3,16 +3,12 @@ defmodule WebAppWeb.SettingsComponents do
 
   attr :id, :string, required: true
   attr :section, :string, required: true
-  attr :guard, :string, default: nil
-  attr :unsaved, :boolean, default: false
   slot :inner_block, required: true
 
   def shell(assigns) do
     ~H"""
     <main
       id={@id}
-      phx-hook={@guard}
-      data-unsaved={to_string(@unsaved)}
       class="min-h-screen bg-base-300 px-5 py-8 text-base-content sm:px-10"
     >
       <div class="mx-auto max-w-5xl">

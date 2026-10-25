@@ -135,7 +135,9 @@ defmodule WebApp.ExecutionTest do
 
   test "Pi and skill hooks do not inherit deployment secrets and completed runs revoke the bridge",
        %{directory: directory} do
-    variables = ~w(SECRET_KEY_BASE PI_BOT_SECRETS_KEY_FILE TELEGRAM_BOT_TOKEN DISCORD_BOT_TOKEN)
+    variables =
+      ~w(SECRET_KEY_BASE PI_BOT_SECRETS_KEY PI_BOT_SECRETS_KEY_FILE TELEGRAM_BOT_TOKEN DISCORD_BOT_TOKEN)
+
     previous = Map.new(variables, &{&1, System.get_env(&1)})
     Enum.each(variables, &System.put_env(&1, "private-test-value"))
 

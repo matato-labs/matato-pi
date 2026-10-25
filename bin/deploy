@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 
 : "${SECRET_KEY_BASE:?SECRET_KEY_BASE must be set}"
 : "${PHX_HOST:?PHX_HOST must be set}"
-: "${PI_BOT_SECRETS_KEY_FILE:?PI_BOT_SECRETS_KEY_FILE must point to a private encryption keyring}"
+: "${PI_BOT_SECRETS_KEY:?PI_BOT_SECRETS_KEY must be a base64-encoded 32-byte key}"
 
 MIX_ENV=prod mix deps.get --only prod
 MIX_ENV=prod mix compile

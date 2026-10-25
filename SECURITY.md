@@ -5,17 +5,16 @@ Phoenix owns application configuration and encrypted secrets. This milestone doe
 ## First deployment / upgrading an existing installation
 
 1. Back up the SQLite database before migrating. The configuration migration preserves the existing model and thinking defaults. It replaces the singleton `settings` table with key-value `configuration` rows. Its reverse migration intentionally refuses to discard data; restore a backup instead.
-2. Supply `SECRET_KEY_BASE` through deployment secrets, as before. Production also requires `PI_BOT_SECRETS_KEY_FILE`, pointing to a private keyring file outside the checkout, Pi working directories, and agent-readable mounts. Do not commit it.
-3. Generate a keyring without printing its key (requires `openssl` and `jq`):
+2. Supply `SECRET_KEY_BASE` through deployment secrets, as before. Production also requires `PI_BOT_SECRETS_KEY`, containing one base64-encoded 32-byte random encryption key. There is no keyring file or key version. Do not commit or log the key.
+3. Generate the key once without printing it:
 
    ```sh
-   umask 077
-   mkdir -p /private/pi-bot
-   openssl rand -base64 32 | jq -Rs '{active: "v1", keys: {v1: rtrimstr("\n")}}' > /private/pi-bot/keyring.json
-   export PI_BOT_SECRETS_KEY_FILE=/private/pi-bot/keyring.json
+   export PI_BOT_SECRETS_KEY="$(openssl rand -base64 32)"
    ```
 
-   Use an actual private deployment directory, not the example path. Each key must be a base64-encoded 32-byte random value. The loader requires a regular owner-only file (`chmod 600` or stricter). A missing keyring disables secret editing in development; production fails closed. Test keys are random and test-only.
+   Persist this value in your deployment secret manager and supply the same value on every restart. Do not generate a new key at startup. An absent key disables secret editing in development; production fails closed. A malformed or incorrectly sized key prevents startup. Test keys are random and test-only.
+
+   If upgrading from the earlier versioned keyring, supply the base64 key that encrypted the existing rows. The forward migration reencrypts those rows without version metadata, then drops `key_version`. Missing keys, wrong keys, or corrupt ciphertext roll back the entire migration. If rows use different encryption keys, consolidate them under one key using the old deployment before upgrading. Back up the database and all original keys first.
 4. Run the existing migration/deployment procedure (`MIX_ENV=prod mix ecto.migrate` when deploying from source).
 5. Provision the single administrator privately:
 
@@ -26,14 +25,14 @@ Phoenix owns application configuration and encrypted secrets. This milestone doe
    This reads a hidden password prompt. For noninteractive provisioning, use `--password-file /private/password` with a regular owner-only file; remove that file afterward. Passwords must be 12–1024 bytes. Provisioning never overwrites an existing administrator. There is no public registration, password-reset email, or account-management system in this milestone.
 6. Sign in at `/login`. All application pages, the dashboard, and development mailbox require authentication. Production cookies require HTTPS; terminate TLS at a trusted ingress. The application permits at most ten password attempts per minute across the single-administrator deployment. Configure additional per-client throttling at the ingress before remote exposure; the in-process budget resets on restart and is not shared across nodes.
 
-The provisioning and rotation Mix tasks start the application. On an existing deployment this also starts configured automation schedules; run them in a controlled maintenance window, not as a validation step.
+The provisioning Mix task starts the application. On an existing deployment this also starts configured automation schedules; run it in a controlled maintenance window, not as a validation step.
 
 ## Settings
 
 `/settings` has right-hand navigation on desktop and navigation above the form on small screens:
 
 - **General:** existing execution defaults. Supported keys, defaults, and validation are defined in application code, not arbitrary database metadata. Adding an ordinary setting requires application code but no new column.
-- **Secrets:** named key-value credentials. Keys use dotted identifiers such as `service.apiKey`. Values are encrypted with Plug.Crypto's authenticated encryption before persistence, bound to both the key name and encryption-key version. The UI lists names and update times only. Replacement requires a new value; an empty value never erases the existing secret. Deletion is explicit.
+- **Secrets:** named key-value credentials. Keys use dotted identifiers such as `service.apiKey`. Values are encrypted with Plug.Crypto's authenticated encryption before persistence, bound to the secret key name. The UI lists names and update times only. Replacement requires a new value; an empty value never erases the existing secret. Deletion is explicit.
 - **API access:** create a named machine credential, choose permissions, copy its value once, and revoke it when no longer needed. Only its SHA-256 hash is stored.
 
 Configuration is application-wide, not per-user. Ordinary settings and encrypted secrets use separate tables. Authentication identities and tokens remain relational tables. Settings are read for new executions, so ordinary edits do not require a Phoenix restart.
@@ -54,21 +53,18 @@ Phoenix-launched Pi processes receive a separate random bridge credential and `P
 
 Bridge credentials permit only automation read/write operations, matching the existing automation tools' shared application-wide authority. They do not grant session registration, UI access, or secret access. They are held only as hashes in an OTP Registry and are revoked after a run, when an interactive agent terminates, or automatically when the owning process dies. They do not survive an application restart. Profile identity is context, not a per-profile automation authorization boundary.
 
-The launcher strips `SECRET_KEY_BASE`, `PI_BOT_SECRETS_KEY_FILE`, the provisioning password-file variable, and conventional Telegram/Discord bot-token variables from Pi and skill-hook child environments. Model credentials and other existing runtime variables are not comprehensively sandboxed.
+The launcher strips `SECRET_KEY_BASE`, `PI_BOT_SECRETS_KEY`, the legacy `PI_BOT_SECRETS_KEY_FILE`, the provisioning password-file variable, and conventional Telegram/Discord bot-token variables from Pi and skill-hook child environments. Model credentials and other existing runtime variables are not comprehensively sandboxed.
 
 ## Backups and key rotation
 
-Back up the database and keyring separately with restricted access. Losing the applicable encryption keys makes saved secrets unrecoverable. Old backups still require their original keys.
+Back up the database and encryption key separately with restricted access. Losing the key makes saved secrets unrecoverable. Old backups still require their original keys.
 
-To rotate:
+The application uses one encryption key and does not rotate stored secrets automatically. There is no `mix secrets.rotate` task.
 
-1. Back up the database and current keyring. Stop the serving application to avoid writes during maintenance.
-2. Add a newly generated version to `keys`, retain existing versions, and set `active` to the new version. Atomically replace the owner-only file.
-3. Run `MIX_ENV=prod mix secrets.rotate` against the same deployment database/keyring. This decrypts and reencrypts all entries in a single database transaction. Missing keys or corrupt ciphertext roll the entire operation back without logging secret values.
-4. Restart Phoenix with the new keyring. Retain old keys while backups need them; do not delete the only key capable of decrypting a backup.
+To change the key, stop Phoenix, set a new `PI_BOT_SECRETS_KEY` in your deployment secret manager, and restart. Every existing secret then becomes unreadable with the new key. You must replace every secret through Settings or backend provisioning before integrations can use it again. Plan this replacement before changing the key. Empty submissions do not remove old ciphertext. Retain old keys securely while backups still need them.
 
-The keyring is runtime deployment configuration, not editable through the UI. Keyring changes require a restart; ordinary settings and secret replacement do not.
+The encryption key is deployment configuration, not editable through the UI. Changing it requires a restart; ordinary settings and secret replacement do not.
 
 ## Isolation boundary
 
-Encryption protects a copied database, not a compromised Phoenix process. A Pi process running as the same OS user may still read the database, keyring, deployment files, or other process environments with shell/filesystem tools. Environment filtering is not a sandbox. Before giving agents untrusted input, use separate OS identities/containers and restrictive mounts so Pi cannot read Phoenix's encryption keys, deployment secrets, or application database. Do not claim secret isolation without this deployment boundary.
+Encryption protects a copied database, not a compromised Phoenix process. A Pi process running as the same OS user may still read the database, deployment files, or other process environments with shell/filesystem tools. Environment filtering is not a sandbox. Before giving agents untrusted input, use separate OS identities/containers and restrictive mounts so Pi cannot read Phoenix's encryption keys, deployment secrets, or application database. Do not claim secret isolation without this deployment boundary.

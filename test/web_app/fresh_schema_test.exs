@@ -27,20 +27,10 @@ defmodule WebApp.FreshSchemaTest do
 
       Repo.query!("UPDATE settings SET model = 'preserved-model', thinking_level = 'high'")
 
-      assert [_configuration] =
+      assert [20_260_412_000_000] =
                Ecto.Migrator.run(
                  Repo,
-                 [{20_260_412_000_000, WebApp.Repo.Migrations.CreateKeyValueSettings}],
-                 :up,
-                 all: true,
-                 dynamic_repo: repo,
-                 log: false
-               )
-
-      assert [_single_key] =
-               Ecto.Migrator.run(
-                 Repo,
-                 [{20_260_412_000_002, WebApp.Repo.Migrations.UseSingleSecretsKey}],
+                 [{20_260_412_000_000, WebApp.Repo.Migrations.CreateSettingsAndAccounts}],
                  :up,
                  all: true,
                  dynamic_repo: repo,
@@ -52,7 +42,17 @@ defmodule WebApp.FreshSchemaTest do
 
       assert "configuration" in tables
       assert "secrets" in tables
+      assert "administrators" in tables
+      assert "account_tokens" in tables
       refute "settings" in tables
+
+      secret_columns =
+        Repo.query!("PRAGMA table_info(secrets)").rows |> Enum.map(&Enum.at(&1, 1))
+
+      refute "key_version" in secret_columns
+
+      assert [[_, _, "administrators", "administrator_id", "id", _, "CASCADE", _]] =
+               Repo.query!("PRAGMA foreign_key_list(account_tokens)").rows
 
       assert %WebApp.Settings.Configuration{thinking_level: "high", model: "preserved-model"} =
                WebApp.Settings.get()
@@ -73,7 +73,7 @@ defmodule WebApp.FreshSchemaTest do
         )
       end
 
-      for table <- ~w(configuration secrets agents remote_sessions automations) do
+      for table <- ~w(configuration secrets administrators agents remote_sessions automations) do
         columns = Repo.query!("PRAGMA table_info(#{table})").rows
 
         for field <- ~w(inserted_at updated_at) do

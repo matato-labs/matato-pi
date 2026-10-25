@@ -14,7 +14,7 @@ Phoenix owns application configuration and encrypted secrets. This milestone doe
 
    Persist this value in your deployment secret manager and supply the same value on every restart. Do not generate a new key at startup. An absent key disables secret editing in development; production fails closed. A malformed or incorrectly sized key prevents startup. Test keys are random and test-only.
 
-   If upgrading from the earlier versioned keyring, supply the base64 key that encrypted the existing rows. The forward migration reencrypts those rows without version metadata, then drops `key_version`. Missing keys, wrong keys, or corrupt ciphertext roll back the entire migration. If rows use different encryption keys, consolidate them under one key using the old deployment before upgrading. Back up the database and all original keys first.
+   The consolidated migration supports fresh databases and upgrades from the pre-PR schema. It creates secrets without key versions and creates administrator/token tables directly. Databases that already applied an earlier revision of this PR need a fresh database or a restored pre-PR backup; the rewritten migration does not upgrade them. Do not delete a database that contains data you need.
 4. Run the existing migration/deployment procedure (`MIX_ENV=prod mix ecto.migrate` when deploying from source).
 5. Provision the single administrator privately:
 

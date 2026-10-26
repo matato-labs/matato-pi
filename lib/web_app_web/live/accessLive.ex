@@ -9,8 +9,7 @@ defmodule WebAppWeb.AccessLive do
      |> assign(
        page_title: "Integrations",
        form: to_form(%{}, as: :credential),
-       raw_token: nil,
-       scopes: Accounts.available_scopes()
+       raw_token: nil
      )
      |> refresh_tokens()}
   end
@@ -18,14 +17,14 @@ defmodule WebAppWeb.AccessLive do
   def handle_event("create", %{"credential" => params}, socket) do
     case Accounts.create_api_token(
            socket.assigns.current_scope,
-           params["name"] || "",
-           params["scopes"] || []
+           params["name"] || ""
          ) do
       {:ok, raw, _token} ->
         {:noreply, socket |> assign(:raw_token, raw) |> refresh_tokens()}
 
       {:error, _reason} ->
-        {:noreply, put_flash(socket, :error, "Choose at least one permission.")}
+        {:noreply,
+         put_flash(socket, :error, "Enter a credential name between 1 and 100 characters.")}
     end
   end
 
@@ -60,19 +59,6 @@ defmodule WebAppWeb.AccessLive do
           </section>
           <.form for={@form} id="credential-form" phx-submit="create" class="space-y-4">
             <.input field={@form[:name]} label="Credential name" required maxlength="100" />
-            <fieldset class="space-y-2">
-              <legend class="font-semibold">Permissions</legend>
-              <label :for={scope <- @scopes} class="flex items-center gap-2">
-                <input
-                  id={"scope-#{scope}"}
-                  type="checkbox"
-                  name="credential[scopes][]"
-                  value={scope}
-                  class="size-4 accent-primary"
-                />
-                {scope}
-              </label>
-            </fieldset>
             <button
               id="create-credential"
               phx-disable-with="Creating…"
@@ -85,7 +71,6 @@ defmodule WebAppWeb.AccessLive do
               <p id="credentials-empty" class="hidden only:block">No API credentials yet.</p>
               <div :for={{id, token} <- @streams.tokens} id={id} class="space-y-2 border-b pb-4">
                 <p class="font-medium">{token.name}</p>
-                <p class="text-sm">{Enum.join(token.scopes, ", ")}</p>
                 <button
                   id={"revoke-token-#{token.id}"}
                   phx-click="revoke"

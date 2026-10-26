@@ -28,8 +28,8 @@ defmodule WebApp.AccountsFixtures do
     |> Plug.Conn.put_session(:administrator_token, raw)
   end
 
-  def api_conn(conn, scopes \\ Accounts.available_scopes()) do
-    {:ok, raw, _token} = Accounts.create_api_token(scope_fixture(), "test", scopes)
+  def api_conn(conn) do
+    {:ok, raw, _token} = Accounts.create_api_token(scope_fixture(), "test")
     Plug.Conn.put_req_header(conn, "authorization", "Bearer #{raw}")
   end
 end

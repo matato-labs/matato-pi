@@ -61,9 +61,9 @@ defmodule WebAppWeb.AuthTest do
     assert build_conn() |> log_in_administrator() |> get("/dashboard/home") |> html_response(200)
   end
 
-  test "automation write permission authorizes writes but not reads" do
-    conn = api_conn(build_conn(), ["automations:write"])
-    assert conn |> get("/api/automations") |> json_response(403)
+  test "API credentials authorize automation reads and writes" do
+    conn = api_conn(build_conn())
+    assert conn |> get("/api/automations") |> json_response(200)
     assert conn |> post("/api/automations", %{}) |> json_response(422)
     assert conn |> patch("/api/automations/999999", %{}) |> json_response(404)
     assert conn |> delete("/api/automations/999999") |> json_response(404)
@@ -108,9 +108,11 @@ defmodule WebAppWeb.AuthTest do
   test "authenticated live access page creates a one-time token and revokes it" do
     {:ok, view, _html} = live(log_in_administrator(build_conn()), "/settings/access")
     assert has_element?(view, "#credential-form")
+    refute has_element?(view, "#credential-form fieldset")
+    refute has_element?(view, "#credential-form input[type='checkbox']")
 
     view
-    |> form("#credential-form", credential: %{name: "worker", scopes: ["sessions:write"]})
+    |> form("#credential-form", credential: %{name: "worker"})
     |> render_submit()
 
     assert has_element?(view, "#credential-secret")
@@ -128,7 +130,7 @@ defmodule WebAppWeb.AuthTest do
     Accounts.delete_session(get_session(conn, :administrator_token))
 
     view
-    |> form("#credential-form", credential: %{name: "revoked", scopes: ["sessions:write"]})
+    |> form("#credential-form", credential: %{name: "revoked"})
     |> render_submit()
 
     assert_redirect(view, "/login")
@@ -145,28 +147,20 @@ defmodule WebAppWeb.AuthTest do
     end
   end
 
-  test "API enforces scopes and immediate revocation" do
-    {:ok, raw, token} =
-      Accounts.create_api_token(scope_fixture(), "read-only", ["automations:read"])
+  test "API credentials have full session and automation access and revoke immediately" do
+    {:ok, raw, token} = Accounts.create_api_token(scope_fixture(), "worker")
 
     conn = put_req_header(build_conn(), "authorization", "Bearer #{raw}")
     assert conn |> get("/api/automations") |> json_response(200)
 
-    assert conn |> post("/api/automations", %{}) |> json_response(403) == %{
-             "error" => "insufficient_scope"
-           }
+    assert conn |> post("/api/automations", %{}) |> json_response(422)
+    assert conn |> post("/api/sessions", %{"invalid" => "request"}) |> json_response(422)
 
-    assert conn |> post("/api/sessions", %{}) |> json_response(403) == %{
+    assert conn |> get("/api/internal/agents") |> json_response(403) == %{
              "error" => "insufficient_scope"
            }
 
     :ok = Accounts.revoke_api_token(scope_fixture(), token.id)
     assert conn |> get("/api/automations") |> json_response(401) == %{"error" => "unauthorized"}
-  end
-
-  test "session scope cannot read automations, but reaches session request validation" do
-    conn = api_conn(build_conn(), ["sessions:write"])
-    assert conn |> get("/api/automations") |> json_response(403)
-    assert conn |> post("/api/sessions", %{"invalid" => "request"}) |> json_response(422)
   end
 end

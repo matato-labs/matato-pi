@@ -8,12 +8,9 @@ defmodule WebApp.Accounts do
   alias WebApp.Accounts.{Administrator, Scope, Token}
   alias WebApp.Data.Repo
 
-  @scopes ~w(sessions:write automations:read automations:write)
   @iterations 600_000
   def child_specs, do: [WebApp.Accounts.LoginThrottle]
   def allow_login?, do: WebApp.Accounts.LoginThrottle.allow?()
-
-  def available_scopes, do: @scopes
 
   def registration_open?, do: not Repo.exists?(Administrator)
 
@@ -67,23 +64,17 @@ defmodule WebApp.Accounts do
     insert_token(administrator, %{kind: "session", expires_at: expires_at})
   end
 
-  def create_api_token(%Scope{administrator: administrator}, name, scopes)
-      when is_binary(name) and is_list(scopes) do
+  def create_api_token(%Scope{administrator: administrator}, name) when is_binary(name) do
     name = String.trim(name)
 
-    cond do
-      name == "" or String.length(name) > 100 ->
-        {:error, :invalid_name}
-
-      scopes == [] or Enum.any?(scopes, &(&1 not in @scopes)) ->
-        {:error, :invalid_scopes}
-
-      true ->
-        insert_token(administrator, %{kind: "api", name: name, scopes: Enum.uniq(scopes)})
+    if name == "" or String.length(name) > 100 do
+      {:error, :invalid_name}
+    else
+      insert_token(administrator, %{kind: "api", name: name})
     end
   end
 
-  def create_api_token(%Scope{}, _name, _scopes), do: {:error, :invalid_scopes}
+  def create_api_token(%Scope{}, _name), do: {:error, :invalid_name}
 
   def session_active?(id) do
     now = DateTime.utc_now()
@@ -138,7 +129,7 @@ defmodule WebApp.Accounts do
 
     case Repo.one(query) do
       {administrator, token} ->
-        %Scope{administrator: administrator, token_id: token.id, scopes: token.scopes}
+        %Scope{administrator: administrator, token_id: token.id}
 
       nil ->
         nil

@@ -38,14 +38,16 @@ defmodule WebApp.AccountsTest do
     refute Repo.get(Token, token.id)
   end
 
-  test "API tokens have explicit scopes, are hashed, and revoke immediately" do
+  test "API tokens validate names, are hashed, and revoke immediately" do
     scope = scope_fixture()
-    assert {:error, :invalid_scopes} = Accounts.create_api_token(scope, "bad", ["secrets:read"])
-    assert {:error, :invalid_scopes} = Accounts.create_api_token(scope, "bad", [])
-    assert {:error, :invalid_scopes} = Accounts.create_api_token(scope, "bad", "sessions:write")
-    assert {:error, :invalid_name} = Accounts.create_api_token(scope, " ", ["sessions:write"])
-    {:ok, raw, token} = Accounts.create_api_token(scope, "worker", ["sessions:write"])
-    assert Accounts.api_scope(raw).scopes == ["sessions:write"]
+
+    for name <- [" ", String.duplicate("a", 101), nil] do
+      assert {:error, :invalid_name} = Accounts.create_api_token(scope, name)
+    end
+
+    {:ok, raw, token} = Accounts.create_api_token(scope, " worker ")
+    assert token.name == "worker"
+    assert Accounts.api_scope(raw).administrator.id == scope.administrator.id
     assert Repo.get!(Token, token.id).token_hash != raw
     refute Accounts.session_scope(raw)
     assert Enum.any?(Accounts.list_api_tokens(scope), &(&1.id == token.id))

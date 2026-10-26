@@ -22,16 +22,12 @@ defmodule WebAppWeb.Router do
     plug :accepts, ["json"]
   end
 
-  pipeline :session_write do
-    plug :require_api_scope, "sessions:write"
+  pipeline :session_access do
+    plug :require_api_access, :sessions
   end
 
-  pipeline :automation_read do
-    plug :require_api_scope, "automations:read"
-  end
-
-  pipeline :automation_write do
-    plug :require_api_scope, "automations:write"
+  pipeline :automation_access do
+    plug :require_api_access, :automations
   end
 
   pipeline :bot_message_read do
@@ -82,17 +78,14 @@ defmodule WebAppWeb.Router do
   end
 
   scope "/api", WebAppWeb do
-    pipe_through [:api, :automation_read]
-    resources "/automations", AutomationController, only: [:index, :show]
+    pipe_through [:api, :automation_access]
+
+    resources "/automations", AutomationController,
+      only: [:index, :show, :create, :update, :delete]
   end
 
   scope "/api", WebAppWeb do
-    pipe_through [:api, :automation_write]
-    resources "/automations", AutomationController, only: [:create, :update, :delete]
-  end
-
-  scope "/api", WebAppWeb do
-    pipe_through [:api, :session_write]
+    pipe_through [:api, :session_access]
     post "/sessions", SessionController, :create
   end
 

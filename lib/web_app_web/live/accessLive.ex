@@ -7,7 +7,7 @@ defmodule WebAppWeb.AccessLive do
     {:ok,
      socket
      |> assign(
-       page_title: "API access",
+       page_title: "Integrations",
        form: to_form(%{}, as: :credential),
        raw_token: nil,
        scopes: Accounts.available_scopes()
@@ -46,10 +46,7 @@ defmodule WebAppWeb.AccessLive do
       <WebAppWeb.SettingsComponents.shell id="api-access-settings" section="access">
         <section class="space-y-7">
           <div>
-            <h2 class="text-xl font-semibold">API access</h2>
-            <p class="mt-2 text-sm leading-6 text-base-content/75">
-              Create a separate credential for each client. Grant only the permissions it needs.
-            </p>
+            <h2 class="text-xl font-semibold">Integrations</h2>
           </div>
           <section
             :if={@raw_token}

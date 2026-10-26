@@ -69,6 +69,24 @@ defmodule WebAppWeb.RegistrationTest do
     refute inspect(administrator) =~ administrator_password()
   end
 
+  test "registration rejects seven characters and accepts eight" do
+    assert {:error, %Ecto.Changeset{errors: errors}} =
+             Accounts.register_administrator(
+               attributes(%{password: "abcdefg", password_confirmation: "abcdefg"})
+             )
+
+    assert {:password, {_, validation}} = List.keyfind(errors, :password, 0)
+    assert validation[:kind] == :min
+    assert validation[:count] == 8
+
+    assert {:ok, administrator} =
+             Accounts.register_administrator(
+               attributes(%{password: "abcdefgh", password_confirmation: "abcdefgh"})
+             )
+
+    assert Accounts.authenticate(administrator.email, "abcdefgh").id == administrator.id
+  end
+
   test "existing administrator closes sign-up without changing the account" do
     administrator = administrator_fixture()
     assert build_conn() |> get("/signup") |> redirected_to() == "/login"

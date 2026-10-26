@@ -1,13 +1,10 @@
 <Layouts.app flash={@flash} current_scope={@current_scope}>
-  <main
-    :if={@section == "general"}
-    id="project-settings"
-    class="min-h-screen bg-base-300 px-5 py-8 text-base-content sm:px-10"
+  <WebAppWeb.SettingsComponents.shell
+    id={if(@section == "secrets", do: "project-secrets", else: "project-settings")}
+    section={@section}
   >
-    <div class="mx-auto max-w-2xl">
-      <.link id="settings-back" navigate="/" class="btn btn-ghost mb-8">
-        <.icon name="hero-arrow-left" class="size-4" /> Conversations
-      </.link>
+    <section :if={@section == "general"} id="settings-general" class="space-y-7">
+      <h2 class="text-xl font-semibold">Settings</h2>
       <.form
         for={@form}
         id="project-settings-form"
@@ -15,7 +12,23 @@
         phx-submit="save"
         class="space-y-5"
       >
-        <.input field={@form[:model]} label="Model" placeholder="Pi default" />
+        <.input
+          field={@form[:model]}
+          type="select"
+          label="Model"
+          options={model_options(@available_models, @form[:model].value)}
+        />
+        <p
+          :if={@models_loading}
+          id="models-loading"
+          role="status"
+          class="text-sm text-base-content/65"
+        >
+          Loading models…
+        </p>
+        <p :if={@models_error} id="models-error" role="status" class="text-sm text-error">
+          {@models_error}
+        </p>
         <.input
           field={@form[:thinking_level]}
           type="select"
@@ -28,18 +41,9 @@
           </button>
         </div>
       </.form>
-    </div>
-  </main>
-  <WebAppWeb.SettingsComponents.shell
-    :if={@section == "secrets"}
-    id="project-secrets"
-    section="secrets"
-  >
-    <section id="settings-secrets" class="min-w-0 md:order-1">
+    </section>
+    <section :if={@section == "secrets"} id="settings-secrets" class="min-w-0">
       <h2 class="text-xl font-semibold">Secrets</h2>
-      <p class="mt-2 text-sm leading-6 text-base-content/75">
-        Values are encrypted before storage and never displayed again. Saving a secret does not connect a service or send messages.
-      </p>
       <p
         :if={!@secrets_configured}
         id="secrets-unavailable"
@@ -68,15 +72,12 @@
             field={@secret_form[:value]}
             type="password"
             value=""
-            label="New secret value"
+            aria-label="New secret value"
             autocomplete="new-password"
             required
             maxlength="16384"
             disabled={!@secrets_configured}
           />
-          <p class="text-sm leading-6 text-base-content/75">
-            Use the same key to replace an existing secret. Leaving the value empty changes nothing.
-          </p>
           <button
             id="save-secret"
             disabled={!@secrets_configured}

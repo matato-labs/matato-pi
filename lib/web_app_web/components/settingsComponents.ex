@@ -22,9 +22,6 @@ defmodule WebAppWeb.SettingsComponents do
               <.icon name="hero-arrow-left" class="size-4" /> Conversations
             </.link>
             <h1 class="mt-5 text-3xl font-semibold tracking-tight">Settings</h1>
-            <p class="mt-2 text-sm text-base-content/75">
-              Project defaults and private credentials, managed in one place.
-            </p>
           </div>
           <.link
             id="settings-sign-out"
@@ -33,18 +30,18 @@ defmodule WebAppWeb.SettingsComponents do
             class="rounded-lg border border-base-content/20 px-4 py-2 text-sm font-medium transition-colors hover:bg-base-content/10 focus-visible:outline-2 focus-visible:outline-offset-4"
           >Sign out</.link>
         </header>
-        <div class="grid gap-10 md:grid-cols-[minmax(0,1fr)_12rem]">
+        <div class="grid gap-10 md:grid-cols-[12rem_minmax(0,1fr)]">
           <nav
             id="settings-navigation"
             aria-label="Settings"
-            class="flex flex-wrap gap-2 border-b border-base-content/15 pb-4 md:order-2 md:sticky md:top-8 md:flex-col md:self-start md:border-b-0 md:border-l md:pb-0 md:pl-5"
+            class="flex flex-wrap gap-2 border-b border-base-content/15 pb-4 md:sticky md:top-8 md:flex-col md:self-start md:border-b-0 md:border-r md:pb-0 md:pr-5"
           >
             <.link
               :for={
                 {section, label} <- [
-                  {"general", "General"},
-                  {"secrets", "Secrets"},
-                  {"access", "API access"}
+                  {"general", "Settings"},
+                  {"access", "Integrations"},
+                  {"secrets", "Secrets"}
                 ]
               }
               id={"settings-nav-#{section}"}
@@ -60,7 +57,7 @@ defmodule WebAppWeb.SettingsComponents do
               ]}
             >{label}</.link>
           </nav>
-          <div class="min-w-0 md:order-1">{render_slot(@inner_block)}</div>
+          <div class="min-w-0">{render_slot(@inner_block)}</div>
         </div>
       </div>
     </main>

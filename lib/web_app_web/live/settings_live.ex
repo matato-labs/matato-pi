@@ -1,7 +1,7 @@
 defmodule WebAppWeb.SettingsLive do
   use WebAppWeb, :live_view
 
-  alias WebApp.Settings
+  alias WebApp.{Sessions, Settings}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -12,6 +12,9 @@ defmodule WebAppWeb.SettingsLive do
      |> assign(
        page_title: "Project settings",
        section: "general",
+       available_models: [],
+       models_loading: connected?(socket),
+       models_error: nil,
        configuration: configuration,
        secrets_configured: Settings.secrets_configured?(),
        secret_revision: 0,
@@ -21,7 +24,12 @@ defmodule WebAppWeb.SettingsLive do
      |> stream_configure(:secrets,
        dom_id: fn secret -> "secret-" <> Base.url_encode64(secret.key, padding: false) end
      )
-     |> stream(:secrets, [])}
+     |> stream(:secrets, [])
+     |> then(fn socket ->
+       if connected?(socket),
+         do: start_async(socket, :models, fn -> Sessions.available_models() end),
+         else: socket
+     end)}
   end
 
   @impl true
@@ -42,6 +50,35 @@ defmodule WebAppWeb.SettingsLive do
         else: socket
 
     {:noreply, socket}
+  end
+
+  @impl true
+  def handle_async(:models, {:ok, {:ok, models}}, socket) do
+    {:noreply, assign(socket, available_models: models, models_loading: false)}
+  end
+
+  def handle_async(:models, _result, socket) do
+    {:noreply,
+     assign(socket,
+       models_loading: false,
+       models_error: "Could not load available models from Pi."
+     )}
+  end
+
+  defp model_options(models, current) do
+    options =
+      Enum.map(
+        models,
+        &{"#{&1["name"] || &1["id"]} (#{&1["provider"]})", "#{&1["provider"]}/#{&1["id"]}"}
+      )
+
+    options =
+      if current && current != "" &&
+           !Enum.any?(options, fn {_label, value} -> value == current end),
+         do: [{current, current} | options],
+         else: options
+
+    [{"Pi default", ""} | options]
   end
 
   @impl true

@@ -24,7 +24,7 @@ defmodule WebApp.Accounts do
     |> Ecto.Changeset.validate_required([:email, :password, :password_confirmation])
     |> Ecto.Changeset.validate_length(:email, max: 254)
     |> Ecto.Changeset.validate_format(:email, ~r/^[^\s@]+@[^\s@]+$/)
-    |> Ecto.Changeset.validate_length(:password, min: 12)
+    |> Ecto.Changeset.validate_length(:password, min: 8)
     |> Ecto.Changeset.validate_length(:password, max: 1024, count: :bytes)
     |> Ecto.Changeset.validate_confirmation(:password, required: true)
     |> Ecto.Changeset.unique_constraint(:id, name: :administrators_id_index)

@@ -2,7 +2,8 @@ defmodule WebApp.Sessions.Registry do
   use GenServer
 
   alias WebApp.Agents
-  alias WebApp.Sessions.{Agent, Store}
+  alias WebApp.Data.Repo
+  alias WebApp.Sessions.{Agent, Store, Turns}
 
   @creation_limit 10
   @creation_window_ms 60_000
@@ -20,12 +21,16 @@ defmodule WebApp.Sessions.Registry do
 
   def create_general(options \\ %{}) do
     case GenServer.call(__MODULE__, {:create_general, options}) do
-      {:ok, id} -> await_created(id)
+      {:ok, id} -> if Map.get(options, :await_ready, true), do: await_created(id), else: {:ok, id}
       {:error, reason} -> {:error, format_error(reason)}
     end
   end
 
-  def stop(id), do: GenServer.call(__MODULE__, {:stop, id}, 20_000)
+  def automation_turn(agent_id, name, prompt, source_key),
+    do: GenServer.call(__MODULE__, {:automation_turn, agent_id, name, prompt, source_key})
+
+  def stop(id), do: GenServer.call(__MODULE__, {:stop, id, true}, 20_000)
+  def stop_turn(id), do: GenServer.call(__MODULE__, {:stop, id, false}, 20_000)
   def delete(id), do: GenServer.call(__MODULE__, {:delete, id}, 20_000)
   def register_automation(name), do: GenServer.call(__MODULE__, {:register_automation, name})
 
@@ -41,6 +46,20 @@ defmodule WebApp.Sessions.Registry do
   @impl true
   def handle_call({:create_general, options}, _from, state),
     do: rate_limited_create(state, &create_general_session(options, &1))
+
+  def handle_call({:automation_turn, agent_id, name, prompt, source_key}, _from, state) do
+    input = %{"message" => prompt}
+    source = %{key: source_key, kind: "automation"}
+
+    case Turns.validate(input, source) do
+      :ok ->
+        options = %{agent_id: agent_id, name: name, source: "automation", turn: {input, source}}
+        prepare_automation(Turns.by_source(source_key), options, state)
+
+      error ->
+        {:reply, error, state}
+    end
+  end
 
   def handle_call({:register_automation, name}, _from, state) do
     id = Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
@@ -77,7 +96,7 @@ defmodule WebApp.Sessions.Registry do
     end
   end
 
-  def handle_call({:stop, id}, _from, state) do
+  def handle_call({:stop, id, cancel_queue}, _from, state) do
     if Agent.whereis(id) do
       snapshot = Agent.snapshot(id)
 
@@ -87,10 +106,12 @@ defmodule WebApp.Sessions.Registry do
       Agent.stop(id)
     end
 
+    if cancel_queue, do: Turns.cancel_session(id)
     put_status(id, :stopped)
     {:reply, :ok, state}
   catch
     :exit, _reason ->
+      if cancel_queue, do: Turns.interrupt_session(id)
       put_status(id, :interrupted)
       {:reply, :ok, state}
   end
@@ -144,6 +165,26 @@ defmodule WebApp.Sessions.Registry do
     {:noreply, state}
   end
 
+  defp prepare_automation(nil, options, state) do
+    case rate_limited_create(state, &create_general_session(options, &1)) do
+      {:reply, {:ok, _id}, state} ->
+        {_input, source} = options.turn
+        {:reply, {:ok, Turns.by_source(source.key)}, state}
+
+      error ->
+        error
+    end
+  end
+
+  defp prepare_automation(turn, options, state) do
+    metadata = Store.get(turn["session_id"])
+    {input, source} = options.turn
+
+    if metadata && metadata["agent_id"] == options.agent_id && metadata["source"] == "automation",
+      do: {:reply, Turns.enqueue(turn["session_id"], input, source), state},
+      else: {:reply, {:error, "Turn source key already used for different agent"}, state}
+  end
+
   defp rate_limited_create(state, create) do
     now = System.monotonic_time(:millisecond)
     recent = Enum.filter(state.creation_times, &(now - &1 < @creation_window_ms))
@@ -155,7 +196,10 @@ defmodule WebApp.Sessions.Registry do
   end
 
   defp create_general_session(options, state) do
-    id = Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
+    id =
+      Map.get_lazy(options, :id, fn ->
+        Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
+      end)
 
     metadata = %{
       "id" => id,
@@ -169,14 +213,7 @@ defmodule WebApp.Sessions.Registry do
     }
 
     with :ok <- available_profile(metadata),
-         {:ok, _session} <-
-           Store.create(%{
-             id: id,
-             name: metadata["name"],
-             status: "starting",
-             source: metadata["source"],
-             agent_id: metadata["agent_id"]
-           }) do
+         {:ok, _session} <- persist_general(metadata, options) do
       case start(metadata) do
         {:ok, _pid} ->
           notify_sessions_changed()
@@ -191,6 +228,36 @@ defmodule WebApp.Sessions.Registry do
     end
   rescue
     error in [ArgumentError, File.Error] -> {:reply, {:error, Exception.message(error)}, state}
+  end
+
+  defp persist_general(metadata, options) do
+    Repo.transaction(fn ->
+      attrs = %{
+        id: metadata["id"],
+        name: metadata["name"],
+        status: "starting",
+        source: metadata["source"],
+        agent_id: metadata["agent_id"]
+      }
+
+      case Store.create(attrs) do
+        {:ok, session} ->
+          persist_initial_turn(metadata["id"], Map.get(options, :turn))
+          session
+
+        {:error, reason} ->
+          Repo.rollback(reason)
+      end
+    end)
+  end
+
+  defp persist_initial_turn(_id, nil), do: :ok
+
+  defp persist_initial_turn(id, {input, source}) do
+    case Turns.enqueue(id, input, source) do
+      {:ok, _turn} -> :ok
+      {:error, reason} -> Repo.rollback(reason)
+    end
   end
 
   defp start(metadata, identity \\ nil) do

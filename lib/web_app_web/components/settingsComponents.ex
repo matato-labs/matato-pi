@@ -41,12 +41,13 @@ defmodule WebAppWeb.SettingsComponents do
                 {section, label} <- [
                   {"general", "Settings"},
                   {"access", "Integrations"},
+                  {"channels", "Channels"},
                   {"secrets", "Secrets"}
                 ]
               }
               id={"settings-nav-#{section}"}
-              navigate={if section == "access" or @section == "access", do: settings_path(section)}
-              patch={if section != "access" and @section != "access", do: settings_path(section)}
+              navigate={if separate_page?(section, @section), do: settings_path(section)}
+              patch={if !separate_page?(section, @section), do: settings_path(section)}
               aria-current={if @section == section, do: "page"}
               class={[
                 "rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-4",
@@ -64,6 +65,10 @@ defmodule WebAppWeb.SettingsComponents do
     """
   end
 
+  defp separate_page?(section, current),
+    do: section in ["access", "channels"] or current in ["access", "channels"]
+
+  defp settings_path("channels"), do: "/settings/channels"
   defp settings_path("access"), do: "/settings/access"
   defp settings_path(section), do: "/settings?section=#{section}"
 end

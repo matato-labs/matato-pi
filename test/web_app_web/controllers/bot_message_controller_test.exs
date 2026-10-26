@@ -21,7 +21,7 @@ defmodule WebAppWeb.BotMessageControllerTest do
       if kind in ["prompt", "follow_up"]:
         print(json.dumps({"type": "agent_start"}), flush=True)
       print(json.dumps({"type": "response", "id": cmd["id"], "success": True, "data": data}), flush=True)
-      if kind in ["prompt", "follow_up"]:
+      if kind in ["prompt", "follow_up", "finish"]:
         if cmd.get("message") != "hold":
           print(json.dumps({"type": "message_end", "message": {"role": "assistant", "stopReason": "stop", "content": [{"type": "text", "text": "API specialist answer"}]}}), flush=True)
           print(json.dumps({"type": "agent_settled"}), flush=True)
@@ -78,7 +78,12 @@ defmodule WebAppWeb.BotMessageControllerTest do
              })
              |> json_response(200)
 
-    assert_receive {:agent_update, _, _, {:event, %{"type" => "message_end"}}}, 6000
+    source = c.source
+    assert {:ok, _} = Sessions.command(source, %{"type" => "finish"})
+    assert_receive {:agent_update, ^source, _, {:event, %{"type" => "message_end"}}}
+    assert_receive {:agent_update, ^source, _, {:event, %{"type" => "agent_settled"}}}
+    assert_receive {:agent_update, ^source, _, {:event, %{"type" => "message_end"}}}, 6000
+    assert_receive {:agent_update, ^source, _, {:event, %{"type" => "agent_settled"}}}
     :sys.get_state(WebApp.BotMessages.Worker)
     assert {:ok, _data} = Sessions.command(c.source, %{"type" => "prompt", "message" => "hold"})
 

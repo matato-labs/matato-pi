@@ -263,7 +263,7 @@ defmodule WebApp.Sessions.AgentTest do
       context.root |> Path.join("automationEnv.json") |> File.read!() |> Jason.decode!()
 
     assert environment["PI_BOT_AGENT_ID"] == nil
-    assert environment["PI_BOT_SESSION_ID"] == nil
+    assert environment["PI_BOT_SESSION_ID"] == id
     assert System.get_env("PI_BOT_AGENT_ID") == "999"
   end
 

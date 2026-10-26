@@ -9,7 +9,8 @@
   "pi": {
     "extensions": [
       "./extensions/automations.ts",
-      "./extensions/bot-messages.ts"
+      "./extensions/bot-messages.ts",
+      "./extensions/channels.ts"
     ],
     "skills": [
       "./skills"

@@ -1,0 +1,198 @@
+defmodule WebAppWeb.ChannelLiveTest do
+  use WebAppWeb.ConnCase, async: false
+
+  import Phoenix.LiveViewTest
+  import Ecto.Query
+
+  alias WebApp.{Channels, Settings}
+  alias WebApp.Channels.{Binding, Connection, Delivery}
+  alias WebApp.Data.Repo
+
+  setup :authenticate_administrator
+
+  setup do
+    clean_connections()
+    on_exit(&clean_connections/0)
+    :ok = Settings.put_secret(%{key: "channels.testToken", value: "never-show-this-token"})
+    on_exit(fn -> Settings.delete_secret("channels.testToken") end)
+    :ok
+  end
+
+  test "administrator authentication is required" do
+    assert {:error, {:redirect, %{to: "/login"}}} = live(build_conn(), "/settings/channels")
+  end
+
+  test "starts disabled and references only encrypted secret names", %{conn: conn} do
+    {:ok, view, _} = live(conn, "/settings/channels")
+    assert has_element?(view, "#channel-settings")
+    assert has_element?(view, "#connections-empty")
+    assert has_element?(view, "#bindings-empty")
+    assert has_element?(view, "#deliveries-empty")
+    assert has_element?(view, "#connection_secret_ref option[value='channels.testToken']")
+    refute has_element?(view, "#channel-settings", "never-show-this-token")
+    refute has_element?(view, "#connection_enabled[checked]")
+    refute has_element?(view, "input[type=password]")
+
+    view |> form("#channel-connection-form", connection: attrs()) |> render_submit()
+    [connection] = Channels.list_connections()
+    refute connection.enabled
+    assert connection.allowed_sender_ids == ["123", "456"]
+    assert connection.allowed_destination_ids == ["-100"]
+    assert has_element?(view, "#connect-#{connection.id}[disabled]")
+    assert has_element?(view, "#health-#{connection.id}", "disconnected")
+    assert has_element?(view, "#flash-info", "No live connection is implied")
+
+    view |> element("#edit-#{connection.id}") |> render_click()
+    assert has_element?(view, "#channel-editing")
+    assert has_element?(view, "#connection_label[value='Private bot']")
+
+    view
+    |> form("#channel-connection-form", connection: %{label: "Renamed bot"})
+    |> render_submit()
+
+    assert [%{id: id, label: "Renamed bot"}] = Channels.list_connections()
+    assert id == connection.id
+  end
+
+  test "empty policies and invalid configurations do not create connections", %{conn: conn} do
+    {:ok, view, _} = live(conn, "/settings/channels")
+
+    render_submit(view, "configure", %{
+      "connection" => Map.put(attrs(), "allowed_sender_ids", " , \n")
+    })
+
+    assert has_element?(view, "#channel-form-error", "at least one exact sender")
+    assert Channels.list_connections() == []
+
+    view
+    |> form("#channel-connection-form", connection: Map.put(attrs(), "allowed_sender_ids", "*"))
+    |> render_submit()
+
+    assert has_element?(view, "#channel-form-error", "not saved")
+    assert has_element?(view, "#channel-connection-form .text-error")
+    assert Channels.list_connections() == []
+  end
+
+  test "missing secrets prevent configuration and a connection error is not success", %{
+    conn: conn
+  } do
+    {:ok, connection} = Channels.configure_connection(connection_attrs())
+    :ok = Settings.delete_secret("channels.testToken")
+    {:ok, view, _} = live(conn, "/settings/channels")
+    assert has_element?(view, "#channel-secrets-empty")
+    assert has_element?(view, "#save-channel-connection[disabled]")
+    view |> element("#connect-#{connection.id}") |> render_click()
+    assert has_element?(view, "#flash-error", "request failed")
+    assert has_element?(view, "#health-#{connection.id}", "disconnected")
+  end
+
+  test "provider options save secret references and preserve unrelated configuration", %{
+    conn: conn
+  } do
+    {:ok, connection} =
+      Channels.configure_connection(
+        Map.put(connection_attrs(), "config", %{
+          "voice" => %{"enabled" => false},
+          "id" => "not-a-connection-id"
+        })
+      )
+
+    {:ok, view, _} = live(conn, "/settings/channels")
+    view |> element("#edit-#{connection.id}") |> render_click()
+    assert has_element?(view, "#connection_id[value='#{connection.id}']")
+
+    view
+    |> form("#channel-connection-form",
+      connection: %{
+        webhook_secret_ref: "channels.testToken",
+        public_key: String.duplicate("ab", 32),
+        native_actions: "fetch_messages, react",
+        native_role_ids: "300",
+        native_member_ids: "123"
+      }
+    )
+    |> render_submit()
+
+    config = Channels.status(connection.id).config
+    assert config["webhook_secret_ref"] == "channels.testToken"
+    assert config["native_actions"] == ["fetch_messages", "react"]
+    assert config["native_role_ids"] == ["300"]
+    assert config["native_member_ids"] == ["123"]
+    assert config["voice"] == %{"enabled" => false}
+  end
+
+  test "bindings reset with an epoch fence and delivery uncertainty is distinct from failure", %{
+    conn: conn
+  } do
+    {:ok, connection} = Channels.configure_connection(connection_attrs())
+
+    binding =
+      Repo.insert!(%Binding{
+        connection_id: connection.id,
+        channel_key: "-100",
+        scope_key: "private",
+        epoch: 3
+      })
+
+    uncertain = delivery(connection.id, binding.id, "uncertain")
+    failed = delivery(connection.id, binding.id, "failed")
+    {:ok, view, _} = live(conn, "/settings/channels")
+    assert has_element?(view, "#delivery-state-#{uncertain.id}.text-warning", "uncertain")
+    assert has_element?(view, "#delivery-state-#{failed.id}.text-error", "failed")
+    assert has_element?(view, "#deliveries-#{uncertain.id}", "Do not resend blindly")
+    view |> element("#reset-binding-#{binding.id}") |> render_click()
+
+    assert [%{id: old_id, state: "retired", epoch: 3}, %{id: new_id, state: "active", epoch: 4}] =
+             Channels.list_bindings()
+
+    assert old_id == binding.id
+    render_click(view, "reset_binding", %{"id" => to_string(binding.id), "epoch" => "3"})
+    assert has_element?(view, "#flash-error", "could not be reset")
+    view |> element("#refresh-channels") |> render_click()
+    assert has_element?(view, "#reset-binding-#{binding.id}[disabled]")
+    assert has_element?(view, "#reset-binding-#{new_id}[phx-value-epoch='4']")
+  end
+
+  defp clean_connections do
+    ids =
+      Repo.all(from(c in Connection, where: c.secret_ref == "channels.testToken", select: c.id))
+
+    Repo.delete_all(from(d in Delivery, where: d.connection_id in ^ids))
+    Repo.delete_all(from(b in Binding, where: b.connection_id in ^ids))
+    Repo.delete_all(from(c in Connection, where: c.id in ^ids))
+  end
+
+  defp attrs do
+    %{
+      "provider" => "telegram",
+      "label" => "Private bot",
+      "secret_ref" => "channels.testToken",
+      "mode" => "polling",
+      "allowed_sender_ids" => "123, 456\n123",
+      "allowed_destination_ids" => "-100"
+    }
+  end
+
+  defp connection_attrs do
+    attrs()
+    |> Map.merge(%{
+      "enabled" => true,
+      "allowed_sender_ids" => ["123"],
+      "allowed_destination_ids" => ["-100"]
+    })
+  end
+
+  defp delivery(connection_id, binding_id, state) do
+    Repo.insert!(%Delivery{
+      connection_id: connection_id,
+      binding_id: binding_id,
+      source_key: "test:#{state}",
+      purpose: "reply",
+      connection_epoch: 1,
+      binding_epoch: 3,
+      destination: %{"channel_key" => "-100"},
+      state: state,
+      error: "Provider diagnostic"
+    })
+  end
+end

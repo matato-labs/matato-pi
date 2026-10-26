@@ -11,7 +11,7 @@ defmodule WebApp.PiPackageTest do
     assert PiPackage.args() == ["--extension", Path.expand("pi-package")]
   end
 
-  test "peer context preserves bridge credentials and secret stripping and is cleared without a profile" do
+  test "session context preserves bridge credentials and secret stripping for profile sessions" do
     context = %{session_id: "conversation"}
     environment = Map.new(PiPackage.env(%{id: 42}, context))
 
@@ -28,7 +28,18 @@ defmodule WebApp.PiPackageTest do
       assert Map.fetch!(environment, name) == false
     end
 
-    for environment <- [PiPackage.env(), PiPackage.env(nil, context), PiPackage.env(%{id: 42})] do
+    general = Map.new(PiPackage.env(nil, context))
+    assert general[~c"PI_BOT_SESSION_ID"] == ~c"conversation"
+    assert general[~c"PI_BOT_AGENT_ID"] == false
+
+    assert %{session_id: "conversation", execution_identity: nil, scopes: scopes} =
+             general[~c"PI_BOT_BRIDGE_TOKEN"] |> List.to_string() |> WebApp.Bridge.scope()
+
+    assert "channels:status" in scopes
+    assert "channels:action" in scopes
+    refute "bot_messages:write" in scopes
+
+    for environment <- [PiPackage.env(), PiPackage.env(%{id: 42})] do
       environment = Map.new(environment)
       assert environment[~c"PI_BOT_SESSION_ID"] == false
 
@@ -37,6 +48,8 @@ defmodule WebApp.PiPackageTest do
 
       refute "bot_messages:read" in scopes
       refute "bot_messages:write" in scopes
+      refute "channels:action" in scopes
+      refute "channels:status" in scopes
     end
   end
 

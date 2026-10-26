@@ -42,7 +42,8 @@ if config_env() != :test do
 
   config :web_app,
     automation_storage_path: pi_bot_config,
-    database_path: database_path
+    database_path: database_path,
+    channel_media_root: Path.join(pi_bot_config, "channelMedia")
 
   config :web_app, WebApp.Data.Repo,
     database: database_path,
@@ -69,6 +70,23 @@ if config_env() != :test do
          )
      }}
   ]
+end
+
+if secret_ref = System.get_env("PI_BOT_STT_SECRET_REF") do
+  model = System.get_env("PI_BOT_STT_MODEL") || raise "PI_BOT_STT_MODEL is required with STT"
+  config :web_app, :channel_stt, %{provider: "openai", secret_ref: secret_ref, model: model}
+end
+
+if secret_ref = System.get_env("PI_BOT_TTS_SECRET_REF") do
+  model = System.get_env("PI_BOT_TTS_MODEL") || raise "PI_BOT_TTS_MODEL is required with TTS"
+  voice = System.get_env("PI_BOT_TTS_VOICE") || raise "PI_BOT_TTS_VOICE is required with TTS"
+
+  config :web_app, :channel_tts, %{
+    provider: "openai",
+    secret_ref: secret_ref,
+    model: model,
+    voice: voice
+  }
 end
 
 config :opentelemetry, :resource, service: [name: "pi-bot-web"]

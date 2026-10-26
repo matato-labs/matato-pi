@@ -109,6 +109,20 @@ defmodule WebApp.BotMessages.Worker do
   def handle_info(_, state), do: {:noreply, state}
 
   defp recover_message(message) do
+    case execution_turn(message) do
+      %{"status" => status} = turn
+      when status in ["completed", "failed", "cancelled", "uncertain"] ->
+        finish_turn(message, turn)
+
+      %{} ->
+        Sessions.subscribe_agent(message.session_id)
+
+      nil ->
+        recover_legacy_message(message)
+    end
+  end
+
+  defp recover_legacy_message(message) do
     case runtime_snapshot(message.session_id) do
       {:ok, %{status: status}} when status in @busy ->
         Sessions.subscribe_agent(message.session_id)
@@ -345,7 +359,10 @@ defmodule WebApp.BotMessages.Worker do
   end
 
   defp send_message(message) do
-    case Sessions.command(message.session_id, %{"type" => "prompt", "message" => prompt(message)}) do
+    case Sessions.enqueue_turn(message.session_id, %{"message" => prompt(message)}, %{
+           key: "bot-message:#{message.id}",
+           kind: "bot_message"
+         }) do
       {:error, _} ->
         settle(message, "failed", "Recipient rejected execution")
 
@@ -392,6 +409,19 @@ defmodule WebApp.BotMessages.Worker do
   end
 
   defp completed(message) do
+    case execution_turn(message) do
+      %{"status" => status} = turn when status in ["completed", "failed"] ->
+        finish_turn(message, turn)
+
+      %{} ->
+        :ok
+
+      nil ->
+        complete_legacy(message)
+    end
+  end
+
+  defp complete_legacy(message) do
     if not available?(message.recipient_id) or not available?(source_agent(message)),
       do: settle(message, "failed", "Source or recipient missing or archived at completion"),
       else: collect_completion(message)
@@ -453,9 +483,57 @@ defmodule WebApp.BotMessages.Worker do
     end
   end
 
+  defp execution_turn(message) do
+    keys = [
+      "bot-message:#{message.id}"
+      | Repo.all(
+          from(m in Message,
+            where: m.parent_id == ^message.id and m.delivery_status in ["consumed", "uncertain"],
+            select: m.id
+          )
+        )
+        |> Enum.map(&"bot-result:#{&1}")
+    ]
+
+    keys
+    |> Enum.map(&Sessions.turn_by_source/1)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.max_by(& &1["inserted_at"], fn -> nil end)
+  end
+
+  defp finish_turn(_message, %{"source_kind" => "bot_result", "response" => %{"success" => false}}),
+       do: :ok
+
+  defp finish_turn(message, %{"status" => status, "result" => %{} = result})
+       when status in ["completed", "failed"] do
+    message = update(message, %{started: true, result: Jason.encode!(result)})
+    complete_legacy(message)
+  end
+
+  defp finish_turn(message, %{
+         "status" => "failed",
+         "error" => "Turn ended without assistant output"
+       }) do
+    message = update(message, %{started: true, result: nil})
+    complete_legacy(message)
+  end
+
+  defp finish_turn(message, turn),
+    do: settle(message, "failed", turn["error"] || "Recipient execution #{turn["status"]}")
+
   defp inspect_running(message) do
-    if Sessions.snapshot(message.session_id).status in [:failed, :interrupted, :stopped],
-      do: settle(message, "failed", "Recipient execution failed or interrupted")
+    case execution_turn(message) do
+      %{"status" => status} = turn
+      when status in ["completed", "failed", "cancelled", "uncertain"] ->
+        finish_turn(message, turn)
+
+      %{} ->
+        :ok
+
+      nil ->
+        if Sessions.snapshot(message.session_id).status in [:failed, :interrupted, :stopped],
+          do: settle(message, "failed", "Recipient execution failed or interrupted")
+    end
   catch
     :exit, _ -> settle(message, "failed", "Recipient runtime disappeared")
   end

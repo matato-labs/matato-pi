@@ -38,6 +38,30 @@ defmodule WebAppWeb.Router do
     plug :require_api_scope, "bot_messages:write"
   end
 
+  pipeline :channel_status do
+    plug :require_api_scope, "channels:status"
+  end
+
+  pipeline :channel_action do
+    plug :require_api_scope, "channels:action"
+  end
+
+  scope "/api/internal", WebAppWeb do
+    pipe_through [:api, :channel_status]
+    get "/channel-status", ChannelController, :status
+  end
+
+  scope "/api/internal", WebAppWeb do
+    pipe_through [:api, :channel_action]
+    post "/channel-actions", ChannelController, :perform
+  end
+
+  scope "/api/providers", WebAppWeb do
+    pipe_through :api
+    post "/:connection_id/telegram", ProviderIngressController, :telegram
+    post "/:connection_id/discord", ProviderIngressController, :discord
+  end
+
   scope "/api/internal", WebAppWeb do
     pipe_through [:api, :bot_message_read]
 
@@ -68,6 +92,7 @@ defmodule WebAppWeb.Router do
       live "/", SessionLive, :index
       live "/settings", SettingsLive, :edit
       live "/settings/access", AccessLive, :index
+      live "/settings/channels", ChannelLive, :index
       live "/sessions/:id", AgentLive, :show
       live "/agents", AgentSettingsLive, :index
       live "/agents/new", AgentSettingsLive, :new

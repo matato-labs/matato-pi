@@ -57,6 +57,17 @@ defmodule WebAppWeb.SettingsLiveTest do
     assert %{model: nil, thinking_level: "off"} = Settings.get()
   end
 
+  test "channels navigation opens the private connection manager", %{conn: conn} do
+    {:ok, view, _} = live(conn, "/settings")
+    assert has_element?(view, "#settings-nav-channels[href='/settings/channels']")
+
+    {:ok, channels, _} =
+      view |> element("#settings-nav-channels") |> render_click() |> follow_redirect(conn)
+
+    assert has_element?(channels, "#channel-settings")
+    assert has_element?(channels, "#channel-connections")
+  end
+
   test "section navigation discards unsaved defaults without a guard", %{conn: conn} do
     {:ok, view, _} = live(conn, "/settings")
 

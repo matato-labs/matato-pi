@@ -62,6 +62,7 @@ defmodule WebApp.MixProject do
        depth: 1},
       {:swoosh, "~> 1.28"},
       {:req, "~> 0.5"},
+      {:nostrum, github: "Kraigie/nostrum", ref: "03b06ba1c5094b83991097b1ce76b5fe2740324c"},
       {:logger_backends, "~> 1.0"},
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.0"},

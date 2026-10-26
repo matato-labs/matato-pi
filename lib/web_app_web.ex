@@ -5,6 +5,7 @@ defmodule WebAppWeb do
       WebApp.Agents,
       WebApp.Automations,
       WebApp.BotMessages,
+      WebApp.Channels,
       WebApp.Bridge,
       WebApp.Data,
       WebApp.Sessions,

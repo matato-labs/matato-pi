@@ -11,6 +11,9 @@ config :web_app,
   ecto_repos: [WebApp.Data.Repo],
   generators: [timestamp_type: :utc_datetime]
 
+# Voice accepts private artifacts only, not external video/livestream sources.
+config :nostrum, youtubedl: false, streamlink: false
+
 # Configure the endpoint
 config :web_app, WebAppWeb.Endpoint,
   url: [host: "localhost"],

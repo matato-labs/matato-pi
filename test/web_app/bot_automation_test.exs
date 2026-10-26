@@ -70,6 +70,7 @@ defmodule WebApp.BotAutomationTest do
         with open(#{inspect(command_path)}, "w") as output:
           json.dump(command, output)
         print(json.dumps({"type": "agent_start"}), flush=True)
+        print(json.dumps({"type": "message_end", "message": {"role": "assistant", "stopReason": "stop", "content": [{"type": "text", "text": "Reviewed open work."}]}}), flush=True)
         print(json.dumps({"type": "agent_settled"}), flush=True)
     """)
 

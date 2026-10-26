@@ -1,0 +1,69 @@
+<Layouts.app flash={@flash} current_scope={@current_scope}>
+  <main class="mx-auto w-full max-w-md px-6 py-16 sm:py-24">
+    <h1 class="mb-8 text-3xl font-semibold tracking-tight">{@page_title}</h1>
+    <.form
+      for={@form}
+      id={if(@mode == :signup, do: "signup-form", else: "login-form")}
+      action={if(@mode == :signup, do: "/signup", else: "/login")}
+      method="post"
+      class="space-y-5"
+    >
+      <p :if={@error} id="auth-error" role="alert" class="text-sm text-error">{@error}</p>
+      <p :if={@form.errors != []} id="signup-errors" role="alert" class="text-sm text-error">
+        Check the fields below. Enter your password again to continue.
+      </p>
+      <.input
+        field={@form[:email]}
+        type="email"
+        label="Email"
+        required
+        maxlength="254"
+        autocomplete="username"
+      />
+      <.input
+        field={@form[:password]}
+        type="password"
+        label="Password"
+        value=""
+        required
+        autocomplete={if(@mode == :signup, do: "new-password", else: "current-password")}
+      />
+      <.input
+        :if={@mode == :signup}
+        field={@form[:password_confirmation]}
+        type="password"
+        label="Confirm password"
+        value=""
+        required
+        autocomplete="new-password"
+      />
+      <button
+        id={if(@mode == :signup, do: "signup-submit", else: "login-submit")}
+        type="submit"
+        class="btn btn-primary w-full"
+      >
+        {if(@mode == :signup, do: "Create account", else: "Sign in")}
+        <.icon name="hero-arrow-right" class="size-4" />
+      </button>
+    </.form>
+    <p class="mt-8 text-center text-sm text-base-content/65">
+      <%= cond do %>
+        <% @mode == :signup -> %>
+          Already have an account?
+          <.link
+            id="login-link"
+            href="/login"
+            class="font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2"
+          >Sign in</.link>
+        <% @registration_open? -> %>
+          <.link
+            id="signup-link"
+            href="/signup"
+            class="font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2"
+          >Create your account</.link>
+        <% true -> %>
+          Registration is closed for this workspace.
+      <% end %>
+    </p>
+  </main>
+</Layouts.app>

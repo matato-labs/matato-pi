@@ -15,6 +15,8 @@ defmodule WebApp.SettingsTest do
              Settings.update(%{model: " example/model ", thinking_level: "high"})
 
     assert configuration.id == 1
+    assert [] = Repo.query!("SELECT key, value FROM configuration").rows
+
     assert Settings.get().model == "example/model"
     assert Settings.get().thinking_level == "high"
 

@@ -16,7 +16,7 @@ defmodule WebApp.Sessions.AgentTest do
     with open("#{root}/arguments.json", "w") as file:
       json.dump(sys.argv[1:], file)
     with open("#{root}/automationEnv.json", "w") as file:
-      json.dump({key: os.environ.get(key) for key in ["PI_BOT_AGENT_ID", "PI_BOT_SESSION_ID"]}, file)
+      json.dump({key: os.environ.get(key) for key in ["PI_BOT_AGENT_ID", "PI_BOT_SESSION_ID", "PI_BOT_BRIDGE_TOKEN"]}, file)
     with open("#{root}/mix_env", "w") as file:
       file.write(os.environ.get("MIX_ENV", "unset"))
     with open("#{root}/cwd", "w") as file:
@@ -168,6 +168,10 @@ defmodule WebApp.Sessions.AgentTest do
       context.root |> Path.join("automationEnv.json") |> File.read!() |> Jason.decode!()
 
     assert environment["PI_BOT_SESSION_ID"] == id
+    token = environment["PI_BOT_BRIDGE_TOKEN"]
+    assert %{session_id: ^id, execution_identity: 42, scopes: scopes} = WebApp.Bridge.scope(token)
+    assert "bot_messages:read" in scopes
+    assert "bot_messages:write" in scopes
     assert :ok = Agent.command(id, %{"type" => "peer_started"})
 
     assert {:ok, %{agent_id: 42, status: :working, generation: generation}} =
@@ -184,6 +188,7 @@ defmodule WebApp.Sessions.AgentTest do
     assert :ok = Agent.stop(id)
     assert_receive {:DOWN, ^monitor, :process, ^pid, :normal}
     assert {:error, _reason} = Agent.peer_context(id)
+    refute WebApp.Bridge.scope(token)
 
     start_supervised!(
       {Agent,

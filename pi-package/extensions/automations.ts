@@ -66,22 +66,33 @@ function association(value: Target) {
 }
 
 async function request(method: string, path: string, signal?: AbortSignal, body?: string) {
-  const url = new URL(`/api/automations${path}`, "http://127.0.0.1:4000");
+  const token = process.env.PI_BOT_BRIDGE_TOKEN;
+  if (!token?.trim())
+    throw new Error("PI_BOT_BRIDGE_TOKEN is required; run with Phoenix bridge context.");
+  const url = new URL(`/api/automations${path}`, "http://localhost");
+  url.port = process.env.PORT || "4000";
+  const failure = () =>
+    new Error(
+      `Automation API ${method} failed (connection, timeout or cancellation). Mutations are not retried; check the job before retrying.`,
+    );
   const response = await fetch(url, {
     method,
     headers: {
       Accept: "application/json",
+      Authorization: `Bearer ${token}`,
       ...(body ? { "Content-Type": "application/json" } : {}),
     },
     body,
     signal: AbortSignal.any([AbortSignal.timeout(15_000), ...(signal ? [signal] : [])]),
     redirect: "error",
   }).catch(() => {
-    throw new Error(
-      `Automation API ${method} ${url} failed (connection, timeout or cancellation). Mutations are not retried; check the job before retrying.`,
-    );
+    throw failure();
   });
-  const text = await response.text();
+  const text = (
+    await response.text().catch(() => {
+      throw failure();
+    })
+  ).replaceAll(token, "[REDACTED]");
   if (!response.ok)
     throw new Error(`Automation API HTTP ${response.status}: ${text.slice(0, 16_000)}`);
   return {

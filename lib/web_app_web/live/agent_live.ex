@@ -364,17 +364,10 @@ defmodule WebAppWeb.AgentLive do
   end
 
   defp available_models(socket) do
-    case Sessions.command(socket.assigns.session_id, %{"type" => "get_available_models"}) do
-      {:ok, %{"models" => models}} -> models_with_current(socket.assigns.session.model, models)
+    case Sessions.available_models(socket.assigns.session_id, socket.assigns.session.model) do
+      {:ok, models} -> models
       _result -> []
     end
-  end
-
-  defp models_with_current(nil, models), do: models
-
-  defp models_with_current(model, models) do
-    current? = &(&1["id"] == model["id"] and &1["provider"] == model["provider"])
-    if Enum.any?(models, current?), do: models, else: [model | models]
   end
 
   defp thinking_levels(socket) do

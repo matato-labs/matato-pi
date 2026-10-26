@@ -40,6 +40,8 @@ defmodule WebApp.Sessions do
   defdelegate snapshot(id), to: Agent
   defdelegate snapshot_with_sequence(id), to: Agent
   defdelegate command(id, command), to: Agent
+  defdelegate available_models(), to: WebApp.Sessions.Models, as: :list
+  defdelegate available_models(id, current), to: WebApp.Sessions.Models, as: :list
   defdelegate peer_context(id), to: Agent
   defdelegate respond(id, response), to: Agent
 

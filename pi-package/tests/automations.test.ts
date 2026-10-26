@@ -19,26 +19,48 @@ const server = createServer(async (req, res) => {
   const chunks: Array<Buffer> = [];
   for await (const chunk of req) chunks.push(Buffer.from(chunk));
   calls.push({ method: req.method!, path: req.url!, body: Buffer.concat(chunks).toString() });
-  res.writeHead(status, { "Content-Type": "application/json" });
+  res.writeHead(status, {
+    "Content-Type": "application/json",
+    ...(status === 302 ? { Location: "/redirected" } : {}),
+  });
   res.end(status === 204 ? undefined : response);
 });
 const originalFetch = globalThis.fetch;
 const originalId = process.env.PI_BOT_AGENT_ID;
+const originalToken = process.env.PI_BOT_BRIDGE_TOKEN;
+const originalPort = process.env.PORT;
+const token = "test-bridge-secret";
+let bridgeUrl: string;
+let fetchAttempts = 0;
 before(async () => {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
   assert(address && typeof address !== "string");
+  bridgeUrl = `http://127.0.0.1:${address.port}`;
+  process.env.PORT = String(address.port);
+  process.env.PI_BOT_BRIDGE_TOKEN = token;
   globalThis.fetch = (input, init) => {
+    fetchAttempts++;
     assert(input instanceof URL);
-    assert.equal(input.origin, "http://127.0.0.1:4000");
-    return originalFetch(new URL(input.pathname, `http://127.0.0.1:${address.port}`), init);
+    assert.equal(input.hostname, "localhost");
+    assert.equal(input.port, process.env.PORT || "4000");
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get("Authorization"), `Bearer ${token}`);
+    assert.equal(headers.get("Accept"), "application/json");
+    assert.equal(headers.get("Content-Type"), init?.body ? "application/json" : null);
+    assert.equal(init?.redirect, "error");
+    return originalFetch(new URL(`${input.pathname}${input.search}`, bridgeUrl), init);
   };
 });
 after(async () => {
   globalThis.fetch = originalFetch;
   if (originalId === undefined) delete process.env.PI_BOT_AGENT_ID;
   else process.env.PI_BOT_AGENT_ID = originalId;
+  if (originalToken === undefined) delete process.env.PI_BOT_BRIDGE_TOKEN;
+  else process.env.PI_BOT_BRIDGE_TOKEN = originalToken;
+  if (originalPort === undefined) delete process.env.PORT;
+  else process.env.PORT = originalPort;
   server.close();
   await once(server, "close");
 });
@@ -117,6 +139,93 @@ test("HTTP validation and missing-job errors are visible, never retried", async 
     assert.equal(calls.length, count + 1);
   }
   status = 200;
+});
+
+test("missing bridge credentials never send a request", async () => {
+  const count = fetchAttempts;
+  try {
+    for (const value of [undefined, "", "   "]) {
+      if (value === undefined) delete process.env.PI_BOT_BRIDGE_TOKEN;
+      else process.env.PI_BOT_BRIDGE_TOKEN = value;
+      await assert.rejects(listTool.execute("a", {}), /PI_BOT_BRIDGE_TOKEN is required/);
+      await assert.rejects(
+        createTool.execute("b", { ...attributes, target: "standalone" }),
+        /PI_BOT_BRIDGE_TOKEN is required/,
+      );
+    }
+  } finally {
+    process.env.PI_BOT_BRIDGE_TOKEN = token;
+  }
+  assert.equal(fetchAttempts, count);
+});
+
+test("the API defaults to localhost port 4000", async () => {
+  const port = process.env.PORT;
+  try {
+    delete process.env.PORT;
+    await listTool.execute("a", {});
+  } finally {
+    process.env.PORT = port;
+  }
+});
+
+test("response errors redact reflected credentials while preserving validation details", async () => {
+  try {
+    status = 401;
+    response = `Unauthorized Bearer ${token}; repeated ${token}`;
+    await assert.rejects(listTool.execute("a", {}), {
+      message: "Automation API HTTP 401: Unauthorized Bearer [REDACTED]; repeated [REDACTED]",
+    });
+    status = 200;
+    const result = await listTool.execute("b", {});
+    assert.equal(result.content[0].text.includes(token), false);
+  } finally {
+    status = 200;
+    response = '{"automation":{"id":7}}';
+  }
+});
+
+test("transport and response-read failures do not expose credentials", async () => {
+  const fetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => {
+      throw new Error(`${bridgeUrl} ${token}`);
+    };
+    await assert.rejects(listTool.execute("a", {}), {
+      message:
+        "Automation API GET failed (connection, timeout or cancellation). Mutations are not retried; check the job before retrying.",
+    });
+    globalThis.fetch = async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new Error(token));
+          },
+        }),
+      );
+    await assert.rejects(listTool.execute("b", {}), {
+      message:
+        "Automation API GET failed (connection, timeout or cancellation). Mutations are not retried; check the job before retrying.",
+    });
+  } finally {
+    globalThis.fetch = fetch;
+  }
+});
+
+test("redirects are rejected without retrying or disclosing the token", async () => {
+  try {
+    status = 302;
+    response = token;
+    const count = calls.length;
+    await assert.rejects(listTool.execute("a", {}), {
+      message:
+        "Automation API GET failed (connection, timeout or cancellation). Mutations are not retried; check the job before retrying.",
+    });
+    assert.equal(calls.length, count + 1);
+  } finally {
+    status = 200;
+    response = '{"automation":{"id":7}}';
+  }
 });
 
 test("cancellation reports a clear failure", async () => {

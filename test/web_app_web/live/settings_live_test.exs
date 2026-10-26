@@ -1,6 +1,8 @@
 defmodule WebAppWeb.SettingsLiveTest do
   use WebAppWeb.ConnCase, async: false
 
+  setup :authenticate_administrator
+
   import Phoenix.LiveViewTest
   alias WebApp.Settings
 
@@ -13,6 +15,7 @@ defmodule WebAppWeb.SettingsLiveTest do
   end
 
   test "opens project settings from the rail and saves defaults", %{conn: conn} do
+    {:ok, _} = Settings.update(%{model: "anthropic/claude-sonnet-4-6"})
     {:ok, home, _} = live(conn, "/")
     assert has_element?(home, "#project-settings-link[href='/settings'] .hero-cog-6-tooth")
     refute has_element?(home, "#agent-settings-link")
@@ -21,7 +24,9 @@ defmodule WebAppWeb.SettingsLiveTest do
       home |> element("#project-settings-link") |> render_click() |> follow_redirect(conn)
 
     refute has_element?(view, "#project-defaults-help")
-    refute has_element?(view, "#project-settings h1")
+    assert has_element?(view, "#project-settings h1")
+    assert has_element?(view, "#settings-navigation")
+    assert has_element?(view, "#settings-nav-general[aria-current='page']", "Settings")
     refute has_element?(view, "#project-settings-form [name='configuration[provider]']")
     assert has_element?(view, "#project-settings-form [name='configuration[model]']")
     assert has_element?(view, "#project-settings-form option[value='off'][selected]")
@@ -37,7 +42,11 @@ defmodule WebAppWeb.SettingsLiveTest do
 
     assert has_element?(view, "#flash-info", "Project defaults saved")
     {:ok, refreshed, _} = live(conn, "/settings")
-    assert has_element?(refreshed, "#project-settings-form [value='anthropic/claude-sonnet-4-6']")
+
+    assert has_element?(
+             refreshed,
+             "#configuration_model option[value='anthropic/claude-sonnet-4-6'][selected]"
+           )
 
     refreshed
     |> form("#project-settings-form",
@@ -48,13 +57,44 @@ defmodule WebAppWeb.SettingsLiveTest do
     assert %{model: nil, thinking_level: "off"} = Settings.get()
   end
 
+  test "section navigation discards unsaved defaults without a guard", %{conn: conn} do
+    {:ok, view, _} = live(conn, "/settings")
+
+    render_change(view, "validate", %{"configuration" => %{"model" => "not-saved"}})
+
+    assert has_element?(view, "#configuration_model option[value='not-saved'][selected]")
+    refute has_element?(view, "#project-settings[phx-hook]")
+    refute has_element?(view, "#project-settings[data-unsaved]")
+    render_patch(view, "/settings?section=secrets")
+    view |> element("#settings-nav-general") |> render_click()
+    refute has_element?(view, "#configuration_model option[value='not-saved']")
+    refute has_element?(view, "#settings-unsaved")
+    assert Settings.get().model == nil
+  end
+
+  test "sidebar links open secrets, integrations, and settings", %{conn: conn} do
+    {:ok, view, _} = live(conn, "/settings")
+    view |> element("#settings-nav-secrets") |> render_click()
+    assert has_element?(view, "#settings-secrets")
+    assert has_element?(view, "#settings-nav-secrets[aria-current='page']")
+
+    {:ok, integrations, _} =
+      view |> element("#settings-nav-access") |> render_click() |> follow_redirect(conn)
+
+    assert has_element?(integrations, "#credential-form")
+    assert has_element?(integrations, "#settings-nav-access[aria-current='page']", "Integrations")
+
+    {:ok, settings, _} =
+      integrations |> element("#settings-nav-general") |> render_click() |> follow_redirect(conn)
+
+    assert has_element?(settings, "#project-settings-form")
+  end
+
   test "shows invalid model without changing saved defaults", %{conn: conn} do
     {:ok, view, _} = live(conn, "/settings")
     invalid_model = String.duplicate("m", 241)
 
-    view
-    |> form("#project-settings-form", configuration: %{model: invalid_model})
-    |> render_change()
+    render_change(view, "validate", %{"configuration" => %{"model" => invalid_model}})
 
     assert has_element?(view, "#project-settings-form .text-error")
 

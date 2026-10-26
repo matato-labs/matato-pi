@@ -18,9 +18,15 @@ defmodule WebAppWeb.BotMessageController do
     do: respond(conn, BotMessages.list_threads(conn.assigns.source_session_id))
 
   defp source_session(conn, _options) do
-    case get_req_header(conn, "x-pi-bot-session") do
-      [id] when id != "" -> assign(conn, :source_session_id, id)
-      _ -> conn |> respond({:error, "A source session ID is required"}) |> halt()
+    with %{session_id: id} when is_binary(id) and id != "" <- conn.assigns.current_scope,
+         [^id] <- get_req_header(conn, "x-pi-bot-session") do
+      assign(conn, :source_session_id, id)
+    else
+      _ ->
+        conn
+        |> put_status(:forbidden)
+        |> json(%{error: "Source session does not match bridge credential"})
+        |> halt()
     end
   end
 

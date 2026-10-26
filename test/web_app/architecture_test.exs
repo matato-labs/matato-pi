@@ -2,13 +2,18 @@ defmodule WebApp.ArchitectureTest do
   use ExUnit.Case, async: true
 
   @domains [
+    WebApp.Accounts,
     WebApp.Agents,
     WebApp.Automations,
     WebApp.BotMessages,
+    WebApp.Bridge,
     WebApp.Sessions,
     WebApp.Settings
   ]
   @exported_schemas [
+    WebApp.Accounts.Administrator,
+    WebApp.Accounts.Scope,
+    WebApp.Accounts.Token,
     WebApp.Agents.Profile,
     WebApp.Automations.Record,
     WebApp.Settings.Configuration
@@ -45,6 +50,7 @@ defmodule WebApp.ArchitectureTest do
           target <- imports(source),
           owner = internal_owner(target),
           owner && target not in @exported_schemas && not owned_by?(source, owner),
+          source != Module.concat(Inspect, target),
           uniq: true,
           do: {source, target}
 

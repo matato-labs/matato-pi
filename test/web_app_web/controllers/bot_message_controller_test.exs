@@ -2,7 +2,8 @@ defmodule WebAppWeb.BotMessageControllerTest do
   use WebAppWeb.ConnCase, async: false
 
   import Ecto.Query
-  alias WebApp.{Agents, Sessions}
+  import WebApp.AccountsFixtures
+  alias WebApp.{Agents, Bridge, Sessions}
   alias WebApp.Data.Repo
 
   setup do
@@ -60,10 +61,11 @@ defmodule WebAppWeb.BotMessageControllerTest do
       File.rm_rf!(root)
     end)
 
-    %{source: source, target: target_bot}
+    token = Bridge.issue(source_bot, source)
+    %{source: source, source_bot: source_bot, target: target_bot, token: token}
   end
 
-  test "HTTP admission needs no authentication and returns the recipient report", c do
+  test "session-bound bridge credentials admit messages and return the recipient report", c do
     assert %{"bots" => bots} = request(c) |> get("/api/internal/agents") |> json_response(200)
     assert Enum.any?(bots, &(&1["id"] == to_string(c.target.id)))
 
@@ -112,20 +114,68 @@ defmodule WebAppWeb.BotMessageControllerTest do
     refute Repo.exists?(from(a in "bot_messages", where: a.source_session_id == ^c.source))
   end
 
-  test "API requires a source session ID, not authentication", c do
-    for conn <- [build_conn(), put_req_header(build_conn(), "x-pi-bot-session", "")] do
-      assert %{"error" => "A source session ID is required"} =
-               conn |> get("/api/internal/agents") |> json_response(422)
+  test "all messaging endpoints reject absent, invalid and revoked credentials", c do
+    for token <- [nil, "invalid", c.token] do
+      if token == c.token, do: Bridge.revoke()
+
+      conn = put_req_header(build_conn(), "x-pi-bot-session", c.source)
+      conn = if token, do: put_req_header(conn, "authorization", "Bearer #{token}"), else: conn
+
+      assert_rejected(conn, 401, c.target.id)
     end
 
-    assert %{"error" => _} =
-             build_conn()
-             |> put_req_header("x-pi-bot-session", "missing")
-             |> get("/api/internal/agents")
-             |> json_response(422)
+    refute Repo.exists?(from(m in "bot_messages", where: m.source_session_id == ^c.source))
+  end
+
+  test "automation bridge and administrator API tokens cannot access messaging", c do
+    automation_token = Bridge.issue(c.source_bot)
+
+    for conn <- [
+          put_req_header(build_conn(), "authorization", "Bearer #{automation_token}"),
+          api_conn(build_conn())
+        ] do
+      conn = put_req_header(conn, "x-pi-bot-session", c.source)
+      assert_rejected(conn, 403, c.target.id)
+    end
+
+    refute Repo.exists?(from(m in "bot_messages", where: m.source_session_id == ^c.source))
+  end
+
+  test "credentials cannot impersonate another session of the same bot", c do
+    {:ok, other} = Sessions.create_general(%{agent_id: c.source_bot.id})
+
+    for conn <- [
+          request(c) |> delete_req_header("x-pi-bot-session"),
+          request(c) |> put_req_header("x-pi-bot-session", ""),
+          request(c) |> put_req_header("x-pi-bot-session", other)
+        ] do
+      assert_rejected(conn, 403, c.target.id)
+    end
+
+    refute Repo.exists?(
+             from(m in "bot_messages", where: m.source_session_id in ^[c.source, other])
+           )
 
     assert %{"threads" => _} = request(c) |> get("/api/internal/threads") |> json_response(200)
   end
 
-  defp request(c), do: put_req_header(build_conn(), "x-pi-bot-session", c.source)
+  defp assert_rejected(conn, status, target) do
+    for path <- ~w(/api/internal/agents /api/internal/bot-messages /api/internal/threads) do
+      assert %{"error" => _} = conn |> get(path) |> json_response(status)
+    end
+
+    assert %{"error" => _} =
+             conn
+             |> post("/api/internal/bot-messages", %{
+               "bot_ids" => [to_string(target)],
+               "message" => "No work"
+             })
+             |> json_response(status)
+  end
+
+  defp request(c) do
+    build_conn()
+    |> put_req_header("x-pi-bot-session", c.source)
+    |> put_req_header("authorization", "Bearer #{c.token}")
+  end
 end

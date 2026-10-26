@@ -1,6 +1,14 @@
 defmodule WebApp do
   use Boundary,
-    deps: [WebApp.Agents, WebApp.Automations, WebApp.BotMessages, WebApp.Data, WebApp.Sessions],
+    deps: [
+      WebApp.Accounts,
+      WebApp.Agents,
+      WebApp.Automations,
+      WebApp.BotMessages,
+      WebApp.Bridge,
+      WebApp.Data,
+      WebApp.Sessions
+    ],
     exports: []
 
   def prepare do
@@ -18,6 +26,8 @@ defmodule WebApp do
         {DNSCluster, query: Application.get_env(:web_app, :dns_cluster_query) || :ignore},
         {Phoenix.PubSub, name: WebApp.PubSub}
       ] ++
+      WebApp.Accounts.child_specs() ++
+      WebApp.Bridge.child_specs() ++
       WebApp.Data.child_specs() ++
       WebApp.Sessions.child_specs() ++
       WebApp.BotMessages.child_specs() ++ WebApp.Automations.child_specs()

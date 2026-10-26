@@ -3,6 +3,8 @@ defmodule WebAppWeb.AutomationControllerTest do
 
   import WebApp.AutomationFixtures
 
+  setup :authenticate_api
+
   alias WebApp.Automations
   alias WebApp.Automations.Record
 
@@ -61,26 +63,39 @@ defmodule WebAppWeb.AutomationControllerTest do
              "monitor" => true
            } = json_response(conn, 201)["automation"]
 
-    conn = get(build_conn(), "/api/automations")
+    conn = get(WebApp.AccountsFixtures.api_conn(build_conn()), "/api/automations")
     assert [%{"id" => ^id}] = json_response(conn, 200)["automations"]
     assert %Record{id: ^id} = Automations.get(id)
 
-    conn = get(build_conn(), "/api/automations/#{id}")
+    conn = get(WebApp.AccountsFixtures.api_conn(build_conn()), "/api/automations/#{id}")
     assert %{"id" => ^id, "agent_id" => ^bot_id} = json_response(conn, 200)["automation"]
 
-    invalid = put(build_conn(), "/api/automations/#{id}", %{"agent_id" => -1})
+    invalid =
+      put(WebApp.AccountsFixtures.api_conn(build_conn()), "/api/automations/#{id}", %{
+        "agent_id" => -1
+      })
+
     assert %{"errors" => %{"agent_id" => [_error]}} = json_response(invalid, 422)
 
-    detached = put(build_conn(), "/api/automations/#{id}", %{"agent_id" => nil})
+    detached =
+      put(WebApp.AccountsFixtures.api_conn(build_conn()), "/api/automations/#{id}", %{
+        "agent_id" => nil
+      })
+
     assert %{"automation" => %{"agent_id" => nil}} = json_response(detached, 200)
 
-    conn = put(build_conn(), "/api/automations/#{id}", %{attributes | "enabled" => false})
+    conn =
+      put(WebApp.AccountsFixtures.api_conn(build_conn()), "/api/automations/#{id}", %{
+        attributes
+        | "enabled" => false
+      })
+
     assert %{"enabled" => false} = json_response(conn, 200)["automation"]
 
-    conn = delete(build_conn(), "/api/automations/#{id}")
+    conn = delete(WebApp.AccountsFixtures.api_conn(build_conn()), "/api/automations/#{id}")
     assert response(conn, 204)
 
-    conn = get(build_conn(), "/api/automations/#{id}")
+    conn = get(WebApp.AccountsFixtures.api_conn(build_conn()), "/api/automations/#{id}")
     assert %{"error" => "Automation not found"} = json_response(conn, 404)
   end
 end

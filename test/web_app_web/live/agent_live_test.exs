@@ -1,6 +1,8 @@
 defmodule WebAppWeb.AgentLiveTest do
   use WebAppWeb.ConnCase, async: false
 
+  setup :authenticate_administrator
+
   import Phoenix.LiveViewTest
 
   alias WebApp.Sessions.{Agent, Fanout, State, Store}

@@ -49,14 +49,17 @@ const statusSchema = Type.Object(
 
 function connection() {
   const sessionId = process.env.PI_BOT_SESSION_ID;
-  if (!sessionId) {
-    throw new Error("Bot messages require PI_BOT_SESSION_ID from the host. No request sent.");
+  const token = process.env.PI_BOT_BRIDGE_TOKEN;
+  if (!sessionId || !token?.trim()) {
+    throw new Error(
+      "Bot messages require session identity and bridge credentials from the host. No request sent.",
+    );
   }
   const port = process.env.PORT ?? "4000";
   if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
     throw new Error("Bot message API failed (configuration). No request sent.");
   }
-  return { base: new URL(`http://127.0.0.1:${port}`), sessionId };
+  return { base: new URL(`http://127.0.0.1:${port}`), sessionId, token };
 }
 
 async function responseText(response: Response) {
@@ -85,7 +88,7 @@ async function request(
   signal?: AbortSignal,
   options: { body?: string; waitMs?: number } = {},
 ) {
-  const { base, sessionId } = connection();
+  const { base, sessionId, token } = connection();
   const delivery =
     method === "POST"
       ? " Delivery may have occurred; do not resend blindly. Check bot_message_status in a later turn."
@@ -95,6 +98,7 @@ async function request(
       method,
       headers: {
         Accept: "application/json",
+        Authorization: `Bearer ${token}`,
         "X-Pi-Bot-Session": sessionId,
         ...(options.body ? { "Content-Type": "application/json" } : {}),
       },
@@ -112,7 +116,9 @@ async function request(
       );
     }
     // Keep host connection details out of model-visible responses.
-    const text = (await responseText(response)).replaceAll(sessionId, "[redacted]");
+    const text = (await responseText(response))
+      .replaceAll(token, "[redacted]")
+      .replaceAll(sessionId, "[redacted]");
     return { content: [{ type: "text" as const, text }], details: undefined };
   } catch {
     throw new Error(

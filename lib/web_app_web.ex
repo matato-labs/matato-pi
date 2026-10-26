@@ -1,9 +1,11 @@
 defmodule WebAppWeb do
   use Boundary,
     deps: [
+      WebApp.Accounts,
       WebApp.Agents,
       WebApp.Automations,
       WebApp.BotMessages,
+      WebApp.Bridge,
       WebApp.Data,
       WebApp.Sessions,
       WebApp.Settings

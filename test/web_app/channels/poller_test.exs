@@ -44,7 +44,9 @@ defmodule WebApp.Channels.PollerTest do
 
     Req.Test.stub(__MODULE__, fn conn ->
       {:ok, body, conn} = Plug.Conn.read_body(conn)
-      send(owner, {:fetch_offset, Jason.decode!(body)["offset"]})
+      payload = Jason.decode!(body)
+      assert payload["timeout"] == 10
+      send(owner, {:fetch_offset, payload["offset"]})
       Req.Test.json(conn, %{ok: true, result: updates})
     end)
 

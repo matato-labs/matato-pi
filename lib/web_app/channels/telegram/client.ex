@@ -23,7 +23,7 @@ defmodule WebApp.Channels.Telegram.Client do
     do:
       request(c, "getUpdates", %{
         offset: offset,
-        timeout: 0,
+        timeout: 10,
         allowed_updates: [
           "message",
           "edited_message",

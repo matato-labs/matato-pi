@@ -112,7 +112,7 @@ defmodule WebAppWeb.ChannelLiveTest do
     |> form("#channel-connection-form",
       connection: %{
         public_key: String.duplicate("ab", 32),
-        native_actions: "fetch_messages, react",
+        native_actions: "fetch_messages, edit",
         native_role_ids: "300",
         native_member_ids: "123"
       }
@@ -121,7 +121,7 @@ defmodule WebAppWeb.ChannelLiveTest do
 
     config = Channels.status(connection.id).config
     refute Map.has_key?(config, "webhook_secret_ref")
-    assert config["native_actions"] == ["fetch_messages", "react"]
+    assert config["native_actions"] == ["fetch_messages", "edit"]
     assert config["native_role_ids"] == ["300"]
     assert config["native_member_ids"] == ["123"]
     assert config["voice"] == %{"enabled" => false}

@@ -16,6 +16,18 @@ defmodule WebApp.Channels.Telegram.Client do
     end
   end
 
+  def send(c, destination, "reaction_set", %{emoji: emoji, external_message_key: id}) do
+    case request(c, "setMessageReaction", %{
+           chat_id: destination.channel_key,
+           message_id: id,
+           reaction: [%{type: "emoji", emoji: emoji}]
+         }) do
+      {:ok, true} -> {:ok, %{message_key: id}}
+      {:ok, _body} -> {:error, {:uncertain, :invalid_provider_receipt}}
+      error -> error
+    end
+  end
+
   def send(_c, _destination, _operation, _payload),
     do: {:error, {:rejected, :unsupported_operation}}
 

@@ -50,7 +50,6 @@ defmodule WebAppWeb.ChannelController do
     "fetch_messages" => ~w(limit before),
     "list_pins" => [],
     "edit" => ~w(external_message_key text),
-    "react" => ~w(external_message_key emoji),
     "pin" => ~w(external_message_key),
     "unpin" => ~w(external_message_key),
     "delete_message" => ~w(external_message_key),

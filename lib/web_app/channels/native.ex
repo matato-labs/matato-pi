@@ -5,7 +5,7 @@ defmodule WebApp.Channels.Native do
   alias WebApp.Data.Repo
 
   @reads ~w(list_guilds server_info list_channels channel_info list_roles member_info search_members fetch_messages list_pins)
-  @mutations ~w(edit react pin unpin delete_message create_thread add_role remove_role)
+  @mutations ~w(edit pin unpin delete_message create_thread add_role remove_role)
   @roles ~w(add_role remove_role)
   @guild_actions ~w(list_guilds server_info list_roles member_info search_members add_role remove_role)
   @fields %{
@@ -19,7 +19,6 @@ defmodule WebApp.Channels.Native do
     "fetch_messages" => ~w(limit before),
     "list_pins" => [],
     "edit" => ~w(external_message_key text),
-    "react" => ~w(external_message_key emoji),
     "pin" => ~w(external_message_key),
     "unpin" => ~w(external_message_key),
     "delete_message" => ~w(external_message_key),
@@ -316,8 +315,8 @@ defmodule WebApp.Channels.Native do
     end
   end
 
-  defp dispatch(connection, destination, operation, payload) when operation in ["edit", "react"],
-    do: WebApp.Channels.Discord.Client.send(connection, destination, operation, payload)
+  defp dispatch(connection, destination, "edit", payload),
+    do: WebApp.Channels.Discord.Client.send(connection, destination, "edit", payload)
 
   defp dispatch(connection, destination, operation, payload) do
     with {:ok, method, route, options} <- mutation_route(destination, operation, payload),
@@ -431,7 +430,7 @@ defmodule WebApp.Channels.Native do
     do: resource_params?(action, params) and content_params?(action, params)
 
   defp resource_params?(action, params)
-       when action in ~w(edit react pin unpin delete_message create_thread),
+       when action in ~w(edit pin unpin delete_message create_thread),
        do: snowflake?(params["external_message_key"])
 
   defp resource_params?(action, params) when action in @roles,
@@ -441,7 +440,6 @@ defmodule WebApp.Channels.Native do
   defp resource_params?(_action, _params), do: true
 
   defp content_params?("edit", params), do: text?(params["text"], 2000)
-  defp content_params?("react", params), do: text?(params["emoji"], 128)
   defp content_params?("create_thread", params), do: text?(params["name"], 100)
 
   defp content_params?("search_members", params),

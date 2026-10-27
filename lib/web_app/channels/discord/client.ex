@@ -55,9 +55,11 @@ defmodule WebApp.Channels.Discord.Client do
     end
   end
 
-  defp build(route, "react", %{emoji: emoji, external_message_key: id}) when is_binary(emoji) do
+  defp build(route, operation, %{emoji: emoji, external_message_key: id})
+       when operation in ["reaction_add", "reaction_remove"] and is_binary(emoji) do
     if snowflake?(id) and byte_size(emoji) in 1..128 do
-      {:ok, :put, route <> "/#{id}/reactions/" <> URI.encode_www_form(emoji) <> "/@me", []}
+      method = if operation == "reaction_add", do: :put, else: :delete
+      {:ok, method, route <> "/#{id}/reactions/" <> URI.encode_www_form(emoji) <> "/@me", []}
     else
       {:error, {:rejected, :invalid_reaction}}
     end

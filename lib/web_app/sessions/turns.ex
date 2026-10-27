@@ -186,7 +186,8 @@ defmodule WebApp.Sessions.Turns do
   def event(id, %{"type" => "message_end", "message" => %{"role" => "assistant"} = message}),
     do: change(id, %{result: message})
 
-  def event(id, %{"type" => "agent_start"}), do: change(id, %{status: "running"})
+  def event(id, %{"type" => "agent_start"}),
+    do: change(id, %{status: "running", started_at: DateTime.utc_now()})
 
   def event(id, %{"type" => "extension_ui_request", "method" => method})
       when method in ["select", "confirm", "input", "editor"],
@@ -309,6 +310,7 @@ defmodule WebApp.Sessions.Turns do
       "id" => turn.id,
       "session_id" => turn.session_id,
       "status" => turn.status,
+      "started_at" => turn.started_at && DateTime.to_iso8601(turn.started_at),
       "result" => turn.result,
       "error" => turn.error,
       "response" => turn.response,

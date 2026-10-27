@@ -283,6 +283,46 @@ defmodule WebApp.Channels do
     end
   end
 
+  @doc false
+  def persist_reaction(event, phase) do
+    b = Repo.get!(Binding, event.binding_id)
+    c = Repo.get!(Connection, event.connection_id)
+    id = event.payload["external_message_key"]
+
+    if event.payload["kind"] == "message" and nonempty_text?(id) and reaction_route?(c, b, event) do
+      for {operation, emoji} <- reaction_operations(c.provider, phase) do
+        source = %{key: "reaction:#{event.id}:#{phase}:#{operation}", purpose: "lifecycle"}
+
+        Repo.get_by(Delivery, source_key: source.key, binding_id: b.id) ||
+          create_delivery(
+            source,
+            b,
+            c,
+            {operation, %{"emoji" => emoji, "external_message_key" => id}}
+          )
+      end
+    end
+  end
+
+  defp reaction_route?(
+         %{enabled: true, state: "connected", epoch: epoch} = c,
+         %{state: "active", epoch: binding_epoch} = b,
+         %{connection_epoch: epoch, binding_epoch: binding_epoch}
+       ),
+       do:
+         Credentials.matches?(c) and b.scope_key in c.allowed_sender_ids and
+           b.channel_key in c.allowed_destination_ids
+
+  defp reaction_route?(_connection, _binding, _event), do: false
+
+  defp reaction_operations("telegram", phase),
+    do: [{"reaction_set", %{"start" => "👀", "success" => "👍", "failure" => "👎"}[phase]}]
+
+  defp reaction_operations("discord", "start"), do: [{"reaction_add", "👀"}]
+
+  defp reaction_operations("discord", phase),
+    do: [{"reaction_remove", "👀"}, {"reaction_add", if(phase == "success", do: "👍", else: "👎")}]
+
   defp expected_binding_epoch(source, binding) do
     if Map.get(source, :expected_binding_epoch, binding.epoch) == binding.epoch,
       do: :ok,
@@ -295,7 +335,6 @@ defmodule WebApp.Channels do
        when op in [
               "send",
               "edit",
-              "react",
               "upload",
               "pin",
               "unpin",
@@ -326,7 +365,6 @@ defmodule WebApp.Channels do
 
   defp operation_keys("send"), do: ["text"]
   defp operation_keys("edit"), do: ["text", "external_message_key"]
-  defp operation_keys("react"), do: ["emoji", "external_message_key"]
   defp operation_keys("upload"), do: ["artifact", "text"]
 
   defp operation_keys(op)

@@ -70,14 +70,6 @@ const actionSchema = Type.Union([
   ),
   Type.Object(
     {
-      action: Type.Literal("react"),
-      external_message_key: messageId,
-      emoji: Type.String({ minLength: 1, maxLength: 128 }),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
       action: Type.Union([
         Type.Literal("pin"),
         Type.Literal("unpin"),

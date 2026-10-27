@@ -54,7 +54,14 @@ test("scoped tools use exact loopback endpoints and host identity, never a desti
     false,
   );
   assert.equal(Value.Check(channelActionTool.parameters, { action: "send" }), false);
-  assert.equal(Value.Check(channelActionTool.parameters, { action: "react", emoji: "x" }), false);
+  assert.equal(
+    Value.Check(channelActionTool.parameters, {
+      action: "react",
+      external_message_key: "500",
+      emoji: "✅",
+    }),
+    false,
+  );
 });
 
 test("native schema is finite and rejects destination, guild, role and path escape hatches", () => {

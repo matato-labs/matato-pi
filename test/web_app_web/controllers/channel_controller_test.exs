@@ -130,7 +130,7 @@ defmodule WebAppWeb.ChannelControllerTest do
           %{action: "send"},
           %{action: "send", text: 42},
           %{action: "upload", path: "/etc/passwd"},
-          %{action: "react", emoji: "x"},
+          %{action: "react", external_message_key: "500", emoji: "✅"},
           %{action: "delete", external_message_key: "123"},
           %{action: "list_guilds", guild_id: "666"},
           %{action: "fetch_messages", channel_id: "666"},

@@ -9,6 +9,7 @@ defmodule WebApp.Sessions.Turn do
     field(:source_kind, :string)
     field(:input, :map)
     field(:status, :string)
+    field(:started_at, :utc_datetime_usec)
     field(:result, :map)
     field(:response, :map)
     field(:error, :string)

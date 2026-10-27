@@ -29,7 +29,7 @@ Keep normal browser, internal API, artifact and session-control routes private. 
 
 ## Native actions and live voice
 
-The Channels form exposes the Discord interaction public key and `native_actions`, `native_role_ids`, and `native_member_ids`. Native action names include `fetch_messages`, `search_members`, `create_thread`, `edit`, `react`, `pin`, `unpin`, and `delete_message`. Guild/member/role reads are also available when explicitly allowed. `list_guilds` and `list_channels` deliberately reveal only the current bound destination, not the bot's entire installation. Role changes additionally require the target member in the sender allowlist. These are static permissions, not per-action approval gates.
+The Channels form exposes the Discord interaction public key and `native_actions`, `native_role_ids`, and `native_member_ids`. Native action names include `fetch_messages`, `search_members`, `create_thread`, `edit`, `pin`, `unpin`, and `delete_message`. Guild/member/role reads are also available when explicitly allowed. `list_guilds` and `list_channels` deliberately reveal only the current bound destination, not the bot's entire installation. Role changes additionally require the target member in the sender allowlist. These are static permissions, not per-action approval gates.
 
 Live voice requires explicit connection configuration through the Channels facade while disconnected:
 
@@ -66,6 +66,14 @@ The current speech implementation uses OpenAI's fixed HTTPS audio endpoints. Con
 
 Media is private under `$PI_BOT_CONFIG/channelMedia` (the application configuration root, not the automation JSON path). Tests use temporary storage. Conversion requires `ffmpeg` with Opus support and GNU `timeout`. Download/conversion/provider limits are enforced independently; an unavailable service must fail visibly rather than silently discard an attachment.
 
+## Automatic processing reactions
+
+Reactions are host-owned, not model actions: `react` is no longer supported by `channelAction`, and legacy `native_actions` entries do not enable it. On an actual Pi `agent_start` (not queue admission), Discord adds 👀; success removes 👀 then adds 👍, and failure removes 👀 then adds 👎. Telegram replaces its reaction with 👀, then 👍 or 👎. These apply to incoming messages with provider message IDs, not commands, rejected events, or live voice segments.
+
+Completion means the agent turn completed, not that reply delivery succeeded. Cancellation after start uses the failure reaction only while the original route is still authorized. Reset, disconnect, disabled connections, and credential rotation suppress stale effects. Uncertain turns retain their last reaction until a definite outcome is known.
+
+Reaction intents and attempts use the durable outbox independently of reply ordering and native-action permissions. Missing provider permissions, unsupported reactions, rate limits, and network errors do not block processing or replies. Reactions are best-effort with no automatic retry after rejection or ambiguity; a crash during a request can leave 👀 or a missing terminal reaction. Recovery can send a durably recorded but not yet attempted reaction; it never replays an ambiguous attempt. A short turn may finish between worker scans, so its start and terminal reactions can appear together shortly afterward. Requests already in flight cannot be recalled; delayed provider effects can leave stale reaction state. Existing turns without a recorded start are not backfilled.
+
 ## Delivery and recovery
 
 - Provider event identity deduplicates incoming work; cursor progress follows durable storage.
@@ -86,7 +94,7 @@ This implementation is not an exhaustive Hermes-parity release. Remaining work i
 - Bounded persisted Discord missed-message backfill after an expired Gateway resume window.
 - Native command registration, skill/model/agent pickers, richer requester-bound questions and per-binding configuration controls.
 - Telegram native topic creation/restore and album grouping; media-group identity is preserved but albums are not merged.
-- Rich formatting/streaming presentation and complete reaction/edit/delete feedback semantics.
+- Rich formatting/streaming presentation and complete edit/delete feedback semantics.
 - Model-callable artifact upload/read with explicit binding provenance; arbitrary paths are deliberately unavailable.
 - Full concurrent-speaker voice behavior, ambient ducking/verbal acknowledgments and live encryption interoperability acceptance.
 - Configured time-based retention/purge and operator reconciliation of uncertain effects; current artifact quotas fail closed rather than silently deleting retained files.

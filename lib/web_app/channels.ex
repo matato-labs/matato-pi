@@ -131,15 +131,6 @@ defmodule WebApp.Channels do
   defp start_adapter(%{provider: "discord", mode: "gateway"} = c),
     do: start_consumer(c, WebApp.Channels.Discord.Gateway)
 
-  defp start_adapter(%{provider: "telegram", mode: "webhook"} = c) do
-    with ref when is_binary(ref) <- c.config["webhook_secret_ref"],
-         {:ok, _secret} <- WebApp.Settings.fetch_secret(ref) do
-      {:ok, :passive_webhook}
-    else
-      _ -> {:error, :missing_webhook_secret}
-    end
-  end
-
   defp start_adapter(%{provider: "discord", mode: "webhook"} = c) do
     case Base.decode16(c.config["public_key"] || "", case: :mixed) do
       {:ok, key} when byte_size(key) == 32 -> {:ok, :passive_webhook}

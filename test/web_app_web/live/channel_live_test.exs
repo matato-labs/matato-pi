@@ -86,7 +86,7 @@ defmodule WebAppWeb.ChannelLiveTest do
     assert has_element?(view, "#health-#{connection.id}", "disconnected")
   end
 
-  test "provider options save secret references and preserve unrelated configuration", %{
+  test "provider options omit Telegram webhooks and preserve unrelated configuration", %{
     conn: conn
   } do
     {:ok, connection} =
@@ -100,11 +100,17 @@ defmodule WebAppWeb.ChannelLiveTest do
     {:ok, view, _} = live(conn, "/settings/channels")
     view |> element("#edit-#{connection.id}") |> render_click()
     assert has_element?(view, "#connection_id[value='#{connection.id}']")
+    refute has_element?(view, "#connection_webhook_secret_ref")
+
+    assert has_element?(
+             view,
+             "#connection_mode option[value='webhook']",
+             "Discord HTTP interactions"
+           )
 
     view
     |> form("#channel-connection-form",
       connection: %{
-        webhook_secret_ref: "channels.testToken",
         public_key: String.duplicate("ab", 32),
         native_actions: "fetch_messages, react",
         native_role_ids: "300",
@@ -114,7 +120,7 @@ defmodule WebAppWeb.ChannelLiveTest do
     |> render_submit()
 
     config = Channels.status(connection.id).config
-    assert config["webhook_secret_ref"] == "channels.testToken"
+    refute Map.has_key?(config, "webhook_secret_ref")
     assert config["native_actions"] == ["fetch_messages", "react"]
     assert config["native_role_ids"] == ["300"]
     assert config["native_member_ids"] == ["123"]

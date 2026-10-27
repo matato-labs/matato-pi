@@ -1,6 +1,6 @@
 defmodule WebApp.Channels.Telegram.Media do
   @moduledoc """
-  Provider-message attachment projection for Poller/Webhook callers. Use
+  Provider-message attachment projection for Poller callers. Use
   `metadata(message)` and `message["text"] || message["caption"] || ""` separately.
   Only opaque Telegram file IDs and exact message/chat identities are retained;
   no provider URLs, local paths or bot credentials. Largest photo by pixel area,

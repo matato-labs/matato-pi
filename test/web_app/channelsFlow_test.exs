@@ -68,7 +68,7 @@ defmodule WebApp.ChannelsFlowTest do
         "provider" => "telegram",
         "label" => "Integration fixture",
         "secret_ref" => secret,
-        "mode" => "webhook",
+        "mode" => "polling",
         "agent_id" => agent.id,
         "allowed_sender_ids" => ["7"],
         "allowed_destination_ids" => ["-9"]

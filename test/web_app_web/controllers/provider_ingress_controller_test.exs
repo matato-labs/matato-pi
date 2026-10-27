@@ -6,7 +6,7 @@ defmodule WebAppWeb.ProviderIngressControllerTest do
 
   setup do
     label = "providerApi#{System.unique_integer([:positive])}"
-    secret_ref = label <> ".webhook"
+    secret_ref = label <> ".token"
     :ok = Settings.put_secret(%{"key" => secret_ref, "value" => "webhookSecret"})
     {public, private} = :crypto.generate_key(:eddsa, :ed25519)
 
@@ -17,12 +17,11 @@ defmodule WebAppWeb.ProviderIngressControllerTest do
             "provider" => provider,
             "label" => label,
             "secret_ref" => secret_ref,
-            "mode" => "webhook",
+            "mode" => if(provider == "telegram", do: "polling", else: "webhook"),
             "enabled" => true,
             "allowed_sender_ids" => ["42"],
             "allowed_destination_ids" => ["123"],
             "config" => %{
-              "webhook_secret_ref" => secret_ref,
               "public_key" => Base.encode16(public)
             }
           })
@@ -95,36 +94,11 @@ defmodule WebAppWeb.ProviderIngressControllerTest do
            |> json_response(401)
   end
 
-  test "Telegram authenticates secret header before idempotent admission and enforces route actor",
-       c do
-    connection = c["telegram"]
-    path = "/api/providers/#{connection.id}/telegram"
-    # A completed duplicate exercises admission without launching Pi or contacting a provider.
-    Repo.query!(
-      "INSERT INTO channel_events (connection_id, event_key, connection_epoch, binding_epoch, payload, state, inserted_at, updated_at) VALUES (?, 'telegram:7', 1, 1, '{}', 'completed', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-      [connection.id]
-    )
-
-    payload = %{
-      update_id: 7,
-      message: %{message_id: 8, chat: %{id: 123}, from: %{id: 42}, text: "hello"}
-    }
-
-    assert post(c.conn, path, payload) |> json_response(401)
-
+  test "Telegram has no webhook callback route", c do
     assert c.conn
-           |> put_req_header("x-telegram-bot-api-secret-token", "wrong")
-           |> post(path, payload)
-           |> json_response(401)
-
-    authenticated = put_req_header(c.conn, "x-telegram-bot-api-secret-token", "webhookSecret")
-    assert %{"ok" => true} = post(authenticated, path, payload) |> json_response(200)
-
-    assert post(authenticated, path <> "?message[from][id]=42", Map.delete(payload, :message))
-           |> json_response(401)
-
-    denied = put_in(payload, [:message, :from, :id], 99)
-    assert post(authenticated, path, denied) |> json_response(401)
+           |> put_req_header("x-telegram-bot-api-secret-token", "webhookSecret")
+           |> post("/api/providers/#{c["telegram"].id}/telegram", %{update_id: 7})
+           |> response(404)
   end
 
   defp signed(conn, body, private, seconds \\ System.system_time(:second)) do

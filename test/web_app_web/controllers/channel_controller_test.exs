@@ -64,7 +64,7 @@ defmodule WebAppWeb.ChannelControllerTest do
         "provider" => "telegram",
         "label" => c.session,
         "secret_ref" => "private.token",
-        "mode" => "webhook",
+        "mode" => "polling",
         "enabled" => true,
         "allowed_sender_ids" => ["privateActor"],
         "allowed_destination_ids" => ["privateDestination"]

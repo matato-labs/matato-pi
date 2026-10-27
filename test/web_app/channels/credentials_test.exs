@@ -11,8 +11,10 @@ defmodule WebApp.Channels.CredentialsTest do
     Req.Test.set_req_test_to_shared()
 
     Req.Test.stub(__MODULE__, fn conn ->
-      assert String.ends_with?(conn.request_path, "/getMe")
-      Req.Test.json(conn, %{ok: true, result: %{id: 123, is_bot: true}})
+      case Path.basename(conn.request_path) do
+        "getMe" -> Req.Test.json(conn, %{ok: true, result: %{id: 123, is_bot: true}})
+        "getUpdates" -> Req.Test.json(conn, %{ok: true, result: []})
+      end
     end)
 
     on_exit(fn ->
@@ -20,7 +22,7 @@ defmodule WebApp.Channels.CredentialsTest do
       Worker.flush()
       clear()
 
-      for ref <- ["credentials.first", "credentials.alias", "credentials.webhook"],
+      for ref <- ["credentials.first", "credentials.alias"],
           do: WebApp.Settings.delete_secret(ref)
 
       Application.delete_env(:web_app, :telegram_req_options)
@@ -38,7 +40,6 @@ defmodule WebApp.Channels.CredentialsTest do
 
   defp configure(ref, token) do
     :ok = WebApp.Settings.put_secret(%{key: ref, value: token})
-    :ok = WebApp.Settings.put_secret(%{key: "credentials.webhook", value: "webhook-only"})
 
     {:ok, c} =
       Channels.configure_connection(%{
@@ -46,10 +47,9 @@ defmodule WebApp.Channels.CredentialsTest do
         "label" => ref,
         "secret_ref" => ref,
         "enabled" => true,
-        "mode" => "webhook",
+        "mode" => "polling",
         "allowed_sender_ids" => ["7"],
-        "allowed_destination_ids" => ["9"],
-        "config" => %{"webhook_secret_ref" => "credentials.webhook"}
+        "allowed_destination_ids" => ["9"]
       })
 
     c
@@ -61,7 +61,6 @@ defmodule WebApp.Channels.CredentialsTest do
   test "browser string IDs own and terminate the same adapter as integer IDs" do
     connection = configure("credentials.first", "A")
     id = to_string(connection.id)
-    {:ok, _} = Channels.configure_connection(%{"id" => id, "mode" => "polling"})
     owner = self()
 
     Req.Test.stub(__MODULE__, fn conn ->
@@ -209,7 +208,7 @@ defmodule WebApp.Channels.CredentialsTest do
     Worker.run(fn -> Channels.update(e, %{state: "rejected"}) end)
     :ok = WebApp.Settings.put_secret(%{key: c.secret_ref, value: "B"})
 
-    # The stub only permits getMe, so a mutation with either token fails the test.
+    # The stub permits only identity checks and polling, never mutations.
     assert {:error, {:rejected, :secret_unavailable}} = Client.request(c, "sendMessage", %{})
     assert {:error, :forbidden_or_stale} = Channels.receive_event(c.id, c.epoch, event("after"))
     Worker.run(fn -> :ok end)
@@ -238,8 +237,10 @@ defmodule WebApp.Channels.CredentialsTest do
     assert Channels.status(old.id).state == "connected"
 
     Req.Test.stub(__MODULE__, fn conn ->
-      assert conn.request_path == "/botB/sendMessage"
-      Req.Test.json(conn, %{ok: true, result: %{message_id: 1}})
+      case conn.request_path do
+        "/botB/sendMessage" -> Req.Test.json(conn, %{ok: true, result: %{message_id: 1}})
+        "/botB/getUpdates" -> Req.Test.json(conn, %{ok: true, result: []})
+      end
     end)
 
     assert {:ok, %{"message_id" => 1}} = Client.request(current, "sendMessage", %{})
@@ -277,10 +278,14 @@ defmodule WebApp.Channels.CredentialsTest do
     owner = self()
 
     Req.Test.stub(__MODULE__, fn conn ->
-      send(owner, {:identity_waiting, self()})
+      if String.ends_with?(conn.request_path, "/getUpdates") do
+        Req.Test.json(conn, %{ok: true, result: []})
+      else
+        send(owner, {:identity_waiting, self()})
 
-      receive do
-        :release_identity -> Req.Test.json(conn, %{ok: true, result: %{id: 456, is_bot: true}})
+        receive do
+          :release_identity -> Req.Test.json(conn, %{ok: true, result: %{id: 456, is_bot: true}})
+        end
       end
     end)
 
@@ -290,5 +295,8 @@ defmodule WebApp.Channels.CredentialsTest do
     Worker.run(fn -> Channels.update(e, %{state: "rejected"}) end)
     send(identity_pid, :release_identity)
     assert :ok = Task.await(task)
+    [{adapter, _}] = Registry.lookup(WebApp.Channels.AdapterRegistry, second.id)
+    [{_, poller, _, _}] = Supervisor.which_children(adapter)
+    _ = :sys.get_state(poller)
   end
 end

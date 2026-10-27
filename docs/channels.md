@@ -15,7 +15,7 @@ An accepted external message can invoke Pi tools with the host's filesystem and 
 
 ## Transports and ingress
 
-Telegram polling needs outbound HTTPS only. Webhook mode is passive: configure the provider registration separately, expose only the exact callback route, and store the header secret as another Settings secret. Set the connection's `config.webhook_secret_ref` to its name.
+Telegram uses long polling only and needs outbound HTTPS, with no inbound callback route or header secret. If the bot previously used a webhook, remove that registration with Telegram's `deleteWebhook` API before connecting; Telegram does not allow `getUpdates` while a webhook is registered. Existing webhook connections must be disconnected and changed to polling; they are not resumed automatically.
 
 Discord Gateway uses a pinned Nostrum revision with per-bot supervision. Enable the Message Content intent in the developer portal. Text permissions include View Channel, Send Messages and Read Message History; attachments, reactions and thread actions need their corresponding permissions. Do not grant Administrator merely to make an action work.
 
@@ -23,14 +23,13 @@ Discord HTTP interactions use the connection's `config.public_key`, a hexadecima
 
 Callback routes:
 
-- `POST /api/providers/:connection_id/telegram`
 - `POST /api/providers/:connection_id/discord`
 
 Keep normal browser, internal API, artifact and session-control routes private. Do not expose the entire `/api` namespace to make callbacks reachable. Browser CSRF protection remains enabled.
 
 ## Native actions and live voice
 
-The Channels form exposes webhook authentication and `native_actions`, `native_role_ids`, and `native_member_ids`. Native action names include `fetch_messages`, `search_members`, `create_thread`, `edit`, `react`, `pin`, `unpin`, and `delete_message`. Guild/member/role reads are also available when explicitly allowed. `list_guilds` and `list_channels` deliberately reveal only the current bound destination, not the bot's entire installation. Role changes additionally require the target member in the sender allowlist. These are static permissions, not per-action approval gates.
+The Channels form exposes the Discord interaction public key and `native_actions`, `native_role_ids`, and `native_member_ids`. Native action names include `fetch_messages`, `search_members`, `create_thread`, `edit`, `react`, `pin`, `unpin`, and `delete_message`. Guild/member/role reads are also available when explicitly allowed. `list_guilds` and `list_channels` deliberately reveal only the current bound destination, not the bot's entire installation. Role changes additionally require the target member in the sender allowlist. These are static permissions, not per-action approval gates.
 
 Live voice requires explicit connection configuration through the Channels facade while disconnected:
 

@@ -12,11 +12,15 @@ defmodule WebApp.ChannelsTest do
     Application.put_env(:web_app, :channels_runtime, WebApp.ChannelsRuntime)
     Application.put_env(:web_app, :telegram_req_options, plug: {Req.Test, __MODULE__})
 
+    Req.Test.set_req_test_to_shared()
+
     Req.Test.stub(__MODULE__, fn conn ->
       result =
-        if String.ends_with?(conn.request_path, "/getMe"),
-          do: %{id: 123, is_bot: true},
-          else: %{message_id: 42}
+        case Path.basename(conn.request_path) do
+          "getMe" -> %{id: 123, is_bot: true}
+          "getUpdates" -> []
+          _ -> %{message_id: 42}
+        end
 
       Req.Test.json(conn, %{ok: true, result: result})
     end)
@@ -25,6 +29,8 @@ defmodule WebApp.ChannelsTest do
     :ok = WebApp.Settings.put_secret(%{"key" => "channels.test", "value" => "123:private"})
 
     on_exit(fn ->
+      for c <- Channels.list_connections(), do: Channels.disconnect(c.id)
+      Worker.flush()
       Application.delete_env(:web_app, :channels_runtime)
       Application.delete_env(:web_app, :telegram_req_options)
       clear()
@@ -226,21 +232,33 @@ defmodule WebApp.ChannelsTest do
            |> Enum.map(& &1.attempts) == [1, 0, 0]
   end
 
-  test "passive webhooks require configured authentication but do not register with providers" do
+  test "Telegram rejects non-polling transports on create and update" do
     c = connection()
 
-    {:ok, _c} =
-      Channels.configure_connection(%{
-        "id" => c.id,
-        "enabled" => true,
-        "mode" => "webhook",
-        "config" => %{"webhook_secret_ref" => "channels.test"}
-      })
+    for mode <- ["webhook", "gateway"] do
+      attrs = %{
+        "provider" => "telegram",
+        "label" => "Unsupported transport",
+        "secret_ref" => "channels.test",
+        "mode" => mode
+      }
 
-    assert :ok = Channels.connect(c.id)
-    assert Channels.status(c.id).state == "connected"
-    assert :ok = Channels.disconnect(c.id)
-    assert Channels.status(c.id).epoch > c.epoch
+      assert {:error, changeset} = Channels.configure_connection(attrs)
+      assert changeset.errors[:mode]
+      assert {:error, changeset} = Channels.configure_connection(%{"id" => c.id, "mode" => mode})
+      assert changeset.errors[:mode]
+    end
+
+    assert Channels.status(c.id).mode == "polling"
+  end
+
+  test "legacy Telegram webhook connections cannot resume" do
+    c = online()
+    {:ok, c} = Worker.run(fn -> Channels.update(c, %{mode: "webhook"}) end)
+
+    assert {:error, :connection_blocked} = Channels.resume_connection(c)
+    assert Channels.status(c.id).state == "blocked"
+    assert Registry.lookup(WebApp.Channels.AdapterRegistry, c.id) == []
   end
 
   test "polling admits updates before advancing its durable cursor" do
@@ -327,13 +345,6 @@ defmodule WebApp.ChannelsTest do
     assert :ok = Channels.disconnect(c.id)
     assert Repo.get!(Binding, b.id).session_id == b.session_id
     assert Repo.get!(Binding, b.id).state == "retired"
-
-    {:ok, _} =
-      Channels.configure_connection(%{
-        "id" => c.id,
-        "mode" => "webhook",
-        "config" => %{"webhook_secret_ref" => "channels.test"}
-      })
 
     assert :ok = Channels.connect(c.id)
 

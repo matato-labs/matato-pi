@@ -114,12 +114,12 @@ defmodule WebApp.Channels.Discord.ClientTest do
         else: Application.delete_env(:web_app, :channel_media_root)
     end)
 
-    {:ok, artifact} = WebApp.Channels.Media.admit("OggSfixture")
+    {:ok, artifact} = WebApp.Channels.Media.admit("GIF89a-fixture")
 
     Req.Test.expect(__MODULE__, fn conn ->
       {:ok, body, conn} = Plug.Conn.read_body(conn)
-      assert body =~ "OggSfixture"
-      assert body =~ artifact.id <> ".ogg"
+      assert body =~ "GIF89a-fixture"
+      assert body =~ artifact.id <> ".gif"
       assert body =~ "files[0]"
       refute body =~ "../../evil"
       Req.Test.json(conn, %{id: "999"})
@@ -128,7 +128,7 @@ defmodule WebApp.Channels.Discord.ClientTest do
     assert {:ok, %{message_key: "999"}} =
              Client.send(connection, %{channel_key: "111"}, "upload", %{
                artifact: Map.put(artifact, :filename, "../../evil"),
-               text: "voice note"
+               text: "animation"
              })
 
     Req.Test.verify!(__MODULE__)

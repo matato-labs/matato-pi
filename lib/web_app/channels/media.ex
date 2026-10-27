@@ -1,10 +1,11 @@
 defmodule WebApp.Channels.Media do
   @moduledoc """
-  Private, bounded artifacts. Callers pass opaque artifact IDs, never filesystem paths.
+  Private, bounded artifacts. Callers supply opaque artifact IDs, never filesystem paths.
+  `local_path/1` resolves an admitted artifact for Pi's local file tools.
   `download/2` accepts provider-originated Discord attachment URLs only. Telegram
   file downloads must use `download_telegram/2` with a server-fetched file_path.
   Files are retained until `delete/1`; retained storage is capped at 100 MB/1000 files.
-  Conversions are serialized and use at most one additional 10 MB scratch file.
+  Audio files are unsupported and rejected before storage.
   """
   @max_bytes 10_000_000
   @max_store 100_000_000
@@ -30,6 +31,16 @@ defmodule WebApp.Channels.Media do
   def admit_owned(<<>>, _register), do: {:error, :empty_artifact}
 
   def admit_owned(data, register) when is_binary(data) and byte_size(data) <= @max_bytes do
+    with {type, _extension} <- mime(data), false <- String.starts_with?(type, "audio/") do
+      store_bounded(data, register)
+    else
+      true -> {:error, :audio_not_supported}
+    end
+  end
+
+  def admit_owned(_, _register), do: {:error, :media_too_large}
+
+  defp store_bounded(data, register) do
     :global.trans({__MODULE__, self()}, fn ->
       with :ok <- prepare_root(),
            {:ok, used} <- usage(),
@@ -41,8 +52,6 @@ defmodule WebApp.Channels.Media do
       end
     end)
   end
-
-  def admit_owned(_, _register), do: {:error, :media_too_large}
 
   defp store(data, register) do
     id = Base.url_encode64(:crypto.strong_rand_bytes(24), padding: false)
@@ -70,6 +79,10 @@ defmodule WebApp.Channels.Media do
     else
       _ -> {:error, :invalid_artifact}
     end
+  end
+
+  def local_path(artifact) do
+    with {:ok, _data, info} <- read(artifact), do: {:ok, Path.expand(path(info.id))}
   end
 
   def delete(%{id: id}), do: delete(id)
@@ -134,91 +147,6 @@ defmodule WebApp.Channels.Media do
     end
   end
 
-  @doc "Converts an admitted audio artifact to bounded Ogg/Opus using ffmpeg, never a shell."
-  def to_voice_note(artifact) do
-    :global.trans({{__MODULE__, :conversion}, self()}, fn -> convert(artifact) end)
-  end
-
-  defp convert(artifact) do
-    with {:ok, _data, %{content_type: "audio/" <> _} = source} <- read(artifact),
-         executable when is_binary(executable) <- System.find_executable("ffmpeg"),
-         timeout when is_binary(timeout) <- System.find_executable("timeout") do
-      output = path(Base.url_encode64(:crypto.strong_rand_bytes(24), padding: false))
-
-      args = [
-        "-nostdin",
-        "-v",
-        "error",
-        "-protocol_whitelist",
-        "file",
-        "-format_whitelist",
-        "ogg,wav,mp3",
-        "-i",
-        path(source.id),
-        "-vn",
-        "-t",
-        "120",
-        "-fs",
-        Integer.to_string(@max_bytes),
-        "-c:a",
-        "libopus",
-        "-f",
-        "ogg",
-        output
-      ]
-
-      try do
-        with :ok <- run(timeout, ["--kill-after=2s", "30s", executable | args]),
-             {:ok, data} <- File.read(output) do
-          admit(data)
-        end
-      after
-        File.rm(output)
-      end
-    else
-      nil -> {:error, :conversion_tools_unavailable}
-      _ -> {:error, :unsupported_audio}
-    end
-  end
-
-  defp run(executable, args) do
-    port =
-      Port.open({:spawn_executable, executable}, [
-        :binary,
-        :exit_status,
-        :stderr_to_stdout,
-        args: args
-      ])
-
-    timer = Process.send_after(self(), {:media_timeout, port}, 35_000)
-
-    try do
-      await(port)
-    after
-      Process.cancel_timer(timer)
-    end
-  end
-
-  defp await(port) do
-    receive do
-      {^port, {:data, _}} ->
-        await(port)
-
-      {^port, {:exit_status, 0}} ->
-        :ok
-
-      {^port, {:exit_status, code}} when code in [124, 137] ->
-        {:error, :conversion_timeout}
-
-      {^port, {:exit_status, _}} ->
-        {:error, :conversion_failed}
-
-      {:media_timeout, ^port} ->
-        Port.close(port)
-        {:error, :conversion_timeout}
-    end
-  end
-
   defp root,
     do:
       Application.get_env(
@@ -272,5 +200,10 @@ defmodule WebApp.Channels.Media do
   defp mime(<<"RIFF", _::binary-size(4), "WAVE", _::binary>>), do: {"audio/wav", ".wav"}
   defp mime(<<"OggS", _::binary>>), do: {"audio/ogg", ".ogg"}
   defp mime(<<"ID3", _::binary>>), do: {"audio/mpeg", ".mp3"}
+  defp mime(<<255, header, _::binary>>) when header >= 224, do: {"audio/mpeg", ".mp3"}
+  defp mime(<<"fLaC", _::binary>>), do: {"audio/flac", ".flac"}
+  defp mime(<<"#!AMR", _::binary>>), do: {"audio/amr", ".amr"}
+  defp mime(<<_::binary-size(4), "ftypM4A", _::binary>>), do: {"audio/mp4", ".m4a"}
+  defp mime(<<"FORM", _::binary-size(4), "AIFF", _::binary>>), do: {"audio/aiff", ".aiff"}
   defp mime(_), do: {"application/octet-stream", ".bin"}
 end

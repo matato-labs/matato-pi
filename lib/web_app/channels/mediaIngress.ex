@@ -4,13 +4,14 @@ defmodule WebApp.Channels.MediaIngress do
   Invoke AFTER authenticated provider normalization and epoch admission. Event keys
   may be atoms or persisted JSON strings. Discord attachment identities must match
   the event and CDN path. No arbitrary URLs/paths or model-provided artifacts.
-  Maximum four attachments/10MB total, 5MB per image. Audio uses configured STT;
-  documents remain private bounded opaque artifact references, never Pi audio RPC.
-  Documents use Media retention/quota and require explicit deletion by the caller.
+  Maximum four attachments/10MB total, 5MB per inline image. GIFs, documents,
+  and other files remain private with absolute local paths passed to Pi.
+  Audio attachments are rejected. No attachment is automatically executed. Retained files use
+  Media retention/quota and require explicit deletion by the caller.
   Telegram IDs come from Telegram.Media.metadata/1 and are resolved via getFile;
   only its server-returned bounded relative file_path may be downloaded.
   """
-  alias WebApp.Channels.{Media, Voice}
+  alias WebApp.Channels.Media
 
   def prepare(connection, event) do
     case prepare_owned(connection, event, fn _id -> :ok end) do
@@ -48,6 +49,7 @@ defmodule WebApp.Channels.MediaIngress do
   defp prepare_item(connection, event, item, state) do
     result =
       with :ok <- identity(connection, event, item),
+           :ok <- supported_media(item),
            {:ok, artifact} <- download(connection, item) do
         consume(artifact, state)
       end
@@ -101,6 +103,15 @@ defmodule WebApp.Channels.MediaIngress do
 
   defp identity(_, _, _), do: {:error, :unsupported_media_provider}
 
+  defp supported_media(item) do
+    audio? =
+      field(item, :kind) in ["audio", "voice"] or
+        String.starts_with?(field(item, :content_type) || "", "audio/") or
+        String.downcase(Path.extname(field(item, :filename) || "")) in ~w(.mp3 .wav .ogg .oga .opus .flac .aac .m4a .aiff .aif .amr .wma)
+
+    if audio?, do: {:error, :audio_not_supported}, else: :ok
+  end
+
   defp download(%{provider: "discord"}, item), do: Media.download(:discord, field(item, :url))
 
   defp download(%{provider: "telegram"} = connection, item) do
@@ -145,26 +156,19 @@ defmodule WebApp.Channels.MediaIngress do
   end
 
   defp prepare_artifact(_artifact, {data, %{content_type: mime, size: size}}, state)
-       when mime in ["image/png", "image/jpeg", "image/gif", "image/webp"] and size <= 5_000_000 do
+       when mime in ["image/png", "image/jpeg", "image/webp"] and size <= 5_000_000 do
     image = %{"type" => "image", "data" => Base.encode64(data), "mimeType" => mime}
     input = Map.update(state.input, "images", [image], &(&1 ++ [image]))
     {:ok, %{state | input: input}, :delete}
   end
 
-  defp prepare_artifact(artifact, {_data, %{content_type: "audio/" <> _}}, state) do
-    with {:ok, text} <- Voice.transcribe(artifact), true <- byte_size(text) <= 16_000 do
-      {:ok, append(state, "[Audio transcript]\n" <> text), :delete}
-    else
-      false -> {:error, :transcript_too_large}
-      error -> error
-    end
-  end
-
   defp prepare_artifact(artifact, {_data, info}, state) do
-    text =
-      "[Private attachment artifact: #{artifact.id}; #{info.content_type}; #{info.size} bytes]"
+    with {:ok, path} <- Media.local_path(artifact) do
+      text =
+        "[Private attachment path: #{Jason.encode!(path)}; #{info.content_type}; #{info.size} bytes]"
 
-    {:ok, append(state, text), :retain}
+      {:ok, append(state, text), :retain}
+    end
   end
 
   defp append(state, text),

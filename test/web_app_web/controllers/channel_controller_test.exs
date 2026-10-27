@@ -95,8 +95,7 @@ defmodule WebAppWeb.ChannelControllerTest do
 
     response = request(c) |> get("/api/internal/channel-status") |> json_response(200)
     assert response["actions"] == ["status", "send"]
-    assert Enum.sort(Map.keys(response)) == ["actions", "binding_id", "epoch", "state", "voice"]
-    assert is_nil(response["voice"])
+    assert Enum.sort(Map.keys(response)) == ["actions", "binding_id", "epoch", "state"]
 
     Repo.query!(
       "INSERT INTO channel_deliveries (connection_id, binding_id, source_key, purpose, connection_epoch, binding_epoch, destination, state, inserted_at, updated_at) VALUES (?, ?, 'apiReceipt', 'action', 1, 1, '{\"channel_key\":\"privateDestination\"}', 'completed', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
@@ -129,6 +128,11 @@ defmodule WebAppWeb.ChannelControllerTest do
           %{action: "send", text: "hello", destination: "elsewhere"},
           %{action: "send"},
           %{action: "send", text: 42},
+          %{action: "voice_join"},
+          %{action: "voice_listen"},
+          %{action: "voice_speak", text: "hello"},
+          %{action: "voice_interrupt"},
+          %{action: "voice_leave"},
           %{action: "upload", path: "/etc/passwd"},
           %{action: "react", emoji: "x"},
           %{action: "delete", external_message_key: "123"},

@@ -38,6 +38,8 @@ defmodule WebApp.Channels.Telegram.Media do
         %{
           "file_id" => id,
           "kind" => kind,
+          "content_type" => field(item, :mime_type),
+          "filename" => field(item, :file_name),
           "channel_id" => stringify(field(field(message, :chat) || %{}, :id)),
           "message_id" => stringify(field(message, :message_id))
         }

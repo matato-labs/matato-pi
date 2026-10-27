@@ -9,18 +9,16 @@ defmodule WebApp.Channels.MediaIngressTest do
     values = [
       channel_media_root: root,
       media_req_options: [plug: {Req.Test, __MODULE__}],
-      voice_req_options: [plug: {Req.Test, __MODULE__}],
       telegram_req_options: [plug: {Req.Test, __MODULE__}]
     ]
 
     previous = Map.new(values, fn {key, _} -> {key, Application.get_env(:web_app, key)} end)
     for {key, value} <- values, do: Application.put_env(:web_app, key, value)
-    old_stt = Application.get_env(:web_app, :channel_stt)
 
     on_exit(fn ->
       File.rm_rf(root)
 
-      for {key, value} <- Map.put(previous, :channel_stt, old_stt) do
+      for {key, value} <- previous do
         if value,
           do: Application.put_env(:web_app, key, value),
           else: Application.delete_env(:web_app, key)
@@ -69,6 +67,27 @@ defmodule WebApp.Channels.MediaIngressTest do
     Req.Test.verify!(__MODULE__)
   end
 
+  test "JPEG and WebP go inline while larger images remain available by path", %{
+    media_connection: c
+  } do
+    for {data, mime} <- [
+          {<<255, 216, 255, "jpeg">>, "image/jpeg"},
+          {<<"RIFF", 0, 0, 0, 0, "WEBPfixture">>, "image/webp"}
+        ] do
+      Req.Test.expect(__MODULE__, fn conn -> Plug.Conn.send_resp(conn, 200, data) end)
+      assert {:ok, %{"images" => [image]}} = MediaIngress.prepare(c, event())
+      assert image == %{"type" => "image", "data" => Base.encode64(data), "mimeType" => mime}
+      assert File.ls!(Application.fetch_env!(:web_app, :channel_media_root)) == []
+    end
+
+    large = <<137, "PNG\r\n", 26, 10>> <> :binary.copy("x", 5_000_000)
+    Req.Test.expect(__MODULE__, fn conn -> Plug.Conn.send_resp(conn, 200, large) end)
+    assert {:ok, %{"message" => message} = input} = MediaIngress.prepare(c, event())
+    assert Map.keys(input) == ["message"]
+    assert File.read!(attachment_path(message)) == large
+    Req.Test.verify!(__MODULE__)
+  end
+
   test "foreign attachment path, actor or metadata cannot cause downloads", %{media_connection: c} do
     event = event()
     assert {:error, :media_policy_rejected} = MediaIngress.prepare(c, %{event | actor_key: "999"})
@@ -88,31 +107,24 @@ defmodule WebApp.Channels.MediaIngressTest do
     assert {:error, :media_policy_rejected} = MediaIngress.prepare(c, forged)
   end
 
-  test "audio is transcribed, not sent as invented Pi audio data", %{
-    connection: connection,
+  test "audio metadata rejects before download and disguised audio bytes are never stored", %{
     media_connection: c
   } do
-    Application.put_env(:web_app, :channel_stt, %{
-      provider: "openai",
-      model: "explicit",
-      secret_ref: connection.secret_ref
-    })
+    event = event()
+    [item] = event.metadata.attachments
+
+    for metadata <- [%{content_type: "audio/mp4"}, %{filename: "recording.M4A"}] do
+      audio = %{event | metadata: %{attachments: [Map.merge(item, metadata)]}}
+      assert {:error, :audio_not_supported} = MediaIngress.prepare(c, audio)
+    end
 
     Req.Test.expect(__MODULE__, fn conn -> Plug.Conn.send_resp(conn, 200, "OggSvoice") end)
-
-    Req.Test.expect(__MODULE__, fn conn ->
-      assert conn.host == "api.openai.com"
-      Req.Test.json(conn, %{text: "spoken words"})
-    end)
-
-    assert {:ok, %{"message" => "caption\n[Audio transcript]\nspoken words"} = input} =
-             MediaIngress.prepare(c, event())
-
-    refute Map.has_key?(input, "audio")
+    assert {:error, :audio_not_supported} = MediaIngress.prepare(c, event)
+    assert {:error, :enoent} = File.ls(Application.fetch_env!(:web_app, :channel_media_root))
     Req.Test.verify!(__MODULE__)
   end
 
-  test "Telegram getFile resolves provider IDs before private download and STT", %{
+  test "Telegram getFile resolves provider IDs before giving Pi a local document path", %{
     connection: connection
   } do
     c =
@@ -126,7 +138,7 @@ defmodule WebApp.Channels.MediaIngressTest do
       WebApp.Channels.Telegram.Media.metadata(%{
         "chat" => %{"id" => 20},
         "message_id" => 30,
-        "voice" => %{"file_id" => "opaqueVoice"}
+        "document" => %{"file_id" => "opaqueDoc"}
       })
 
     event = %{
@@ -137,34 +149,62 @@ defmodule WebApp.Channels.MediaIngressTest do
       "text" => "caption"
     }
 
-    Application.put_env(:web_app, :channel_stt, %{
-      provider: "openai",
-      model: "explicit",
-      secret_ref: connection.secret_ref
-    })
-
     Req.Test.expect(__MODULE__, fn conn ->
       assert String.ends_with?(conn.request_path, "/getFile")
       {:ok, body, conn} = Plug.Conn.read_body(conn)
-      assert Jason.decode!(body) == %{"file_id" => "opaqueVoice"}
+      assert Jason.decode!(body) == %{"file_id" => "opaqueDoc"}
 
       Req.Test.json(conn, %{
         ok: true,
-        result: %{file_id: "opaqueVoice", file_path: "voice/server.ogg", file_size: 10}
+        result: %{file_id: "opaqueDoc", file_path: "docs/server.pdf", file_size: 10}
       })
     end)
 
     Req.Test.expect(__MODULE__, fn conn ->
-      assert String.ends_with?(conn.request_path, "/voice/server.ogg")
-      Plug.Conn.send_resp(conn, 200, "OggSvoice")
+      assert String.ends_with?(conn.request_path, "/docs/server.pdf")
+      Plug.Conn.send_resp(conn, 200, "%PDF-document")
     end)
 
-    Req.Test.expect(__MODULE__, fn conn -> Req.Test.json(conn, %{text: "telegram speech"}) end)
-
-    assert {:ok, %{"message" => "caption\n[Audio transcript]\ntelegram speech"}} =
-             MediaIngress.prepare(c, event)
+    assert {:ok, %{"message" => message}} = MediaIngress.prepare(c, event)
+    assert String.starts_with?(message, "caption\n")
+    assert File.read!(attachment_path(message)) == "%PDF-document"
 
     Req.Test.verify!(__MODULE__)
+  end
+
+  test "Telegram voice, audio and audio documents reject before getFile", %{
+    connection: connection
+  } do
+    c =
+      Map.merge(connection, %{
+        provider: "telegram",
+        allowed_sender_ids: ["42"],
+        allowed_destination_ids: ["20"]
+      })
+
+    for {kind, item} <- [
+          {"voice", %{"file_id" => "voice"}},
+          {"audio", %{"file_id" => "audio"}},
+          {"document", %{"file_id" => "doc", "mime_type" => "audio/flac"}},
+          {"document", %{"file_id" => "doc", "file_name" => "recording.mp3"}}
+        ] do
+      metadata =
+        WebApp.Channels.Telegram.Media.metadata(%{
+          "chat" => %{"id" => 20},
+          "message_id" => 30,
+          kind => item
+        })
+
+      event = %{
+        "metadata" => metadata,
+        "actor_key" => "42",
+        "channel_key" => "20",
+        "external_message_key" => "30",
+        "text" => ""
+      }
+
+      assert {:error, :audio_not_supported} = MediaIngress.prepare(c, event)
+    end
   end
 
   test "Telegram foreign identity, unsafe server paths and oversized files fail closed", %{
@@ -222,15 +262,31 @@ defmodule WebApp.Channels.MediaIngressTest do
     Req.Test.verify!(__MODULE__)
   end
 
-  test "documents become bounded private artifact references; plain text requires no download", %{
+  test "GIFs and documents have readable absolute paths; plain text needs no download", %{
     media_connection: c
   } do
-    Req.Test.expect(__MODULE__, fn conn -> Plug.Conn.send_resp(conn, 200, "%PDF-document") end)
-    assert {:ok, %{"message" => message}} = MediaIngress.prepare(c, event())
-    assert [_, id] = Regex.run(~r/Private attachment artifact: ([A-Za-z0-9_-]+);/, message)
-    assert {:ok, "%PDF-document", _} = Media.read(id)
-    assert :ok = Media.delete(id)
+    for data <- [
+          "GIF89a-animation",
+          "%PDF-document",
+          <<80, 75, 3, 4, "word-document">>,
+          "text file"
+        ] do
+      Req.Test.expect(__MODULE__, fn conn -> Plug.Conn.send_resp(conn, 200, data) end)
+      assert {:ok, %{"message" => message} = input} = MediaIngress.prepare(c, event())
+      path = attachment_path(message)
+      assert Path.type(path) == :absolute
+      assert File.read!(path) == data
+      assert Map.keys(input) == ["message"]
+      assert Path.dirname(path) == Application.fetch_env!(:web_app, :channel_media_root)
+      assert :ok = Media.delete(Path.basename(path))
+    end
+
     assert {:ok, %{"message" => "caption"}} = MediaIngress.prepare(c, %{event() | metadata: %{}})
     Req.Test.verify!(__MODULE__)
+  end
+
+  defp attachment_path(message) do
+    assert [_, encoded] = Regex.run(~r/Private attachment path: ("[^"\n]+");/, message)
+    Jason.decode!(encoded)
   end
 end

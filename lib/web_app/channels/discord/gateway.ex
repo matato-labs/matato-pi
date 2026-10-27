@@ -27,7 +27,6 @@ defmodule WebApp.Channels.Discord.Gateway do
       wrapped_token: wrapped_token,
       intents: [
         :guilds,
-        :guild_voice_states,
         :guild_messages,
         :direct_messages,
         :guild_message_reactions,
@@ -41,14 +40,8 @@ defmodule WebApp.Channels.Discord.Gateway do
       log_dispatch_events: false
     }
 
-    voice =
-      {DynamicSupervisor,
-       name: WebApp.Channels.Discord.LiveVoice.supervisor_name(connection),
-       strategy: :one_for_one,
-       max_children: 4}
-
     Supervisor.init(
-      [{WebApp.Channels.Discord.Interactions, connection}, {Nostrum.Bot, options}, voice],
+      [{WebApp.Channels.Discord.Interactions, connection}, {Nostrum.Bot, options}],
       strategy: :rest_for_one
     )
   end
@@ -61,12 +54,7 @@ defmodule WebApp.Channels.Discord.Gateway do
       required_permissions: [:view_channel, :send_messages, :read_message_history],
       optional_permissions: [:attach_files, :add_reactions, :send_messages_in_threads],
       notes:
-        "Enable Message Content intent in the Discord developer portal; channel/thread overrides can deny access. 401 means invalid token; 403 means missing access or permissions.",
-      live_voice: %{
-        implemented: true,
-        live_verified: false,
-        activation: :explicit_policy_and_actions
-      }
+        "Enable Message Content intent in the Discord developer portal; channel/thread overrides can deny access. 401 means invalid token; 403 means missing access or permissions."
     }
   end
 end

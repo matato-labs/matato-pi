@@ -185,7 +185,7 @@ defmodule WebApp.Channels do
            event.actor_key in c.allowed_sender_ids and
              event.channel_key in c.allowed_destination_ids,
          true <-
-           event.kind in ["message", "interaction", "reaction", "edit", "delete", "voice_segment"] do
+           event.kind in ["message", "interaction", "reaction", "edit", "delete"] do
       Repo.transaction(fn -> insert_event(c, event) end)
     else
       _ -> {:error, :forbidden_or_stale}
@@ -411,10 +411,8 @@ defmodule WebApp.Channels do
          true <- agent_id == context.agent_id,
          true <-
            b.scope_key in c.allowed_sender_ids and b.channel_key in c.allowed_destination_ids do
-      voice_actions = WebApp.Channels.VoiceActions.capabilities(c, b)
-      actions = ["status", "send"] ++ WebApp.Channels.Native.capabilities(c, b) ++ voice_actions
-      voice = if voice_actions != [], do: WebApp.Channels.Discord.LiveVoice.status(c)
-      {:ok, %{binding_id: b.id, epoch: b.epoch, state: b.state, actions: actions, voice: voice}}
+      actions = ["status", "send"] ++ WebApp.Channels.Native.capabilities(c, b)
+      {:ok, %{binding_id: b.id, epoch: b.epoch, state: b.state, actions: actions}}
     else
       nil -> {:error, :unbound_session}
       {:error, _} = error -> error
@@ -424,9 +422,6 @@ defmodule WebApp.Channels do
 
   def perform_action(context, %{"action" => "send", "text" => _text} = action),
     do: Worker.run(fn -> perform_send(context, action) end)
-
-  def perform_action(context, %{"action" => "voice_" <> _} = action),
-    do: WebApp.Channels.VoiceActions.perform(context, action)
 
   def perform_action(context, action), do: WebApp.Channels.Native.perform(context, action)
 

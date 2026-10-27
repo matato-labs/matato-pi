@@ -13,21 +13,6 @@ const messageId = Type.String({ pattern: "^[0-9]{1,20}$" });
 const limit = Type.Optional(Type.Integer({ minimum: 1, maximum: 50 }));
 const actionSchema = Type.Union([
   Type.Object(
-    {
-      action: Type.Union([
-        Type.Literal("voice_join"),
-        Type.Literal("voice_listen"),
-        Type.Literal("voice_interrupt"),
-        Type.Literal("voice_leave"),
-      ]),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    { action: Type.Literal("voice_speak"), text: Type.String({ minLength: 1, maxLength: 4000 }) },
-    { additionalProperties: false },
-  ),
-  Type.Object(
     { action: Type.Literal("send"), text: Type.String({ minLength: 1, maxLength: 4000 }) },
     { additionalProperties: false },
   ),
@@ -195,7 +180,7 @@ export const channelActionTool = {
   name: "channelAction",
   label: "Channel action",
   description:
-    "Native platform actions only in this session's exact host-derived binding. Check channelStatus for configured action names first. list_guilds and list_channels return only the bound guild/channel; members and roles are policy-scoped. REST mutations require configured permission and return admission receipts, not proof of delivery. Voice controls require an explicitly configured call and participant policy; join/listen only when requested. They return process-lifetime state, not verified audio delivery, and are never replayed automatically. Upload is unavailable. Never supply a destination, guild, token, URL or filesystem path. No automatic retries; inspect status after ambiguity.",
+    "Native platform actions only in this session's exact host-derived binding. Check channelStatus for configured action names first. list_guilds and list_channels return only the bound guild/channel; members and roles are policy-scoped. REST mutations require configured permission and return admission receipts, not proof of delivery. Upload is unavailable. Never supply a destination, guild, token, URL or filesystem path. No automatic retries; inspect status after ambiguity.",
   parameters: actionSchema,
   execute: async (id, params, signal?: AbortSignal) => {
     if (!id || id.length > 200) throw new Error("Invalid host tool-call ID. No request sent.");

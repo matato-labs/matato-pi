@@ -8,16 +8,6 @@ defmodule WebApp.Channels.Discord.Consumer do
   def handle_event({:INTERACTION_CREATE, payload, %{bot_options: options}}),
     do: WebApp.Channels.Discord.Interactions.handle(options, payload)
 
-  def handle_event({:VOICE_STATE_UPDATE, payload, %{bot_options: options}}) do
-    bot_id =
-      case Nostrum.Cache.Me.get() do
-        %{id: id} -> to_string(id)
-        _ -> ""
-      end
-
-    WebApp.Channels.Discord.LiveVoice.provider_state(options, payload, bot_id)
-  end
-
   def handle_event({name, payload, %{bot_options: options} = state}) do
     sequence = "#{Map.get(state, :session, "")}:#{Map.get(state, :seq, "")}"
 

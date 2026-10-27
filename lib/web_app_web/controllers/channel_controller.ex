@@ -35,11 +35,6 @@ defmodule WebAppWeb.ChannelController do
 
   @action_fields %{
     "send" => ~w(text),
-    "voice_join" => [],
-    "voice_listen" => [],
-    "voice_speak" => ~w(text),
-    "voice_interrupt" => [],
-    "voice_leave" => [],
     "list_guilds" => [],
     "server_info" => [],
     "list_channels" => [],
@@ -100,9 +95,7 @@ defmodule WebAppWeb.ChannelController do
           :actions,
           :state,
           :action,
-          :data,
-          :voice,
-          :live_verified
+          :data
         ])
       )
 

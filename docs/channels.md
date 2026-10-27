@@ -9,7 +9,7 @@ Phoenix owns provider connections, authorization, durable admission and delivery
 3. Open **Settings → Secrets** and store the bot credential under a descriptive secret name. `PI_BOT_SECRETS_KEY` must be configured for persistent encrypted secrets.
 4. Open **Settings → Channels**. Configure the provider, transport, secret reference, exact sender IDs and exact destination IDs. Select the agent explicitly where needed. New connections are disabled.
 5. Review the effective restrictions and provider permissions before enabling and connecting. Never reuse one Telegram polling bot across independent deployments.
-6. Use a disposable chat/server to verify text, files and voice before allowing important work. A successful local test is not live-provider verification.
+6. Use a disposable chat/server to verify text and files before allowing important work. A successful local test is not live-provider verification.
 
 An accepted external message can invoke Pi tools with the host's filesystem and OS permissions. Separate conversations are not sandboxes. This integration adds no human approval workflow; static restrictions and least-privilege bot permissions are mandatory.
 
@@ -28,44 +28,31 @@ Callback routes:
 
 Keep normal browser, internal API, artifact and session-control routes private. Do not expose the entire `/api` namespace to make callbacks reachable. Browser CSRF protection remains enabled.
 
-## Native actions and live voice
+## Native actions
 
 The Channels form exposes webhook authentication and `native_actions`, `native_role_ids`, and `native_member_ids`. Native action names include `fetch_messages`, `search_members`, `create_thread`, `edit`, `react`, `pin`, `unpin`, and `delete_message`. Guild/member/role reads are also available when explicitly allowed. `list_guilds` and `list_channels` deliberately reveal only the current bound destination, not the bot's entire installation. Role changes additionally require the target member in the sender allowlist. These are static permissions, not per-action approval gates.
 
-Live voice requires explicit connection configuration through the Channels facade while disconnected:
+Audio and Discord live voice are unsupported. There are no speech services,
+voice actions or voice-state subscriptions. Old STT/TTS environment variables
+and connection voice configuration are unused.
 
-```elixir
-connection = WebApp.Channels.status(connection_id)
-WebApp.Channels.disconnect(connection_id)
-WebApp.Channels.configure_connection(%{
-  "id" => connection_id,
-  "config" => Map.put(connection.config, "voice", %{
-    "guild_id" => "yourGuildId",
-    "channel_id" => "yourVoiceChannelId",
-    "participant_ids" => ["yourUserId"]
-  })
-})
-```
+## Attachments
 
-Use actual numeric provider ID strings. The voice destination must also be in `allowed_destination_ids`, and every participant in `allowed_sender_ids`. Reconnect only after reviewing the configuration; old bindings are retired. Joining does not start listening automatically. `channelAction` exposes `voice_join`, `voice_listen`, `voice_speak`, `voice_interrupt`, and `voice_leave` only to a bound participant in that guild. `channelStatus` reports safe call state with `live_verified: false`. Voice controls are process-lifetime operations, never automatically replayed or rejoined after failure.
+PNG, JPEG and WebP images up to 5 MB are passed directly to Pi as image input.
+GIFs, PDFs, Word documents, video and other non-audio files are stored privately;
+Pi receives a JSON-quoted absolute local path and can use its own file tools to
+inspect them. Unsupported or larger image formats also receive a local path.
+The host does not extract document contents or execute files. Audio messages,
+audio MIME types, common audio filenames and recognized audio file signatures
+are rejected rather than stored or passed to Pi. Available tools determine
+which supported file formats Pi can actually interpret.
+These paths are visible in session history; conversations are not filesystem sandboxes.
 
-Live voice is implemented but **not verified against a real Discord call**. The conservative pipeline drops unattributed, overlapping or discontinuous audio and requires an explicit rejoin after a changed voice session. It is not full multi-speaker Hermes parity.
+There are at most four attachments and 10 MB total per preparation. Files passed
+by path remain available across restarts until explicitly deleted. Retained media
+is capped at 100 MB/1,000 files; there is no automatic time-based purge.
 
-## Optional speech services
-
-Speech processing is off until explicitly configured. Credentials remain Settings references:
-
-```sh
-PI_BOT_STT_SECRET_REF=services.openai
-PI_BOT_STT_MODEL=<chosen-transcription-model>
-PI_BOT_TTS_SECRET_REF=services.openai
-PI_BOT_TTS_MODEL=<chosen-speech-model>
-PI_BOT_TTS_VOICE=<chosen-voice>
-```
-
-The current speech implementation uses OpenAI's fixed HTTPS audio endpoints. Configure only the services you want. Audio sent to speech providers leaves this machine and may incur cost; review the provider's retention policy. Do not assume native Pi audio/video RPC support: audio is transcribed before admission.
-
-Media is private under `$PI_BOT_CONFIG/channelMedia` (the application configuration root, not the automation JSON path). Tests use temporary storage. Conversion requires `ffmpeg` with Opus support and GNU `timeout`. Download/conversion/provider limits are enforced independently; an unavailable service must fail visibly rather than silently discard an attachment.
+Media is private under `$PI_BOT_CONFIG/channelMedia` (the application configuration root, not the automation JSON path). Tests use temporary storage. Download, storage and provider limits are enforced independently; an unavailable service must fail visibly rather than silently discard an attachment. No ffmpeg or speech-provider credentials are required.
 
 ## Delivery and recovery
 
@@ -88,8 +75,7 @@ This implementation is not an exhaustive Hermes-parity release. Remaining work i
 - Native command registration, skill/model/agent pickers, richer requester-bound questions and per-binding configuration controls.
 - Telegram native topic creation/restore and album grouping; media-group identity is preserved but albums are not merged.
 - Rich formatting/streaming presentation and complete reaction/edit/delete feedback semantics.
-- Model-callable artifact upload/read with explicit binding provenance; arbitrary paths are deliberately unavailable.
-- Full concurrent-speaker voice behavior, ambient ducking/verbal acknowledgments and live encryption interoperability acceptance.
+- Model-callable artifact upload with explicit binding provenance; incoming files are accessible to Pi through host-generated local paths, not arbitrary download URLs.
 - Configured time-based retention/purge and operator reconciliation of uncertain effects; current artifact quotas fail closed rather than silently deleting retained files.
 - Deployment-wide execution budgets, per-connection ingress quotas, and richer provider liveness/competing-consumer diagnostics.
 - Exhaustive pinned-source inventory and disposable-provider acceptance evidence.
@@ -105,11 +91,10 @@ Release verification must separately record:
 - disconnect/reconnect, credential rotation and stale callbacks;
 - provider acceptance followed by lost receipts, rate limits and multipart ordering;
 - native action permission failures and prohibited destinations;
-- media admission, conversion, transcription and speech failures;
-- voice speaker attribution, interruption, reconnect and cleanup;
+- media admission, audio rejection and storage failures;
 - scheduled-result origin and duplicate completion recovery;
 - desktop/mobile settings smoke checks;
-- actual Telegram/Discord text, media, reaction and voice behavior in disposable destinations.
+- actual Telegram/Discord text, supported media and reaction behavior in disposable destinations.
 
 Required local checks:
 

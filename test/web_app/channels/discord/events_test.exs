@@ -64,11 +64,11 @@ defmodule WebApp.Channels.Discord.EventsTest do
              Events.normalize(:MESSAGE_CREATE, %{id: 3, channel_id: 2})
   end
 
-  test "Gateway owns a supervisor lifecycle and reports intent and live-voice limitations" do
+  test "Gateway owns a supervisor lifecycle without voice supervision or intents" do
     assert %{type: :supervisor, start: {Gateway, :start_link, [_]}} = Gateway.child_spec(%{id: 1})
     assert {:error, :connection_disabled} = Gateway.start_link(%{enabled: false})
 
-    assert {:ok, {%{strategy: :rest_for_one}, [gate, child, voice]}} =
+    assert {:ok, {%{strategy: :rest_for_one}, [gate, child]}} =
              Gateway.init({%{id: 42, epoch: 7}, fn -> "MTIz.fake.signature" end})
 
     assert {WebApp.Channels.Discord.Interactions, :start_link, [_]} = gate.start
@@ -77,15 +77,11 @@ defmodule WebApp.Channels.Discord.EventsTest do
     assert options.channel_connection_epoch == 7
     assert options.name == "channel:42"
     assert options.voice_auto_connect == false
-    assert :guild_voice_states in options.intents
-    assert {DynamicSupervisor, :start_link, [_]} = voice.start
+    refute :guild_voice_states in options.intents
     assert :message_content in options.intents
     assert options.wrapped_token.() == "MTIz.fake.signature"
 
-    assert %{
-             privileged_intents: [:message_content],
-             live_voice: %{implemented: true, live_verified: false}
-           } =
-             Gateway.diagnostics()
+    assert %{privileged_intents: [:message_content]} = Gateway.diagnostics()
+    refute Map.has_key?(Gateway.diagnostics(), :live_voice)
   end
 end

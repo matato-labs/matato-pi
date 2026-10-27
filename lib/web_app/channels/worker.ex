@@ -242,7 +242,7 @@ defmodule WebApp.Channels.Worker do
           e.payload["text"] in ["/help", "/status"] ->
         information(e)
 
-      e.payload["kind"] not in ["message", "voice_segment"] ->
+      e.payload["kind"] != "message" ->
         Channels.update(e, %{state: "rejected", error: "unsupported event kind"})
 
       not WebApp.Channels.Commands.control?(e.payload["text"]) and earlier_admission?(e) ->
@@ -270,7 +270,7 @@ defmodule WebApp.Channels.Worker do
     Channels.persist_delivery(
       %{key: "media-error:#{event.id}", purpose: "information"},
       event.binding_id,
-      "I could not process the attachment. Ask the operator to check media limits and speech configuration."
+      "I could not process the attachment. Audio is not supported. For other files, ask the operator to check media limits and storage."
     )
 
     Channels.update(event, %{state: "failed"})
@@ -305,7 +305,7 @@ defmodule WebApp.Channels.Worker do
       text =
         if e.payload["text"] == "/help",
           do:
-            "Send text or a supported attachment to talk to the agent. Audio needs configured transcription. /status shows this private route. Native actions require an explicit connection allowlist.",
+            "Send text or an attachment to talk to the agent. Images go to Pi; other supported files are provided as local paths. Audio is not supported. /status shows this private route. Native actions require an explicit connection allowlist.",
           else: "Route #{b.id}: #{b.state}; generation #{b.epoch}."
 
       case Channels.persist_delivery(%{key: "info:#{e.id}", purpose: "information"}, b.id, text) do

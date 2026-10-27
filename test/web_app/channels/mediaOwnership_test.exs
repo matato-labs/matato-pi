@@ -40,9 +40,7 @@ defmodule WebApp.Channels.MediaOwnershipTest do
 
     values = [
       channel_media_root: root,
-      media_req_options: [plug: {Req.Test, __MODULE__}],
-      voice_req_options: [plug: {Req.Test, __MODULE__}],
-      channel_stt: %{provider: "openai", model: "fake", secret_ref: ref}
+      media_req_options: [plug: {Req.Test, __MODULE__}]
     ]
 
     previous = Map.new(values, fn {key, _value} -> {key, Application.get_env(:web_app, key)} end)
@@ -126,8 +124,9 @@ defmodule WebApp.Channels.MediaOwnershipTest do
     assert File.ls!(root) == []
   end
 
-  test "deadline kills blocked STT then reclaims its durable artifact only", context do
-    {task, id, foreign} = blocked_audio(context.event)
+  test "deadline kills a blocked download then reclaims earlier durable artifacts only",
+       context do
+    {task, id, foreign} = blocked_preparation(context.event)
     monitor = Process.monitor(task)
     %{jobs: jobs} = :sys.get_state(MediaWorker)
     [{ref, _job}] = Map.to_list(jobs)
@@ -137,8 +136,8 @@ defmodule WebApp.Channels.MediaOwnershipTest do
     assert_failed_cleanup(context, id, foreign)
   end
 
-  test "task death reclaims downloaded audio", context do
-    {task, id, foreign} = blocked_audio(context.event)
+  test "task death reclaims downloaded documents", context do
+    {task, id, foreign} = blocked_preparation(context.event)
     monitor = Process.monitor(task)
     Process.exit(task, :kill)
     assert_receive {:DOWN, ^monitor, :process, ^task, :killed}
@@ -147,7 +146,7 @@ defmodule WebApp.Channels.MediaOwnershipTest do
   end
 
   test "owner restart kills its old preparation and recovers registered bytes", context do
-    {task, id, foreign} = blocked_audio(context.event)
+    {task, id, foreign} = blocked_preparation(context.event)
     task_monitor = Process.monitor(task)
     owner = Process.whereis(MediaWorker)
     monitor = Process.monitor(owner)
@@ -161,11 +160,11 @@ defmodule WebApp.Channels.MediaOwnershipTest do
 
   test "a document candidate is not retained when a later attachment dies", context do
     event = context.event
-    [audio] = event.payload["metadata"]["attachments"]
-    document = %{audio | "id" => "49", "url" => "https://cdn.discordapp.com/attachments/9/49/doc"}
-    payload = put_in(event.payload, ["metadata", "attachments"], [document, audio])
+    [file] = event.payload["metadata"]["attachments"]
+    document = %{file | "id" => "49", "url" => "https://cdn.discordapp.com/attachments/9/49/doc"}
+    payload = put_in(event.payload, ["metadata", "attachments"], [document, file])
     event = event |> Ecto.Changeset.change(payload: payload) |> Repo.update!()
-    {task, _id, foreign} = blocked_audio(event)
+    {task, _id, foreign} = blocked_preparation(event)
     artifacts = Repo.get!(Event, event.id).media_artifacts
     assert map_size(artifacts) == 2
     assert Enum.all?(artifacts, fn {_id, retained} -> retained == false end)
@@ -175,6 +174,21 @@ defmodule WebApp.Channels.MediaOwnershipTest do
     MediaWorker.flush()
     assert Repo.get!(Event, event.id).media_artifacts == %{}
     assert File.ls!(context.root) == [foreign.id]
+  end
+
+  test "audio rejection persists failure without prepared input or retained files", %{
+    event: event,
+    root: root
+  } do
+    Req.Test.stub(__MODULE__, fn conn -> Plug.Conn.send_resp(conn, 200, "ID3audio") end)
+    assert :ok = MediaWorker.prepare(event.id)
+    MediaWorker.flush()
+    failed = Repo.get!(Event, event.id)
+    assert failed.state == "media_failed"
+    assert failed.prepared_input == nil
+    assert failed.media_artifacts == %{}
+    assert is_nil(WebApp.Sessions.turn_by_source("channel:#{event.id}"))
+    refute File.exists?(root)
   end
 
   test "persisted document stays linked to its event and binding across restart and enqueue clearing",
@@ -187,7 +201,9 @@ defmodule WebApp.Channels.MediaOwnershipTest do
     assert event.binding_id == context.binding.id
     assert [{id, true}] = Map.to_list(event.media_artifacts)
     assert %{"message" => message} = event.prepared_input
-    assert message =~ id
+    assert {:ok, path} = Media.local_path(id)
+    assert message =~ Jason.encode!(path)
+    assert File.read!(path) == "%PDF-private"
     assert Map.keys(event.prepared_input) == ["message"]
     event |> Ecto.Changeset.change(prepared_input: nil, state: "queued") |> Repo.update!()
     stop_supervised!(MediaWorker)
@@ -196,7 +212,17 @@ defmodule WebApp.Channels.MediaOwnershipTest do
     assert Repo.get!(Event, event.id).media_artifacts == %{id => true}
   end
 
-  defp blocked_audio(event) do
+  defp blocked_preparation(event) do
+    [first | _rest] = attachments = event.payload["metadata"]["attachments"]
+
+    blocked = %{
+      first
+      | "id" => "51",
+        "url" => "https://cdn.discordapp.com/attachments/9/51/blocked"
+    }
+
+    payload = put_in(event.payload, ["metadata", "attachments"], attachments ++ [blocked])
+    event = event |> Ecto.Changeset.change(payload: payload) |> Repo.update!()
     owner = self()
     {:ok, foreign} = Media.admit("other owner's document")
 
@@ -215,14 +241,14 @@ defmodule WebApp.Channels.MediaOwnershipTest do
     Req.Test.stub(__MODULE__, &fake_request(&1, owner))
 
     assert :ok = MediaWorker.prepare(event.id)
-    assert_receive {:stt_blocked, task}, 2_000
+    assert_receive {:download_blocked, task}, 2_000
     artifacts = Repo.get!(Event, event.id).media_artifacts
     assert Enum.all?(artifacts, fn {_id, retained} -> retained == false end)
 
     id =
       Enum.find_value(artifacts, fn {id, false} ->
         case Media.read(id) do
-          {:ok, "OggSvoice", _info} -> id
+          {:ok, "private file", _info} -> id
           _document -> nil
         end
       end)
@@ -231,16 +257,18 @@ defmodule WebApp.Channels.MediaOwnershipTest do
     {task, id, foreign}
   end
 
-  defp fake_request(%{host: "api.openai.com"} = conn, owner) do
-    send(owner, {:stt_blocked, self()})
+  defp fake_request(%{request_path: "/attachments/9/51/blocked"} = conn, owner) do
+    send(owner, {:download_blocked, self()})
 
     receive do
-      :release -> Req.Test.json(conn, %{text: "speech"})
+      :release -> Plug.Conn.send_resp(conn, 200, "later attachment")
     end
   end
 
   defp fake_request(conn, _owner) do
-    body = if String.ends_with?(conn.request_path, "/doc"), do: "%PDF-document", else: "OggSvoice"
+    body =
+      if String.ends_with?(conn.request_path, "/doc"), do: "%PDF-document", else: "private file"
+
     Plug.Conn.send_resp(conn, 200, body)
   end
 

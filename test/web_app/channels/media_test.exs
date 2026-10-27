@@ -31,22 +31,28 @@ defmodule WebApp.Channels.MediaTest do
              Media.read(%{id: artifact.id, filename: "../../evil", content_type: "text/html"})
 
     assert info.filename == artifact.id <> ".png"
+    assert {:ok, path} = Media.local_path(artifact)
+    assert path == Path.expand(Path.join(root, artifact.id))
+    assert File.read!(path) == data
     assert {:ok, %{mode: mode}} = File.stat(root)
     assert Bitwise.band(mode, 0o777) == 0o700
     assert {:ok, %{mode: mode}} = File.stat(Path.join(root, artifact.id))
     assert Bitwise.band(mode, 0o777) == 0o600
     assert :ok = Media.delete(artifact)
     assert {:error, :invalid_artifact} = Media.read(artifact)
+    assert {:error, :invalid_artifact} = Media.local_path(artifact)
   end
 
   test "path traversal, symlinks, oversize and quota exhaustion are refused", %{root: root} do
     assert {:error, :invalid_artifact} = Media.read("../../etc/passwd")
+    assert {:error, :invalid_artifact} = Media.local_path("../../etc/passwd")
     assert {:error, :media_too_large} = Media.admit(:binary.copy("x", 10_000_001))
     assert {:error, :empty_artifact} = Media.admit(<<>>)
     assert {:ok, artifact} = Media.admit("safe")
     File.rm!(Path.join(root, artifact.id))
     File.ln_s!("/etc/passwd", Path.join(root, artifact.id))
     assert {:error, :invalid_artifact} = Media.read(artifact)
+    assert {:error, :invalid_artifact} = Media.local_path(artifact)
     assert {:error, :unsafe_media_store} = Media.admit("another")
     File.rm!(Path.join(root, artifact.id))
 
@@ -97,12 +103,13 @@ defmodule WebApp.Channels.MediaTest do
   end
 
   test "downloads are admitted and streaming bodies are size bounded" do
-    Req.Test.stub(__MODULE__, fn conn -> Plug.Conn.send_resp(conn, 200, "OggSfixture") end)
+    Req.Test.stub(__MODULE__, fn conn -> Plug.Conn.send_resp(conn, 200, "%PDF-fixture") end)
 
     assert {:ok, artifact} =
              Media.download(:discord, "https://cdn.discordapp.com/attachments/1/2/a")
 
-    assert {:ok, "OggSfixture", %{content_type: "audio/ogg"}} = Media.read(artifact)
+    assert {:ok, "%PDF-fixture", %{content_type: "application/octet-stream"}} =
+             Media.read(artifact)
 
     Req.Test.stub(__MODULE__, fn conn ->
       Plug.Conn.send_resp(conn, 200, :binary.copy("x", 10_000_001))
@@ -112,28 +119,21 @@ defmodule WebApp.Channels.MediaTest do
              Media.download(:discord, "https://cdn.discordapp.com/attachments/1/2/a")
   end
 
-  test "bounded ffmpeg conversion produces an admitted Opus voice note" do
-    samples = :binary.copy(<<0, 0>>, 320)
-    size = byte_size(samples)
-
-    wav =
-      <<"RIFF", 36 + size::little-32, "WAVEfmt ", 16::little-32, 1::little-16, 1::little-16,
-        16_000::little-32, 32_000::little-32, 2::little-16, 16::little-16, "data",
-        size::little-32, samples::binary>>
-
-    assert {:ok, source} = Media.admit(wav)
-
-    if System.find_executable("ffmpeg") && System.find_executable("timeout") do
-      assert {:ok, converted} = Media.to_voice_note(source)
-      assert {:ok, <<"OggS", _::binary>>, %{content_type: "audio/ogg"}} = Media.read(converted)
-    else
-      assert {:error, :conversion_tools_unavailable} = Media.to_voice_note(source)
+  test "audio signatures are rejected before ownership registration or storage", %{root: root} do
+    for data <- [
+          "OggSfixture",
+          "ID3fixture",
+          <<255, 251, "mp3">>,
+          <<"RIFF", 0, 0, 0, 0, "WAVEfixture">>,
+          "fLaCfixture",
+          "#!AMRfixture",
+          <<0, 0, 0, 0, "ftypM4A fixture">>,
+          <<"FORM", 0, 0, 0, 0, "AIFFfixture">>
+        ] do
+      assert {:error, :audio_not_supported} =
+               Media.admit_owned(data, fn _id -> flunk("audio must not be registered") end)
     end
-  end
 
-  test "conversion rejects non audio and arbitrary paths" do
-    assert {:ok, artifact} = Media.admit("not audio")
-    assert {:error, :unsupported_audio} = Media.to_voice_note(artifact)
-    assert {:error, :unsupported_audio} = Media.to_voice_note("/etc/passwd")
+    refute File.exists?(root)
   end
 end

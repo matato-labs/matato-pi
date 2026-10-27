@@ -1,19 +1,7 @@
 defmodule WebAppWeb.ProviderIngressController do
   use WebAppWeb, :controller
 
-  alias WebApp.{Channels, Settings}
-
-  def telegram(conn, %{"connection_id" => id}) do
-    with connection when not is_nil(connection) <- connection(id, "telegram"),
-         :ok <- telegram_secret(conn, connection),
-         {:ok, event} <- telegram_event(conn.body_params),
-         {:ok, _receipt} <- Channels.receive_event(connection.id, connection.epoch, event) do
-      acknowledge_telegram(connection, event, conn.body_params)
-      json(conn, %{ok: true})
-    else
-      _ -> reject(conn)
-    end
-  end
+  alias WebApp.Channels
 
   def discord(conn, %{"connection_id" => id}) do
     with connection when not is_nil(connection) <- connection(id, "discord"),
@@ -30,38 +18,6 @@ defmodule WebAppWeb.ProviderIngressController do
         connection.enabled and connection.mode == "webhook"
     end)
   end
-
-  defp telegram_secret(conn, connection) do
-    with ref when is_binary(ref) and ref != "" <- connection.config["webhook_secret_ref"],
-         {:ok, expected} when is_binary(expected) and expected != "" <- Settings.fetch_secret(ref),
-         [actual] <- get_req_header(conn, "x-telegram-bot-api-secret-token"),
-         true <- Plug.Crypto.secure_compare(expected, actual) do
-      :ok
-    else
-      _ -> :error
-    end
-  end
-
-  defp telegram_event(params) do
-    with {:ok, %{text: text} = event} <- Channels.normalize_event("telegram", params),
-         true <- is_binary(text) and byte_size(text) <= 16_000 do
-      {:ok, event}
-    else
-      _ -> :error
-    end
-  end
-
-  defp acknowledge_telegram(connection, event, %{"callback_query" => %{"id" => token}})
-       when is_binary(token) and byte_size(token) <= 200 do
-    route = Map.merge(event, %{connection_id: connection.id, connection_epoch: connection.epoch})
-
-    answer =
-      if event.text in ["/help", "/status"], do: "Request accepted.", else: "Unsupported action."
-
-    Channels.answer_interaction(token, route, answer)
-  end
-
-  defp acknowledge_telegram(_connection, _event, _params), do: :ok
 
   defp discord_signature(conn, connection) do
     with [timestamp] <- get_req_header(conn, "x-signature-timestamp"),

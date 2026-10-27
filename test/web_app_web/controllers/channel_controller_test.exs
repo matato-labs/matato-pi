@@ -64,7 +64,7 @@ defmodule WebAppWeb.ChannelControllerTest do
         "provider" => "telegram",
         "label" => c.session,
         "secret_ref" => "private.token",
-        "mode" => "webhook",
+        "mode" => "polling",
         "enabled" => true,
         "allowed_sender_ids" => ["privateActor"],
         "allowed_destination_ids" => ["privateDestination"]
@@ -134,7 +134,7 @@ defmodule WebAppWeb.ChannelControllerTest do
           %{action: "voice_interrupt"},
           %{action: "voice_leave"},
           %{action: "upload", path: "/etc/passwd"},
-          %{action: "react", emoji: "x"},
+          %{action: "react", external_message_key: "500", emoji: "✅"},
           %{action: "delete", external_message_key: "123"},
           %{action: "list_guilds", guild_id: "666"},
           %{action: "fetch_messages", channel_id: "666"},

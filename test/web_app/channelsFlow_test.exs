@@ -52,6 +52,11 @@ defmodule WebApp.ChannelsFlowTest do
         String.ends_with?(conn.request_path, "/photos/photo.png") ->
           Plug.Conn.send_resp(conn, 200, <<137, 80, 78, 71, 13, 10, 26, 10, 0, 0>>)
 
+        String.ends_with?(conn.request_path, "/setMessageReaction") ->
+          {:ok, body, conn} = Plug.Conn.read_body(conn)
+          send(owner, {:provider_reaction, Jason.decode!(body)})
+          Req.Test.json(conn, %{ok: true, result: true})
+
         true ->
           {:ok, body, conn} = Plug.Conn.read_body(conn)
           send(owner, {:provider_send, Jason.decode!(body)})
@@ -68,7 +73,7 @@ defmodule WebApp.ChannelsFlowTest do
         "provider" => "telegram",
         "label" => "Integration fixture",
         "secret_ref" => secret,
-        "mode" => "webhook",
+        "mode" => "polling",
         "agent_id" => agent.id,
         "allowed_sender_ids" => ["7"],
         "allowed_destination_ids" => ["-9"]
@@ -132,13 +137,36 @@ defmodule WebApp.ChannelsFlowTest do
     turn = Sessions.turn_by_source("channel:#{admitted.id}")
     completed = await_completion(binding.session_id, turn["id"])
     assert completed["result"]["content"] == [%{"type" => "text", "text" => "specialist answer"}]
+    assert is_binary(completed["started_at"])
 
+    Worker.scan()
     Worker.scan()
     Worker.scan()
     assert_receive {:provider_send, %{"chat_id" => "-9", "text" => "specialist answer"}}
-    refute_receive {:provider_send, _}
 
-    [delivery] = Enum.filter(Channels.list_deliveries(), &(&1.connection_id == connection.id))
+    assert_receive {:provider_reaction,
+                    %{
+                      "chat_id" => "-9",
+                      "message_id" => "100",
+                      "reaction" => [%{"type" => "emoji", "emoji" => "👀"}]
+                    }}
+
+    assert_receive {:provider_reaction,
+                    %{
+                      "chat_id" => "-9",
+                      "message_id" => "100",
+                      "reaction" => [%{"type" => "emoji", "emoji" => "👍"}]
+                    }}
+
+    refute_receive {:provider_send, _}
+    refute_receive {:provider_reaction, _}
+
+    [delivery] =
+      Enum.filter(
+        Channels.list_deliveries(),
+        &(&1.connection_id == connection.id and &1.purpose == "reply")
+      )
+
     assert delivery.state == "sent"
     assert delivery.source_key == "turn:#{turn["id"]}"
     assert Repo.get!(Event, admitted.id).state == "completed"

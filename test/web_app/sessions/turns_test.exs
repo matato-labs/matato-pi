@@ -74,6 +74,7 @@ defmodule WebApp.Sessions.TurnsTest do
              })
 
     assert Sessions.turn_status(first["id"])["status"] == "queued"
+    assert Sessions.turn_status(first["id"])["started_at"] == nil
 
     assert {:ok, _} =
              Sessions.enqueue_turn(session, %{"message" => "x", "images" => []}, %{
@@ -108,6 +109,8 @@ defmodule WebApp.Sessions.TurnsTest do
     assert forwarded == Map.put(image, "type", "image")
     assert typed == forwarded
     assert Repo.get!(Turn, turn["id"]).input == input
+    assert %DateTime{} = Repo.get!(Turn, turn["id"]).started_at
+    assert is_binary(Sessions.turn_status(turn["id"])["started_at"])
   end
 
   test "rejects invalid images, extra input fields and payloads at admission", %{session: session} do

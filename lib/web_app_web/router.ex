@@ -58,7 +58,6 @@ defmodule WebAppWeb.Router do
 
   scope "/api/providers", WebAppWeb do
     pipe_through :api
-    post "/:connection_id/telegram", ProviderIngressController, :telegram
     post "/:connection_id/discord", ProviderIngressController, :discord
   end
 

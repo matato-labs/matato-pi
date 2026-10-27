@@ -20,7 +20,7 @@ defmodule WebApp.Channels.OperationsTest do
         "mode" => "webhook",
         "allowed_sender_ids" => ["7"],
         "allowed_destination_ids" => ["9"],
-        "config" => %{"native_actions" => ["edit", "react", "pin"]}
+        "config" => %{"native_actions" => ["edit", "pin"]}
       })
 
     Worker.run(fn ->
@@ -131,7 +131,7 @@ defmodule WebApp.Channels.OperationsTest do
         send(owner, {:edit_body, Jason.decode!(body)})
         Req.Test.json(conn, %{id: "123"})
       else
-        send(owner, {:reaction_path, conn.request_path})
+        send(owner, {:pin_path, conn.request_path})
         Plug.Conn.send_resp(conn, 204, "")
       end
     end)
@@ -142,19 +142,18 @@ defmodule WebApp.Channels.OperationsTest do
         external_message_key: "123"
       })
 
-    {:ok, react} =
-      Channels.enqueue_operation(%{key: "react", purpose: "test"}, id, "react", %{
-        emoji: "ok",
+    {:ok, pin} =
+      Channels.enqueue_operation(%{key: "pin", purpose: "test"}, id, "pin", %{
         external_message_key: "123"
       })
 
     Worker.scan()
     assert_receive {:edit_body, %{"content" => "Edited", "allowed_mentions" => %{"parse" => []}}}
     Worker.scan()
-    assert_receive {:reaction_path, "/api/v10/channels/9/messages/123/reactions/ok/@me"}
+    assert_receive {:pin_path, "/api/v10/channels/9/pins/123"}
     Worker.scan()
     assert Channels.delivery_status(edit.id).state == "sent"
-    assert Channels.delivery_status(react.id).state == "sent"
+    assert Channels.delivery_status(pin.id).state == "sent"
   end
 
   test "native pin aliases dispatch without text and revoked policy blocks queued actions", %{
@@ -179,9 +178,8 @@ defmodule WebApp.Channels.OperationsTest do
     assert Channels.delivery_status(delivery.id).state == "sent"
 
     {:ok, denied} =
-      Channels.enqueue_operation(%{key: "revoked", purpose: "test"}, id, "react", %{
-        external_message_key: "123",
-        emoji: "ok"
+      Channels.enqueue_operation(%{key: "revoked", purpose: "test"}, id, "pin", %{
+        external_message_key: "123"
       })
 
     Worker.run(fn -> Channels.update(Channels.status(connection_id), %{config: %{}}) end)
@@ -196,7 +194,6 @@ defmodule WebApp.Channels.OperationsTest do
   } do
     for {op, payload} <- [
           {"edit", %{text: "Edited", external_message_key: "123"}},
-          {"react", %{emoji: "ok", external_message_key: "123"}},
           {"upload", %{artifact: "opaqueArtifactId", text: "File"}},
           {"pin_message", %{external_message_key: "123"}},
           {"unpin_message", %{external_message_key: "123"}},
@@ -217,8 +214,10 @@ defmodule WebApp.Channels.OperationsTest do
                Jason.decode!(Jason.encode!(payload))
     end
 
-    assert {:error, :unsupported_operation} =
-             Channels.enqueue_operation(%{key: "x", purpose: "test"}, id, "unsupported", %{})
+    for operation <- ["react", "reaction_add", "reaction_remove", "reaction_set", "unsupported"] do
+      assert {:error, :unsupported_operation} =
+               Channels.enqueue_operation(%{key: "x", purpose: "test"}, id, operation, %{})
+    end
 
     assert {:error, :invalid_or_oversized_payload} =
              Channels.enqueue_operation(%{key: "x", purpose: "test"}, id, "send", %{

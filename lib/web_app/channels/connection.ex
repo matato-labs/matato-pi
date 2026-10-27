@@ -37,7 +37,7 @@ defmodule WebApp.Channels.Connection do
     ])
     |> validate_required([:provider, :label, :secret_ref, :mode])
     |> validate_inclusion(:provider, ["telegram", "discord"])
-    |> validate_inclusion(:mode, ["polling", "gateway", "webhook"])
+    |> validate_mode()
     |> validate_change(:provider, fn :provider, provider ->
       if record.bot_id && provider != record.provider,
         do: [provider: "verified bot identity requires a new connection"],
@@ -46,6 +46,15 @@ defmodule WebApp.Channels.Connection do
     |> validate_change(:allowed_sender_ids, &exact_ids/2)
     |> validate_change(:allowed_destination_ids, &exact_ids/2)
     |> foreign_key_constraint(:agent_id)
+  end
+
+  defp validate_mode(changeset) do
+    modes =
+      if get_field(changeset, :provider) == "telegram",
+        do: ["polling"],
+        else: ["gateway", "webhook"]
+
+    validate_inclusion(changeset, :mode, modes)
   end
 
   defp exact_ids(field, ids) do

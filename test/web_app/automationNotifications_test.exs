@@ -26,7 +26,7 @@ defmodule WebApp.AutomationNotificationsTest do
         "provider" => "telegram",
         "label" => "Automation test",
         "secret_ref" => "automationFake",
-        "mode" => "webhook",
+        "mode" => "polling",
         "allowed_sender_ids" => ["actor"],
         "allowed_destination_ids" => ["destination"]
       })

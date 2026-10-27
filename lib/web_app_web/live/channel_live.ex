@@ -40,7 +40,7 @@ defmodule WebAppWeb.ChannelLive do
           |> Map.merge(
             Map.take(
               connection.config,
-              ~w(webhook_secret_ref public_key native_actions native_role_ids native_member_ids)
+              ~w(public_key native_actions native_role_ids native_member_ids)
             )
           )
 
@@ -123,7 +123,6 @@ defmodule WebAppWeb.ChannelLive do
     config = if existing, do: existing.config, else: %{}
 
     Map.merge(config, %{
-      "webhook_secret_ref" => String.trim(params["webhook_secret_ref"] || ""),
       "public_key" => String.trim(params["public_key"] || ""),
       "native_actions" => split_ids(params["native_actions"]),
       "native_role_ids" => split_ids(params["native_role_ids"]),

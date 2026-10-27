@@ -91,7 +91,7 @@ defmodule WebApp.Channels.Discord.ClientTest do
     end)
 
     assert {:ok, %{message_key: "333"}} =
-             Client.send(connection, %{channel_key: "111"}, "react", %{
+             Client.send(connection, %{channel_key: "111"}, "reaction_add", %{
                emoji: "name:444",
                external_message_key: "333"
              })

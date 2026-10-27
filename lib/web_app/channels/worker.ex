@@ -320,7 +320,21 @@ defmodule WebApp.Channels.Worker do
 
     if b.state != "active" or b.epoch != e.binding_epoch,
       do: Channels.update(e, %{state: "cancelled"}),
-      else: complete(e, runtime().turn_status(e.turn_id))
+      else: finish_current_turn(e, runtime().turn_status(e.turn_id))
+  end
+
+  defp finish_current_turn(e, turn) do
+    if turn && turn["started_at"] do
+      Channels.persist_reaction(e, "start")
+
+      case turn["status"] do
+        "completed" -> Channels.persist_reaction(e, "success")
+        status when status in ["failed", "cancelled"] -> Channels.persist_reaction(e, "failure")
+        _ -> :ok
+      end
+    end
+
+    complete(e, turn)
   end
 
   defp complete(e, %{"status" => "completed", "result" => result}) do
@@ -350,7 +364,10 @@ defmodule WebApp.Channels.Worker do
         state
 
       c.state != "connected" or cooling_down?(c) or earlier_delivery?(d) or
-          map_size(state.tasks) >= 8 ->
+        map_size(state.tasks) >= 8 or
+          (d.purpose == "lifecycle" and
+             Enum.count(state.tasks, fn {_ref, task} -> task.delivery.purpose == "lifecycle" end) >=
+               2) ->
         state
 
       true ->
@@ -359,7 +376,8 @@ defmodule WebApp.Channels.Worker do
   end
 
   defp current_route?(c, b, d) do
-    c.enabled and c.epoch == d.connection_epoch and b.epoch == d.binding_epoch and
+    c.enabled and WebApp.Channels.Credentials.matches?(c) and
+      c.epoch == d.connection_epoch and b.epoch == d.binding_epoch and
       b.state == "active" and b.channel_key in c.allowed_destination_ids and
       b.scope_key in c.allowed_sender_ids
   end
@@ -372,17 +390,24 @@ defmodule WebApp.Channels.Worker do
   defp earlier_delivery?(d) do
     physical_key = d.destination["physical_key"] || ""
 
-    Repo.exists?(
-      from(other in Delivery,
-        where:
-          other.connection_id == ^d.connection_id and other.id < ^d.id and
-            other.state in ["pending", "uncertain"],
-        where:
-          other.destination == ^d.destination or
-            fragment("json_extract(?, '$.physical_key')", other.destination) == ^physical_key
-      )
+    from(other in Delivery,
+      where:
+        other.connection_id == ^d.connection_id and other.id < ^d.id and
+          other.state in ["pending", "uncertain"],
+      where:
+        other.destination == ^d.destination or
+          fragment("json_extract(?, '$.physical_key')", other.destination) == ^physical_key
     )
+    |> ordering_lane(d.purpose)
+    |> Repo.exists?()
   end
+
+  # Reaction ambiguity must not block replies or a later terminal reaction.
+  defp ordering_lane(query, "lifecycle"),
+    do: from(other in query, where: other.purpose == "lifecycle" and other.state == "pending")
+
+  defp ordering_lane(query, _purpose),
+    do: from(other in query, where: other.purpose != "lifecycle")
 
   defp send_next(d, c, state) do
     case Repo.one(
@@ -447,7 +472,7 @@ defmodule WebApp.Channels.Worker do
     do: WebApp.Channels.Telegram.Client.send(connection, destination, operation, payload)
 
   defp provider_send(connection, destination, operation, payload)
-       when operation in ["send", "upload"],
+       when operation in ["send", "upload", "reaction_add", "reaction_remove"],
        do: WebApp.Channels.Discord.Client.send(connection, destination, operation, payload)
 
   defp provider_send(connection, destination, "pin_message", payload),
@@ -463,6 +488,9 @@ defmodule WebApp.Channels.Worker do
     Channels.update(p, %{state: "sent", message_key: receipt.message_key})
     Channels.update(a, %{state: "sent"})
   end
+
+  defp record_result({:error, {:rate_limited, _ms}}, %{purpose: "lifecycle"} = d, p, a),
+    do: record_result({:error, {:rejected, :reaction_rate_limited}}, d, p, a)
 
   defp record_result({:error, {:rate_limited, ms}}, d, p, a) do
     Channels.update(p, %{state: "pending"})

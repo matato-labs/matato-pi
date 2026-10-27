@@ -182,13 +182,13 @@
                 options={[
                   {"Telegram polling", "polling"},
                   {"Discord gateway", "gateway"},
-                  {"Webhook", "webhook"}
+                  {"Discord HTTP interactions", "webhook"}
                 ]}
                 required
               />
             </div>
             <p class="text-sm text-base-content/75">
-              Use polling for Telegram or gateway for Discord. Other modes may be blocked by deployment capabilities.
+              Telegram uses long polling. Discord supports gateway connections or HTTP interactions.
             </p>
             <.input
               field={@form[:secret_ref]}
@@ -229,16 +229,9 @@
               class="rounded-lg border border-base-content/20 px-4 py-3"
             >
               <summary class="cursor-pointer text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-4">
-                Webhook and Discord action options
+                Discord interaction and action options
               </summary>
               <div class="mt-5 space-y-5">
-                <.input
-                  field={@form[:webhook_secret_ref]}
-                  type="select"
-                  label="Telegram webhook secret name"
-                  prompt="Not using a Telegram webhook"
-                  options={@secret_options}
-                />
                 <.input
                   field={@form[:public_key]}
                   label="Discord interaction public key"
@@ -246,15 +239,15 @@
                   spellcheck="false"
                 />
                 <p class="text-sm leading-6 text-base-content/75">
-                  These fields authenticate HTTP callbacks only. Telegram needs a separate saved header secret;
-                  Discord needs its application's hexadecimal public key. Webhook registration is configured with the provider.
+                  Discord HTTP interactions require the application's hexadecimal public key.
+                  Configure the interaction callback URL with Discord.
                 </p>
                 <.input
                   field={@form[:native_actions]}
                   type="textarea"
                   value={ids_value(@form[:native_actions].value)}
                   label="Allowed Discord actions"
-                  placeholder="For example: fetch_messages, create_thread, react"
+                  placeholder="For example: fetch_messages, create_thread, edit"
                 />
                 <p class="text-sm leading-6 text-base-content/75">
                   Leave blank to disable native actions beyond sending replies. Names are explicit allowlists;

@@ -25,7 +25,7 @@ defmodule WebApp.Channels.NativeTest do
         allowed_sender_ids: ["200"],
         config: %{
           "native_actions" =>
-            ~w(list_guilds server_info list_channels channel_info list_roles member_info search_members fetch_messages list_pins edit react pin unpin delete_message create_thread add_role remove_role),
+            ~w(list_guilds server_info list_channels channel_info list_roles member_info search_members fetch_messages list_pins edit pin unpin delete_message create_thread add_role remove_role),
           "native_role_ids" => ["300"],
           "native_member_ids" => ["200"]
         }
@@ -202,7 +202,7 @@ defmodule WebApp.Channels.NativeTest do
              Native.perform(c.context, %{"action" => "server_info"})
   end
 
-  test "edit and reaction dispatch recheck the configured native policy", c do
+  test "edit dispatch rechecks the configured native policy", c do
     denied = %{c.connection | config: %{}}
     payload = %{external_message_key: "500", text: "Updated"}
 
@@ -216,6 +216,25 @@ defmodule WebApp.Channels.NativeTest do
     end)
 
     assert {:ok, %{message_key: "500"}} = Native.send(c.connection, c.binding, "edit", payload)
+  end
+
+  test "removed react action grants no capability or effect even in legacy config", c do
+    connection = %{c.connection | config: %{"native_actions" => ["react"]}}
+    payload = %{external_message_key: "500", emoji: "✅"}
+    assert Native.capabilities(connection) == []
+
+    assert {:error, {:rejected, :unsupported_action}} =
+             Native.send(connection, c.binding, "react", payload)
+
+    assert {:error, :unsupported_action} =
+             Native.perform(c.context, %{
+               "action" => "react",
+               "external_message_key" => "500",
+               "emoji" => "✅",
+               "request_key" => "removed"
+             })
+
+    assert Repo.aggregate(Delivery, :count) == 0
   end
 
   test "role administration defaults off even when action allowlist includes roles", c do

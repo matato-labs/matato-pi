@@ -15,7 +15,7 @@ An accepted external message can invoke Pi tools with the host's filesystem and 
 
 ## Transports and ingress
 
-Telegram polling needs outbound HTTPS only. Webhook mode is passive: configure the provider registration separately, expose only the exact callback route, and store the header secret as another Settings secret. Set the connection's `config.webhook_secret_ref` to its name.
+Telegram uses long polling only and needs outbound HTTPS, with no inbound callback route or header secret. If the bot previously used a webhook, remove that registration with Telegram's `deleteWebhook` API before connecting; Telegram does not allow `getUpdates` while a webhook is registered. Existing webhook connections must be disconnected and changed to polling; they are not resumed automatically.
 
 Discord Gateway uses a pinned Nostrum revision with per-bot supervision. Enable the Message Content intent in the developer portal. Text permissions include View Channel, Send Messages and Read Message History; attachments, reactions and thread actions need their corresponding permissions. Do not grant Administrator merely to make an action work.
 
@@ -23,14 +23,13 @@ Discord HTTP interactions use the connection's `config.public_key`, a hexadecima
 
 Callback routes:
 
-- `POST /api/providers/:connection_id/telegram`
 - `POST /api/providers/:connection_id/discord`
 
 Keep normal browser, internal API, artifact and session-control routes private. Do not expose the entire `/api` namespace to make callbacks reachable. Browser CSRF protection remains enabled.
 
 ## Native actions
 
-The Channels form exposes webhook authentication and `native_actions`, `native_role_ids`, and `native_member_ids`. Native action names include `fetch_messages`, `search_members`, `create_thread`, `edit`, `react`, `pin`, `unpin`, and `delete_message`. Guild/member/role reads are also available when explicitly allowed. `list_guilds` and `list_channels` deliberately reveal only the current bound destination, not the bot's entire installation. Role changes additionally require the target member in the sender allowlist. These are static permissions, not per-action approval gates.
+The Channels form exposes the Discord interaction public key and `native_actions`, `native_role_ids`, and `native_member_ids`. Native action names include `fetch_messages`, `search_members`, `create_thread`, `edit`, `pin`, `unpin`, and `delete_message`. Guild/member/role reads are also available when explicitly allowed. `list_guilds` and `list_channels` deliberately reveal only the current bound destination, not the bot's entire installation. Role changes additionally require the target member in the sender allowlist. These are static permissions, not per-action approval gates.
 
 Audio and Discord live voice are unsupported. There are no speech services,
 voice actions or voice-state subscriptions. Old STT/TTS environment variables
@@ -54,6 +53,14 @@ is capped at 100 MB/1,000 files; there is no automatic time-based purge.
 
 Media is private under `$PI_BOT_CONFIG/channelMedia` (the application configuration root, not the automation JSON path). Tests use temporary storage. Download, storage and provider limits are enforced independently; an unavailable service must fail visibly rather than silently discard an attachment. No ffmpeg or speech-provider credentials are required.
 
+## Automatic processing reactions
+
+Reactions are host-owned, not model actions: `react` is no longer supported by `channelAction`, and legacy `native_actions` entries do not enable it. On an actual Pi `agent_start` (not queue admission), Discord adds 👀; success removes 👀 then adds 👍, and failure removes 👀 then adds 👎. Telegram replaces its reaction with 👀, then 👍 or 👎. These apply to incoming messages with provider message IDs, not commands, or rejected events.
+
+Completion means the agent turn completed, not that reply delivery succeeded. Cancellation after start uses the failure reaction only while the original route is still authorized. Reset, disconnect, disabled connections, and credential rotation suppress stale effects. Uncertain turns retain their last reaction until a definite outcome is known.
+
+Reaction intents and attempts use the durable outbox independently of reply ordering and native-action permissions. Missing provider permissions, unsupported reactions, rate limits, and network errors do not block processing or replies. Reactions are best-effort with no automatic retry after rejection or ambiguity; a crash during a request can leave 👀 or a missing terminal reaction. Recovery can send a durably recorded but not yet attempted reaction; it never replays an ambiguous attempt. A short turn may finish between worker scans, so its start and terminal reactions can appear together shortly afterward. Requests already in flight cannot be recalled; delayed provider effects can leave stale reaction state. Existing turns without a recorded start are not backfilled.
+
 ## Delivery and recovery
 
 - Provider event identity deduplicates incoming work; cursor progress follows durable storage.
@@ -74,7 +81,7 @@ This implementation is not an exhaustive Hermes-parity release. Remaining work i
 - Bounded persisted Discord missed-message backfill after an expired Gateway resume window.
 - Native command registration, skill/model/agent pickers, richer requester-bound questions and per-binding configuration controls.
 - Telegram native topic creation/restore and album grouping; media-group identity is preserved but albums are not merged.
-- Rich formatting/streaming presentation and complete reaction/edit/delete feedback semantics.
+- Rich formatting/streaming presentation and complete edit/delete feedback semantics.
 - Model-callable artifact upload with explicit binding provenance; incoming files are accessible to Pi through host-generated local paths, not arbitrary download URLs.
 - Configured time-based retention/purge and operator reconciliation of uncertain effects; current artifact quotas fail closed rather than silently deleting retained files.
 - Deployment-wide execution budgets, per-connection ingress quotas, and richer provider liveness/competing-consumer diagnostics.

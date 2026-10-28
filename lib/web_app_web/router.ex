@@ -26,6 +26,9 @@ defmodule WebAppWeb.Router do
   scope "/api/internal", WebAppWeb do
     pipe_through :authenticated_api
 
+    get "/message-destinations", ChannelController, :destinations
+    post "/message-send", ChannelController, :send_message
+    get "/message-status", ChannelController, :message_status
     get "/channel-status", ChannelController, :status
     post "/channel-actions", ChannelController, :perform
     get "/agents", BotMessageController, :agents

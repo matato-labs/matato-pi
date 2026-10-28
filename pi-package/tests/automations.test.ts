@@ -66,29 +66,18 @@ after(async () => {
 });
 const attributes = { job_name: "review", schedule: "0 9 * * *", user_prompt: "Review work" };
 
-test("notification binding is explicit, positive, nullable, and passed unchanged", async () => {
-  assert(
-    Value.Check(createTool.parameters, {
-      ...attributes,
-      target: "standalone",
-      notification_binding_id: 17,
-    }),
-  );
-  assert(Value.Check(updateTool.parameters, { id: 7, notification_binding_id: null }));
-  for (const invalid of [0, -1, 1.5, "17", { destination: "other" }]) {
-    assert.equal(
-      Value.Check(updateTool.parameters, { id: 7, notification_binding_id: invalid }),
-      false,
-    );
-  }
-  await createTool.execute("notification", {
+test("sending instructions and explicit destination survive fresh-run prompt storage", async () => {
+  const user_prompt =
+    'Summarize work, then call messageSend with destination {"connection_id":17,"channel_key":"42","thread_key":"99","guild_key":"7"} and the summary as text.';
+  await createTool.execute("schedule", { ...attributes, target: "standalone", user_prompt });
+  assert.deepEqual(JSON.parse(calls.at(-1)!.body), {
+    enabled: true,
     ...attributes,
-    target: "standalone",
-    notification_binding_id: 17,
+    user_prompt,
+    agent_id: null,
   });
-  assert.equal(JSON.parse(calls.at(-1)!.body).notification_binding_id, 17);
-  await updateTool.execute("disableNotification", { id: 7, notification_binding_id: null });
-  assert.deepEqual(JSON.parse(calls.at(-1)!.body), { notification_binding_id: null });
+  await updateTool.execute("instructions", { id: 7, user_prompt });
+  assert.deepEqual(JSON.parse(calls.at(-1)!.body), { user_prompt });
 });
 
 test("current creation resolves the profile and defaults enabled; explicit false stays false", async () => {

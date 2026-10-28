@@ -6,7 +6,7 @@ defmodule WebApp.Channels do
 
   import Ecto.Query, except: [update: 2]
   alias WebApp.Data.Repo
-  alias WebApp.Channels.{Binding, Connection, Credentials, Delivery, Event, Part, Worker}
+  alias WebApp.Channels.{Binding, Connection, Credentials, Delivery, Event, Worker}
 
   def child_specs do
     [
@@ -245,6 +245,108 @@ defmodule WebApp.Channels do
     )
   end
 
+  def message_destinations do
+    list_connections()
+    |> Enum.filter(&explicit_connection?/1)
+    |> Enum.flat_map(fn c ->
+      configured =
+        Enum.map(c.allowed_destination_ids, &%{channel_key: &1, guild_key: "", thread_key: ""})
+
+      observed = Repo.all(from(b in Binding, where: b.connection_id == ^c.id))
+
+      (configured ++ observed)
+      |> Enum.filter(&explicit_destination_allowed?(c, &1))
+      |> Enum.map(
+        &Map.merge(Map.take(&1, [:channel_key, :guild_key, :thread_key]), %{
+          connection_id: c.id,
+          provider: c.provider,
+          label: c.label
+        })
+      )
+      |> Enum.uniq()
+    end)
+  end
+
+  def send_message(caller, request_key, destination, text) do
+    Worker.run(fn ->
+      route = %{
+        channel_key: destination["channel_key"],
+        guild_key: destination["guild_key"] || "",
+        thread_key: destination["thread_key"] || ""
+      }
+
+      digest =
+        :crypto.hash(:sha256, Jason.encode!([destination["connection_id"], route, text]))
+        |> Base.encode16()
+
+      source = %{
+        key: "message:#{caller}:#{request_key}",
+        purpose: "explicit",
+        request_hash: digest
+      }
+
+      case Repo.one(
+             from(d in Delivery, where: d.source_key == ^source.key and is_nil(d.binding_id))
+           ) do
+        nil -> admit_message(source, destination["connection_id"], route, text)
+        %{destination: %{"request_hash" => ^digest}} = d -> {:ok, d}
+        _ -> {:error, :idempotency_conflict}
+      end
+    end)
+  end
+
+  def message_status(caller, id) do
+    case delivery_status(id) do
+      %Delivery{purpose: "explicit", source_key: key} = d ->
+        if String.starts_with?(key, "message:#{caller}:"),
+          do: {:ok, d},
+          else: {:error, :not_found}
+
+      _ ->
+        {:error, :not_found}
+    end
+  end
+
+  defp admit_message(source, connection_id, route, text) do
+    with %Connection{} = c <- Repo.get(Connection, connection_id),
+         true <- explicit_route?(c, route) do
+      create_delivery(
+        source,
+        Map.merge(route, %{id: nil, epoch: nil}),
+        c,
+        {"send", %{"text" => text}}
+      )
+    else
+      _ -> {:error, :forbidden_or_stale}
+    end
+  end
+
+  @doc false
+  def explicit_route?(c, route),
+    do: explicit_connection?(c) and explicit_destination_allowed?(c, route)
+
+  defp explicit_connection?(c),
+    do: c.enabled and c.state == "connected" and Credentials.matches?(c)
+
+  defp explicit_destination_allowed?(%{provider: "telegram"} = c, route),
+    do: route.channel_key in c.allowed_destination_ids and route.guild_key == ""
+
+  defp explicit_destination_allowed?(%{provider: "discord"} = c, route) do
+    target = if route.thread_key == "", do: route.channel_key, else: route.thread_key
+    directly_allowed = target in c.allowed_destination_ids and route.guild_key == ""
+
+    directly_allowed or
+      (route.channel_key in c.allowed_destination_ids and
+         Repo.exists?(
+           from(b in Binding,
+             where: b.connection_id == ^c.id and b.channel_key == ^route.channel_key,
+             where: b.guild_key == ^route.guild_key and b.thread_key == ^route.thread_key
+           )
+         ))
+  end
+
+  defp explicit_destination_allowed?(_c, _route), do: false
+
   def enqueue_delivery(source, binding_id, result),
     do: Worker.run(fn -> persist_delivery(source, binding_id, result) end)
 
@@ -253,7 +355,7 @@ defmodule WebApp.Channels do
 
   @doc false
   def persist_delivery(source, binding_id, result) do
-    with {:ok, text} <- result_text(result) do
+    with {:ok, text} <- Delivery.result_text(result) do
       persist_operation(source, binding_id, "send", %{text: text})
     end
   end
@@ -264,7 +366,7 @@ defmodule WebApp.Channels do
            Repo.get(Connection, b.connection_id),
          {:ok, _token} <- Credentials.fetch(c),
          :ok <- expected_binding_epoch(source, b),
-         :ok <- supported_operation(c.provider, operation),
+         :ok <- Delivery.supported_operation(c.provider, operation),
          {:ok, payload} <- operation_payload(operation, stringify(payload)) do
       case Repo.get_by(Delivery, source_key: source.key, binding_id: b.id) do
         nil -> create_delivery(source, b, c, {operation, payload})
@@ -320,26 +422,6 @@ defmodule WebApp.Channels do
       else: {:error, :stale_binding_epoch}
   end
 
-  defp supported_operation("telegram", "send"), do: :ok
-
-  defp supported_operation("discord", op)
-       when op in [
-              "send",
-              "edit",
-              "upload",
-              "pin",
-              "unpin",
-              "pin_message",
-              "unpin_message",
-              "delete_message",
-              "create_thread",
-              "add_role",
-              "remove_role"
-            ],
-       do: :ok
-
-  defp supported_operation(_provider, _operation), do: {:error, :unsupported_operation}
-
   defp operation_payload(operation, payload) do
     keys = operation_keys(operation)
 
@@ -366,53 +448,8 @@ defmodule WebApp.Channels do
   defp operation_keys(op) when op in ["add_role", "remove_role"], do: ["member_id", "role_id"]
   defp nonempty_text?(text), do: is_binary(text) and byte_size(text) > 0
 
-  defp create_delivery(source, b, c, {operation, payload}) do
-    # Discord has half Telegram's UTF-16 budget; codepoints can consume two units.
-    size = if c.provider == "discord", do: 1_000, else: 2_000
-
-    payloads =
-      if operation == "send",
-        do:
-          Enum.map(
-            WebApp.Channels.Telegram.Render.parts(payload["text"], size),
-            &%{"text" => &1}
-          ),
-        else: [payload]
-
-    parts =
-      payloads
-      |> Enum.with_index()
-      |> Enum.map(fn {part, position} ->
-        %Part{position: position, text: part["text"] || "", payload: part}
-      end)
-
-    Repo.insert(%Delivery{
-      connection_id: c.id,
-      binding_id: b.id,
-      source_key: source.key,
-      purpose: source.purpose,
-      operation: operation,
-      connection_epoch: c.epoch,
-      binding_epoch: b.epoch,
-      destination: destination_snapshot(c.provider, b),
-      parts: parts
-    })
-  end
-
-  defp destination_snapshot(provider, binding) do
-    binding
-    |> Map.take([:channel_key, :guild_key, :thread_key])
-    |> Map.put(:physical_key, physical_key(provider, binding))
-    |> stringify()
-  end
-
-  defp physical_key("discord", binding) do
-    channel = if binding.thread_key == "", do: binding.channel_key, else: binding.thread_key
-    Jason.encode!(["discord", channel])
-  end
-
-  defp physical_key("telegram", binding),
-    do: Jason.encode!(["telegram", binding.channel_key, binding.thread_key])
+  defp create_delivery(source, b, c, operation),
+    do: source |> Delivery.build(b, c, operation) |> Repo.insert()
 
   def perform_action(context, %{"action" => "status"}) do
     with :ok <- validate_context(context),
@@ -422,7 +459,17 @@ defmodule WebApp.Channels do
          {:ok, _token} <- Credentials.fetch(c),
          true <- agent_id == context.agent_id do
       actions = ["status", "send"] ++ WebApp.Channels.Native.capabilities(c, b)
-      {:ok, %{binding_id: b.id, epoch: b.epoch, state: b.state, actions: actions}}
+
+      {:ok,
+       %{
+         binding_id: b.id,
+         epoch: b.epoch,
+         state: b.state,
+         actions: actions,
+         destination:
+           Map.put(Delivery.destination_snapshot(c.provider, b), "connection_id", c.id)
+           |> Map.delete("physical_key")
+       }}
     else
       nil -> {:error, :unbound_session}
       {:error, _} = error -> error
@@ -540,16 +587,4 @@ defmodule WebApp.Channels do
   @doc false
   def update(record, attrs), do: record |> Ecto.Changeset.change(attrs) |> Repo.update()
   defp stringify(map), do: map |> Jason.encode!() |> Jason.decode!()
-  defp result_text(text) when is_binary(text) and byte_size(text) > 0, do: {:ok, text}
-  defp result_text(%{text: text}), do: result_text(text)
-  defp result_text(%{"text" => text}), do: result_text(text)
-
-  defp result_text(%{"content" => content}) when is_list(content) do
-    content
-    |> Enum.filter(&(&1["type"] == "text"))
-    |> Enum.map_join("\n", & &1["text"])
-    |> result_text()
-  end
-
-  defp result_text(_result), do: {:error, :unsupported_result}
 end

@@ -10,15 +10,15 @@ const idSchema = Type.Object({ id }, { additionalProperties: false });
 const listSchema = Type.Object({}, { additionalProperties: false });
 const fields = {
   job_name: Type.String({ minLength: 1 }),
-  notification_binding_id: Type.Union([Type.Integer({ minimum: 1 }), Type.Null()], {
-    description:
-      "Optional explicit active channel binding ID for proactive results. Only this conversation's binding is permitted; null disables notifications. Never guess a destination.",
-  }),
   schedule: Type.String({
     minLength: 1,
     description: "Five- or six-field cron in the server's configured time zone.",
   }),
-  user_prompt: Type.String({ minLength: 1, description: "Instructions to execute on each run." }),
+  user_prompt: Type.String({
+    minLength: 1,
+    description:
+      "Instructions for each fresh run. For sending results, include messageSend and the verified explicit destination fields; outputs are not automatically forwarded.",
+  }),
   enabled: Type.Boolean({ description: "New jobs default to true; disable only when requested." }),
   can_overlap: Type.Boolean(),
   model: Type.Union([Type.String(), Type.Null()]),
@@ -109,7 +109,7 @@ export const listTool = {
   name: "automationList",
   label: "List automations",
   description:
-    "List accessible pi-bot automations, including IDs and profile associations. Notification jobs belonging to other conversations are hidden.",
+    "List all pi-bot automations, including IDs and profile associations. Only change jobs requested by the user.",
   parameters: listSchema,
   execute: async (_toolCallId, _params, signal?: AbortSignal) => request("GET", "", signal),
 } satisfies ToolDefinition<typeof listSchema>;

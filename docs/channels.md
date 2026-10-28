@@ -2,7 +2,7 @@
 
 Phoenix owns provider connections, authentication, durable admission and delivery. Pi owns agent execution. The bundled channel extension calls the private HTTP bridge; it never receives provider bot credentials.
 
-The UI requires an administrator login. Application APIs accept a valid administrator API token or process-lifetime Pi bridge token without permission scopes. Authenticated bots share automation CRUD access, including jobs notifying other conversations. Session-bound channel and peer-message tools still require matching live session context for routing and stale-runtime protection. Provider events arrive through Telegram polling or Discord Gateway; no inbound provider HTTP webhook is supported.
+The UI requires an administrator login. Application APIs accept a valid administrator API token or process-lifetime Pi bridge token without permission scopes. Authenticated bots share automation CRUD access; profile association is not an authorization boundary. Explicit message tools require only a valid `PI_BOT_BRIDGE_TOKEN` and the server's configured `PORT` (default 4000), with no `PI_BOT_SESSION_ID`, profile or inbound binding. Session-bound native channel and peer-message tools still require matching live session context for routing and stale-runtime protection. Provider events arrive through Telegram polling or Discord Gateway; no inbound provider HTTP webhook is supported.
 
 ## Safe setup
 
@@ -15,7 +15,7 @@ The UI requires an administrator login. Application APIs accept a valid administ
 
 An accepted external message can invoke Pi tools with the host's filesystem and OS permissions. Separate conversations are not sandboxes. This integration adds no human approval workflow; static restrictions and least-privilege bot permissions are mandatory.
 
-Sender and destination allowlists are checked only at ingress. Accepted events are not checked against those lists again during media preparation, turn admission, commands, replies, reactions, or bound native actions. Connection state, credentials, generations, binding validity, and native action/member/role permissions remain enforced. Disconnect, reset, and credential rotation still invalidate stale routes; an allowlist change alone does not revoke previously accepted work.
+For inbound work and its bound replies/actions, sender and destination allowlists are checked only at ingress. Explicit sends are separately checked against the server-side configured destination allowlist at admission and before delivery; model-supplied destination fields do not grant authority. Accepted events are not checked against those lists again during media preparation, turn admission, commands, replies, reactions, or bound native actions. Connection state, credentials, generations, binding validity, and native action/member/role permissions remain enforced. Disconnect, reset, and credential rotation still invalidate stale routes; an allowlist change alone does not revoke previously accepted work.
 
 ## Transports and ingress
 
@@ -28,6 +28,20 @@ Discord inbound events use Gateway only. Inbound HTTP interaction endpoints and 
 Outbound Discord messages, attachments, reactions and native actions still use the Discord HTTP REST API. Removing inbound HTTP webhooks does not remove outbound REST support.
 
 No public provider callback route is needed. Keep browser, internal API, artifact and session-control routes private. Browser CSRF protection remains enabled.
+
+## Explicit sending and scheduled results
+
+The bundled extension exposes three tools through the private loopback bridge:
+
+- `messageDestinations {}` calls `GET /api/internal/message-destinations`, returning `{destinations:[{connection_id,provider,label,channel_key,guild_key,thread_key}]}` for verified configured destinations.
+- `messageSend {destination:{connection_id,channel_key,thread_key?,guild_key?},text}` calls `POST /api/internal/message-send`. Connection IDs are positive integers; text is nonempty and at most 4,000 characters. Preserve the selected guild/thread fields explicitly and omit absent optional keys. The extension adds `request_key` from the host tool-call ID, not model input. The result is `{id,state}`.
+- `messageStatus {id}` calls `GET /api/internal/message-status?id=...`, returning `{id,state}` for a positive receipt ID.
+
+Select a destination from discovery, or use the explicit `destination` in `channelStatus` to resolve “here” in a bound channel session. Pass only its connection/channel/guild/thread fields to `messageSend`, not discovery metadata such as `label` or `provider`. Resolve ambiguous channel/thread names with the user before sending or scheduling; never invent IDs. The server's configured allowlist remains authoritative, not a tool argument or profile association. Telegram topics require an allowlisted chat. Discord threads must be directly allowlisted or match an observed thread under an allowlisted channel; a supplied parent channel alone cannot authorize an arbitrary thread. Provider credentials remain server-side.
+
+These tools work in unbound remote sessions and standalone or profile-associated automations. Save the chosen destination fields and an instruction to call `messageSend` in the automation's `user_prompt`: each run starts fresh and cannot infer the scheduling conversation's destination. There is no automation notification binding or automatic forwarding of automation output or the tool result. Existing inbound conversations retain binding continuity and automatic bound replies; explicit sending does not rebind a conversation. `channelStatus`/`channelAction` remain session-bound for native actions.
+
+Explicit sends enter the durable outbox before provider I/O. Resetting an inbound conversation does not cancel these independent sends; disconnecting or rotating the connection still invalidates them. An admission receipt is not proof of delivery; inspect `messageStatus` from the same bridge process that sent it. Request identities and receipt access are scoped to that process's bridge credential. Requests have a 15-second timeout, reject redirects, redact bridge context, and limit response output to 16,000 bytes. There are no automatic tool retries. A repeated host request identity deduplicates admission, not external provider effects; a new tool call has a new request key and can duplicate delivery. If a send times out or its response is lost, delivery may have occurred: inspect a known receipt or reconcile before sending again. Interrupted provider attempts remain uncertain and are not replayed blindly.
 
 ## Native actions
 

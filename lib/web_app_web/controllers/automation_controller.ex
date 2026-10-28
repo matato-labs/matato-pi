@@ -61,7 +61,6 @@ defmodule WebAppWeb.AutomationController do
     Map.take(automation, [
       :id,
       :agent_id,
-      :notification_binding_id,
       :job_name,
       :enabled,
       :schedule,

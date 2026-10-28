@@ -7,6 +7,13 @@ defmodule WebApp.Repo.Migrations.EmbedDeliveryRecords do
       add(:current_part, :integer, null: false, default: 0)
     end
 
+    create(
+      unique_index(:channel_deliveries, [:source_key],
+        name: :channel_explicit_source,
+        where: "binding_id IS NULL"
+      )
+    )
+
     execute("""
     UPDATE channel_deliveries AS delivery SET
       parts = (
@@ -37,6 +44,8 @@ defmodule WebApp.Repo.Migrations.EmbedDeliveryRecords do
   end
 
   def down do
+    drop(index(:channel_deliveries, [:source_key], name: :channel_explicit_source))
+
     create table(:channel_parts) do
       add(:delivery_id, references(:channel_deliveries), null: false)
       add(:position, :integer, null: false)

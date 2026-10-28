@@ -2,8 +2,60 @@ defmodule WebAppWeb.ChannelController do
   use WebAppWeb, :controller
 
   alias WebApp.{Channels, Sessions}
+  import WebAppWeb.Auth, only: [require_bridge_access: 2]
 
-  plug :source_context
+  plug :source_context when action in [:status, :perform]
+  plug :require_bridge_access when action in [:destinations, :send_message, :message_status]
+
+  def destinations(conn, params) when map_size(params) == 0,
+    do: json(conn, %{destinations: Channels.message_destinations()})
+
+  def destinations(conn, _params), do: reject(conn, "unsupported_destination_options")
+
+  def send_message(
+        conn,
+        %{"destination" => destination, "text" => text, "request_key" => key} = params
+      )
+      when map_size(params) == 3 and is_map(destination) and is_binary(text) and
+             is_binary(key) and byte_size(key) in 1..200 do
+    if valid_destination?(destination) and valid_message_text?(text) do
+      respond(conn, Channels.send_message(conn.assigns.message_caller, key, destination, text))
+    else
+      reject(conn, "invalid_message")
+    end
+  end
+
+  def send_message(conn, _params), do: reject(conn, "invalid_message")
+
+  def message_status(conn, %{"id" => id} = params) when map_size(params) == 1 and is_binary(id) do
+    case Integer.parse(id) do
+      {id, ""} when id > 0 ->
+        respond(conn, Channels.message_status(conn.assigns.message_caller, id))
+
+      _ ->
+        reject(conn, "delivery_not_found")
+    end
+  end
+
+  def message_status(conn, _params), do: reject(conn, "unsupported_status_options")
+
+  defp valid_destination?(%{"connection_id" => id, "channel_key" => channel} = destination)
+       when is_integer(id) and id > 0 and is_binary(channel) and byte_size(channel) in 1..200 do
+    Enum.all?(destination, fn
+      {"connection_id", _} ->
+        true
+
+      {"channel_key", _} ->
+        true
+
+      {key, value} ->
+        key in ["thread_key", "guild_key"] and is_binary(value) and byte_size(value) <= 200
+    end)
+  end
+
+  defp valid_destination?(_destination), do: false
+
+  defp valid_message_text?(text), do: byte_size(text) <= 16_000 and String.trim(text) != ""
 
   def status(conn, params) when map_size(params) == 0,
     do:
@@ -82,7 +134,10 @@ defmodule WebAppWeb.ChannelController do
     end
   end
 
-  # Only receipts/capabilities cross the model boundary, never provider routes or credentials.
+  defp respond(conn, {:ok, %{purpose: "explicit"} = delivery}),
+    do: json(conn, Map.take(delivery, [:id, :state]))
+
+  # Routes are discoverable, but provider credentials never cross the model boundary.
   defp respond(conn, {:ok, result}),
     do:
       json(
@@ -94,7 +149,8 @@ defmodule WebAppWeb.ChannelController do
           :actions,
           :state,
           :action,
-          :data
+          :data,
+          :destination
         ])
       )
 
@@ -106,6 +162,9 @@ defmodule WebAppWeb.ChannelController do
               :inactive_binding
             ],
        do: reject(conn, Atom.to_string(reason))
+
+  defp respond(conn, {:error, :idempotency_conflict}),
+    do: conn |> put_status(:conflict) |> json(%{error: "idempotency_conflict"})
 
   defp respond(conn, {:error, _reason}), do: reject(conn, "channel_action_rejected")
 

@@ -26,7 +26,8 @@ defmodule WebAppWeb.AutomationControllerTest do
       })
 
     automation = json_response(conn, 201)["automation"]
-    assert %{"monitor" => false, "notification_binding_id" => nil} = automation
+    assert %{"monitor" => false} = automation
+    refute Map.has_key?(automation, "notification_binding_id")
     refute Map.has_key?(automation, "__meta__")
     refute Map.has_key?(automation, "inserted_at")
     refute Map.has_key?(automation, "updated_at")

@@ -28,7 +28,6 @@ defmodule WebApp.Repo.Migrations.CreateChannels do
         where: "state = 'connected'"
       )
     )
-
   end
 
   def change do
@@ -78,11 +77,11 @@ defmodule WebApp.Repo.Migrations.CreateChannels do
 
     create table(:channel_deliveries) do
       add(:connection_id, references(:channel_connections), null: false)
-      add(:binding_id, references(:channel_bindings), null: false)
+      add(:binding_id, references(:channel_bindings))
       add(:source_key, :string, null: false)
       add(:purpose, :string, null: false)
       add(:connection_epoch, :integer, null: false)
-      add(:binding_epoch, :integer, null: false)
+      add(:binding_epoch, :integer)
       add(:destination, :map, null: false)
       add(:state, :string, null: false, default: "pending")
       add(:operation, :string, null: false, default: "send")

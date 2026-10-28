@@ -1,13 +1,24 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { Value } from "typebox/value";
-import { channelActionTool, channelStatusTool } from "../extensions/channels.ts";
+import registerChannels, {
+  channelActionTool,
+  channelStatusTool,
+  messageDestinationsTool,
+  messageSendTool,
+  messageStatusTool,
+} from "../extensions/channels.ts";
 
 const originalFetch = globalThis.fetch;
 const originalEnv = { ...process.env };
 afterEach(() => {
   globalThis.fetch = originalFetch;
-  for (const key of ["PORT", "PI_BOT_SESSION_ID", "PI_BOT_BRIDGE_TOKEN"] as const) {
+  for (const key of [
+    "PORT",
+    "PI_BOT_SESSION_ID",
+    "PI_BOT_BRIDGE_TOKEN",
+    "PI_BOT_AGENT_ID",
+  ] as const) {
     if (originalEnv[key] === undefined) delete process.env[key];
     else process.env[key] = originalEnv[key];
   }
@@ -165,6 +176,240 @@ test("successful output is bounded and redacts host connection context", async (
   globalThis.fetch = async () => new Response("privateToken privateSession " + "x".repeat(20_000));
   const result = await channelStatusTool.execute("status", {});
   assert.match(result.content[0].text, /\[redacted\] \[redacted\]/);
+  assert.match(result.content[0].text, /Truncated at 16000 bytes/);
+  assert(result.content[0].text.length < 16_100);
+});
+
+const destination = { connection_id: 17, channel_key: "42", thread_key: "99", guild_key: "7" };
+
+test("registration exposes explicit messaging alongside bound native tools", () => {
+  const names: Array<string> = [];
+  registerChannels({
+    registerTool: (tool) => {
+      names.push(tool.name);
+    },
+  });
+  assert.deepEqual(names, [
+    "channelStatus",
+    "channelAction",
+    "messageDestinations",
+    "messageSend",
+    "messageStatus",
+  ]);
+});
+
+test("explicit messaging works without session or profile and preserves threaded destination and identity", async () => {
+  context();
+  delete process.env.PI_BOT_SESSION_ID;
+  delete process.env.PI_BOT_AGENT_ID;
+  const calls: Array<{ url: string; options: RequestInit }> = [];
+  const destinations = JSON.stringify({
+    destinations: [{ ...destination, provider: "discord", label: "Work" }],
+  });
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url: String(url), options: options! });
+    return new Response(calls.length === 1 ? destinations : '{"id":5,"state":"pending"}');
+  };
+  const discovered = await messageDestinationsTool.execute("discover", {});
+  assert.equal(discovered.content[0].text, destinations);
+  const routes: { destinations: Array<typeof destination & { provider: string; label: string }> } =
+    JSON.parse(discovered.content[0].text);
+  const { connection_id, channel_key, guild_key, thread_key } = routes.destinations[0];
+  const selected = { connection_id, channel_key, guild_key, thread_key };
+  assert(Value.Check(messageSendTool.parameters, { destination: selected, text: "hello" }));
+  const sent = await messageSendTool.execute("hostCall123", {
+    destination: selected,
+    text: "hello",
+  });
+  assert.equal(sent.content[0].text, '{"id":5,"state":"pending"}');
+  const receipt = await messageStatusTool.execute("receipt", { id: 5 });
+  assert.equal(receipt.content[0].text, '{"id":5,"state":"pending"}');
+  assert.deepEqual(
+    calls.map((call) => [call.url, call.options.method]),
+    [
+      ["http://127.0.0.1:4444/api/internal/message-destinations", "GET"],
+      ["http://127.0.0.1:4444/api/internal/message-send", "POST"],
+      ["http://127.0.0.1:4444/api/internal/message-status?id=5", "GET"],
+    ],
+  );
+  assert.deepEqual(JSON.parse(String(calls[1].options.body)), {
+    destination,
+    text: "hello",
+    request_key: "hostCall123",
+  });
+  for (const call of calls) {
+    const headers = new Headers(call.options.headers);
+    assert.equal(headers.get("Authorization"), "Bearer privateToken");
+    assert.equal(headers.get("X-Pi-Bot-Session"), null);
+    assert.equal(call.options.redirect, "error");
+    assert(call.options.signal);
+  }
+});
+
+test("discovered routes with empty optional fields can be sent unchanged", async () => {
+  context();
+  delete process.env.PI_BOT_SESSION_ID;
+  let sentBody = "";
+  globalThis.fetch = async (_url, options) => {
+    if (options?.method === "POST") {
+      sentBody = String(options.body);
+      return new Response('{"id":5,"state":"pending"}');
+    }
+    return new Response(
+      JSON.stringify({
+        destinations: [{ connection_id: 1, channel_key: "42", guild_key: "", thread_key: "" }],
+      }),
+    );
+  };
+  const result = await messageDestinationsTool.execute("discover", {});
+  const routes: { destinations: Array<typeof destination> } = JSON.parse(result.content[0].text);
+  const params = { destination: routes.destinations[0], text: "hello" };
+  assert(Value.Check(messageSendTool.parameters, params));
+  await messageSendTool.execute("sendDiscovered", params);
+  assert.deepEqual(JSON.parse(sentBody), { ...params, request_key: "sendDiscovered" });
+});
+
+test("explicit schemas require destination, positive IDs and bounded text, rejecting escape hatches", () => {
+  assert(Value.Check(messageDestinationsTool.parameters, {}));
+  assert(!Value.Check(messageDestinationsTool.parameters, { session: "other" }));
+  assert(Value.Check(messageSendTool.parameters, { destination, text: "x".repeat(4000) }));
+  assert(
+    Value.Check(messageSendTool.parameters, {
+      destination: { connection_id: 1, channel_key: "42" },
+      text: "hi",
+    }),
+  );
+  for (const invalid of [
+    {},
+    { text: "hi" },
+    { destination, text: "" },
+    { destination, text: "x".repeat(4001) },
+    { destination, text: "hi", request_key: "forged" },
+    ...[0, -1, 1.5, "17"].map((connection_id) => ({
+      destination: { ...destination, connection_id },
+      text: "hi",
+    })),
+    { destination: { ...destination, channel_key: "" }, text: "hi" },
+    ...["channel_key", "thread_key", "guild_key"].map((key) => ({
+      destination: { ...destination, [key]: "x".repeat(201) },
+      text: "hi",
+    })),
+    { destination: { ...destination, url: "https://evil" }, text: "hi" },
+  ])
+    assert(!Value.Check(messageSendTool.parameters, invalid));
+  assert(
+    Value.Check(messageSendTool.parameters, {
+      destination: { connection_id: 1, channel_key: "42", thread_key: "", guild_key: "" },
+      text: "hi",
+    }),
+  );
+  assert(Value.Check(messageStatusTool.parameters, { id: 1 }));
+  for (const invalid of [
+    {},
+    { id: 0 },
+    { id: -1 },
+    { id: 1.5 },
+    { id: "1" },
+    { id: 1, session: "other" },
+  ]) {
+    assert(!Value.Check(messageStatusTool.parameters, invalid));
+  }
+});
+
+test("explicit tools require credentials and valid port, not session, before dispatch", async () => {
+  context();
+  delete process.env.PI_BOT_SESSION_ID;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response("{}");
+  };
+  for (const token of [undefined, "", "   "]) {
+    if (token === undefined) delete process.env.PI_BOT_BRIDGE_TOKEN;
+    else process.env.PI_BOT_BRIDGE_TOKEN = token;
+    await assert.rejects(messageDestinationsTool.execute("discover", {}), /No request sent/);
+    await assert.rejects(
+      messageSendTool.execute("send", { destination, text: "hi" }),
+      /No request sent/,
+    );
+    await assert.rejects(messageStatusTool.execute("status", { id: 1 }), /No request sent/);
+  }
+  context();
+  process.env.PORT = "4444@evil";
+  await assert.rejects(messageDestinationsTool.execute("discover", {}), /No request sent/);
+  context();
+  for (const id of ["", "x".repeat(201)]) {
+    await assert.rejects(
+      messageSendTool.execute(id, { destination, text: "hi" }),
+      /Invalid host tool-call ID/,
+    );
+  }
+  assert.equal(calls, 0);
+});
+
+test("explicit send failures are ambiguous, redacted and never retried", async () => {
+  context();
+  delete process.env.PI_BOT_SESSION_ID;
+  for (const failure of ["http", "network", "read", "abort"]) {
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls++;
+      if (failure === "network") throw new Error("privateToken");
+      if (failure === "read")
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new Error("privateToken"));
+            },
+          }),
+        );
+      return new Response("privateToken rejected", { status: 422 });
+    };
+    await assert.rejects(
+      messageSendTool.execute(
+        "hostKey",
+        { destination, text: "hi" },
+        failure === "abort" ? AbortSignal.abort() : undefined,
+      ),
+      (error: Error) => {
+        assert.match(
+          error.message,
+          /No retry.*Delivery may have occurred.*messageStatus.*reconcile/,
+        );
+        assert.doesNotMatch(error.message, /privateToken/);
+        if (failure === "http") assert.match(error.message, /HTTP 422.*\[redacted\] rejected/);
+        return true;
+      },
+    );
+    assert.equal(calls, failure === "abort" ? 0 : 1);
+  }
+});
+
+test("truncation and stream boundaries never expose partial bridge credentials", async () => {
+  context();
+  const encoder = new TextEncoder();
+  globalThis.fetch = async () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode("x".repeat(15_995) + "private"));
+          controller.enqueue(encoder.encode("Token privateSession" + "x".repeat(100)));
+          controller.close();
+        },
+      }),
+    );
+  const result = await messageDestinationsTool.execute("discover", {});
+  assert.doesNotMatch(result.content[0].text, /private|Token|Session/);
+  assert.match(result.content[0].text, /Truncated at 16000 bytes/);
+  assert(result.content[0].text.length < 16_100);
+});
+
+test("standalone discovery responses remain bounded and redact credentials", async () => {
+  context();
+  delete process.env.PI_BOT_SESSION_ID;
+  globalThis.fetch = async () => new Response("privateToken " + "x".repeat(20_000));
+  const result = await messageDestinationsTool.execute("discover", {});
+  assert.match(result.content[0].text, /^\[redacted\]/);
   assert.match(result.content[0].text, /Truncated at 16000 bytes/);
   assert(result.content[0].text.length < 16_100);
 });

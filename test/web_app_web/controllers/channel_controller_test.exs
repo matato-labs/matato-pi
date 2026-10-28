@@ -58,7 +58,7 @@ defmodule WebAppWeb.ChannelControllerTest do
            |> json_response(403)
   end
 
-  test "status returns only binding capabilities, not provider routes or secrets", c do
+  test "status returns binding capabilities and destination without secrets", c do
     {:ok, connection} =
       Channels.configure_connection(%{
         "provider" => "telegram",
@@ -91,11 +91,49 @@ defmodule WebAppWeb.ChannelControllerTest do
       Repo.query!("DELETE FROM channel_bindings WHERE connection_id = ?", [connection.id])
       Repo.query!("DELETE FROM channel_connections WHERE id = ?", [connection.id])
       WebApp.Settings.delete_secret("private.token")
+      Application.delete_env(:web_app, :telegram_req_options)
     end)
 
     response = request(c) |> get("/api/internal/channel-status") |> json_response(200)
     assert response["actions"] == ["status", "send"]
-    assert Enum.sort(Map.keys(response)) == ["actions", "binding_id", "epoch", "state"]
+
+    assert Enum.sort(Map.keys(response)) == [
+             "actions",
+             "binding_id",
+             "destination",
+             "epoch",
+             "state"
+           ]
+
+    assert response["destination"] == %{
+             "connection_id" => connection.id,
+             "channel_key" => "privateDestination",
+             "guild_key" => "",
+             "thread_key" => ""
+           }
+
+    Req.Test.set_req_test_to_shared()
+    Application.put_env(:web_app, :telegram_req_options, plug: {Req.Test, __MODULE__})
+    owner = self()
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      {:ok, body, conn} = Plug.Conn.read_body(conn)
+      send(owner, {:sent_here, Jason.decode!(body)})
+      Req.Test.json(conn, %{ok: true, result: %{message_id: 77}})
+    end)
+
+    receipt =
+      request(c)
+      |> post("/api/internal/message-send", %{
+        destination: response["destination"],
+        text: "Send here",
+        request_key: "sendHere"
+      })
+      |> json_response(200)
+
+    for _ <- 1..3, do: WebApp.Channels.Worker.scan()
+    assert_receive {:sent_here, %{"chat_id" => "privateDestination", "text" => "Send here"}}
+    assert Channels.delivery_status(receipt["id"]).state == "sent"
 
     Repo.query!(
       "INSERT INTO channel_deliveries (connection_id, binding_id, source_key, purpose, connection_epoch, binding_epoch, destination, state, inserted_at, updated_at) VALUES (?, ?, 'apiReceipt', 'action', 1, 1, '{\"channel_key\":\"privateDestination\"}', 'completed', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",

@@ -22,7 +22,6 @@ defmodule WebApp.DeliverySchemaTest do
       {20_260_413_000_000, WebApp.Repo.Migrations.RemoveApiTokenScopes},
       {20_260_717_000_000, WebApp.Repo.Migrations.CreateSessionTurns},
       {20_260_717_000_001, WebApp.Repo.Migrations.CreateChannels},
-      {20_260_717_000_002, WebApp.Data.Repo.Migrations.CreateAutomationNotifications},
       {20_260_717_000_003, WebApp.Repo.Migrations.AddTurnStart}
     ]
 

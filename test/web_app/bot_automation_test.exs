@@ -45,7 +45,8 @@ defmodule WebApp.BotAutomationTest do
     Automations.delete(free.id)
   end
 
-  test "scheduled bot work sends the prompt to a session with the bot profile", %{bot: bot} do
+  test "scheduled bot work preserves explicit messaging instructions in a fresh profile session",
+       %{bot: bot} do
     root = Path.join(System.tmp_dir!(), "bot-automation-#{System.unique_integer([:positive])}")
     File.mkdir_p!(root)
     command_path = Path.join(root, "prompt.json")
@@ -83,11 +84,18 @@ defmodule WebApp.BotAutomationTest do
       File.rm_rf!(root)
     end)
 
-    {:ok, automation} = Automations.create(attributes(%{agent_id: bot.id, use_skill: true}))
+    instructions =
+      ~s(Find technology news and call messageSend with destination {"connection_id":1,"channel_key":"123","thread_key":"456"}.)
+
+    {:ok, automation} =
+      Automations.create(
+        attributes(%{agent_id: bot.id, use_skill: true, user_prompt: instructions})
+      )
+
     Runner.run(automation)
     _ = :sys.get_state(WebApp.Sessions.Registry)
 
-    assert %{"type" => "prompt", "message" => "Review open work."} =
+    assert %{"type" => "prompt", "message" => ^instructions} =
              command_path |> File.read!() |> Jason.decode!()
 
     args = args_path |> File.read!() |> Jason.decode!()

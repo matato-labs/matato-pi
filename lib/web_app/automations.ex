@@ -5,8 +5,7 @@ defmodule WebApp.Automations do
       WebApp.Data,
       WebApp.Execution,
       WebApp.Sessions,
-      WebApp.Agents,
-      WebApp.Channels
+      WebApp.Agents
     ],
     exports: [Record]
 
@@ -18,8 +17,7 @@ defmodule WebApp.Automations do
   def child_specs,
     do: [
       WebApp.Automations.Scheduler,
-      WebApp.Automations.Subscription,
-      WebApp.Automations.Notifications
+      WebApp.Automations.Subscription
     ]
 
   def subscribe, do: Phoenix.PubSub.subscribe(WebApp.PubSub, "automations")
@@ -45,33 +43,8 @@ defmodule WebApp.Automations do
     end
   end
 
-  def notification_binding(id), do: Enum.find(WebApp.Channels.list_bindings(), &(&1.id == id))
-
-  def active_binding(id) do
-    with %{state: "active"} = binding <- notification_binding(id),
-         %{enabled: true, state: "connected"} <- WebApp.Channels.status(binding.connection_id) do
-      {:ok, binding}
-    else
-      _ -> {:error, :inactive_binding}
-    end
-  end
-
   defp persist(record, attributes, operation) do
-    changeset = Record.changeset(record, attributes)
-    id = Ecto.Changeset.get_field(changeset, :notification_binding_id)
-
-    changeset =
-      if is_nil(id) or match?({:ok, _}, active_binding(id)) do
-        changeset
-      else
-        Ecto.Changeset.add_error(
-          changeset,
-          :notification_binding_id,
-          "must be an active connected binding"
-        )
-      end
-
-    changeset |> operation.() |> notify_result()
+    record |> Record.changeset(attributes) |> operation.() |> notify_result()
   end
 
   defp notify_result({:ok, automation}) do

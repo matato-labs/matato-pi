@@ -2,46 +2,16 @@ defmodule WebApp.Automations.Runner do
   require Logger
 
   alias WebApp.{Execution, Sessions}
-  alias WebApp.Automations.{Record, Notifications}
+  alias WebApp.Automations.Record
 
-  def run(%Record{notification_binding_id: nil} = automation), do: execute(automation)
-
-  def run(%Record{} = automation) do
-    with {:ok, intent} <- Notifications.begin(automation) do
-      Notifications.complete(intent, execute_notification(automation, intent))
-    end
-  end
-
-  defp execute_notification(automation, intent) do
-    if automation.agent_id do
-      runtime = Application.get_env(:web_app, :automation_runtime, Sessions)
-
-      case runtime.run_automation_result(
-             automation.agent_id,
-             automation.job_name,
-             automation.user_prompt,
-             intent.source_key
-           ) do
-        {:ok, %{result: result}} -> {:ok, result}
-        {:error, reason} -> {:uncertain, reason}
-      end
-    else
-      execute(automation)
-    end
-  rescue
-    error -> {:uncertain, Exception.message(error)}
-  catch
-    kind, reason -> {:uncertain, {kind, reason}}
-  end
-
-  defp execute(%Record{agent_id: agent_id} = automation) when not is_nil(agent_id) do
+  def run(%Record{agent_id: agent_id} = automation) when not is_nil(agent_id) do
     case Sessions.run_automation(agent_id, automation.job_name, automation.user_prompt) do
       :ok -> Logger.info("Automation completed: #{automation.job_name}")
       {:error, reason} -> failure(automation, reason)
     end
   end
 
-  defp execute(%Record{} = automation) do
+  def run(%Record{} = automation) do
     Logger.debug("Automation started: #{automation.job_name}")
     skill_name = if automation.use_skill, do: automation.job_name, else: nil
 

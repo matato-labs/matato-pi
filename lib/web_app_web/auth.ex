@@ -23,6 +23,16 @@ defmodule WebAppWeb.Auth do
     end
   end
 
+  def require_bridge_access(conn, _options) do
+    with ["Bearer " <> token] <- get_req_header(conn, "authorization"),
+         scope when not is_nil(scope) <- WebApp.Bridge.scope(token) do
+      caller = :crypto.hash(:sha256, token) |> Base.encode16(case: :lower)
+      assign(conn, :message_caller, caller)
+    else
+      _ -> reject_api(conn, 403, "bridge_credentials_required")
+    end
+  end
+
   def log_in(conn, administrator) do
     Accounts.delete_session(get_session(conn, :administrator_token))
     {:ok, token, _record} = Accounts.create_session(administrator)

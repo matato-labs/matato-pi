@@ -4,7 +4,6 @@ defmodule WebApp.Automations.Record do
 
   schema "automations" do
     field(:agent_id, :id)
-    field(:notification_binding_id, :id)
     field(:job_name, :string)
     field(:enabled, :boolean, default: true)
     field(:schedule, :string)
@@ -21,7 +20,6 @@ defmodule WebApp.Automations.Record do
     record
     |> cast(attributes, [
       :agent_id,
-      :notification_binding_id,
       :job_name,
       :enabled,
       :schedule,
@@ -46,7 +44,6 @@ defmodule WebApp.Automations.Record do
     |> validate_agent()
     |> unique_constraint(:job_name)
     |> foreign_key_constraint(:agent_id)
-    |> foreign_key_constraint(:notification_binding_id)
   end
 
   defp validate_agent(changeset) do

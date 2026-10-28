@@ -377,7 +377,7 @@ defmodule WebApp.Channels.Worker do
 
   defp process_delivery(d, state) do
     c = Repo.get!(Connection, d.connection_id)
-    b = Repo.get!(Binding, d.binding_id)
+    b = delivery_binding(d)
 
     cond do
       not current_route?(c, b, d) ->
@@ -395,6 +395,21 @@ defmodule WebApp.Channels.Worker do
         send_next(d, c, state)
     end
   end
+
+  defp delivery_binding(%{binding_id: nil}), do: nil
+  defp delivery_binding(%{binding_id: id}), do: Repo.get(Binding, id)
+
+  defp current_route?(c, nil, %{binding_id: nil, purpose: "explicit"} = d) do
+    route = %{
+      channel_key: d.destination["channel_key"],
+      guild_key: d.destination["guild_key"],
+      thread_key: d.destination["thread_key"]
+    }
+
+    c.epoch == d.connection_epoch and Channels.explicit_route?(c, route)
+  end
+
+  defp current_route?(_c, nil, _d), do: false
 
   defp current_route?(c, b, d) do
     c.enabled and WebApp.Channels.Credentials.matches?(c) and

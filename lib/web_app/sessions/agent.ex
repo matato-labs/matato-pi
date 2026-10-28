@@ -26,7 +26,9 @@ defmodule WebApp.Sessions.Agent do
   def command(id, command),
     do: GenServer.call(via(id), {:command, command}, @command_timeout + 1_000)
 
-  def admit(id, turn_id), do: GenServer.call(via(id), {:admit, turn_id})
+  # Allow the SQLite busy timeout to finish before the admission caller times out.
+  def admit(id, turn_id),
+    do: GenServer.call(via(id), {:admit, turn_id}, @command_timeout + 1_000)
 
   def current_turn(id) do
     GenServer.call(via(id), :current_turn)

@@ -122,24 +122,34 @@ defmodule WebApp.Sessions.Turns do
 
   # This runs in the existing Agent mailbox, before any bytes reach Pi.
   def claim(id) do
-    Repo.transaction(fn ->
-      turn = Repo.get!(Turn, id)
+    # Reserve the writer before reading: a stale WAL snapshot cannot upgrade to a write.
+    Repo.transaction(
+      fn ->
+        turn = Repo.get!(Turn, id)
 
-      busy =
-        Repo.exists?(
-          from(t in Turn, where: t.session_id == ^turn.session_id and t.status in ^@admitted)
-        )
+        busy =
+          Repo.exists?(
+            from(t in Turn, where: t.session_id == ^turn.session_id and t.status in ^@admitted)
+          )
 
-      if turn.status != "queued" or busy, do: Repo.rollback(:busy)
+        if turn.status != "queued" or busy, do: Repo.rollback(:busy)
 
-      {count, _} =
-        Repo.update_all(from(t in Turn, where: t.id == ^id and t.status == "queued"),
-          set: [status: "dispatching", updated_at: DateTime.utc_now()]
-        )
+        {count, _} =
+          Repo.update_all(from(t in Turn, where: t.id == ^id and t.status == "queued"),
+            set: [status: "dispatching", updated_at: DateTime.utc_now()]
+          )
 
-      if count != 1, do: Repo.rollback(:busy)
-      turn
-    end)
+        if count != 1, do: Repo.rollback(:busy)
+        turn
+      end,
+      mode: :immediate
+    )
+  rescue
+    error in Exqlite.Error ->
+      if error.statement == "BEGIN IMMEDIATE TRANSACTION" and
+           error.message == "database is locked",
+         do: {:error, :busy},
+         else: reraise(error, __STACKTRACE__)
   end
 
   def change(nil, _attrs), do: :ok

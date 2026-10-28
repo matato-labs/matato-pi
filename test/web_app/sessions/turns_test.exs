@@ -259,6 +259,156 @@ defmodule WebApp.Sessions.TurnsTest do
            ) == 1
   end
 
+  test "claim reserves the SQLite writer before reading admission state", %{session: session} do
+    first = enqueue(session, "contended-first")
+    second = enqueue(session, "contended-second")
+    owner = self()
+
+    claimant =
+      start_supervised!(
+        {Task,
+         fn ->
+           receive do
+             :claim -> send(owner, {:claimed, Turns.claim(first["id"])})
+           end
+         end}
+      )
+
+    handler = {__MODULE__, make_ref()}
+    event = Repo.config()[:telemetry_prefix] ++ [:query]
+
+    :ok =
+      :telemetry.attach(handler, event, &__MODULE__.pause_claim_read/4, %{
+        claimant: claimant,
+        owner: owner,
+        handler: handler
+      })
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+    {:ok, writer} = Exqlite.Sqlite3.open(Repo.config()[:database])
+
+    try do
+      :ok = Exqlite.Sqlite3.set_busy_timeout(writer, 0)
+      send(claimant, :claim)
+      assert_receive :claim_read, 1_000
+
+      # A separate WAL connection must not commit between the claim's read and write.
+      sql = "UPDATE session_turns SET error = 'concurrent write' WHERE id = '#{second["id"]}'"
+      write = Exqlite.Sqlite3.execute(writer, sql)
+      send(claimant, :continue)
+
+      assert_receive {:claimed, {:ok, %Turn{id: id}}}, 1_000
+      assert id == first["id"]
+      assert {:error, "database is locked"} = write
+      assert :ok = Exqlite.Sqlite3.execute(writer, sql)
+      assert {:error, :busy} = Turns.claim(first["id"])
+      assert {:error, :busy} = Turns.claim(second["id"])
+      assert Repo.get!(Turn, first["id"]).status == "dispatching"
+      assert Repo.get!(Turn, second["id"]).status == "queued"
+    after
+      send(claimant, :continue)
+      Exqlite.Sqlite3.close(writer)
+    end
+  end
+
+  @tag timeout: 20_000
+  test "claim lock exhaustion keeps the Agent and queued turn for retry", %{
+    session: session,
+    root: root
+  } do
+    first = enqueue(session, "lock-timeout-first")
+    second = enqueue(session, "lock-timeout-second")
+    assert :ok = Registry.open(session)
+    assert :ok = Agent.await_ready(session)
+    agent = Agent.whereis(session)
+    monitor = Process.monitor(agent)
+    {:ok, writer} = Exqlite.Sqlite3.open(Repo.config()[:database])
+    # Polling writers must not exhaust the shared pool while this test holds the lock.
+    pollers = [WebApp.Automations.Subscription, WebApp.BotMessages.Worker, WebApp.Channels.Worker]
+    Enum.each(pollers, &:sys.suspend/1)
+
+    try do
+      assert :ok = Exqlite.Sqlite3.execute(writer, "BEGIN IMMEDIATE TRANSACTION")
+      assert {:error, :busy} = Agent.admit(session, first["id"])
+      assert Agent.whereis(session) == agent
+      assert Agent.current_turn(session) == nil
+      assert Sessions.turn_status(first["id"])["status"] == "queued"
+      refute File.exists?(Path.join(root, "prompts.jsonl"))
+      refute_received {:DOWN, ^monitor, :process, ^agent, _}
+    after
+      Exqlite.Sqlite3.execute(writer, "ROLLBACK")
+      Exqlite.Sqlite3.close(writer)
+      Enum.each(pollers, &:sys.resume/1)
+      Process.demonitor(monitor, [:flush])
+    end
+
+    assert :ok = Agent.admit(session, first["id"])
+    assert_receive {:agent_update, ^session, _, {:event, %{"type" => "agent_start"}}}
+    assert Agent.current_turn(session) == first["id"]
+    assert {:error, :busy} = Agent.admit(session, second["id"])
+    assert Sessions.turn_status(second["id"])["status"] == "queued"
+
+    assert [_prompt] =
+             Path.join(root, "prompts.jsonl") |> File.read!() |> String.split("\n", trim: true)
+  end
+
+  test "concurrent claims admit at most one turn per session", %{session: session} do
+    turns = [enqueue(session, "race-first"), enqueue(session, "race-second")]
+    owner = self()
+
+    claimants =
+      for turn <- turns do
+        start_supervised!(
+          Supervisor.child_spec(
+            {Task,
+             fn ->
+               receive do
+                 :claim -> send(owner, {:claim_result, Turns.claim(turn["id"])})
+               end
+             end},
+            id: turn["id"]
+          )
+        )
+      end
+
+    Enum.each(claimants, &send(&1, :claim))
+    assert_receive {:claim_result, {:ok, %Turn{}}}, 10_000
+    assert_receive {:claim_result, {:error, :busy}}, 10_000
+
+    assert Enum.sort(Enum.map(turns, &Sessions.turn_status(&1["id"])["status"])) ==
+             ["dispatching", "queued"]
+  end
+
+  test "claim does not mask other SQLite errors", %{session: session} do
+    turn = enqueue(session, "rejected-claim")
+
+    Repo.query!("""
+    CREATE TRIGGER reject_test_claim BEFORE UPDATE ON session_turns
+    WHEN NEW.id = '#{turn["id"]}'
+    BEGIN SELECT RAISE(ABORT, 'claim rejected'); END
+    """)
+
+    try do
+      assert_raise Exqlite.Error, ~r/claim rejected/, fn -> Turns.claim(turn["id"]) end
+      assert Sessions.turn_status(turn["id"])["status"] == "queued"
+    after
+      Repo.query!("DROP TRIGGER reject_test_claim")
+    end
+  end
+
+  def pause_claim_read(_event, _measurements, metadata, config) do
+    if self() == config.claimant and metadata.source == "session_turns" do
+      :telemetry.detach(config.handler)
+      send(config.owner, :claim_read)
+
+      receive do
+        :continue -> :ok
+      after
+        5_000 -> raise "claim test did not release the read barrier"
+      end
+    end
+  end
+
   test "admits one turn, persists full output before capped fanout, then releases queue", %{
     session: session
   } do

@@ -28,8 +28,7 @@ defmodule WebApp.Sessions.ClaimConcurrencyTest do
     Repo.put_dynamic_repo(repo)
 
     migrations = [
-      {20_260_411_000_000, WebApp.Repo.Migrations.CreatePersistenceTables},
-      {20_260_717_000_000, WebApp.Repo.Migrations.CreateChannelIntegration}
+      {20_260_411_000_000, WebApp.Repo.Migrations.CreateSchema}
     ]
 
     Ecto.Migrator.run(Repo, migrations, :up, all: true, dynamic_repo: repo, log: false)

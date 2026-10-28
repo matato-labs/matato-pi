@@ -111,6 +111,28 @@ defmodule WebAppWeb.AgentWorkspaceTest do
     assert has_element?(refreshed, "#select-agent-#{agent.id}[aria-current='page']")
   end
 
+  test "deletes a failed automation session with a missing transcript", %{
+    conn: conn,
+    agent: agent
+  } do
+    id = record(agent.id, "Failed automation")
+    path = Path.join(Application.fetch_env!(:web_app, :session_dir), "missing-#{id}.jsonl")
+    refute File.exists?(path)
+
+    {:ok, _} =
+      Store.update(id, %{source: "automation", status: "error", session_file: path})
+
+    {:ok, view, _} = live(conn, "/?agent=#{agent.id}")
+    view |> element("#delete-session-#{id}") |> render_click()
+    assert Sessions.get(id)
+    view |> element("#confirm-delete-session-#{id}") |> render_click()
+
+    refute Sessions.get(id)
+    refute has_element?(view, "#conversation-#{id}")
+    {:ok, refreshed, _} = live(conn, "/?agent=#{agent.id}")
+    refute has_element?(refreshed, "#conversation-#{id}")
+  end
+
   test "keeps the agent rail separate from the right menu", %{conn: conn, agent: agent} do
     {:ok, view, _} = live(conn, "/?agent=#{agent.id}")
     assert has_element?(view, "#agent-rail + #session-sidebar")

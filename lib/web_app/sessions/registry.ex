@@ -117,17 +117,17 @@ defmodule WebApp.Sessions.Registry do
   end
 
   def handle_call({:delete, id}, _from, state) do
-    with metadata when not is_nil(metadata) <- Store.get(id),
-         {:ok, _session_file} <-
-           Store.validate_session_file(metadata["session_file"], metadata["source"]),
-         :ok <- Store.delete(id) do
-      if Agent.whereis(id), do: Agent.stop(id)
-      notify_sessions_changed()
-      {:reply, :ok, state}
-    else
-      nil -> {:reply, {:error, "Session not found"}, state}
-      {:error, :not_found} -> {:reply, {:error, "Session not found"}, state}
-      {:error, error} -> {:reply, {:error, format_error(error)}, state}
+    case Store.delete(id) do
+      :ok ->
+        if Agent.whereis(id), do: Agent.stop(id)
+        notify_sessions_changed()
+        {:reply, :ok, state}
+
+      {:error, :not_found} ->
+        {:reply, {:error, "Session not found"}, state}
+
+      {:error, error} ->
+        {:reply, {:error, format_error(error)}, state}
     end
   catch
     :exit, _reason -> {:reply, {:error, "Session could not be deleted"}, state}

@@ -78,6 +78,27 @@ defmodule WebApp.Sessions.GeneralTest do
     assert :ok = Sessions.delete(id)
   end
 
+  test "deletion removes only metadata even when the transcript path is outside storage",
+       context do
+    id = Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
+    path = Path.join(context.root, "outside.jsonl")
+    File.write!(path, "Keep this file")
+
+    {:ok, _} =
+      Store.create(%{
+        id: id,
+        name: "Failed automation",
+        source: "automation",
+        status: "error",
+        session_file: path
+      })
+
+    assert :ok = Sessions.delete(id)
+    refute Sessions.get(id)
+    assert File.read!(path) == "Keep this file"
+    assert {:error, "Session not found"} = Sessions.delete(id)
+  end
+
   test "passes profile and shared cwd to the worker and reuses a running archived agent",
        context do
     {:ok, profile} =

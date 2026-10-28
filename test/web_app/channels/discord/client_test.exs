@@ -150,6 +150,6 @@ defmodule WebApp.Channels.Discord.ClientTest do
              })
 
     assert {:error, {:rejected, :unsupported_operation}} =
-             Client.send(connection, %{channel_key: "111"}, "join_voice", %{})
+             Client.send(connection, %{channel_key: "111"}, "unsupported", %{})
   end
 end

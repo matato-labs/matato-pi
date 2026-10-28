@@ -33,27 +33,21 @@ Keep normal browser, internal API, artifact and session-control routes private. 
 
 The Channels form exposes the Discord interaction public key and `native_actions`, `native_role_ids`, and `native_member_ids`. Native action names include `fetch_messages`, `search_members`, `create_thread`, `edit`, `pin`, `unpin`, and `delete_message`. Guild/member/role reads are also available when explicitly allowed. `list_guilds` and `list_channels` deliberately reveal only the current bound destination, not the bot's entire installation. Role changes additionally require the target member in the sender allowlist. These are static permissions, not per-action approval gates.
 
-Audio and Discord live voice are unsupported. There are no speech services,
-voice actions or voice-state subscriptions. Old STT/TTS environment variables
-and connection voice configuration are unused.
-
 ## Attachments
 
 PNG, JPEG and WebP images up to 5 MB are passed directly to Pi as image input.
-GIFs, PDFs, Word documents, video and other non-audio files are stored privately;
+GIFs, PDFs, Word documents, video and other files are stored privately;
 Pi receives a JSON-quoted absolute local path and can use its own file tools to
 inspect them. Unsupported or larger image formats also receive a local path.
-The host does not extract document contents or execute files. Audio messages,
-audio MIME types, common audio filenames and recognized audio file signatures
-are rejected rather than stored or passed to Pi. Available tools determine
-which supported file formats Pi can actually interpret.
+The host does not extract document contents or execute files. Available tools
+determine which file formats Pi can actually interpret.
 These paths are visible in session history; conversations are not filesystem sandboxes.
 
 There are at most four attachments and 10 MB total per preparation. Files passed
 by path remain available across restarts until explicitly deleted. Retained media
 is capped at 100 MB/1,000 files; there is no automatic time-based purge.
 
-Media is private under `$PI_BOT_CONFIG/channelMedia` (the application configuration root, not the automation JSON path). Tests use temporary storage. Download, storage and provider limits are enforced independently; an unavailable service must fail visibly rather than silently discard an attachment. No ffmpeg or speech-provider credentials are required.
+Media is private under `$PI_BOT_CONFIG/channelMedia` (the application configuration root, not the automation JSON path). Tests use temporary storage. Download, storage and provider limits are enforced independently; an unavailable service must fail visibly rather than silently discard an attachment.
 
 ## Automatic processing reactions
 
@@ -100,7 +94,7 @@ Release verification must separately record:
 - disconnect/reconnect, credential rotation and stale callbacks;
 - provider acceptance followed by lost receipts, rate limits and multipart ordering;
 - native action permission failures and prohibited destinations;
-- media admission, audio rejection and storage failures;
+- media admission and storage failures;
 - scheduled-result origin and duplicate completion recovery;
 - desktop/mobile settings smoke checks;
 - actual Telegram/Discord text, supported media and reaction behavior in disposable destinations.

@@ -64,7 +64,7 @@ defmodule WebApp.Channels.Discord.EventsTest do
              Events.normalize(:MESSAGE_CREATE, %{id: 3, channel_id: 2})
   end
 
-  test "Gateway owns a supervisor lifecycle without voice supervision or intents" do
+  test "Gateway owns a supervisor lifecycle with connection-scoped options" do
     assert %{type: :supervisor, start: {Gateway, :start_link, [_]}} = Gateway.child_spec(%{id: 1})
     assert {:error, :connection_disabled} = Gateway.start_link(%{enabled: false})
 
@@ -76,12 +76,9 @@ defmodule WebApp.Channels.Discord.EventsTest do
     assert options.channel_connection_id == 42
     assert options.channel_connection_epoch == 7
     assert options.name == "channel:42"
-    assert options.voice_auto_connect == false
-    refute :guild_voice_states in options.intents
     assert :message_content in options.intents
     assert options.wrapped_token.() == "MTIz.fake.signature"
 
     assert %{privileged_intents: [:message_content]} = Gateway.diagnostics()
-    refute Map.has_key?(Gateway.diagnostics(), :live_voice)
   end
 end

@@ -117,14 +117,14 @@ defmodule WebApp.Sessions.TurnsTest do
     image = %{"type" => "image", "data" => Base.encode64("image"), "mimeType" => "image/png"}
 
     invalid = [
-      %{"message" => "x", "audio" => "invented"},
+      %{"message" => "x", "extra" => "invented"},
       %{"message" => "x", "images" => nil},
       %{"message" => "x", "images" => Enum.map(1..5, fn _ -> image end)},
       %{"message" => "x", "images" => [Map.put(image, "data", "not base64")]},
       %{"message" => "x", "images" => [Map.put(image, "data", "")]},
       %{"message" => "x", "images" => [Map.put(image, "data", 1)]},
-      %{"message" => "x", "images" => [Map.put(image, "mimeType", "audio/wav")]},
-      %{"message" => "x", "images" => [Map.put(image, "type", "audio")]},
+      %{"message" => "x", "images" => [Map.put(image, "mimeType", "application/pdf")]},
+      %{"message" => "x", "images" => [Map.put(image, "type", "file")]},
       %{"message" => "x", "images" => [Map.put(image, "url", "https://example.test")]},
       %{
         "message" => "x",

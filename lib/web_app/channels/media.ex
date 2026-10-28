@@ -5,7 +5,6 @@ defmodule WebApp.Channels.Media do
   `download/2` accepts provider-originated Discord attachment URLs only. Telegram
   file downloads must use `download_telegram/2` with a server-fetched file_path.
   Files are retained until `delete/1`; retained storage is capped at 100 MB/1000 files.
-  Audio files are unsupported and rejected before storage.
   """
   @max_bytes 10_000_000
   @max_store 100_000_000
@@ -31,11 +30,7 @@ defmodule WebApp.Channels.Media do
   def admit_owned(<<>>, _register), do: {:error, :empty_artifact}
 
   def admit_owned(data, register) when is_binary(data) and byte_size(data) <= @max_bytes do
-    with {type, _extension} <- mime(data), false <- String.starts_with?(type, "audio/") do
-      store_bounded(data, register)
-    else
-      true -> {:error, :audio_not_supported}
-    end
+    store_bounded(data, register)
   end
 
   def admit_owned(_, _register), do: {:error, :media_too_large}
@@ -197,13 +192,5 @@ defmodule WebApp.Channels.Media do
   defp mime(<<255, 216, 255, _::binary>>), do: {"image/jpeg", ".jpg"}
   defp mime(<<"GIF8", _::binary>>), do: {"image/gif", ".gif"}
   defp mime(<<"RIFF", _::binary-size(4), "WEBP", _::binary>>), do: {"image/webp", ".webp"}
-  defp mime(<<"RIFF", _::binary-size(4), "WAVE", _::binary>>), do: {"audio/wav", ".wav"}
-  defp mime(<<"OggS", _::binary>>), do: {"audio/ogg", ".ogg"}
-  defp mime(<<"ID3", _::binary>>), do: {"audio/mpeg", ".mp3"}
-  defp mime(<<255, header, _::binary>>) when header >= 224, do: {"audio/mpeg", ".mp3"}
-  defp mime(<<"fLaC", _::binary>>), do: {"audio/flac", ".flac"}
-  defp mime(<<"#!AMR", _::binary>>), do: {"audio/amr", ".amr"}
-  defp mime(<<_::binary-size(4), "ftypM4A", _::binary>>), do: {"audio/mp4", ".m4a"}
-  defp mime(<<"FORM", _::binary-size(4), "AIFF", _::binary>>), do: {"audio/aiff", ".aiff"}
   defp mime(_), do: {"application/octet-stream", ".bin"}
 end

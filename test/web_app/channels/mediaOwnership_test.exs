@@ -176,11 +176,14 @@ defmodule WebApp.Channels.MediaOwnershipTest do
     assert File.ls!(context.root) == [foreign.id]
   end
 
-  test "audio rejection persists failure without prepared input or retained files", %{
+  test "oversized download persists failure without prepared input or retained files", %{
     event: event,
     root: root
   } do
-    Req.Test.stub(__MODULE__, fn conn -> Plug.Conn.send_resp(conn, 200, "ID3audio") end)
+    Req.Test.stub(__MODULE__, fn conn ->
+      Plug.Conn.send_resp(conn, 200, :binary.copy("x", 10_000_001))
+    end)
+
     assert :ok = MediaWorker.prepare(event.id)
     MediaWorker.flush()
     failed = Repo.get!(Event, event.id)

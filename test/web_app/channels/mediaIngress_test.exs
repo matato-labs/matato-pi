@@ -115,20 +115,19 @@ defmodule WebApp.Channels.MediaIngressTest do
     assert {:error, :media_policy_rejected} = MediaIngress.prepare(c, forged)
   end
 
-  test "audio metadata rejects before download and disguised audio bytes are never stored", %{
+  test "provider filenames and content types do not override generic byte classification", %{
     media_connection: c
   } do
     event = event()
     [item] = event.metadata.attachments
+    item = Map.merge(item, %{content_type: "image/png", filename: "../../forged.png"})
+    event = %{event | metadata: %{attachments: [item]}}
 
-    for metadata <- [%{content_type: "audio/mp4"}, %{filename: "recording.M4A"}] do
-      audio = %{event | metadata: %{attachments: [Map.merge(item, metadata)]}}
-      assert {:error, :audio_not_supported} = MediaIngress.prepare(c, audio)
-    end
-
-    Req.Test.expect(__MODULE__, fn conn -> Plug.Conn.send_resp(conn, 200, "OggSvoice") end)
-    assert {:error, :audio_not_supported} = MediaIngress.prepare(c, event)
-    assert {:error, :enoent} = File.ls(Application.fetch_env!(:web_app, :channel_media_root))
+    Req.Test.expect(__MODULE__, fn conn -> Plug.Conn.send_resp(conn, 200, "generic bytes") end)
+    assert {:ok, %{"message" => message} = input} = MediaIngress.prepare(c, event)
+    assert Map.keys(input) == ["message"]
+    assert message =~ "application/octet-stream"
+    assert File.read!(attachment_path(message)) == "generic bytes"
     Req.Test.verify!(__MODULE__)
   end
 
@@ -180,39 +179,23 @@ defmodule WebApp.Channels.MediaIngressTest do
     Req.Test.verify!(__MODULE__)
   end
 
-  test "Telegram voice, audio and audio documents reject before getFile", %{
-    connection: connection
+  test "combined generic attachment bytes are bounded and partial files are deleted", %{
+    media_connection: c
   } do
-    c =
-      Map.merge(connection, %{
-        provider: "telegram",
-        allowed_sender_ids: ["42"],
-        allowed_destination_ids: ["20"]
-      })
+    event = event()
+    [first] = event.metadata.attachments
+    second = %{first | id: "51", url: "https://cdn.discordapp.com/attachments/20/51/file"}
+    event = %{event | metadata: %{attachments: [first, second]}}
 
-    for {kind, item} <- [
-          {"voice", %{"file_id" => "voice"}},
-          {"audio", %{"file_id" => "audio"}},
-          {"document", %{"file_id" => "doc", "mime_type" => "audio/flac"}},
-          {"document", %{"file_id" => "doc", "file_name" => "recording.mp3"}}
-        ] do
-      metadata =
-        WebApp.Channels.Telegram.Media.metadata(%{
-          "chat" => %{"id" => 20},
-          "message_id" => 30,
-          kind => item
-        })
-
-      event = %{
-        "metadata" => metadata,
-        "actor_key" => "42",
-        "channel_key" => "20",
-        "external_message_key" => "30",
-        "text" => ""
-      }
-
-      assert {:error, :audio_not_supported} = MediaIngress.prepare(c, event)
+    for _ <- 1..2 do
+      Req.Test.expect(__MODULE__, fn conn ->
+        Plug.Conn.send_resp(conn, 200, :binary.copy("x", 5_000_001))
+      end)
     end
+
+    assert {:error, :media_too_large} = MediaIngress.prepare(c, event)
+    assert {:ok, []} = File.ls(Application.fetch_env!(:web_app, :channel_media_root))
+    Req.Test.verify!(__MODULE__)
   end
 
   test "Telegram foreign identity, unsafe server paths and oversized files fail closed", %{

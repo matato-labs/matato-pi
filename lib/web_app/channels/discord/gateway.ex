@@ -3,7 +3,7 @@ defmodule WebApp.Channels.Discord.Gateway do
   Per-connection Nostrum supervisor. Nostrum owns Gateway identify, intents,
   heartbeat acknowledgements, reconnect and session resume. Terminating this
   child terminates its shards; reconnect uses the connection's new epoch.
-  No global token configuration or auto-joining voice channels.
+  No global token configuration.
   """
   use Supervisor
 
@@ -35,7 +35,6 @@ defmodule WebApp.Channels.Discord.Gateway do
       ],
       channel_connection_id: connection.id,
       channel_connection_epoch: connection.epoch,
-      voice_auto_connect: false,
       log_full_events: false,
       log_dispatch_events: false
     }

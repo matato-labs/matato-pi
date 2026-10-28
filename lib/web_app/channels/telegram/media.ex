@@ -6,7 +6,7 @@ defmodule WebApp.Channels.Telegram.Media do
   no provider URLs, local paths or bot credentials. Largest photo by pixel area,
   at most four unique attachments. Albums retain media_group_id, not auto-merged.
   """
-  @kinds ["animation", "sticker", "video", "video_note", "audio", "voice", "document"]
+  @kinds ["animation", "sticker", "video", "video_note", "document"]
 
   def metadata(message) do
     photo =

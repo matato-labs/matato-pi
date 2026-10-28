@@ -30,7 +30,7 @@ defmodule WebApp.Channels.Telegram.MediaTest do
   end
 
   test "all Telegram media kinds are projected without paths, URLs, or duplicate animation documents" do
-    for kind <- ["document", "animation", "sticker", "video", "video_note", "audio", "voice"] do
+    for kind <- ["document", "animation", "sticker", "video", "video_note"] do
       message = %{
         "chat" => %{"id" => 20},
         "message_id" => 30,

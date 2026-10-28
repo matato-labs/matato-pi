@@ -92,7 +92,7 @@ defmodule WebAppWeb.ChannelLiveTest do
     {:ok, connection} =
       Channels.configure_connection(
         Map.put(connection_attrs(), "config", %{
-          "voice" => %{"enabled" => false},
+          "custom" => %{"enabled" => false},
           "id" => "not-a-connection-id"
         })
       )
@@ -124,7 +124,7 @@ defmodule WebAppWeb.ChannelLiveTest do
     assert config["native_actions"] == ["fetch_messages", "edit"]
     assert config["native_role_ids"] == ["300"]
     assert config["native_member_ids"] == ["123"]
-    assert config["voice"] == %{"enabled" => false}
+    assert config["custom"] == %{"enabled" => false}
   end
 
   test "bindings reset with an epoch fence and delivery uncertainty is distinct from failure", %{

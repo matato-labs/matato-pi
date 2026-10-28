@@ -100,19 +100,6 @@ test("native schema is finite and rejects destination, guild, role and path esca
   assert(!Value.Check(channelActionTool.parameters, { action: "ban", member_id: "200" }));
 });
 
-test("voice actions are unsupported", () => {
-  for (const action of [
-    "voice_join",
-    "voice_listen",
-    "voice_interrupt",
-    "voice_leave",
-    "voice_speak",
-  ]) {
-    assert(!Value.Check(channelActionTool.parameters, { action }));
-    assert(!Value.Check(channelActionTool.parameters, { action, text: "Hello" }));
-  }
-});
-
 test("host tool-call keys are forwarded unchanged and oversized keys fail before dispatch", async () => {
   context();
   let calls = 0;

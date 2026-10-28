@@ -6,7 +6,7 @@ defmodule WebApp.Channels.MediaIngress do
   the event and CDN path. No arbitrary URLs/paths or model-provided artifacts.
   Maximum four attachments/10MB total, 5MB per inline image. GIFs, documents,
   and other files remain private with absolute local paths passed to Pi.
-  Audio attachments are rejected. No attachment is automatically executed. Retained files use
+  No attachment is automatically executed. Retained files use
   Media retention/quota and require explicit deletion by the caller.
   Telegram IDs come from Telegram.Media.metadata/1 and are resolved via getFile;
   only its server-returned bounded relative file_path may be downloaded.
@@ -47,7 +47,6 @@ defmodule WebApp.Channels.MediaIngress do
   defp prepare_item(connection, event, item, state) do
     result =
       with :ok <- identity(connection, event, item),
-           :ok <- supported_media(item),
            {:ok, artifact} <- download(connection, item) do
         consume(artifact, state)
       end
@@ -88,9 +87,7 @@ defmodule WebApp.Channels.MediaIngress do
         "animation",
         "sticker",
         "video",
-        "video_note",
-        "audio",
-        "voice"
+        "video_note"
       ]
 
     if route == {field(event, :channel_key), field(event, :external_message_key)} and
@@ -100,15 +97,6 @@ defmodule WebApp.Channels.MediaIngress do
   end
 
   defp identity(_, _, _), do: {:error, :unsupported_media_provider}
-
-  defp supported_media(item) do
-    audio? =
-      field(item, :kind) in ["audio", "voice"] or
-        String.starts_with?(field(item, :content_type) || "", "audio/") or
-        String.downcase(Path.extname(field(item, :filename) || "")) in ~w(.mp3 .wav .ogg .oga .opus .flac .aac .m4a .aiff .aif .amr .wma)
-
-    if audio?, do: {:error, :audio_not_supported}, else: :ok
-  end
 
   defp download(%{provider: "discord"}, item), do: Media.download(:discord, field(item, :url))
 

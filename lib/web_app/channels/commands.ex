@@ -43,7 +43,7 @@ defmodule WebApp.Channels.Commands do
     reply(
       binding,
       event,
-      "Send text or an attachment. Images go to Pi; other supported files are provided as local paths. Audio is not supported. " <>
+      "Send text or an attachment. Images go to Pi; other supported files are provided as local paths. " <>
         "/status shows this route; /stop stops its work; /new or /reset opens fresh history. " <>
         "Native actions need explicit operator configuration."
     )

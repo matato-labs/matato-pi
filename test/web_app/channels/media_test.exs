@@ -119,21 +119,20 @@ defmodule WebApp.Channels.MediaTest do
              Media.download(:discord, "https://cdn.discordapp.com/attachments/1/2/a")
   end
 
-  test "audio signatures are rejected before ownership registration or storage", %{root: root} do
-    for data <- [
-          "OggSfixture",
-          "ID3fixture",
-          <<255, 251, "mp3">>,
-          <<"RIFF", 0, 0, 0, 0, "WAVEfixture">>,
-          "fLaCfixture",
-          "#!AMRfixture",
-          <<0, 0, 0, 0, "ftypM4A fixture">>,
-          <<"FORM", 0, 0, 0, 0, "AIFFfixture">>
-        ] do
-      assert {:error, :audio_not_supported} =
-               Media.admit_owned(data, fn _id -> flunk("audio must not be registered") end)
-    end
+  test "unrecognized bytes are registered and stored as generic artifacts" do
+    data = <<0, 1, 2, 3, 255>>
 
-    refute File.exists?(root)
+    assert {:ok, artifact} =
+             Media.admit_owned(data, fn id ->
+               assert {:error, :invalid_artifact} = Media.read(id)
+               send(self(), {:registered, id})
+               :ok
+             end)
+
+    assert_receive {:registered, id}
+    assert id == artifact.id
+    assert artifact.content_type == "application/octet-stream"
+    assert artifact.filename == id <> ".bin"
+    assert {:ok, ^data, ^artifact} = Media.read(id)
   end
 end

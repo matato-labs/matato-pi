@@ -1,5 +1,9 @@
 import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Type } from "typebox";
+import { Value } from "typebox/value";
 
 const statusSchema = Type.Object(
   {
@@ -11,7 +15,7 @@ const statusSchema = Type.Object(
 );
 const messageId = Type.String({ pattern: "^[0-9]{1,20}$" });
 const limit = Type.Optional(Type.Integer({ minimum: 1, maximum: 50 }));
-const actionSchema = Type.Union([
+const actionVariants = Type.Union([
   Type.Object(
     { action: Type.Literal("send"), text: Type.String({ minLength: 1, maxLength: 4000 }) },
     { additionalProperties: false },
@@ -82,6 +86,46 @@ const actionSchema = Type.Union([
   ),
 ]);
 
+// Provider converters require a root object; validate action-specific fields before dispatch.
+const actionSchema = Type.Object(
+  {
+    action: Type.Union([
+      Type.Literal("send"),
+      Type.Literal("list_guilds"),
+      Type.Literal("server_info"),
+      Type.Literal("list_channels"),
+      Type.Literal("channel_info"),
+      Type.Literal("list_roles"),
+      Type.Literal("list_pins"),
+      Type.Literal("fetch_messages"),
+      Type.Literal("member_info"),
+      Type.Literal("search_members"),
+      Type.Literal("edit"),
+      Type.Literal("pin"),
+      Type.Literal("unpin"),
+      Type.Literal("delete_message"),
+      Type.Literal("create_thread"),
+      Type.Literal("add_role"),
+      Type.Literal("remove_role"),
+    ]),
+    text: Type.Optional(
+      Type.String({
+        minLength: 1,
+        maxLength: 4000,
+        description: "Required for send or edit (edit: at most 2000 characters).",
+      }),
+    ),
+    external_message_key: Type.Optional(messageId),
+    member_id: Type.Optional(messageId),
+    role_id: Type.Optional(messageId),
+    name: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
+    query: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
+    limit,
+    before: Type.Optional(messageId),
+  },
+  { additionalProperties: false },
+);
+
 const destinationsSchema = Type.Object({}, { additionalProperties: false });
 const destinationSchema = Type.Object(
   {
@@ -139,8 +183,7 @@ async function responseText(response: Response, secrets: Array<string>) {
   if (!reader) return "No response content.";
   const decoder = new TextDecoder();
   let text = "";
-  const encoder = new TextEncoder();
-  let remaining = 16_000;
+  let remaining = 2_000_000;
   try {
     while (remaining > 0) {
       const { done, value } = await reader.read();
@@ -153,9 +196,17 @@ async function responseText(response: Response, secrets: Array<string>) {
     await reader.cancel();
   }
   for (const secret of secrets) text = redact(text, secret, remaining <= 0);
-  const bytes = encoder.encode(text);
-  const truncated = remaining <= 0 || bytes.byteLength > 16_000;
-  return `${decoder.decode(bytes.subarray(0, 16_000)) || "No response content."}${truncated ? "\n[Truncated at 16000 bytes.]" : ""}`;
+  return responsePreview(text, remaining <= 0);
+}
+
+async function responsePreview(text: string, capped: boolean) {
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.byteLength <= 16_000 && !capped) return text || "No response content.";
+  const directory = await mkdtemp(join(tmpdir(), "pi-channel-"));
+  const path = join(directory, "response.txt");
+  await writeFile(path, text, { mode: 0o600 });
+  const notice = capped ? " Response capped at 2000000 bytes; the file may be incomplete." : "";
+  return `${new TextDecoder().decode(bytes.subarray(0, 16_000))}\n[Truncated at 16000 bytes. Read redacted response: ${path}.${notice}]`;
 }
 
 function requestHeaders(token: string, session: string | undefined, body: string | undefined) {
@@ -226,10 +277,13 @@ export const channelActionTool = {
   name: "channelAction",
   label: "Channel action",
   description:
-    "Native platform actions only in this session's exact host-derived binding. Check channelStatus for configured action names first. list_guilds and list_channels return only the bound guild/channel; members and roles are policy-scoped. REST mutations require configured permission and return admission receipts, not proof of delivery. Upload is unavailable. Never supply a destination, guild, token, URL or filesystem path. No automatic retries; inspect status after ambiguity.",
+    "Native platform actions only in this session's exact host-derived binding. Check channelStatus for configured action names first. send/edit require text; edit/pin/unpin/delete_message/create_thread require external_message_key; create_thread also requires name; member_info requires member_id; search_members requires query; add_role/remove_role require member_id and role_id. Omit fields unrelated to the selected action. list_guilds and list_channels return only the bound guild/channel; members and roles are policy-scoped. REST mutations require configured permission and return admission receipts, not proof of delivery. Upload is unavailable. Never supply a destination, guild, token, URL or filesystem path. No automatic retries; inspect status after ambiguity.",
   parameters: actionSchema,
   execute: async (id, params, signal?: AbortSignal) => {
     if (!id || id.length > 200) throw new Error("Invalid host tool-call ID. No request sent.");
+    if (!Value.Check(actionVariants, params)) {
+      throw new Error("Invalid channel action parameters. No request sent.");
+    }
     return request("POST", "channel-actions", {
       signal,
       body: JSON.stringify({ ...params, request_key: id }),

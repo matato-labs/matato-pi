@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { readFile, rm, stat } from "node:fs/promises";
+import { dirname } from "node:path";
+import { getModel, stream } from "@earendil-works/pi-ai/compat";
 import { Value } from "typebox/value";
 import registerChannels, {
   channelActionTool,
@@ -64,7 +67,10 @@ test("scoped tools use exact loopback endpoints and host identity, never a desti
     Value.Check(channelActionTool.parameters, { action: "upload", path: "/etc/passwd" }),
     false,
   );
-  assert.equal(Value.Check(channelActionTool.parameters, { action: "send" }), false);
+  await assert.rejects(
+    channelActionTool.execute("missingText", { action: "send" }),
+    /No request sent/,
+  );
   assert.equal(
     Value.Check(channelActionTool.parameters, {
       action: "react",
@@ -402,6 +408,174 @@ test("truncation and stream boundaries never expose partial bridge credentials",
   assert.doesNotMatch(result.content[0].text, /private|Token|Session/);
   assert.match(result.content[0].text, /Truncated at 16000 bytes/);
   assert(result.content[0].text.length < 16_100);
+});
+
+test("every host-supported action validates and reaches the scoped API unchanged", async () => {
+  context();
+  const actions = [
+    { action: "send", text: "hello" },
+    ...[
+      "list_guilds",
+      "server_info",
+      "list_channels",
+      "channel_info",
+      "list_roles",
+      "list_pins",
+    ].map((action) => ({ action })),
+    { action: "fetch_messages", limit: 50, before: "123" },
+    { action: "member_info", member_id: "200" },
+    { action: "search_members", query: "Alice", limit: 10 },
+    { action: "edit", external_message_key: "500", text: "updated" },
+    ...["pin", "unpin", "delete_message"].map((action) => ({
+      action,
+      external_message_key: "500",
+    })),
+    { action: "create_thread", external_message_key: "500", name: "Discussion" },
+    ...["add_role", "remove_role"].map((action) => ({ action, member_id: "200", role_id: "300" })),
+  ];
+  const bodies: unknown[] = [];
+  globalThis.fetch = async (url, options) => {
+    assert.equal(String(url), "http://127.0.0.1:4444/api/internal/channel-actions");
+    bodies.push(JSON.parse(String(options!.body)));
+    return new Response('{"id":1,"state":"pending"}');
+  };
+  for (const params of actions) {
+    assert(Value.Check(channelActionTool.parameters, params));
+    await channelActionTool.execute(
+      params.action,
+      params as Parameters<typeof channelActionTool.execute>[1],
+    );
+  }
+  assert.deepEqual(
+    bodies,
+    actions.map((params) => ({ ...params, request_key: params.action })),
+  );
+});
+
+test("action-specific validation rejects missing, excessive and unrelated fields before dispatch", async () => {
+  context();
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response("{}");
+  };
+  for (const params of [
+    { action: "edit", external_message_key: "500", text: "x".repeat(2001) },
+    { action: "pin" },
+    { action: "member_info" },
+    { action: "search_members" },
+    { action: "create_thread", external_message_key: "500" },
+    { action: "add_role", member_id: "200" },
+    { action: "remove_role", role_id: "300" },
+    { action: "list_pins", text: "unrelated" },
+    { action: "fetch_messages", role_id: "300" },
+  ]) {
+    await assert.rejects(
+      channelActionTool.execute(
+        "invalid",
+        params as Parameters<typeof channelActionTool.execute>[1],
+      ),
+      /Invalid channel action parameters.*No request sent/,
+    );
+  }
+  assert.equal(calls, 0);
+});
+
+test("Anthropic receives action names and fields instead of an empty tool schema", async () => {
+  let payload: unknown;
+  const result = await stream(
+    getModel("anthropic", "claude-sonnet-4-6"),
+    {
+      messages: [{ role: "user", content: "Check the channel", timestamp: 0 }],
+      tools: [channelActionTool],
+    },
+    {
+      apiKey: "test-key",
+      onPayload: (value) => {
+        payload = value;
+        throw new Error("Stop before network");
+      },
+    },
+  ).result();
+  assert.equal(result.stopReason, "error");
+  const request = payload as {
+    tools: Array<{
+      input_schema: { type: string; properties: Record<string, unknown>; required: string[] };
+    }>;
+  };
+  assert.equal(request.tools[0].input_schema.type, "object");
+  assert.deepEqual(request.tools[0].input_schema.required, ["action"]);
+  for (const field of [
+    "action",
+    "text",
+    "external_message_key",
+    "member_id",
+    "role_id",
+    "name",
+    "query",
+    "limit",
+    "before",
+  ]) {
+    assert(request.tools[0].input_schema.properties[field], field);
+  }
+  assert.match(JSON.stringify(request.tools[0].input_schema.properties.action), /remove_role/);
+});
+
+test("large discovery preserves destinations beyond the preview in a private redacted file", async () => {
+  context();
+  const destinations = Array.from({ length: 150 }, (_, index) => ({
+    connection_id: index + 1,
+    channel_key: String(index + 1),
+    thread_key: "",
+    guild_key: "",
+    provider: "telegram",
+    label: "Destination privateToken privateSession",
+  }));
+  globalThis.fetch = async () => new Response(JSON.stringify({ destinations }));
+  const result = await messageDestinationsTool.execute("discover", {});
+  const path = result.content[0].text.match(/Read redacted response: (.+)\.\]/)?.[1];
+  assert(path);
+  try {
+    const full = await readFile(path, "utf8");
+    assert.equal((await stat(path)).mode & 0o777, 0o600);
+    assert.equal((await stat(dirname(path))).mode & 0o777, 0o700);
+    assert.doesNotMatch(full, /privateToken|privateSession/);
+    const restored = JSON.parse(full);
+    assert.equal(restored.destinations.length, 150);
+    const last = restored.destinations.at(-1);
+    assert.equal(last.connection_id, 150);
+    assert(
+      Value.Check(messageSendTool.parameters, {
+        destination: {
+          connection_id: last.connection_id,
+          channel_key: last.channel_key,
+          thread_key: last.thread_key,
+          guild_key: last.guild_key,
+        },
+        text: "hello",
+      }),
+    );
+  } finally {
+    await rm(dirname(path), { recursive: true });
+  }
+});
+
+test("oversized responses remain bounded and disclose that the saved file is incomplete", async () => {
+  context();
+  globalThis.fetch = async () =>
+    new Response("x".repeat(1_999_995) + "privateToken" + "x".repeat(100));
+  const result = await messageDestinationsTool.execute("discover", {});
+  assert.match(result.content[0].text, /capped at 2000000 bytes.*may be incomplete/);
+  const path = result.content[0].text.match(/Read redacted response: (.+)\. Response capped/)?.[1];
+  assert(path);
+  try {
+    const full = await readFile(path, "utf8");
+    assert.doesNotMatch(full, /private|Token/);
+    assert.match(full, /\[redacted\]$/);
+    assert(Buffer.byteLength(full) < 2_000_100);
+  } finally {
+    await rm(dirname(path), { recursive: true });
+  }
 });
 
 test("standalone discovery responses remain bounded and redact credentials", async () => {

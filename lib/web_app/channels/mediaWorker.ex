@@ -180,9 +180,7 @@ defmodule WebApp.Channels.MediaWorker do
          %Binding{state: "active"} = binding,
          event
        ) do
-    connection.epoch == event.connection_epoch and binding.epoch == event.binding_epoch and
-      event.payload["actor_key"] in connection.allowed_sender_ids and
-      event.payload["channel_key"] in connection.allowed_destination_ids
+    connection.epoch == event.connection_epoch and binding.epoch == event.binding_epoch
   end
 
   defp allowed?(_connection, _binding, _event), do: false

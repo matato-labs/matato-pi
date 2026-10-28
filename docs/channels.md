@@ -13,6 +13,8 @@ Phoenix owns provider connections, authorization, durable admission and delivery
 
 An accepted external message can invoke Pi tools with the host's filesystem and OS permissions. Separate conversations are not sandboxes. This integration adds no human approval workflow; static restrictions and least-privilege bot permissions are mandatory.
 
+Sender and destination allowlists are checked only at ingress. Accepted events are not checked against those lists again during media preparation, turn admission, commands, replies, reactions, or bound native actions. Connection state, credentials, generations, binding validity, and native action/member/role permissions remain enforced. Disconnect, reset, and credential rotation still invalidate stale routes; an allowlist change alone does not revoke previously accepted work.
+
 ## Transports and ingress
 
 Telegram uses long polling only and needs outbound HTTPS, with no inbound callback route or header secret. If the bot previously used a webhook, remove that registration with Telegram's `deleteWebhook` API before connecting; Telegram does not allow `getUpdates` while a webhook is registered. Existing webhook connections must be disconnected and changed to polling; they are not resumed automatically.

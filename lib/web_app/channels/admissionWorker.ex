@@ -244,9 +244,7 @@ defmodule WebApp.Channels.AdmissionWorker do
     connection.enabled and connection.state == "connected" and
       WebApp.Channels.Credentials.matches?(connection) and
       connection.epoch == event.connection_epoch and binding.state == "active" and
-      binding.epoch == event.binding_epoch and
-      event.payload["actor_key"] in connection.allowed_sender_ids and
-      event.payload["channel_key"] in connection.allowed_destination_ids
+      binding.epoch == event.binding_epoch
   end
 
   defp source(event), do: "channel:#{event.id}"

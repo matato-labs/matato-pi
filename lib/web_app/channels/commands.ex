@@ -99,13 +99,11 @@ defmodule WebApp.Channels.Commands do
   end
 
   defp current_binding(event) do
-    with %Connection{enabled: true, state: "connected", epoch: epoch} = connection <-
+    with %Connection{enabled: true, state: "connected", epoch: epoch} <-
            Repo.get(Connection, event.connection_id),
          true <- epoch == event.connection_epoch,
          %Binding{state: "active", epoch: epoch} = binding <- Repo.get(Binding, event.binding_id),
-         true <- epoch == event.binding_epoch,
-         true <- event.payload["actor_key"] in connection.allowed_sender_ids,
-         true <- binding.channel_key in connection.allowed_destination_ids do
+         true <- epoch == event.binding_epoch do
       {:ok, binding}
     else
       _ -> {:error, :forbidden_or_stale}

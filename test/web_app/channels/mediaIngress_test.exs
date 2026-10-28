@@ -88,9 +88,17 @@ defmodule WebApp.Channels.MediaIngressTest do
     Req.Test.verify!(__MODULE__)
   end
 
-  test "foreign attachment path, actor or metadata cannot cause downloads", %{media_connection: c} do
+  test "admitted media does not recheck sender or destination allowlists", %{media_connection: c} do
+    c = %{c | allowed_sender_ids: [], allowed_destination_ids: []}
+    png = <<137, 80, 78, 71, 13, 10, 26, 10, 0>>
+    Req.Test.expect(__MODULE__, fn conn -> Plug.Conn.send_resp(conn, 200, png) end)
+
+    assert {:ok, %{"images" => [_image]}} = MediaIngress.prepare(c, event())
+    Req.Test.verify!(__MODULE__)
+  end
+
+  test "foreign attachment path or metadata cannot cause downloads", %{media_connection: c} do
     event = event()
-    assert {:error, :media_policy_rejected} = MediaIngress.prepare(c, %{event | actor_key: "999"})
     [item] = event.metadata.attachments
 
     forged = %{

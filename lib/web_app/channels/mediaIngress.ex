@@ -28,9 +28,7 @@ defmodule WebApp.Channels.MediaIngress do
   defp prepare_input(connection, event) do
     attachments = field(field(event, :metadata) || %{}, :attachments) || []
 
-    with true <- field(event, :actor_key) in connection.allowed_sender_ids,
-         true <- field(event, :channel_key) in connection.allowed_destination_ids,
-         true <- is_list(attachments) and length(attachments) <= 4 do
+    if is_list(attachments) and length(attachments) <= 4 do
       initial = %{input: %{"message" => field(event, :text) || ""}, bytes: 0, retained: []}
 
       attachments
@@ -42,7 +40,7 @@ defmodule WebApp.Channels.MediaIngress do
         error -> error
       end
     else
-      false -> {:error, :media_policy_rejected}
+      {:error, :media_policy_rejected}
     end
   end
 

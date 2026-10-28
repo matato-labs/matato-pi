@@ -306,12 +306,10 @@ defmodule WebApp.Channels do
 
   defp reaction_route?(
          %{enabled: true, state: "connected", epoch: epoch} = c,
-         %{state: "active", epoch: binding_epoch} = b,
+         %{state: "active", epoch: binding_epoch},
          %{connection_epoch: epoch, binding_epoch: binding_epoch}
        ),
-       do:
-         Credentials.matches?(c) and b.scope_key in c.allowed_sender_ids and
-           b.channel_key in c.allowed_destination_ids
+       do: Credentials.matches?(c)
 
   defp reaction_route?(_connection, _binding, _event), do: false
 
@@ -437,9 +435,7 @@ defmodule WebApp.Channels do
          %Connection{enabled: true, state: "connected", agent_id: agent_id} = c <-
            Repo.get(Connection, b.connection_id),
          {:ok, _token} <- Credentials.fetch(c),
-         true <- agent_id == context.agent_id,
-         true <-
-           b.scope_key in c.allowed_sender_ids and b.channel_key in c.allowed_destination_ids do
+         true <- agent_id == context.agent_id do
       actions = ["status", "send"] ++ WebApp.Channels.Native.capabilities(c, b)
       {:ok, %{binding_id: b.id, epoch: b.epoch, state: b.state, actions: actions}}
     else
@@ -503,9 +499,6 @@ defmodule WebApp.Channels do
            Repo.get(Connection, actor_route.connection_id),
          true <- c.epoch == actor_route.connection_epoch,
          {:ok, _token} <- Credentials.fetch(c),
-         true <-
-           actor_route.actor_key in c.allowed_sender_ids and
-             actor_route.channel_key in c.allowed_destination_ids,
          {:ok, event} <- reserve_interaction(c, actor_route) do
       {:ok, {c, event}}
     else

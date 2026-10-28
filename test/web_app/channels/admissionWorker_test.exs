@@ -128,6 +128,10 @@ defmodule WebApp.Channels.AdmissionWorkerTest do
     assert AdmissionRuntime.turn_by_source(key(b)) == nil
     assert AdmissionRuntime.turn_by_source(key(other))["status"] == "queued"
 
+    Worker.run(fn ->
+      Channels.update(c, %{allowed_sender_ids: [], allowed_destination_ids: []})
+    end)
+
     send(downloader, :release)
     MediaWorker.flush()
     Worker.scan()
@@ -135,6 +139,24 @@ defmodule WebApp.Channels.AdmissionWorkerTest do
     assert AdmissionRuntime.turn_by_source(key(a))["status"] == "queued"
     assert AdmissionRuntime.turn_by_source(key(b))["status"] == "queued"
     assert length(AdmissionRuntime.state().created) == 2
+  end
+
+  test "pending messages and commands use ingress allowlist decisions", %{connection: c} do
+    {:ok, message} = Channels.receive_event(c.id, c.epoch, event("accepted"))
+
+    {:ok, command} =
+      Channels.receive_event(c.id, c.epoch, %{event("help") | actor_key: "8", text: "/help "})
+
+    Worker.run(fn ->
+      Channels.update(c, %{allowed_sender_ids: [], allowed_destination_ids: []})
+    end)
+
+    assert {:error, :forbidden_or_stale} =
+             Channels.receive_event(c.id, c.epoch, event("denied"))
+
+    Worker.scan()
+    assert AdmissionRuntime.turn_by_source(key(message))["status"] == "queued"
+    assert Repo.get!(Event, command.id).state == "completed"
   end
 
   test "stop bypasses a held download and fences its older ordinary admission", %{connection: c} do

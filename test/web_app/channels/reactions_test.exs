@@ -356,7 +356,26 @@ defmodule WebApp.Channels.ReactionsTest do
       assert Repo.aggregate(Delivery, :count) == 0
     end
 
-    for revoke <- [:disabled, :rotated, :reset, :sender, :destination] do
+    for field <- [:allowed_sender_ids, :allowed_destination_ids] do
+      test "#{provider} changing #{field} does not suppress admitted replies or reactions" do
+        c = online(unquote(provider))
+        event = queued(c)
+        Worker.run(fn -> Channels.persist_reaction(event, "start") end)
+        Worker.run(fn -> Channels.update(c, %{unquote(field) => []}) end)
+
+        assert {:error, :forbidden_or_stale} =
+                 Channels.receive_event(c.id, c.epoch, input("later"))
+
+        turn(event, "completed")
+        drain()
+        assert reactions(effects()) != []
+        assert Repo.get!(Event, event.id).state == "completed"
+        assert Enum.any?(Repo.all(Delivery), &(&1.purpose == "reply" and &1.state == "sent"))
+        assert Enum.all?(Repo.all(Delivery), &(&1.state == "sent"))
+      end
+    end
+
+    for revoke <- [:disabled, :rotated, :reset] do
       test "#{provider} #{revoke} authority suppresses queued and future reactions" do
         c = online(unquote(provider))
         event = queued(c)
@@ -371,12 +390,6 @@ defmodule WebApp.Channels.ReactionsTest do
 
           :reset ->
             Channels.reset_binding(event.binding_id, event.binding_epoch)
-
-          :sender ->
-            Worker.run(fn -> Channels.update(c, %{allowed_sender_ids: []}) end)
-
-          :destination ->
-            Worker.run(fn -> Channels.update(c, %{allowed_destination_ids: []}) end)
         end
 
         turn(event, "completed")

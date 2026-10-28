@@ -278,9 +278,7 @@ defmodule WebApp.Channels.Worker do
 
   defp authorized?(c, e) do
     c.enabled and c.state == "connected" and WebApp.Channels.Credentials.matches?(c) and
-      c.epoch == e.connection_epoch and
-      e.payload["actor_key"] in c.allowed_sender_ids and
-      e.payload["channel_key"] in c.allowed_destination_ids
+      c.epoch == e.connection_epoch
   end
 
   defp submit(e, _c), do: WebApp.Channels.AdmissionWorker.admit(e.id)
@@ -378,8 +376,7 @@ defmodule WebApp.Channels.Worker do
   defp current_route?(c, b, d) do
     c.enabled and WebApp.Channels.Credentials.matches?(c) and
       c.epoch == d.connection_epoch and b.epoch == d.binding_epoch and
-      b.state == "active" and b.channel_key in c.allowed_destination_ids and
-      b.scope_key in c.allowed_sender_ids
+      b.state == "active"
   end
 
   defp cooling_down?(c),

@@ -61,9 +61,6 @@ defmodule WebApp.Channels.Native do
          %Connection{provider: "discord", state: "connected", enabled: true} = connection <-
            Repo.get(Connection, binding.connection_id),
          true <- connection.agent_id == context.agent_id,
-         true <-
-           binding.channel_key in connection.allowed_destination_ids and
-             binding.scope_key in connection.allowed_sender_ids,
          :ok <- validate(connection, binding, action) do
       execute(context, connection, binding, action)
     else
@@ -77,7 +74,7 @@ defmodule WebApp.Channels.Native do
   defp validate(connection, binding, %{"action" => action} = params) do
     with :ok <- active_connection(connection),
          :ok <- action_options(connection, binding, action, params),
-         :ok <- destination(connection, binding, action),
+         :ok <- destination(binding, action),
          :ok <- parameters(action, params) do
       member_policy(connection, action, params)
     end
@@ -98,11 +95,8 @@ defmodule WebApp.Channels.Native do
     end
   end
 
-  defp destination(connection, binding, action) do
+  defp destination(binding, action) do
     cond do
-      binding.channel_key not in connection.allowed_destination_ids ->
-        {:error, :invalid_destination}
-
       not snowflake?(channel(binding)) ->
         {:error, :invalid_destination}
 

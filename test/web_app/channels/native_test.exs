@@ -178,9 +178,33 @@ defmodule WebApp.Channels.NativeTest do
 
     assert {:error, :forbidden_or_stale} =
              Native.perform(%{c.context | generation: "stale"}, %{"action" => "list_guilds"})
+  end
 
-    Repo.update!(Ecto.Changeset.change(c.connection, allowed_destination_ids: ["666"]))
-    assert {:error, :forbidden_or_stale} = Native.perform(c.context, %{"action" => "list_guilds"})
+  test "bound native actions do not recheck sender or destination allowlists", c do
+    connection =
+      Repo.update!(
+        Ecto.Changeset.change(c.connection, allowed_sender_ids: [], allowed_destination_ids: [])
+      )
+
+    Req.Test.expect(__MODULE__, fn conn ->
+      assert conn.request_path == "/api/v10/guilds/400"
+      Req.Test.json(conn, %{id: "400", name: "Bound"})
+    end)
+
+    assert {:ok, %{data: [%{"id" => "400"}]}} =
+             Native.perform(c.context, %{"action" => "list_guilds"})
+
+    Req.Test.expect(__MODULE__, fn conn ->
+      assert conn.method == "PATCH"
+      assert conn.request_path == "/api/v10/channels/100/messages/500"
+      Req.Test.json(conn, %{id: "500"})
+    end)
+
+    assert {:ok, %{message_key: "500"}} =
+             Native.send(connection, c.binding, "edit", %{
+               external_message_key: "500",
+               text: "Updated"
+             })
   end
 
   test "DM capabilities exclude guild actions while retaining bound channel reads", c do

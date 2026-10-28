@@ -18,12 +18,15 @@ defmodule WebApp.Sessions.GeneralTest do
       file.write(os.getcwd())
     session = sys.argv[sys.argv.index("--session") + 1] if "--session" in sys.argv else None
     messages = []
+    session_id = None
     if session:
       with open(session) as history:
-        messages = [entry["message"] for entry in map(json.loads, history) if entry.get("type") == "message"]
+        entries = list(map(json.loads, history))
+        session_id = entries[0]["id"]
+        messages = [entry["message"] for entry in entries if entry.get("type") == "message"]
     for line in sys.stdin:
       command = json.loads(line)
-      data = {"model": None, "isStreaming": False, "isCompacting": False, "sessionFile": session, "sessionId": "pi-general"} if command["type"] == "get_state" else {"messages": messages} if command["type"] == "get_messages" else {"commands": []}
+      data = {"model": None, "isStreaming": False, "isCompacting": False, "sessionFile": session, "sessionId": session_id} if command["type"] == "get_state" else {"messages": messages} if command["type"] == "get_messages" else {"commands": []}
       print(json.dumps({"id": command["id"], "type": "response", "command": command["type"], "success": True, "data": data}), flush=True)
     """)
 
@@ -120,6 +123,31 @@ defmodule WebApp.Sessions.GeneralTest do
     assert {:error, _reason} = Sessions.open(id)
   end
 
+  test "empty agent conversations persist a header and reopen without a first prompt" do
+    {:ok, profile} = WebApp.Agents.create(%{name: "Empty conversation"})
+    on_exit(fn -> WebApp.Data.Repo.delete!(profile) end)
+    assert {:ok, id} = Sessions.create_general(%{agent_id: profile.id})
+    metadata = Sessions.get(id)
+    path = metadata["session_file"]
+    content = File.read!(path)
+
+    assert %{"type" => "session", "version" => 3, "id" => pi_id} =
+             Jason.decode!(String.trim(content))
+
+    assert metadata["pi_session_id"] == pi_id
+    assert :ok = Sessions.stop(id)
+
+    assert {:ok, %{view: view}} = Sessions.read_view(id)
+    assert view.messages == []
+    assert view.status == :stopped
+    assert :ok = Sessions.open(id)
+    assert Sessions.snapshot(id).messages == []
+    assert Sessions.get(id)["pi_session_id"] == pi_id
+    assert File.read!(path) == content
+    assert :ok = Sessions.stop(id)
+    assert :ok = Sessions.delete(id)
+  end
+
   test "a live worker can receive its first prompt before its transcript file exists" do
     assert {:ok, id} = Sessions.create_general()
     path = Path.join(Application.fetch_env!(:web_app, :session_dir), "pending-#{id}.jsonl")
@@ -178,6 +206,9 @@ defmodule WebApp.Sessions.GeneralTest do
     assert Sessions.get(id)["session_file"] == file
     assert File.read!(file) == content
     assert :ok = Sessions.stop(id)
+    File.rm!(file)
+    assert {:error, "Session file not found"} = Sessions.open(id)
+    assert Sessions.get(id)["session_file"] == file
   end
 
   test "automation transcript files are allowed only for automation sources", %{config: config} do
@@ -202,6 +233,10 @@ defmodule WebApp.Sessions.GeneralTest do
   end
 
   test "rejects invalid metadata identity and transcript paths" do
+    before = Store.list()
+    assert {:error, "Invalid session metadata"} = Sessions.create_general(%{id: "../invalid"})
+    assert Store.list() == before
+
     assert {:error, "Invalid session metadata"} =
              Store.validate_metadata(%{"id" => "../invalid"})
 

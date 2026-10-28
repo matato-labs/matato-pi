@@ -66,7 +66,7 @@ defmodule WebApp.Sessions.Registry do
     working_directory = Store.config_root!()
     session_file = automation_session_file(id)
     File.mkdir_p!(Path.dirname(session_file))
-    write_automation_session!(session_file, id, working_directory)
+    write_session!(session_file, id, working_directory)
 
     case Store.create(%{
            id: id,
@@ -212,9 +212,10 @@ defmodule WebApp.Sessions.Registry do
       "agent_id" => Map.get(options, :agent_id)
     }
 
-    with :ok <- available_profile(metadata),
+    with {:ok, metadata} <- Store.validate_metadata(metadata),
+         :ok <- available_profile(metadata),
          {:ok, _session} <- persist_general(metadata, options) do
-      case start(metadata) do
+      case start_new_session(metadata) do
         {:ok, _pid} ->
           notify_sessions_changed()
           {:reply, {:ok, id}, state}
@@ -228,6 +229,28 @@ defmodule WebApp.Sessions.Registry do
     end
   rescue
     error in [ArgumentError, File.Error] -> {:reply, {:error, Exception.message(error)}, state}
+  end
+
+  defp start_new_session(metadata) do
+    root = Application.fetch_env!(:web_app, :session_dir) |> Path.expand()
+    file = Path.join(root, "#{metadata["id"]}.jsonl")
+    pi_id = Ecto.UUID.generate()
+    cwd = Store.config_root!()
+    File.mkdir_p!(root)
+
+    # Pi does not persist empty sessions, so create their header before starting it.
+    write_session!(file, pi_id, cwd)
+
+    result =
+      with {:ok, persisted} <-
+             Store.update(metadata["id"], %{session_file: file, pi_session_id: pi_id}) do
+        start(Map.merge(metadata, persisted))
+      end
+
+    if match?({:error, _reason}, result), do: File.rm(file)
+    result
+  rescue
+    error in [ArgumentError, File.Error] -> {:error, Exception.message(error)}
   end
 
   defp persist_general(metadata, options) do
@@ -390,7 +413,7 @@ defmodule WebApp.Sessions.Registry do
     Path.join([storage, "sessions", "automations", "#{id}.jsonl"])
   end
 
-  defp write_automation_session!(path, id, working_directory) do
+  defp write_session!(path, id, working_directory) do
     header = %{
       type: "session",
       version: 3,

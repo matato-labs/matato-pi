@@ -360,7 +360,7 @@ defmodule WebApp.Channels.ReactionsTest do
       assert Repo.aggregate(Delivery, :count) == 0
     end
 
-    for field <- [:allowed_sender_ids, :allowed_destination_ids] do
+    for field <- [:allowed_sender_ids] do
       test "#{provider} changing #{field} does not suppress admitted replies or reactions" do
         c = online(unquote(provider))
         event = queued(c)

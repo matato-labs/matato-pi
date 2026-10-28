@@ -67,6 +67,17 @@ defmodule WebApp.Channels.MediaIngressTest do
     Req.Test.verify!(__MODULE__)
   end
 
+  test "thread attachments keep their source identity after routing to the parent binding", %{
+    media_connection: c
+  } do
+    png = <<137, 80, 78, 71, 13, 10, 26, 10, 0, 0>>
+    Req.Test.expect(__MODULE__, fn conn -> Plug.Conn.send_resp(conn, 200, png) end)
+    routed = %{event() | channel_key: "parent", thread_key: "20"}
+    assert {:ok, %{"images" => [_image]}} = MediaIngress.prepare(c, routed)
+    corrupted = put_in(routed, [:metadata, :attachments, Access.at(0), :channel_id], "parent")
+    assert {:error, :attachment_identity_mismatch} = MediaIngress.prepare(c, corrupted)
+  end
+
   test "JPEG and WebP go inline while larger images remain available by path", %{
     media_connection: c
   } do

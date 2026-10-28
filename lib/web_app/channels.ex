@@ -34,6 +34,11 @@ defmodule WebApp.Channels do
   def delivery_status(id), do: fetch_record(Delivery, id)
   def status(id), do: fetch_record(Connection, id)
 
+  @doc "Saves and connects a provider bot with exact sender IDs; a blank token keeps the stored token."
+  def save_integration(provider, token, allowed_user_ids),
+    do: WebApp.Channels.Integration.save(provider, token, allowed_user_ids)
+
+  @doc false
   def configure_connection(attrs) do
     Worker.run(fn ->
       record = if attrs["id"], do: status(attrs["id"]), else: %Connection{}
@@ -60,7 +65,7 @@ defmodule WebApp.Channels do
   defp connectable(%Connection{state: "connected"}), do: {:error, :already_connected}
 
   defp connectable(c) do
-    if c.enabled and c.allowed_sender_ids != [] and c.allowed_destination_ids != [],
+    if c.enabled and c.allowed_sender_ids != [],
       do: :ok,
       else: {:error, :disabled_or_missing_allowlist}
   end
@@ -114,13 +119,13 @@ defmodule WebApp.Channels do
 
   @doc false
   def resume_connection(c) do
-    with true <- c.enabled and c.allowed_sender_ids != [] and c.allowed_destination_ids != [],
+    with true <- c.enabled and c.allowed_sender_ids != [],
          {:ok, _token} <- Credentials.fetch(c),
          {:ok, pid} <- start_adapter(c) do
       {:ok, pid}
     else
-      reason ->
-        update(c, %{state: "blocked", last_error: inspect(reason)})
+      _reason ->
+        update(c, %{state: "blocked", last_error: "Connection could not start"})
         {:error, :connection_blocked}
     end
   end
@@ -159,54 +164,10 @@ defmodule WebApp.Channels do
   def normalize_event("telegram", payload), do: WebApp.Channels.Telegram.Poller.normalize(payload)
   def normalize_event(_provider, _payload), do: {:error, :unsupported_provider_event}
 
-  def receive_event(id, epoch, event), do: Worker.run(fn -> admit(id, epoch, event) end)
-
-  defp admit(id, epoch, event) do
-    with %Connection{state: "connected", enabled: true, epoch: ^epoch} = c <-
-           Repo.get(Connection, id),
-         {:ok, _token} <- Credentials.fetch(c),
-         true <-
-           event.actor_key in c.allowed_sender_ids and
-             event.channel_key in c.allowed_destination_ids,
-         true <-
-           event.kind in ["message", "interaction", "reaction", "edit", "delete"] do
-      Repo.transaction(fn -> insert_event(c, event) end)
-    else
-      _ -> {:error, :forbidden_or_stale}
-    end
-  end
-
-  defp insert_event(c, event) do
-    existing = Repo.get_by(Event, connection_id: c.id, event_key: event.event_key)
-    b = resolve_binding(c, stringify(event))
-
-    admitted =
-      existing ||
-        Repo.insert!(%Event{
-          connection_id: c.id,
-          connection_epoch: c.epoch,
-          binding_id: b.id,
-          binding_epoch: b.epoch,
-          event_key: event.event_key,
-          payload: stringify(event)
-        })
-
-    if event[:cursor] && is_nil(existing), do: update(c, %{cursor: event.cursor})
-    admitted
-  end
+  def receive_event(id, epoch, event), do: WebApp.Channels.Ingress.receive(id, epoch, event)
 
   @doc false
-  def resolve_binding(c, payload) do
-    route = [
-      connection_id: c.id,
-      channel_key: payload["channel_key"],
-      guild_key: payload["guild_key"] || "",
-      thread_key: payload["thread_key"] || "",
-      scope_key: payload["actor_key"]
-    ]
-
-    Repo.get_by(Binding, route ++ [state: "active"]) || Repo.insert!(struct(Binding, route))
-  end
+  def resolve_binding(c, payload), do: WebApp.Channels.Ingress.resolve_binding(c, payload)
 
   def reset_binding(id, expected_epoch) do
     Worker.run(fn ->
@@ -249,13 +210,7 @@ defmodule WebApp.Channels do
     list_connections()
     |> Enum.filter(&explicit_connection?/1)
     |> Enum.flat_map(fn c ->
-      configured =
-        Enum.map(c.allowed_destination_ids, &%{channel_key: &1, guild_key: "", thread_key: ""})
-
-      observed = Repo.all(from(b in Binding, where: b.connection_id == ^c.id))
-
-      (configured ++ observed)
-      |> Enum.filter(&explicit_destination_allowed?(c, &1))
+      Repo.all(from(b in Binding, where: b.connection_id == ^c.id and b.state == "active"))
       |> Enum.map(
         &Map.merge(Map.take(&1, [:channel_key, :guild_key, :thread_key]), %{
           connection_id: c.id,
@@ -328,24 +283,15 @@ defmodule WebApp.Channels do
   defp explicit_connection?(c),
     do: c.enabled and c.state == "connected" and Credentials.matches?(c)
 
-  defp explicit_destination_allowed?(%{provider: "telegram"} = c, route),
-    do: route.channel_key in c.allowed_destination_ids and route.guild_key == ""
-
-  defp explicit_destination_allowed?(%{provider: "discord"} = c, route) do
-    target = if route.thread_key == "", do: route.channel_key, else: route.thread_key
-    directly_allowed = target in c.allowed_destination_ids and route.guild_key == ""
-
-    directly_allowed or
-      (route.channel_key in c.allowed_destination_ids and
-         Repo.exists?(
-           from(b in Binding,
-             where: b.connection_id == ^c.id and b.channel_key == ^route.channel_key,
-             where: b.guild_key == ^route.guild_key and b.thread_key == ^route.thread_key
-           )
-         ))
+  defp explicit_destination_allowed?(c, route) do
+    Repo.exists?(
+      from(b in Binding,
+        where: b.connection_id == ^c.id and b.state == "active",
+        where: b.channel_key == ^route.channel_key and b.guild_key == ^route.guild_key,
+        where: b.thread_key == ^route.thread_key
+      )
+    )
   end
-
-  defp explicit_destination_allowed?(_c, _route), do: false
 
   def enqueue_delivery(source, binding_id, result),
     do: Worker.run(fn -> persist_delivery(source, binding_id, result) end)
@@ -383,6 +329,7 @@ defmodule WebApp.Channels do
     b = Repo.get!(Binding, event.binding_id)
     c = Repo.get!(Connection, event.connection_id)
     id = event.payload["external_message_key"]
+    route = if event.payload["conversation_start"], do: %{b | thread_key: ""}, else: b
 
     if event.payload["kind"] == "message" and nonempty_text?(id) and reaction_route?(c, b, event) do
       for {operation, emoji} <- reaction_operations(c.provider, phase) do
@@ -391,7 +338,7 @@ defmodule WebApp.Channels do
         Repo.get_by(Delivery, source_key: source.key, binding_id: b.id) ||
           create_delivery(
             source,
-            b,
+            route,
             c,
             {operation, %{"emoji" => emoji, "external_message_key" => id}}
           )

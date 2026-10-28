@@ -126,7 +126,7 @@ defmodule WebApp.Channels.OperationsTest do
     assert Channels.delivery_status(second.id).state == "pending"
   end
 
-  test "operations reach the adapter with their persisted atom payload", %{binding_id: id} do
+  test "legacy queued edit and pin operations are rejected before HTTP", %{binding_id: id} do
     owner = self()
 
     Req.Test.stub(__MODULE__, fn conn ->
@@ -152,15 +152,14 @@ defmodule WebApp.Channels.OperationsTest do
       })
 
     Worker.scan()
-    assert_receive {:edit_body, %{"content" => "Edited", "allowed_mentions" => %{"parse" => []}}}
     Worker.scan()
-    assert_receive {:pin_path, "/api/v10/channels/9/pins/123"}
-    Worker.scan()
-    assert Channels.delivery_status(edit.id).state == "sent"
-    assert Channels.delivery_status(pin.id).state == "sent"
+    assert Channels.delivery_status(edit.id).state == "rejected"
+    assert Channels.delivery_status(pin.id).state == "rejected"
+    refute_receive {:edit_body, _}
+    refute_receive {:pin_path, _}
   end
 
-  test "native pin aliases dispatch without text and revoked policy blocks queued actions", %{
+  test "native pin aliases and configured policies cannot enable queued actions", %{
     binding_id: id,
     connection_id: connection_id
   } do
@@ -178,8 +177,8 @@ defmodule WebApp.Channels.OperationsTest do
 
     Worker.scan()
     Worker.scan()
-    assert_receive {:native_request, "PUT", "/api/v10/channels/9/pins/123"}
-    assert Channels.delivery_status(delivery.id).state == "sent"
+    refute_receive {:native_request, _, _}
+    assert Channels.delivery_status(delivery.id).state == "rejected"
 
     {:ok, denied} =
       Channels.enqueue_operation(%{key: "revoked", purpose: "test"}, id, "pin", %{

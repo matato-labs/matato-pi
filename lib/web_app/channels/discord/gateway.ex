@@ -50,10 +50,16 @@ defmodule WebApp.Channels.Discord.Gateway do
       gateway: :supported,
       library: "nostrum",
       privileged_intents: [:message_content],
-      required_permissions: [:view_channel, :send_messages, :read_message_history],
-      optional_permissions: [:attach_files, :add_reactions, :send_messages_in_threads],
+      required_permissions: [
+        :view_channel,
+        :send_messages,
+        :read_message_history,
+        :create_public_threads,
+        :send_messages_in_threads
+      ],
+      optional_permissions: [:attach_files, :add_reactions],
       notes:
-        "Enable Message Content intent in the Discord developer portal; channel/thread overrides can deny access. 401 means invalid token; 403 means missing access or permissions."
+        "Enable Message Content intent in the Discord developer portal; guild mentions require Create Public Threads and Send Messages in Threads. Channel/thread overrides can deny access. 401 means invalid token; 403 means missing access or permissions."
     }
   end
 end

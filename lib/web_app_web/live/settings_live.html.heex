@@ -53,45 +53,10 @@
         Secret storage is unavailable. Set the deployment's PI_BOT_SECRETS_KEY to a base64-encoded 32-byte key, then restart Phoenix.
       </p>
 
-      <div id="secret-entry" class="mt-7">
-        <.form
-          for={@secret_form}
-          id={"secret-form-#{@secret_revision}"}
-          phx-submit="save_secret"
-          class="space-y-5"
-        >
-          <.input
-            field={@secret_form[:key]}
-            label="Secret key"
-            placeholder="service.apiKey"
-            required
-            maxlength="160"
-            disabled={!@secrets_configured}
-          />
-          <.input
-            field={@secret_form[:value]}
-            type="password"
-            value=""
-            aria-label="New secret value"
-            autocomplete="new-password"
-            required
-            maxlength="16384"
-            disabled={!@secrets_configured}
-          />
-          <button
-            id="save-secret"
-            disabled={!@secrets_configured}
-            phx-disable-with="Saving…"
-            class="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-content transition-colors hover:bg-primary/85 focus-visible:outline-2 focus-visible:outline-offset-4 disabled:cursor-not-allowed disabled:opacity-50"
-          >Save secret</button>
-        </.form>
-      </div>
-
-      <h3 class="mb-3 mt-10 text-sm font-semibold">Saved secrets</h3>
       <div
         id="saved-secrets"
         phx-update="stream"
-        class="divide-y divide-base-content/15 border-y border-base-content/15"
+        class="mt-7 divide-y divide-base-content/15 border-y border-base-content/15"
       >
         <p id="secrets-empty" class="hidden py-6 text-sm text-base-content/75 only:block">
           No secrets saved yet.
@@ -108,12 +73,6 @@
             </p>
           </div>
           <div class="flex gap-3 text-sm">
-            <button
-              id={"replace-#{id}"}
-              phx-click="replace_secret"
-              phx-value-key={secret.key}
-              class="rounded px-2 py-1 font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4"
-            >Replace</button>
             <button
               id={"delete-#{id}"}
               phx-click="delete_secret"

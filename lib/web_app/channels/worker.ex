@@ -60,7 +60,9 @@ defmodule WebApp.Channels.Worker do
 
     for delivery <- Repo.all(interrupted) do
       parts = Enum.map(delivery.parts, &recover_part/1)
-      {:ok, _} = Channels.update(delivery, %{state: "uncertain", parts: parts})
+
+      {:ok, _} =
+        Channels.update(delivery, WebApp.Channels.Discord.Conversations.recover(delivery, parts))
     end
 
     :ok
@@ -249,9 +251,16 @@ defmodule WebApp.Channels.Worker do
   defp process_event(e) do
     c = Repo.get!(Connection, e.connection_id)
 
-    if authorized?(c, e),
-      do: route_event(e, c),
-      else: Channels.update(e, %{state: "cancelled", error: "stale or revoked route"})
+    cond do
+      not authorized?(c, e) ->
+        Channels.update(e, %{state: "cancelled", error: "stale or revoked route"})
+
+      WebApp.Channels.Discord.Conversations.ready?(e) ->
+        route_event(e, c)
+
+      true ->
+        :ok
+    end
   end
 
   defp route_event(%{state: "media_failed"} = event, _connection), do: media_failure(event)
@@ -326,7 +335,7 @@ defmodule WebApp.Channels.Worker do
       text =
         if e.payload["text"] == "/help",
           do:
-            "Send text or an attachment to talk to the agent. Images go to Pi; other supported files are provided as local paths. /status shows this private route. Native actions require an explicit connection allowlist.",
+            "Send text or an attachment to talk to the agent. Images go to Pi; other supported files are provided as local paths. /status shows this private route.",
           else: "Route #{b.id}: #{b.state}; generation #{b.epoch}."
 
       case Channels.persist_delivery(%{key: "info:#{e.id}", purpose: "information"}, b.id, text) do
@@ -495,7 +504,9 @@ defmodule WebApp.Channels.Worker do
 
     task =
       Task.Supervisor.async_nolink(WebApp.Channels.SendSupervisor, fn ->
-        provider_send(c, destination, d.operation, payload)
+        if d.purpose == "conversation",
+          do: WebApp.Channels.Discord.Threads.ensure_conversation_thread(c, destination, payload),
+          else: provider_send(c, destination, d.operation, payload)
       end)
 
     timer = Process.send_after(self(), {:send_timeout, task.ref}, 16_000)

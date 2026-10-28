@@ -24,7 +24,10 @@ defmodule WebApp.Channels.Discord.Events do
             actor_key: stringify(field(author, :id)),
             external_message_key: stringify(field(payload, :id)),
             text: field(payload, :content) || "",
-            metadata: %{attachments: attachments(field(payload, :attachments) || [], payload)}
+            metadata: %{
+              mentions: Enum.map(field(payload, :mentions) || [], &stringify(field(&1, :id))),
+              attachments: attachments(field(payload, :attachments) || [], payload)
+            }
           },
           sequence
         )
@@ -103,11 +106,13 @@ defmodule WebApp.Channels.Discord.Events do
 
       {:ok,
        Map.merge(attrs, %{
-         event_key: "discord:#{name}:#{fingerprint}",
+         event_key:
+           "discord:#{name}:#{if name == :MESSAGE_CREATE, do: attrs.external_message_key, else: fingerprint}",
          kind: kind,
          channel_key: channel,
+         source_channel_key: channel,
          guild_key: stringify(field(payload, :guild_id)),
-         thread_key: stringify(field(payload, :thread_id)),
+         thread_key: "",
          cursor: stringify(sequence)
        })}
     end

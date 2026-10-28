@@ -9,6 +9,8 @@ defmodule WebApp.Channels.Discord.EventsTest do
       "guild_id" => "10",
       "author" => %{"id" => "40"},
       "content" => "hello",
+      "mentions" => [%{"id" => "99"}],
+      "thread_id" => "not-a-discord-message-field",
       "attachments" => [
         %{"id" => "50", "url" => "https://cdn.discordapp.com/attachments/1/2/a.ogg", "size" => 99}
       ]
@@ -17,6 +19,9 @@ defmodule WebApp.Channels.Discord.EventsTest do
     assert {:ok, event} = Events.normalize(:MESSAGE_CREATE, payload, "session:1")
     assert event.actor_key == "40"
     assert event.channel_key == "20"
+    assert event.source_channel_key == "20"
+    assert event.thread_key == ""
+    assert event.metadata.mentions == ["99"]
     assert event.guild_key == "10"
     assert event.kind == "message"
     assert [%{id: "50", size: 99}] = event.metadata.attachments
@@ -25,6 +30,9 @@ defmodule WebApp.Channels.Discord.EventsTest do
 
     assert {:ignore, :bot_message} =
              Events.normalize(:MESSAGE_CREATE, put_in(payload, ["author", "bot"], true))
+
+    assert {:ignore, :webhook_message} =
+             Events.normalize(:MESSAGE_CREATE, Map.put(payload, "webhook_id", "88"))
   end
 
   test "interactions derive actor and never persist the interaction token" do

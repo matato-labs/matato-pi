@@ -30,6 +30,10 @@ defmodule WebAppWeb.MessageControllerTest do
         })
       end
 
+    for c <- connections do
+      Repo.insert!(%Binding{connection_id: c.id, channel_key: "chat", scope_key: "actor"})
+    end
+
     on_exit(fn ->
       for c <- connections do
         Channels.disconnect(c.id)
@@ -56,7 +60,7 @@ defmodule WebAppWeb.MessageControllerTest do
     }
   end
 
-  test "standalone bridge discovers routes, sends without bindings, and scopes idempotency and receipts",
+  test "standalone bridge discovers observed routes and scopes idempotency and receipts",
        c do
     destinations = auth(c) |> get("/api/internal/message-destinations") |> json_response(200)
     assert length(destinations["destinations"]) == 2
@@ -105,6 +109,13 @@ defmodule WebAppWeb.MessageControllerTest do
         do: Req.Test.json(conn, %{id: "77"}),
         else: Req.Test.json(conn, %{ok: true, result: %{message_id: 88}})
     end)
+
+    Repo.insert!(%Binding{
+      connection_id: c.telegram.id,
+      channel_key: "chat",
+      thread_key: "123",
+      scope_key: "actor"
+    })
 
     binding =
       Repo.insert!(%Binding{
@@ -182,7 +193,7 @@ defmodule WebAppWeb.MessageControllerTest do
              auth(c) |> get("/api/internal/message-destinations") |> json_response(200)
   end
 
-  test "send-time authorization cancels revoked allowlists and stale epochs", c do
+  test "send-time authorization cancels retired routes and stale epochs", c do
     Worker.run(fn ->
       Channels.update(Repo.get!(Connection, c.telegram.id), %{
         next_attempt_at: DateTime.add(DateTime.utc_now(), 60)
@@ -202,7 +213,10 @@ defmodule WebAppWeb.MessageControllerTest do
       |> json_response(200)
 
     Worker.run(fn ->
-      Channels.update(Repo.get!(Connection, c.telegram.id), %{allowed_destination_ids: []})
+      Repo.update_all(from(b in Binding, where: b.connection_id == ^c.telegram.id),
+        set: [state: "retired"]
+      )
+
       Channels.update(Repo.get!(Connection, c.discord.id), %{epoch: c.discord.epoch + 1})
     end)
 
@@ -212,7 +226,8 @@ defmodule WebAppWeb.MessageControllerTest do
         do: assert(Channels.delivery_status(receipt["id"]).state == "cancelled")
   end
 
-  test "an allowlisted Discord thread needs no binding but cannot claim an arbitrary guild", c do
+  test "legacy allowlists grant no route; observed Discord threads cannot claim an arbitrary guild",
+       c do
     Worker.run(fn ->
       Channels.update(Repo.get!(Connection, c.discord.id), %{
         allowed_destination_ids: ["900"],
@@ -227,6 +242,11 @@ defmodule WebAppWeb.MessageControllerTest do
            )
            |> json_response(422)
 
+    assert auth(c)
+           |> post("/api/internal/message-send", message(c.discord.id, %{channel_key: "900"}))
+           |> json_response(422)
+
+    Repo.insert!(%Binding{connection_id: c.discord.id, channel_key: "900", scope_key: "actor"})
     discovered = auth(c) |> get("/api/internal/message-destinations") |> json_response(200)
 
     destination =

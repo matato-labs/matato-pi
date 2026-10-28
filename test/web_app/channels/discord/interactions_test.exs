@@ -104,6 +104,19 @@ defmodule WebApp.Channels.Discord.InteractionsTest do
     Req.Test.verify!(__MODULE__)
   end
 
+  test "allowed senders can interact in destinations outside the legacy allow list", %{
+    options: options
+  } do
+    Req.Test.expect(__MODULE__, fn conn ->
+      send(self(), :acknowledged_before_admission)
+      Plug.Conn.send_resp(conn, 204, "")
+    end)
+
+    assert {:ok, :admitted} = Interactions.handle(options, %{payload() | "channel_id" => "999"})
+    assert_receive {:admitted, _, _, %{channel_key: "999"}}
+    Req.Test.verify!(__MODULE__)
+  end
+
   test "ambiguous ACK never retries or claims admission", %{options: options} do
     Req.Test.expect(__MODULE__, fn conn ->
       Plug.Conn.send_resp(conn, 503, "secret provider details")
@@ -118,12 +131,9 @@ defmodule WebApp.Channels.Discord.InteractionsTest do
     Req.Test.verify!(__MODULE__)
   end
 
-  test "sender/destination restrictions, expiration and restart ambiguity fail before callback",
+  test "sender restrictions, expiration and restart ambiguity fail before callback",
        %{options: options, clock: clock, gate: gate} do
     p = payload()
-
-    assert {:error, :interaction_forbidden} =
-             Interactions.handle(options, %{p | "channel_id" => "999"})
 
     assert {:error, :interaction_forbidden} =
              Interactions.handle(options, put_in(p, ["member", "user", "id"], "999"))

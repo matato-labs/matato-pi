@@ -7,352 +7,105 @@
       <.link
         id="channels-settings-back"
         navigate="/settings"
-        class="mb-8 inline-flex items-center gap-2 rounded text-sm text-base-content/75 transition-colors hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-4"
+        class="mb-8 inline-flex items-center gap-2 rounded text-sm text-base-content/70 transition-colors hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-4"
       >
         <.icon name="hero-arrow-left" class="size-4" /> Settings
       </.link>
-      <section aria-labelledby="channels-heading" class="min-w-0 max-w-3xl space-y-8">
-        <header class="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 id="channels-heading" class="text-xl font-semibold">Private channels</h2>
-            <p class="mt-2 max-w-prose text-sm leading-6 text-base-content/75">
-              Connect Telegram or Discord to an agent. Only explicitly allowed senders and destinations may use a connection.
-            </p>
-          </div>
-          <button
-            id="refresh-channels"
-            phx-click="refresh"
-            phx-disable-with="Refreshing…"
-            class="inline-flex items-center gap-2 rounded-lg border border-base-content/20 px-3 py-2 text-sm transition-colors hover:bg-base-content/10 focus-visible:outline-2 focus-visible:outline-offset-4"
+      <header class="mb-10">
+        <h1 id="channels-heading" class="text-2xl font-semibold tracking-tight">Channels</h1>
+      </header>
+      <div class="grid gap-8 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-12">
+        <nav id="channel-integrations" aria-label="Integrations" class="space-y-1">
+          <.link
+            :for={provider <- ["telegram", "discord"]}
+            id={"integration-#{provider}"}
+            patch={"/settings/channels?integration=#{provider}"}
+            aria-current={if @provider == provider, do: "page", else: nil}
+            class={[
+              "flex items-center justify-between rounded-lg px-3 py-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-4",
+              if(@provider == provider,
+                do: "bg-base-content/10 font-semibold text-base-content",
+                else: "text-base-content/65 hover:bg-base-content/5 hover:text-base-content"
+              )
+            ]}
           >
-            <.icon name="hero-arrow-path" class="size-4" /> Refresh
-          </button>
-        </header>
-
-        <section aria-labelledby="connections-heading">
-          <h3 id="connections-heading" class="mb-3 font-semibold">Connections</h3>
-          <p class="mb-4 text-sm text-base-content/75">
-            Health is a snapshot. Refresh after connection changes; saved configuration is not proof of connectivity.
-          </p>
-          <div
-            id="channel-connections"
-            phx-update="stream"
-            class="divide-y divide-base-content/15 border-y border-base-content/15"
-          >
-            <p id="connections-empty" class="hidden py-6 text-sm text-base-content/75 only:block">
-              No connections configured. Add a disabled connection below to get started.
-            </p>
-            <article
-              :for={{id, connection} <- @streams.connections}
-              id={id}
-              class="space-y-3 py-5"
+            {provider_name(provider)}
+          </.link>
+        </nav>
+        <section aria-labelledby="integration-heading" class="min-w-0 max-w-xl">
+          <header class="mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-base-content/10 pb-5">
+            <h2 id="integration-heading" class="text-xl font-semibold">
+              {provider_name(@provider)}
+            </h2>
+            <span
+              id="integration-status"
+              role="status"
+              class={[
+                "inline-flex items-center gap-2 text-xs font-medium",
+                if(@connection && @connection.state == "connected",
+                  do: "text-success",
+                  else: "text-base-content/60"
+                )
+              ]}
             >
-              <div class="flex flex-wrap items-start justify-between gap-3">
-                <div class="min-w-0">
-                  <h4 class="break-words font-semibold">{connection.label}</h4>
-                  <p class="mt-1 text-sm text-base-content/75">
-                    {connection.provider} · {connection.mode} · {if connection.enabled,
-                      do: "Enabled",
-                      else: "Disabled"}
-                  </p>
-                  <p :if={connection.bot_id} class="mt-1 break-all text-sm">
-                    Bot ID: {connection.bot_id}
-                  </p>
-                </div>
-                <span
-                  id={"health-#{connection.id}"}
-                  class={["text-sm font-medium", status_class(connection.state)]}
-                >{connection.state}</span>
-              </div>
-              <dl class="grid gap-2 text-sm sm:grid-cols-2">
-                <div>
-                  <dt class="text-base-content/75">Allowed senders</dt><dd class="break-all">
-                    {policy_text(Map.get(connection, :allowed_sender_ids, []))}
-                  </dd>
-                </div>
-                <div>
-                  <dt class="text-base-content/75">Allowed destinations</dt><dd class="break-all">
-                    {policy_text(Map.get(connection, :allowed_destination_ids, []))}
-                  </dd>
-                </div>
-                <div>
-                  <dt class="text-base-content/75">Agent</dt><dd>
-                    {Map.get(connection, :agent_id) || "Unassigned"}
-                  </dd>
-                </div>
-              </dl>
-              <p :if={!connection.health_available} class="text-sm text-warning">
-                Health unavailable. No live connection has been verified.
-              </p>
-              <p
-                :if={connection.last_error}
-                id={"connection-error-#{connection.id}"}
-                class="break-words text-sm text-error"
-              >
-                {connection.last_error}
-              </p>
-              <p
-                :if={connection.missing_capabilities != []}
-                id={"missing-capabilities-#{connection.id}"}
-                class="break-words text-sm text-warning"
-              >
-                Missing capabilities: {Enum.join(connection.missing_capabilities, ", ")}
-              </p>
-              <p
-                :if={connection.restrictions != []}
-                id={"restrictions-#{connection.id}"}
-                class="break-words text-sm text-base-content/75"
-              >
-                Restrictions: {Enum.join(connection.restrictions, ", ")}
-              </p>
-              <p :if={connection.missing_capabilities == []} class="text-sm text-base-content/75">
-                Capability diagnostics not reported. Unsupported actions are not implied by connection health.
-              </p>
-              <div class="flex flex-wrap gap-3">
-                <button
-                  id={"edit-#{connection.id}"}
-                  phx-click="edit"
-                  phx-value-id={connection.id}
-                  class="rounded-lg border border-base-content/20 px-3 py-2 text-sm transition-colors hover:bg-base-content/10 focus-visible:outline-2 focus-visible:outline-offset-4"
-                >Configure</button>
-                <button
-                  id={"connect-#{connection.id}"}
-                  phx-click="connect"
-                  phx-value-id={connection.id}
-                  disabled={!connection.enabled}
-                  phx-disable-with="Requesting…"
-                  class="rounded-lg border border-base-content/20 px-3 py-2 text-sm transition-colors hover:bg-base-content/10 focus-visible:outline-2 focus-visible:outline-offset-4 disabled:cursor-not-allowed disabled:opacity-50"
-                >Connect</button>
-                <button
-                  id={"disconnect-#{connection.id}"}
-                  phx-click="disconnect"
-                  phx-value-id={connection.id}
-                  phx-disable-with="Requesting…"
-                  class="rounded-lg px-3 py-2 text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4"
-                >Disconnect</button>
-              </div>
-            </article>
-          </div>
-        </section>
-
-        <section aria-labelledby="configure-heading">
-          <h3 id="configure-heading" class="font-semibold">Configure a connection</h3>
-          <p class="mb-5 mt-2 text-sm leading-6 text-base-content/75">
-            Use an existing encrypted secret name, never a bot token.
-            <.link
-              id="channel-secrets-link"
-              navigate="/settings?section=secrets"
-              class="underline underline-offset-4 hover:text-base-content"
-            >Manage secrets</.link>
-          </p>
-          <p
-            :if={@secret_options == []}
-            id="channel-secrets-empty"
-            role="status"
-            class="mb-5 text-sm text-warning"
-          >
-            Save a bot token in Settings → Secrets first. Only its name is selected here.
-          </p>
+              <span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>
+              {if @connection && @connection.state == "connected",
+                do: "Connected",
+                else: "Not connected"}
+            </span>
+          </header>
           <p
             :if={@form_error}
             id="channel-form-error"
             role="alert"
-            class="mb-4 text-sm text-error"
+            class="mb-5 text-sm text-error"
           >
             {@form_error}
           </p>
-          <.form for={@form} id="channel-connection-form" phx-submit="configure" class="space-y-5">
-            <.input :if={@form[:id].value} field={@form[:id]} type="hidden" />
-            <p :if={@form[:id].value} id="channel-editing" class="text-sm text-base-content/75">
-              Editing connection {@form[:id].value}. Disconnect before changing its configuration.
-            </p>
-            <.input field={@form[:label]} label="Connection name" required maxlength="160" />
-            <div class="grid gap-5 sm:grid-cols-2">
+          <.form for={@form} id="channel-connection-form" phx-submit="configure" class="space-y-7">
+            <div>
               <.input
-                field={@form[:provider]}
-                type="select"
-                label="Provider"
-                options={[{"Telegram", "telegram"}, {"Discord", "discord"}]}
-                required
+                field={@form[:bot_token]}
+                type="password"
+                label="Bot token"
+                autocomplete="new-password"
+                required={is_nil(@connection)}
+                maxlength="16384"
+                placeholder={
+                  if @connection,
+                    do: "Leave blank to keep the saved token",
+                    else: "Paste your bot token"
+                }
+                aria-describedby="bot-token-help"
               />
+              <p id="bot-token-help" class="mt-2 text-xs leading-5 text-base-content/60">
+                {if @provider == "telegram",
+                  do: "Get your token from @BotFather in Telegram.",
+                  else: "Get your token from the Bot page in the Discord Developer Portal."} Tokens are stored encrypted and are never displayed.
+              </p>
+            </div>
+            <div>
               <.input
-                field={@form[:mode]}
-                type="select"
-                label="Connection mode"
-                options={[
-                  {"Telegram polling", "polling"},
-                  {"Discord Gateway", "gateway"}
-                ]}
+                field={@form[:allow_list]}
+                type="textarea"
+                label="Allow list"
+                placeholder="One user ID per line"
+                rows="5"
                 required
               />
             </div>
-            <p class="text-sm text-base-content/75">
-              Telegram uses long polling. Discord uses Gateway connections only.
-            </p>
-            <.input
-              field={@form[:secret_ref]}
-              type="select"
-              label="Encrypted secret name"
-              prompt="Choose a saved secret"
-              options={@secret_options}
-              required
-            />
-            <.input
-              field={@form[:agent_id]}
-              type="select"
-              label="Agent"
-              prompt="No agent assigned"
-              options={@agent_options}
-            />
-            <.input
-              field={@form[:allowed_sender_ids]}
-              type="textarea"
-              value={ids_value(@form[:allowed_sender_ids].value)}
-              label="Allowed sender IDs"
-              placeholder="One exact provider ID per line"
-              required
-            />
-            <.input
-              field={@form[:allowed_destination_ids]}
-              type="textarea"
-              value={ids_value(@form[:allowed_destination_ids].value)}
-              label="Allowed destination IDs"
-              placeholder="One exact chat or channel ID per line"
-              required
-            />
-            <p class="text-sm text-base-content/75">
-              Exact IDs only, separated by lines or commas. No wildcards or public access. Both allowlists are required before connecting.
-            </p>
-            <details
-              id="channel-provider-options"
-              class="rounded-lg border border-base-content/20 px-4 py-3"
-            >
-              <summary class="cursor-pointer text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-4">
-                Discord action options
-              </summary>
-              <div class="mt-5 space-y-5">
-                <.input
-                  field={@form[:native_actions]}
-                  type="textarea"
-                  value={ids_value(@form[:native_actions].value)}
-                  label="Allowed Discord actions"
-                  placeholder="For example: fetch_messages, create_thread, edit"
-                />
-                <p class="text-sm leading-6 text-base-content/75">
-                  Leave blank to disable native actions beyond sending replies. Names are explicit allowlists;
-                  the agent can act only inside its current binding. Role changes require both restrictions below.
-                </p>
-                <.input
-                  field={@form[:native_role_ids]}
-                  type="textarea"
-                  value={ids_value(@form[:native_role_ids].value)}
-                  label="Allowed Discord role IDs"
-                />
-                <.input
-                  field={@form[:native_member_ids]}
-                  type="textarea"
-                  value={ids_value(@form[:native_member_ids].value)}
-                  label="Allowed Discord member IDs for role changes"
-                />
-              </div>
-            </details>
-            <.input
-              field={@form[:enabled]}
-              type="checkbox"
-              label="Enable this connection (disabled by default)"
-            />
-            <button
-              id="save-channel-connection"
-              disabled={@secret_options == []}
-              phx-disable-with="Saving…"
-              class="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-content transition-colors hover:bg-primary/85 focus-visible:outline-2 focus-visible:outline-offset-4 disabled:cursor-not-allowed disabled:opacity-50"
-            >Save configuration</button>
-            <button
-              :if={@form[:id].value}
-              id="cancel-channel-edit"
-              type="button"
-              phx-click="cancel_edit"
-              class="ml-3 rounded-lg px-3 py-2 text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4"
-            >Cancel edit</button>
+            <div class="border-t border-base-content/10 pt-6">
+              <button
+                id="save-channel-connection"
+                phx-disable-with="Connecting…"
+                class="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content transition-colors hover:bg-primary/85 focus-visible:outline-2 focus-visible:outline-offset-4 disabled:cursor-wait disabled:opacity-60"
+              >
+                Save and connect
+              </button>
+            </div>
           </.form>
         </section>
-
-        <section aria-labelledby="bindings-heading">
-          <h3 id="bindings-heading" class="font-semibold">Conversation bindings</h3>
-          <p class="mb-4 mt-2 text-sm leading-6 text-base-content/75">
-            A binding routes a provider conversation to a session. Reset changes its generation; it does not erase message history.
-          </p>
-          <div
-            id="channel-bindings"
-            phx-update="stream"
-            class="divide-y divide-base-content/15 border-y border-base-content/15"
-          >
-            <p id="bindings-empty" class="hidden py-6 text-sm text-base-content/75 only:block">
-              No conversations bound yet.
-            </p>
-            <article
-              :for={{id, binding} <- @streams.bindings}
-              id={id}
-              class="flex flex-wrap items-start justify-between gap-4 py-4"
-            >
-              <div class="min-w-0 space-y-1 text-sm">
-                <p class="break-all font-medium">
-                  Channel {binding.channel_key}<span :if={binding.thread_key != ""}> · Thread {binding.thread_key}</span>
-                </p>
-                <p class="break-all text-base-content/75">
-                  Connection {binding.connection_id} · Scope {binding.scope_key}
-                </p>
-                <p class="break-all text-base-content/75">
-                  Session {binding.session_id || "unassigned"} · {binding.state} · Generation {binding.epoch}
-                </p>
-              </div>
-              <button
-                id={"reset-binding-#{binding.id}"}
-                phx-click="reset_binding"
-                phx-value-id={binding.id}
-                phx-value-epoch={binding.epoch}
-                disabled={binding.state != "active"}
-                data-confirm="Reset this conversation binding? Future messages will use a new generation."
-                phx-disable-with="Resetting…"
-                class="rounded-lg border border-base-content/20 px-3 py-2 text-sm transition-colors hover:bg-base-content/10 focus-visible:outline-2 focus-visible:outline-offset-4"
-              >Reset binding</button>
-            </article>
-          </div>
-        </section>
-
-        <section aria-labelledby="deliveries-heading">
-          <h3 id="deliveries-heading" class="font-semibold">Recent deliveries</h3>
-          <p class="mb-4 mt-2 text-sm leading-6 text-base-content/75">
-            Latest 50 delivery records. Uncertain means the provider may have accepted a message; failed means delivery reported an error. Neither is a confirmed delivery.
-          </p>
-          <div
-            id="channel-deliveries"
-            phx-update="stream"
-            class="divide-y divide-base-content/15 border-y border-base-content/15"
-          >
-            <p id="deliveries-empty" class="hidden py-6 text-sm text-base-content/75 only:block">
-              No outbound deliveries yet.
-            </p>
-            <article
-              :for={{id, delivery} <- @streams.deliveries}
-              id={id}
-              class="space-y-2 py-4 text-sm"
-            >
-              <div class="flex flex-wrap justify-between gap-2">
-                <p class="break-all">
-                  Connection {delivery.connection_id} · Binding {delivery.binding_id}
-                </p>
-                <strong id={"delivery-state-#{delivery.id}"} class={status_class(delivery.state)}>{delivery.state}</strong>
-              </div>
-              <p :if={delivery_help(delivery.state)} class="text-base-content/75">
-                {delivery_help(delivery.state)}
-              </p>
-              <p :if={delivery.error} class="break-words text-error">{delivery.error}</p>
-              <p class="text-xs text-base-content/75">{delivery.inserted_at}</p>
-            </article>
-          </div>
-        </section>
-      </section>
+      </div>
     </div>
   </main>
 </Layouts.app>

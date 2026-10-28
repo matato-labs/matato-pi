@@ -82,10 +82,7 @@ defmodule WebApp.Channels.Discord.Interactions do
   end
 
   defp authorized?(connection, event),
-    do:
-      connection.enabled and
-        event.actor_key in connection.allowed_sender_ids and
-        event.channel_key in connection.allowed_destination_ids
+    do: connection.enabled and event.actor_key in connection.allowed_sender_ids
 
   defp fresh?(id, started, now) do
     case Integer.parse(id) do

@@ -40,7 +40,6 @@ defmodule WebAppWeb.SettingsComponents do
               :for={
                 {section, label} <- [
                   {"general", "Settings"},
-                  {"access", "Integrations"},
                   {"channels", "Channels"},
                   {"secrets", "Secrets"}
                 ]
@@ -69,6 +68,5 @@ defmodule WebAppWeb.SettingsComponents do
     do: section in ["access", "channels"] or current in ["access", "channels"]
 
   defp settings_path("channels"), do: "/settings/channels"
-  defp settings_path("access"), do: "/settings/access"
   defp settings_path(section), do: "/settings?section=#{section}"
 end

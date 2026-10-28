@@ -63,7 +63,7 @@ defmodule WebApp.Channels.MediaIngress do
 
   defp identity(%{provider: "discord"}, event, item) do
     url = field(item, :url)
-    channel = field(event, :channel_key)
+    channel = source_channel(event)
     id = field(item, :id)
     uri = if is_binary(url), do: URI.parse(url), else: %URI{}
     path = String.split(uri.path || "", "/")
@@ -160,5 +160,6 @@ defmodule WebApp.Channels.MediaIngress do
   defp append(state, text),
     do: %{state | input: Map.update!(state.input, "message", &(&1 <> "\n" <> text))}
 
+  defp source_channel(event), do: field(event, :source_channel_key) || field(event, :channel_key)
   defp field(map, key), do: Map.get(map, key, Map.get(map, Atom.to_string(key)))
 end

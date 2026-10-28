@@ -16,6 +16,8 @@ defmodule WebApp.Channels.Credentials do
       false -> {:error, :bot_identity_changed_requires_new_connection}
       _ -> {:error, :identity_verification_failed}
     end
+  rescue
+    _ -> {:error, :identity_verification_failed}
   end
 
   def unchanged?(connection, verified) do

@@ -29,8 +29,7 @@ defmodule WebApp.Sessions.ClaimConcurrencyTest do
 
     migrations = [
       {20_260_411_000_000, WebApp.Repo.Migrations.CreatePersistenceTables},
-      {20_260_717_000_000, WebApp.Repo.Migrations.CreateSessionTurns},
-      {20_260_717_000_003, WebApp.Repo.Migrations.AddTurnStart}
+      {20_260_717_000_000, WebApp.Repo.Migrations.CreateChannelIntegration}
     ]
 
     Ecto.Migrator.run(Repo, migrations, :up, all: true, dynamic_repo: repo, log: false)

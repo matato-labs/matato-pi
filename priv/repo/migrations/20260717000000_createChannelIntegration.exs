@@ -1,5 +1,11 @@
-defmodule WebApp.Repo.Migrations.CreateChannels do
+defmodule WebApp.Repo.Migrations.CreateChannelIntegration do
   use Ecto.Migration
+
+  def change do
+    create_session_turns()
+    create_connections()
+    create_channels()
+  end
 
   defp create_connections do
     create table(:channel_connections) do
@@ -30,9 +36,7 @@ defmodule WebApp.Repo.Migrations.CreateChannels do
     )
   end
 
-  def change do
-    create_connections()
-
+  defp create_channels do
     create table(:channel_bindings) do
       add(:connection_id, references(:channel_connections), null: false)
       add(:channel_key, :string, null: false)
@@ -86,29 +90,48 @@ defmodule WebApp.Repo.Migrations.CreateChannels do
       add(:state, :string, null: false, default: "pending")
       add(:operation, :string, null: false, default: "send")
       add(:error, :text)
+      add(:parts, :map, null: false, default: "[]")
+      add(:current_part, :integer, null: false, default: 0)
       timestamps(type: :utc_datetime_usec)
     end
 
     create(unique_index(:channel_deliveries, [:source_key, :binding_id]))
 
-    create table(:channel_parts) do
-      add(:delivery_id, references(:channel_deliveries), null: false)
-      add(:position, :integer, null: false)
-      add(:text, :text, null: false)
-      add(:payload, :map, null: false, default: "{}")
-      add(:state, :string, null: false, default: "pending")
-      add(:message_key, :string)
-      add(:attempts, :integer, null: false, default: 0)
-      timestamps(type: :utc_datetime_usec)
-    end
+    create(
+      unique_index(:channel_deliveries, [:source_key],
+        name: :channel_explicit_source,
+        where: "binding_id IS NULL"
+      )
+    )
+  end
 
-    create(unique_index(:channel_parts, [:delivery_id, :position]))
+  defp create_session_turns do
+    create table(:session_turns, primary_key: false) do
+      add(:id, :string, primary_key: true)
 
-    create table(:channel_attempts) do
-      add(:part_id, references(:channel_parts), null: false)
-      add(:state, :string, null: false)
+      add(:session_id, references(:remote_sessions, type: :string, on_delete: :delete_all),
+        null: false
+      )
+
+      add(:source_key, :string, null: false)
+      add(:source_kind, :string, null: false)
+      add(:input, :map, null: false)
+      add(:status, :string, null: false)
+      add(:result, :map)
+      add(:response, :map)
       add(:error, :text)
+      add(:started_at, :utc_datetime_usec)
       timestamps(type: :utc_datetime_usec)
     end
+
+    create(unique_index(:session_turns, [:source_key]))
+    create(index(:session_turns, [:status, :inserted_at]))
+
+    create(
+      unique_index(:session_turns, [:session_id],
+        name: :session_turns_admitted,
+        where: "status IN ('dispatching', 'running', 'waiting', 'uncertain')"
+      )
+    )
   end
 end

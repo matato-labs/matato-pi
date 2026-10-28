@@ -1,6 +1,8 @@
 # Telegram and Discord integration
 
-Phoenix owns provider connections, authorization, durable admission and delivery. Pi owns agent execution. The bundled channel extension calls the private HTTP bridge; it never receives bot credentials.
+Phoenix owns provider connections, authentication, durable admission and delivery. Pi owns agent execution. The bundled channel extension calls the private HTTP bridge; it never receives provider bot credentials.
+
+The UI requires an administrator login. Application APIs accept a valid administrator API token or process-lifetime Pi bridge token without permission scopes. Authenticated bots share automation CRUD access, including jobs notifying other conversations. Session-bound channel and peer-message tools still require matching live session context for routing and stale-runtime protection. Provider callbacks use provider signature verification instead of application tokens.
 
 ## Safe setup
 

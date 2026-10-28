@@ -132,7 +132,7 @@ defmodule WebAppWeb.BotMessageControllerTest do
     refute Repo.exists?(from(m in "bot_messages", where: m.source_session_id == ^c.source))
   end
 
-  test "automation bridge and administrator API tokens cannot access messaging", c do
+  test "authenticated tokens without a source session cannot route messaging", c do
     automation_token = Bridge.issue(c.source_bot)
 
     for conn <- [

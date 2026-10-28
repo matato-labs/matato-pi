@@ -190,118 +190,133 @@ defmodule WebApp.AutomationNotificationsTest do
     refute Agent.get(Runtime, &Map.has_key?(&1, :executed))
   end
 
-  test "bridge API hides foreign notification jobs and rejects destination reassignment", %{
-    binding: binding
-  } do
-    {:ok, job} =
-      Automations.create(%{
-        job_name: "privateApiNotification",
-        enabled: false,
-        schedule: "0 9 * * *",
-        user_prompt: "private",
-        notification_binding_id: binding.id
-      })
+  test "different bot sessions share notification-bound jobs through the API", %{binding: binding} do
+    {:ok, owner} = WebApp.Agents.create(%{name: "Notification owner"})
+    {:ok, other} = WebApp.Agents.create(%{name: "Notification collaborator"})
 
-    token = WebApp.Bridge.issue(nil, "foreignApiSession")
-    request = fn -> build_conn() |> put_req_header("authorization", "Bearer #{token}") end
-    assert %{"automations" => jobs} = request.() |> get("/api/automations") |> json_response(200)
-    refute Enum.any?(jobs, &(&1["id"] == job.id))
-    assert request.() |> get("/api/automations/#{job.id}") |> json_response(404)
+    on_exit(fn ->
+      Repo.query!("DELETE FROM automations WHERE agent_id = ?", [owner.id])
+      Repo.delete!(owner)
+      Repo.delete!(other)
+    end)
 
-    assert request.()
-           |> patch("/api/automations/#{job.id}", %{notification_binding_id: nil})
-           |> json_response(404)
-
-    assert request.() |> delete("/api/automations/#{job.id}") |> json_response(404)
-
-    assert request.()
-           |> post("/api/automations", %{
-             job_name: "apiExfiltrate",
-             schedule: "0 9 * * *",
-             user_prompt: "secret",
-             notification_binding_id: binding.id
-           })
-           |> json_response(422)
-
-    admin = WebApp.AccountsFixtures.api_conn(build_conn())
-
-    assert %{"automation" => %{"notification_binding_id" => id}} =
-             admin |> get("/api/automations/#{job.id}") |> json_response(200)
-
-    assert id == binding.id
-  end
-
-  test "a bridge principal can configure only its current active session binding", %{
-    binding: binding
-  } do
-    parent = self()
-
-    start_supervised!(
-      {Task,
-       fn ->
-         {:ok, _} = Registry.register(WebApp.Sessions.ProcessRegistry, binding.session_id, nil)
-         send(parent, :notification_context_ready)
-         context_loop()
-       end}
-    )
-
-    assert_receive :notification_context_ready
-    principal = %{session_id: binding.session_id, execution_identity: nil}
+    owner_token = WebApp.Bridge.issue(owner, "ownerSession")
+    other_token = WebApp.Bridge.issue(other, "otherSession")
+    request = fn token -> build_conn() |> put_req_header("authorization", "Bearer #{token}") end
+    binding_id = binding.id
 
     attributes = %{
-      job_name: "ownNotification",
+      agent_id: owner.id,
+      job_name: "sharedNotification",
       enabled: false,
       schedule: "0 9 * * *",
-      user_prompt: "private",
+      user_prompt: "shared",
+      notification_binding_id: binding_id
+    }
+
+    assert %{"automation" => %{"id" => id}} =
+             request.(owner_token) |> post("/api/automations", attributes) |> json_response(201)
+
+    assert %{"automations" => jobs} =
+             request.(other_token) |> get("/api/automations") |> json_response(200)
+
+    assert Enum.any?(jobs, &(&1["id"] == id))
+
+    assert %{"automation" => %{"id" => ^id, "notification_binding_id" => ^binding_id}} =
+             request.(other_token) |> get("/api/automations/#{id}") |> json_response(200)
+
+    assert %{"automation" => %{"user_prompt" => "updated"}} =
+             request.(other_token)
+             |> patch("/api/automations/#{id}", %{user_prompt: "updated"})
+             |> json_response(200)
+
+    assert %{"automation" => %{"id" => other_id, "notification_binding_id" => ^binding_id}} =
+             request.(other_token)
+             |> post("/api/automations", %{attributes | job_name: "anotherNotification"})
+             |> json_response(201)
+
+    assert request.(other_token) |> delete("/api/automations/#{id}") |> response(204)
+    assert request.(owner_token) |> delete("/api/automations/#{other_id}") |> response(204)
+  end
+
+  test "binding reset leaves stored jobs visible and deletable but rejects retired targets", %{
+    binding: binding
+  } do
+    attributes = %{
+      job_name: "resetNotification",
+      enabled: false,
+      schedule: "0 9 * * *",
+      user_prompt: "work",
       notification_binding_id: binding.id
     }
 
-    assert {:ok, job} = Automations.create(attributes, principal)
-    assert Automations.get(job.id, principal).id == job.id
-    assert {:ok, _} = Automations.update(job.id, %{user_prompt: "updated"}, principal)
-    assert {:ok, _} = Channels.reset_binding(binding.id, binding.epoch)
-    refute Automations.get(job.id, principal)
-    assert {:error, :not_found} = Automations.delete(job.id, principal)
-  end
+    {:ok, job} = Automations.create(attributes)
+    {:ok, replacement} = Channels.reset_binding(binding.id, binding.epoch)
+    assert Automations.get(job.id) == job
+    assert Enum.any?(Automations.list(), &(&1.id == job.id))
 
-  defp context_loop do
-    receive do
-      {:"$gen_call", from, :peer_context} ->
-        GenServer.reply(from, {:ok, %{agent_id: nil, generation: "fakeGeneration"}})
-        context_loop()
-    end
-  end
+    token = WebApp.Bridge.issue(nil, "anotherSession")
+    request = fn -> build_conn() |> put_req_header("authorization", "Bearer #{token}") end
 
-  test "foreign route cannot read or mutate notification jobs", %{binding: binding} do
-    {:ok, job} =
-      Automations.create(%{
-        job_name: "privateNotification",
-        enabled: false,
-        schedule: "0 9 * * *",
-        user_prompt: "private",
-        notification_binding_id: binding.id
-      })
+    assert %{"automation" => %{"id" => id}} =
+             request.() |> get("/api/automations/#{job.id}") |> json_response(200)
 
-    principal = %{session_id: "anotherSession", execution_identity: nil}
-    refute Automations.get(job.id, principal)
-    refute Enum.any?(Automations.list(principal), &(&1.id == job.id))
+    assert id == job.id
+    assert %{"automations" => jobs} = request.() |> get("/api/automations") |> json_response(200)
+    assert Enum.any?(jobs, &(&1["id"] == job.id))
 
-    assert {:error, :not_found} =
-             Automations.update(job.id, %{notification_binding_id: nil}, principal)
+    assert %{"errors" => %{"notification_binding_id" => [_]}} =
+             request.()
+             |> patch("/api/automations/#{job.id}", %{user_prompt: "invalid"})
+             |> json_response(422)
 
-    assert {:error, :not_found} = Automations.delete(job.id, principal)
-
-    assert {:error, changeset} =
-             Automations.create(
-               %{
-                 job_name: "exfiltrate",
-                 schedule: "0 9 * * *",
-                 user_prompt: "secret",
-                 notification_binding_id: binding.id
-               },
-               principal
-             )
-
+    assert Automations.get(job.id) == job
+    assert {:error, changeset} = Automations.create(%{attributes | job_name: "retiredTarget"})
     assert changeset.errors[:notification_binding_id]
+
+    assert {:ok, repaired} =
+             Automations.update(job.id, %{notification_binding_id: replacement.id})
+
+    assert repaired.notification_binding_id == replacement.id
+    assert request.() |> delete("/api/automations/#{job.id}") |> response(204)
+  end
+
+  test "missing and disconnected notification targets remain invalid", %{binding: binding} do
+    attributes = %{
+      job_name: "invalidNotification",
+      enabled: false,
+      schedule: "0 9 * * *",
+      user_prompt: "work",
+      notification_binding_id: binding.id
+    }
+
+    {:ok, job} = Automations.create(attributes)
+    token = WebApp.Bridge.issue(nil, "anotherSession")
+    request = fn -> build_conn() |> put_req_header("authorization", "Bearer #{token}") end
+
+    Repo.query!("UPDATE channel_connections SET state = 'disconnected' WHERE id = ?", [
+      binding.connection_id
+    ])
+
+    for target <- [binding.id, -1] do
+      assert %{"errors" => %{"notification_binding_id" => [_]}} =
+               request.()
+               |> post("/api/automations", %{attributes | notification_binding_id: target})
+               |> json_response(422)
+
+      assert %{"errors" => %{"notification_binding_id" => [_]}} =
+               request.()
+               |> patch("/api/automations/#{job.id}", %{notification_binding_id: target})
+               |> json_response(422)
+
+      assert Automations.get(job.id) == job
+    end
+
+    assert %{"automation" => %{"notification_binding_id" => nil}} =
+             request.()
+             |> patch("/api/automations/#{job.id}", %{notification_binding_id: nil})
+             |> json_response(200)
+
+    assert request.() |> delete("/api/automations/#{job.id}") |> response(204)
   end
 end

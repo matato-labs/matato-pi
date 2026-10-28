@@ -141,26 +141,88 @@ defmodule WebAppWeb.AuthTest do
     for conn <- [
           build_conn(),
           put_req_header(build_conn(), "authorization", "Bearer invalid"),
+          put_req_header(build_conn(), "authorization", "Basic invalid"),
           log_in_administrator(build_conn())
+        ],
+        {method, path} <- [
+          {:get, "/api/automations"},
+          {:get, "/api/automations/999999"},
+          {:post, "/api/automations"},
+          {:patch, "/api/automations/999999"},
+          {:put, "/api/automations/999999"},
+          {:delete, "/api/automations/999999"},
+          {:post, "/api/sessions"},
+          {:get, "/api/internal/agents"},
+          {:get, "/api/internal/bot-messages"},
+          {:post, "/api/internal/bot-messages"},
+          {:get, "/api/internal/threads"},
+          {:get, "/api/internal/channel-status"},
+          {:post, "/api/internal/channel-actions"}
         ] do
-      assert conn |> get("/api/automations") |> json_response(401) == %{"error" => "unauthorized"}
+      assert conn |> dispatch(@endpoint, method, path, %{}) |> json_response(401) == %{
+               "error" => "unauthorized"
+             }
     end
   end
 
-  test "API credentials have full session and automation access and revoke immediately" do
+  test "administrator and bridge tokens authenticate without permission tiers" do
     {:ok, raw, token} = Accounts.create_api_token(scope_fixture(), "worker")
+    bridge = WebApp.Bridge.issue(nil)
 
-    conn = put_req_header(build_conn(), "authorization", "Bearer #{raw}")
-    assert conn |> get("/api/automations") |> json_response(200)
+    for credential <- [raw, bridge] do
+      conn = put_req_header(build_conn(), "authorization", "Bearer #{credential}")
+      authenticated = get(conn, "/api/automations")
+      assert json_response(authenticated, 200)
+      refute Map.has_key?(authenticated.assigns.current_scope, :scopes)
 
-    assert conn |> post("/api/automations", %{}) |> json_response(422)
-    assert conn |> post("/api/sessions", %{"invalid" => "request"}) |> json_response(422)
+      assert conn |> get("/api/automations/999999") |> json_response(404)
+      assert conn |> post("/api/automations", %{}) |> json_response(422)
+      assert conn |> patch("/api/automations/999999", %{}) |> json_response(404)
+      assert conn |> delete("/api/automations/999999") |> json_response(404)
+      assert conn |> post("/api/sessions", %{"invalid" => "request"}) |> json_response(422)
 
-    assert conn |> get("/api/internal/agents") |> json_response(403) == %{
-             "error" => "insufficient_scope"
-           }
+      for {method, path} <- [
+            {:get, "/api/internal/agents"},
+            {:get, "/api/internal/bot-messages"},
+            {:get, "/api/internal/threads"},
+            {:post, "/api/internal/bot-messages"}
+          ] do
+        rejected = dispatch(conn, @endpoint, method, path, %{})
+
+        assert json_response(rejected, 403) == %{
+                 "error" => "Source session does not match bridge credential"
+               }
+
+        assert rejected.assigns.current_scope == authenticated.assigns.current_scope
+      end
+
+      for {method, path} <- [
+            {:get, "/api/internal/channel-status"},
+            {:post, "/api/internal/channel-actions"}
+          ] do
+        rejected = dispatch(conn, @endpoint, method, path, %{})
+        assert json_response(rejected, 403) == %{"error" => "invalid_session_context"}
+        assert rejected.assigns.current_scope == authenticated.assigns.current_scope
+      end
+    end
+
+    assert %Accounts.Scope{} = Accounts.api_scope(raw)
+    assert WebApp.Bridge.scope(bridge) == %{execution_identity: nil, session_id: nil}
 
     :ok = Accounts.revoke_api_token(scope_fixture(), token.id)
-    assert conn |> get("/api/automations") |> json_response(401) == %{"error" => "unauthorized"}
+    :ok = WebApp.Bridge.revoke()
+
+    for credential <- [raw, bridge] do
+      assert build_conn()
+             |> put_req_header("authorization", "Bearer #{credential}")
+             |> get("/api/automations")
+             |> json_response(401) == %{"error" => "unauthorized"}
+    end
+  end
+
+  test "provider ingress uses provider verification rather than bearer authentication" do
+    assert build_conn() |> post("/api/providers/999999/discord", %{}) |> json_response(401) == %{
+             "error" => "provider_request_rejected"
+           }
   end
 end

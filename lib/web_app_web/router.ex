@@ -22,38 +22,9 @@ defmodule WebAppWeb.Router do
     plug :accepts, ["json"]
   end
 
-  pipeline :session_access do
-    plug :require_api_access, :sessions
-  end
-
-  pipeline :automation_access do
-    plug :require_api_access, :automations
-  end
-
-  pipeline :bot_message_read do
-    plug :require_api_scope, "bot_messages:read"
-  end
-
-  pipeline :bot_message_write do
-    plug :require_api_scope, "bot_messages:write"
-  end
-
-  pipeline :channel_status do
-    plug :require_api_scope, "channels:status"
-  end
-
-  pipeline :channel_action do
-    plug :require_api_scope, "channels:action"
-  end
-
-  scope "/api/internal", WebAppWeb do
-    pipe_through [:api, :channel_status]
-    get "/channel-status", ChannelController, :status
-  end
-
-  scope "/api/internal", WebAppWeb do
-    pipe_through [:api, :channel_action]
-    post "/channel-actions", ChannelController, :perform
+  pipeline :authenticated_api do
+    plug :accepts, ["json"]
+    plug :require_api_access
   end
 
   scope "/api/providers", WebAppWeb do
@@ -62,16 +33,13 @@ defmodule WebAppWeb.Router do
   end
 
   scope "/api/internal", WebAppWeb do
-    pipe_through [:api, :bot_message_read]
+    pipe_through :authenticated_api
 
+    get "/channel-status", ChannelController, :status
+    post "/channel-actions", ChannelController, :perform
     get "/agents", BotMessageController, :agents
     get "/bot-messages", BotMessageController, :message_status
     get "/threads", BotMessageController, :threads
-  end
-
-  scope "/api/internal", WebAppWeb do
-    pipe_through [:api, :bot_message_write]
-
     post "/bot-messages", BotMessageController, :send_message
   end
 
@@ -102,14 +70,11 @@ defmodule WebAppWeb.Router do
   end
 
   scope "/api", WebAppWeb do
-    pipe_through [:api, :automation_access]
+    pipe_through :authenticated_api
 
     resources "/automations", AutomationController,
       only: [:index, :show, :create, :update, :delete]
-  end
 
-  scope "/api", WebAppWeb do
-    pipe_through [:api, :session_access]
     post "/sessions", SessionController, :create
   end
 

@@ -16,27 +16,10 @@ defmodule WebAppWeb.Auth do
     end
   end
 
-  def require_api_access(conn, resource) do
+  def require_api_access(conn, _options) do
     case bearer_scope(conn) do
       nil -> reject_api(conn, 401, "unauthorized")
-      %Accounts.Scope{} = scope -> assign(conn, :current_scope, scope)
-      scope when resource == :automations -> assign(conn, :current_scope, scope)
-      _scope -> reject_api(conn, 403, "insufficient_scope")
-    end
-  end
-
-  def require_api_scope(conn, required) do
-    case bearer_scope(conn) do
-      nil ->
-        reject_api(conn, 401, "unauthorized")
-
-      %{scopes: scopes} = scope ->
-        if required in scopes,
-          do: assign(conn, :current_scope, scope),
-          else: reject_api(conn, 403, "insufficient_scope")
-
-      _scope ->
-        reject_api(conn, 403, "insufficient_scope")
+      scope -> assign(conn, :current_scope, scope)
     end
   end
 

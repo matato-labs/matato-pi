@@ -52,7 +52,7 @@ defmodule WebApp.Channels.Connection do
     modes =
       if get_field(changeset, :provider) == "telegram",
         do: ["polling"],
-        else: ["gateway", "webhook"]
+        else: ["gateway"]
 
     validate_inclusion(changeset, :mode, modes)
   end

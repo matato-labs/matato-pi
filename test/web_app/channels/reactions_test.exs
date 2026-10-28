@@ -79,7 +79,7 @@ defmodule WebApp.Channels.ReactionsTest do
         "provider" => provider,
         "label" => "Reactions",
         "secret_ref" => "reactions.test",
-        "mode" => if(provider == "discord", do: "webhook", else: "polling"),
+        "mode" => if(provider == "discord", do: "gateway", else: "polling"),
         "allowed_sender_ids" => ["7"],
         "allowed_destination_ids" => ["9"]
       })

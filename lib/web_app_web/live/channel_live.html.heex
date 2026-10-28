@@ -181,14 +181,13 @@
                 label="Connection mode"
                 options={[
                   {"Telegram polling", "polling"},
-                  {"Discord gateway", "gateway"},
-                  {"Discord HTTP interactions", "webhook"}
+                  {"Discord Gateway", "gateway"}
                 ]}
                 required
               />
             </div>
             <p class="text-sm text-base-content/75">
-              Telegram uses long polling. Discord supports gateway connections or HTTP interactions.
+              Telegram uses long polling. Discord uses Gateway connections only.
             </p>
             <.input
               field={@form[:secret_ref]}
@@ -229,19 +228,9 @@
               class="rounded-lg border border-base-content/20 px-4 py-3"
             >
               <summary class="cursor-pointer text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-4">
-                Discord interaction and action options
+                Discord action options
               </summary>
               <div class="mt-5 space-y-5">
-                <.input
-                  field={@form[:public_key]}
-                  label="Discord interaction public key"
-                  maxlength="64"
-                  spellcheck="false"
-                />
-                <p class="text-sm leading-6 text-base-content/75">
-                  Discord HTTP interactions require the application's hexadecimal public key.
-                  Configure the interaction callback URL with Discord.
-                </p>
                 <.input
                   field={@form[:native_actions]}
                   type="textarea"

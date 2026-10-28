@@ -17,7 +17,7 @@ defmodule WebApp.Channels.OperationsTest do
         "provider" => "discord",
         "label" => "Operations",
         "secret_ref" => "channels.operations",
-        "mode" => "webhook",
+        "mode" => "gateway",
         "allowed_sender_ids" => ["7"],
         "allowed_destination_ids" => ["9"],
         "config" => %{"native_actions" => ["edit", "pin"]}

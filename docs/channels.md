@@ -2,14 +2,14 @@
 
 Phoenix owns provider connections, authentication, durable admission and delivery. Pi owns agent execution. The bundled channel extension calls the private HTTP bridge; it never receives provider bot credentials.
 
-The UI requires an administrator login. Application APIs accept a valid administrator API token or process-lifetime Pi bridge token without permission scopes. Authenticated bots share automation CRUD access, including jobs notifying other conversations. Session-bound channel and peer-message tools still require matching live session context for routing and stale-runtime protection. Provider callbacks use provider signature verification instead of application tokens.
+The UI requires an administrator login. Application APIs accept a valid administrator API token or process-lifetime Pi bridge token without permission scopes. Authenticated bots share automation CRUD access, including jobs notifying other conversations. Session-bound channel and peer-message tools still require matching live session context for routing and stale-runtime protection. Provider events arrive through Telegram polling or Discord Gateway; no inbound provider HTTP webhook is supported.
 
 ## Safe setup
 
 1. Back up the database, Pi session files, private media directory and encryption key together.
 2. Apply migrations with `mix ecto.migrate` before starting the application.
 3. Open **Settings → Secrets** and store the bot credential under a descriptive secret name. `PI_BOT_SECRETS_KEY` must be configured for persistent encrypted secrets.
-4. Open **Settings → Channels**. Configure the provider, transport, secret reference, exact sender IDs and exact destination IDs. Select the agent explicitly where needed. New connections are disabled.
+4. Open **Settings → Channels**. Configure the provider, transport (Telegram polling or Discord Gateway), secret reference, exact sender IDs and exact destination IDs. Select the agent explicitly where needed. New connections are disabled.
 5. Review the effective restrictions and provider permissions before enabling and connecting. Never reuse one Telegram polling bot across independent deployments.
 6. Use a disposable chat/server to verify text and files before allowing important work. A successful local test is not live-provider verification.
 
@@ -23,17 +23,15 @@ Telegram uses long polling only and needs outbound HTTPS, with no inbound callba
 
 Discord Gateway uses a pinned Nostrum revision with per-bot supervision. Enable the Message Content intent in the developer portal. Text permissions include View Channel, Send Messages and Read Message History; attachments, reactions and thread actions need their corresponding permissions. Do not grant Administrator merely to make an action work.
 
-Discord HTTP interactions use the connection's `config.public_key`, a hexadecimal Ed25519 public key, not a secret. Exact raw request bytes and timestamp are verified. Gateway events do not use fictitious HTTP signatures.
+Discord inbound events use Gateway only. Inbound HTTP interaction endpoints and `config.public_key` are not supported. Existing Discord webhook connections must be disconnected and changed to Gateway; they are not resumed automatically. Clear any Interactions Endpoint URL in the Discord developer portal so interactions arrive through Gateway.
 
-Callback routes:
+Outbound Discord messages, attachments, reactions and native actions still use the Discord HTTP REST API. Removing inbound HTTP webhooks does not remove outbound REST support.
 
-- `POST /api/providers/:connection_id/discord`
-
-Keep normal browser, internal API, artifact and session-control routes private. Do not expose the entire `/api` namespace to make callbacks reachable. Browser CSRF protection remains enabled.
+No public provider callback route is needed. Keep browser, internal API, artifact and session-control routes private. Browser CSRF protection remains enabled.
 
 ## Native actions
 
-The Channels form exposes the Discord interaction public key and `native_actions`, `native_role_ids`, and `native_member_ids`. Native action names include `fetch_messages`, `search_members`, `create_thread`, `edit`, `pin`, `unpin`, and `delete_message`. Guild/member/role reads are also available when explicitly allowed. `list_guilds` and `list_channels` deliberately reveal only the current bound destination, not the bot's entire installation. Role changes additionally require the target member in the sender allowlist. These are static permissions, not per-action approval gates.
+The Channels form exposes Discord `native_actions`, `native_role_ids`, and `native_member_ids`. Native action names include `fetch_messages`, `search_members`, `create_thread`, `edit`, `pin`, `unpin`, and `delete_message`. Guild/member/role reads are also available when explicitly allowed. `list_guilds` and `list_channels` deliberately reveal only the current bound destination, not the bot's entire installation. Role changes additionally require the target member in the sender allowlist. These are static permissions, not per-action approval gates.
 
 ## Attachments
 
@@ -93,7 +91,7 @@ Release verification must separately record:
 
 - isolated DM/group/topic/thread routing and command policy;
 - duplicated/replayed inputs and concurrency with browser/automation work;
-- disconnect/reconnect, credential rotation and stale callbacks;
+- disconnect/reconnect, credential rotation and stale provider events;
 - provider acceptance followed by lost receipts, rate limits and multipart ordering;
 - native action permission failures and prohibited destinations;
 - media admission and storage failures;

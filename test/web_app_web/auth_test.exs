@@ -220,9 +220,9 @@ defmodule WebAppWeb.AuthTest do
     end
   end
 
-  test "provider ingress uses provider verification rather than bearer authentication" do
-    assert build_conn() |> post("/api/providers/999999/discord", %{}) |> json_response(401) == %{
-             "error" => "provider_request_rejected"
-           }
+  test "provider HTTP callbacks are not exposed" do
+    for provider <- ["discord", "telegram"] do
+      assert build_conn() |> post("/api/providers/999999/#{provider}", %{}) |> response(404)
+    end
   end
 end

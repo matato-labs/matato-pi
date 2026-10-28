@@ -232,33 +232,17 @@ defmodule WebApp.ChannelsTest do
            |> Enum.map(& &1.attempts) == [1, 0, 0]
   end
 
-  test "Telegram rejects non-polling transports on create and update" do
-    c = connection()
+  test "legacy provider webhook connections cannot resume" do
+    for provider <- ["telegram", "discord"] do
+      c = online()
 
-    for mode <- ["webhook", "gateway"] do
-      attrs = %{
-        "provider" => "telegram",
-        "label" => "Unsupported transport",
-        "secret_ref" => "channels.test",
-        "mode" => mode
-      }
+      {:ok, c} =
+        Worker.run(fn -> Channels.update(c, %{provider: provider, mode: "webhook"}) end)
 
-      assert {:error, changeset} = Channels.configure_connection(attrs)
-      assert changeset.errors[:mode]
-      assert {:error, changeset} = Channels.configure_connection(%{"id" => c.id, "mode" => mode})
-      assert changeset.errors[:mode]
+      assert {:error, :connection_blocked} = Channels.resume_connection(c)
+      assert Channels.status(c.id).state == "blocked"
+      assert Registry.lookup(WebApp.Channels.AdapterRegistry, c.id) == []
     end
-
-    assert Channels.status(c.id).mode == "polling"
-  end
-
-  test "legacy Telegram webhook connections cannot resume" do
-    c = online()
-    {:ok, c} = Worker.run(fn -> Channels.update(c, %{mode: "webhook"}) end)
-
-    assert {:error, :connection_blocked} = Channels.resume_connection(c)
-    assert Channels.status(c.id).state == "blocked"
-    assert Registry.lookup(WebApp.Channels.AdapterRegistry, c.id) == []
   end
 
   test "polling admits updates before advancing its durable cursor" do

@@ -137,7 +137,6 @@ defmodule WebApp.Channels.Worker do
   defp connect_adapter({:ok, pid}, id, state) when is_pid(pid),
     do: {:ok, %{state | adapters: Map.put(state.adapters, id, pid)}}
 
-  defp connect_adapter({:ok, :passive_webhook}, _id, state), do: {:ok, state}
   defp connect_adapter(error, _id, state), do: {error, state}
 
   defp stop_adapter(state, id) do

@@ -36,6 +36,8 @@ defmodule WebAppWeb.ChannelLiveTest do
     view |> form("#channel-connection-form", connection: attrs()) |> render_submit()
     [connection] = Channels.list_connections()
     refute connection.enabled
+    assert connection.provider == "telegram"
+    assert connection.mode == "polling"
     assert connection.allowed_sender_ids == ["123", "456"]
     assert connection.allowed_destination_ids == ["-100"]
     assert has_element?(view, "#connect-#{connection.id}[disabled]")
@@ -86,32 +88,41 @@ defmodule WebAppWeb.ChannelLiveTest do
     assert has_element?(view, "#health-#{connection.id}", "disconnected")
   end
 
-  test "provider options omit Telegram webhooks and preserve unrelated configuration", %{
-    conn: conn
-  } do
+  test "Discord uses Gateway only and editing preserves unrelated configuration", %{conn: conn} do
     {:ok, connection} =
       Channels.configure_connection(
-        Map.put(connection_attrs(), "config", %{
-          "custom" => %{"enabled" => false},
-          "id" => "not-a-connection-id"
+        Map.merge(connection_attrs(), %{
+          "provider" => "discord",
+          "mode" => "gateway",
+          "config" => %{
+            "custom" => %{"enabled" => false},
+            "id" => "not-a-connection-id",
+            "public_key" => String.duplicate("ab", 32),
+            "native_actions" => ["pin"]
+          }
         })
       )
 
     {:ok, view, _} = live(conn, "/settings/channels")
     view |> element("#edit-#{connection.id}") |> render_click()
     assert has_element?(view, "#connection_id[value='#{connection.id}']")
-    refute has_element?(view, "#connection_webhook_secret_ref")
+    assert has_element?(view, "#connection_provider option[value='discord'][selected]")
 
     assert has_element?(
              view,
-             "#connection_mode option[value='webhook']",
-             "Discord HTTP interactions"
+             "#connection_mode option[value='gateway'][selected]",
+             "Discord Gateway"
            )
+
+    assert has_element?(view, "#connection_mode option[value='polling']", "Telegram polling")
+    assert has_element?(view, "#connection_native_actions", "pin")
+    refute has_element?(view, "#connection_mode option[value='webhook']")
+    refute has_element?(view, "#connection_public_key")
+    refute has_element?(view, "#connection_webhook_secret_ref")
 
     view
     |> form("#channel-connection-form",
       connection: %{
-        public_key: String.duplicate("ab", 32),
         native_actions: "fetch_messages, edit",
         native_role_ids: "300",
         native_member_ids: "123"
@@ -119,12 +130,21 @@ defmodule WebAppWeb.ChannelLiveTest do
     )
     |> render_submit()
 
-    config = Channels.status(connection.id).config
+    assert has_element?(view, "#flash-info", "Configuration saved")
+    refute has_element?(view, "#channel-editing")
+    updated = Channels.status(connection.id)
+    assert updated.provider == "discord"
+    assert updated.mode == "gateway"
+    assert updated.allowed_sender_ids == connection.allowed_sender_ids
+    assert updated.allowed_destination_ids == connection.allowed_destination_ids
+    config = updated.config
+    refute Map.has_key?(config, "public_key")
     refute Map.has_key?(config, "webhook_secret_ref")
     assert config["native_actions"] == ["fetch_messages", "edit"]
     assert config["native_role_ids"] == ["300"]
     assert config["native_member_ids"] == ["123"]
     assert config["custom"] == %{"enabled" => false}
+    assert config["id"] == "not-a-connection-id"
   end
 
   test "bindings reset with an epoch fence and delivery uncertainty is distinct from failure", %{

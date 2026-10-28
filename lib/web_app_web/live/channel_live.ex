@@ -40,7 +40,7 @@ defmodule WebAppWeb.ChannelLive do
           |> Map.merge(
             Map.take(
               connection.config,
-              ~w(public_key native_actions native_role_ids native_member_ids)
+              ~w(native_actions native_role_ids native_member_ids)
             )
           )
 
@@ -122,8 +122,9 @@ defmodule WebAppWeb.ChannelLive do
     existing = if params["id"], do: Channels.status(params["id"])
     config = if existing, do: existing.config, else: %{}
 
-    Map.merge(config, %{
-      "public_key" => String.trim(params["public_key"] || ""),
+    config
+    |> Map.delete("public_key")
+    |> Map.merge(%{
       "native_actions" => split_ids(params["native_actions"]),
       "native_role_ids" => split_ids(params["native_role_ids"]),
       "native_member_ids" => split_ids(params["native_member_ids"])

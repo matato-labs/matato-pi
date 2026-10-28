@@ -18,18 +18,9 @@ defmodule WebAppWeb.Router do
     plug :require_administrator
   end
 
-  pipeline :api do
-    plug :accepts, ["json"]
-  end
-
   pipeline :authenticated_api do
     plug :accepts, ["json"]
     plug :require_api_access
-  end
-
-  scope "/api/providers", WebAppWeb do
-    pipe_through :api
-    post "/:connection_id/discord", ProviderIngressController, :discord
   end
 
   scope "/api/internal", WebAppWeb do

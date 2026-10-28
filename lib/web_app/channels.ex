@@ -131,13 +131,6 @@ defmodule WebApp.Channels do
   defp start_adapter(%{provider: "discord", mode: "gateway"} = c),
     do: start_consumer(c, WebApp.Channels.Discord.Gateway)
 
-  defp start_adapter(%{provider: "discord", mode: "webhook"} = c) do
-    case Base.decode16(c.config["public_key"] || "", case: :mixed) do
-      {:ok, key} when byte_size(key) == 32 -> {:ok, :passive_webhook}
-      _ -> {:error, :invalid_public_key}
-    end
-  end
-
   defp start_adapter(_c), do: {:error, :unsupported_mode}
 
   defp start_consumer(c, module) do

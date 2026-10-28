@@ -53,16 +53,6 @@ defmodule WebApp.AutomationNotificationsTest do
       Repo.query!("DELETE FROM automations WHERE notification_binding_id = ?", [binding.id])
       Repo.query!("DELETE FROM automation_notifications WHERE binding_id = ?", [binding.id])
 
-      Repo.query!(
-        "DELETE FROM channel_attempts WHERE part_id IN (SELECT id FROM channel_parts WHERE delivery_id IN (SELECT id FROM channel_deliveries WHERE binding_id = ?))",
-        [binding.id]
-      )
-
-      Repo.query!(
-        "DELETE FROM channel_parts WHERE delivery_id IN (SELECT id FROM channel_deliveries WHERE binding_id = ?)",
-        [binding.id]
-      )
-
       Repo.query!("DELETE FROM channel_deliveries WHERE binding_id = ?", [binding.id])
       Repo.query!("DELETE FROM channel_bindings WHERE connection_id = ?", [connection.id])
       Repo.query!("DELETE FROM channel_connections WHERE id = ?", [connection.id])

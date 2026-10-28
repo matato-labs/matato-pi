@@ -1,7 +1,7 @@
 defmodule WebApp.Channels.PollerTest do
   use ExUnit.Case, async: false
   alias WebApp.Channels
-  alias WebApp.Channels.{Attempt, Binding, Connection, Delivery, Event, Part, Worker}
+  alias WebApp.Channels.{Binding, Connection, Delivery, Event, Worker}
   alias WebApp.Channels.Telegram.Poller
   alias WebApp.Data.Repo
 
@@ -26,7 +26,7 @@ defmodule WebApp.Channels.PollerTest do
 
   defp clear do
     Worker.run(fn ->
-      for schema <- [Attempt, Part, Delivery, Event, Binding, Connection],
+      for schema <- [Delivery, Event, Binding, Connection],
           do: Repo.delete_all(schema)
     end)
   end

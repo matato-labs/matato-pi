@@ -1,7 +1,7 @@
 defmodule WebApp.Channels.OperationsTest do
   use ExUnit.Case, async: false
   alias WebApp.Channels
-  alias WebApp.Channels.{Attempt, Binding, Connection, Delivery, Event, Part, Worker}
+  alias WebApp.Channels.{Binding, Connection, Delivery, Event, Worker}
   alias WebApp.Data.Repo
 
   setup do
@@ -56,7 +56,7 @@ defmodule WebApp.Channels.OperationsTest do
 
   defp clear do
     Worker.run(fn ->
-      for schema <- [Attempt, Part, Delivery, Event, Binding, Connection],
+      for schema <- [Delivery, Event, Binding, Connection],
           do: Repo.delete_all(schema)
     end)
   end
@@ -74,7 +74,7 @@ defmodule WebApp.Channels.OperationsTest do
 
     assert {:error, :stale_binding_epoch} = Channels.enqueue_delivery(source, reset.id, "Stale")
     assert Repo.aggregate(Delivery, :count) == 0
-    assert Repo.aggregate(Part, :count) == 0
+    assert Enum.flat_map(Repo.all(Delivery), & &1.parts) == []
 
     assert {:ok, delivery} =
              Channels.enqueue_delivery(
@@ -108,8 +108,8 @@ defmodule WebApp.Channels.OperationsTest do
     {:ok, first} = Channels.enqueue_delivery(%{key: "uncertain", purpose: "test"}, id, "First")
 
     Worker.run(fn ->
-      Channels.update(first, %{state: "uncertain"})
-      Channels.update(Repo.get_by!(Part, delivery_id: first.id), %{state: "uncertain"})
+      [part] = first.parts
+      Channels.update(first, %{state: "uncertain", parts: [%{part | state: "uncertain"}]})
     end)
 
     {:ok, second} =
@@ -118,7 +118,11 @@ defmodule WebApp.Channels.OperationsTest do
     refute first.destination == second.destination
     assert first.destination["physical_key"] == second.destination["physical_key"]
     Worker.scan()
-    assert Repo.aggregate(Attempt, :count) == 0
+
+    assert Repo.all(Delivery)
+           |> Enum.flat_map(& &1.parts)
+           |> Enum.flat_map(& &1.history) == []
+
     assert Channels.delivery_status(second.id).state == "pending"
   end
 
@@ -210,7 +214,7 @@ defmodule WebApp.Channels.OperationsTest do
       assert d.id == duplicate.id
       assert d.operation == op
 
-      assert Repo.get_by!(Part, delivery_id: d.id).payload ==
+      assert hd(Repo.get!(Delivery, d.id).parts).payload ==
                Jason.decode!(Jason.encode!(payload))
     end
 

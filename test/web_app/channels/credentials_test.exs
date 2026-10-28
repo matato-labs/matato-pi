@@ -1,7 +1,7 @@
 defmodule WebApp.Channels.CredentialsTest do
   use ExUnit.Case, async: false
   alias WebApp.Channels
-  alias WebApp.Channels.{Attempt, Binding, Connection, Credentials, Delivery, Event, Part, Worker}
+  alias WebApp.Channels.{Binding, Connection, Credentials, Delivery, Event, Worker}
   alias WebApp.Channels.Telegram.Client
   alias WebApp.Data.Repo
 
@@ -33,7 +33,7 @@ defmodule WebApp.Channels.CredentialsTest do
 
   defp clear do
     Worker.run(fn ->
-      for schema <- [Attempt, Part, Delivery, Event, Binding, Connection],
+      for schema <- [Delivery, Event, Binding, Connection],
           do: Repo.delete_all(schema)
     end)
   end

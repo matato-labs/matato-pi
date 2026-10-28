@@ -2,7 +2,7 @@ defmodule WebApp.Channels.NativeTest do
   use ExUnit.Case, async: false
   require Ecto.Query
   setup {Req.Test, :verify_on_exit!}
-  alias WebApp.Channels.{Binding, Connection, Delivery, Native, Part, Worker}
+  alias WebApp.Channels.{Binding, Connection, Delivery, Native, Worker}
   alias WebApp.Data.Repo
 
   setup do
@@ -43,7 +43,6 @@ defmodule WebApp.Channels.NativeTest do
     on_exit(fn ->
       Worker.run(fn ->
         for delivery <- Repo.all(Delivery), delivery.connection_id == connection.id do
-          Repo.delete_all(Ecto.Query.from(p in Part, where: p.delivery_id == ^delivery.id))
           Repo.delete!(delivery)
         end
 

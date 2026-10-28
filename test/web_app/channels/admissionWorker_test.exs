@@ -5,13 +5,11 @@ defmodule WebApp.Channels.AdmissionWorkerTest do
 
   alias WebApp.Channels.{
     AdmissionWorker,
-    Attempt,
     Binding,
     Connection,
     Delivery,
     Event,
     MediaWorker,
-    Part,
     Worker
   }
 
@@ -59,10 +57,6 @@ defmodule WebApp.Channels.AdmissionWorkerTest do
       MediaWorker.flush()
 
       Worker.run(fn ->
-        deliveries = from(d in Delivery, where: d.connection_id == ^connection.id, select: d.id)
-        parts = from(p in Part, where: p.delivery_id in subquery(deliveries), select: p.id)
-        Repo.delete_all(from(a in Attempt, where: a.part_id in subquery(parts)))
-        Repo.delete_all(from(p in Part, where: p.delivery_id in subquery(deliveries)))
         Repo.delete_all(from(d in Delivery, where: d.connection_id == ^connection.id))
         Repo.delete_all(from(e in Event, where: e.connection_id == ^connection.id))
         Repo.delete_all(from(b in Binding, where: b.connection_id == ^connection.id))

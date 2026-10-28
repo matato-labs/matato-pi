@@ -374,44 +374,36 @@ defmodule WebApp.Channels do
   defp nonempty_text?(text), do: is_binary(text) and byte_size(text) > 0
 
   defp create_delivery(source, b, c, {operation, payload}) do
-    Repo.transaction(fn ->
-      d =
-        Repo.insert!(%Delivery{
-          connection_id: c.id,
-          binding_id: b.id,
-          source_key: source.key,
-          purpose: source.purpose,
-          operation: operation,
-          connection_epoch: c.epoch,
-          binding_epoch: b.epoch,
-          destination: destination_snapshot(c.provider, b)
-        })
+    # Discord has half Telegram's UTF-16 budget; codepoints can consume two units.
+    size = if c.provider == "discord", do: 1_000, else: 2_000
 
-      # Discord has half Telegram's UTF-16 budget; codepoints can consume two units.
-      size = if c.provider == "discord", do: 1_000, else: 2_000
+    payloads =
+      if operation == "send",
+        do:
+          Enum.map(
+            WebApp.Channels.Telegram.Render.parts(payload["text"], size),
+            &%{"text" => &1}
+          ),
+        else: [payload]
 
-      parts =
-        if operation == "send",
-          do:
-            Enum.map(
-              WebApp.Channels.Telegram.Render.parts(payload["text"], size),
-              &%{"text" => &1}
-            ),
-          else: [payload]
-
-      parts
+    parts =
+      payloads
       |> Enum.with_index()
-      |> Enum.each(fn {part, position} ->
-        Repo.insert!(%Part{
-          delivery_id: d.id,
-          position: position,
-          text: part["text"] || "",
-          payload: part
-        })
+      |> Enum.map(fn {part, position} ->
+        %Part{position: position, text: part["text"] || "", payload: part}
       end)
 
-      d
-    end)
+    Repo.insert(%Delivery{
+      connection_id: c.id,
+      binding_id: b.id,
+      source_key: source.key,
+      purpose: source.purpose,
+      operation: operation,
+      connection_epoch: c.epoch,
+      binding_epoch: b.epoch,
+      destination: destination_snapshot(c.provider, b),
+      parts: parts
+    })
   end
 
   defp destination_snapshot(provider, binding) do

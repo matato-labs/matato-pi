@@ -70,6 +70,10 @@ Reaction intents and attempts use the durable outbox independently of reply orde
 - Reset, disconnect and credential rotation must invalidate stale authority without retargeting historical output.
 - Preserve receipts and uncertainty evidence until explicitly reconciled. Do not delete records just to clear a blocked destination.
 
+Outgoing delivery is one database record: `channel_deliveries` embeds ordered parts and each part's attempt history as JSON. `current_part` tracks progress; a part and its sending attempt are persisted together before provider I/O, and its receipt and progress advance together afterward. Recovery marks interrupted sends uncertain without replaying them. Multipart ordering, connection-wide cooldowns and the separate reaction ordering lane still apply.
+
+Migration `20260717000004` copies existing parts, receipts, attempt histories and timestamps into their delivery before dropping `channel_parts` and `channel_attempts`. Rollback restores those tables and their contents with newly assigned internal IDs. Stop the application and back up the database before migrating; old and new application versions cannot share this schema. The migration rewrites delivery records, so allow maintenance time proportional to retained history. Retention remains unchanged; large histories make JSON updates more expensive.
+
 The initial deployment model is one Phoenix node owning this SQLite database and these provider connections. Multiple independent pollers or unsupervised writers are unsupported.
 
 ## Remaining parity work

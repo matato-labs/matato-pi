@@ -1,7 +1,7 @@
 defmodule WebApp.Channels.ReactionsTest do
   use ExUnit.Case, async: false
   alias WebApp.Channels
-  alias WebApp.Channels.{Attempt, Binding, Connection, Delivery, Event, Part, Worker}
+  alias WebApp.Channels.{Attempt, Binding, Connection, Delivery, Event, Worker}
   alias WebApp.Data.Repo
 
   setup do
@@ -32,7 +32,7 @@ defmodule WebApp.Channels.ReactionsTest do
 
   defp clear do
     Worker.run(fn ->
-      for schema <- [Attempt, Part, Delivery, Event, Binding, Connection],
+      for schema <- [Delivery, Event, Binding, Connection],
           do: Repo.delete_all(schema)
     end)
   end
@@ -263,7 +263,7 @@ defmodule WebApp.Channels.ReactionsTest do
           do: assert_receive({:DOWN, ^ref, :process, ^pid, :normal}, 1_000)
 
       reply = Repo.get_by!(Delivery, source_key: "reserved-reply")
-      assert Repo.get_by!(Part, delivery_id: reply.id).state == "sent"
+      assert hd(Repo.get!(Delivery, reply.id).parts).state == "sent"
       for event <- events, do: Channels.disconnect(event.connection_id)
     end
 
@@ -290,7 +290,7 @@ defmodule WebApp.Channels.ReactionsTest do
 
       assert Enum.any?(Repo.all(Delivery), &(&1.purpose == "reply" and &1.state == "sent"))
       assert Repo.get!(Delivery, start.id).state == "uncertain"
-      assert Repo.get_by!(Part, delivery_id: start.id).attempts == 1
+      assert hd(Repo.get!(Delivery, start.id).parts).attempts == 1
       drain()
       assert effects() == []
     end
@@ -324,9 +324,13 @@ defmodule WebApp.Channels.ReactionsTest do
 
       Worker.run(fn ->
         Channels.persist_reaction(event, "start")
-        [part] = Repo.all(Part)
-        Channels.update(part, %{state: "sending", attempts: 1})
-        Repo.insert!(%Attempt{part_id: part.id, state: "sending"})
+        delivery = Repo.one!(Delivery)
+        [part] = delivery.parts
+
+        Channels.update(delivery, %{
+          parts: [%{part | state: "sending", attempts: 1, history: [%Attempt{state: "sending"}]}]
+        })
+
         Worker.recover()
       end)
 
@@ -334,7 +338,7 @@ defmodule WebApp.Channels.ReactionsTest do
       drain()
       assert effects() == []
       assert Repo.one!(Delivery).state == "uncertain"
-      assert Repo.one!(Attempt).state == "uncertain"
+      assert [%{history: [%{state: "uncertain"}]}] = Repo.one!(Delivery).parts
       turn(event, "completed")
       drain()
 

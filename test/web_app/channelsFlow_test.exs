@@ -3,7 +3,7 @@ defmodule WebApp.ChannelsFlowTest do
 
   import Ecto.Query
   alias WebApp.{Agents, Channels, Sessions, Settings}
-  alias WebApp.Channels.{Attempt, Binding, Connection, Delivery, Event, Part, Worker}
+  alias WebApp.Channels.{Binding, Connection, Delivery, Event, Worker}
   alias WebApp.Data.Repo
 
   setup do
@@ -95,10 +95,6 @@ defmodule WebApp.ChannelsFlowTest do
       sessions = Sessions.list_for_agent(agent.id)
 
       Worker.run(fn ->
-        deliveries = from(d in Delivery, where: d.connection_id == ^connection.id, select: d.id)
-        parts = from(p in Part, where: p.delivery_id in subquery(deliveries), select: p.id)
-        Repo.delete_all(from(a in Attempt, where: a.part_id in subquery(parts)))
-        Repo.delete_all(from(p in Part, where: p.delivery_id in subquery(deliveries)))
         Repo.delete_all(from(d in Delivery, where: d.connection_id == ^connection.id))
         Repo.delete_all(from(e in Event, where: e.connection_id == ^connection.id))
         Repo.delete_all(from(b in Binding, where: b.connection_id == ^connection.id))
@@ -171,8 +167,7 @@ defmodule WebApp.ChannelsFlowTest do
     assert delivery.source_key == "turn:#{turn["id"]}"
     assert Repo.get!(Event, admitted.id).state == "completed"
 
-    assert [%{message_key: "42"}] =
-             Repo.all(from(p in Part, where: p.delivery_id == ^delivery.id))
+    assert [%{message_key: "42"}] = Repo.get!(Delivery, delivery.id).parts
   end
 
   test "Telegram photo preparation reaches the real RPC image field and clears its transport copy",

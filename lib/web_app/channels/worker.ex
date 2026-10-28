@@ -2,7 +2,7 @@ defmodule WebApp.Channels.Worker do
   use GenServer
   import Ecto.Query
   alias WebApp.Channels
-  alias WebApp.Channels.{Attempt, Binding, Connection, Delivery, Event, Part}
+  alias WebApp.Channels.{Attempt, Binding, Connection, Delivery, Event}
   alias WebApp.Data.Repo
 
   def start_link(_opts), do: GenServer.start_link(__MODULE__, :ok, name: __MODULE__)
@@ -49,16 +49,39 @@ defmodule WebApp.Channels.Worker do
       set: [interaction_ack_state: "uncertain"]
     )
 
-    Repo.update_all(from(p in Part, where: p.state == "sending"), set: [state: "uncertain"])
-    Repo.update_all(from(a in Attempt, where: a.state == "sending"), set: [state: "uncertain"])
-    uncertain = from(p in Part, where: p.state == "uncertain", select: p.delivery_id)
+    interrupted =
+      from(d in Delivery,
+        where:
+          fragment(
+            "EXISTS (SELECT 1 FROM json_each(?) AS part WHERE json_extract(part.value, '$.state') IN ('sending', 'uncertain'))",
+            d.parts
+          )
+      )
 
-    Repo.update_all(from(d in Delivery, where: d.id in subquery(uncertain)),
-      set: [state: "uncertain"]
-    )
+    for delivery <- Repo.all(interrupted) do
+      parts = Enum.map(delivery.parts, &recover_part/1)
+      {:ok, _} = Channels.update(delivery, %{state: "uncertain", parts: parts})
+    end
 
     :ok
   end
+
+  defp recover_part(part) do
+    now = DateTime.utc_now()
+    history = Enum.map(part.history, &recover_attempt(&1, now))
+
+    if part.state == "sending" or history != part.history do
+      state = if part.state == "sending", do: "uncertain", else: part.state
+      %{part | state: state, history: history, updated_at: now}
+    else
+      part
+    end
+  end
+
+  defp recover_attempt(%{state: "sending"} = attempt, now),
+    do: %{attempt | state: "uncertain", updated_at: now}
+
+  defp recover_attempt(attempt, _now), do: attempt
 
   @impl true
   def handle_call({:run, fun}, _from, state), do: {:reply, fun.(), state}
@@ -168,7 +191,8 @@ defmodule WebApp.Channels.Worker do
       {task, tasks} ->
         Process.demonitor(ref, [:flush])
         Process.cancel_timer(task.timer)
-        Repo.transaction(fn -> record_result(result, task.delivery, task.part, task.attempt) end)
+        delivery = Repo.get!(Delivery, task.delivery.id)
+        record_result(result, delivery, Enum.at(delivery.parts, task.part.position))
         settle_waiters(%{state | tasks: tasks})
     end
   end
@@ -407,13 +431,7 @@ defmodule WebApp.Channels.Worker do
     do: from(other in query, where: other.purpose != "lifecycle")
 
   defp send_next(d, c, state) do
-    case Repo.one(
-           from(p in Part,
-             where: p.delivery_id == ^d.id and p.state != "sent",
-             order_by: p.position,
-             limit: 1
-           )
-         ) do
+    case Enum.at(d.parts, d.current_part) do
       nil ->
         Channels.update(d, %{state: "sent"})
         state
@@ -435,11 +453,17 @@ defmodule WebApp.Channels.Worker do
   end
 
   defp send_part(d, c, p, state) do
-    {:ok, {p, attempt}} =
-      Repo.transaction(fn ->
-        {:ok, p} = Channels.update(p, %{state: "sending", attempts: p.attempts + 1})
-        {p, Repo.insert!(%Attempt{part_id: p.id, state: "sending"})}
-      end)
+    now = DateTime.utc_now()
+
+    p = %{
+      p
+      | state: "sending",
+        attempts: p.attempts + 1,
+        updated_at: now,
+        history: p.history ++ [%Attempt{state: "sending", inserted_at: now, updated_at: now}]
+    }
+
+    {:ok, d} = save_part(d, p)
 
     destination = %{
       channel_key: d.destination["channel_key"],
@@ -461,7 +485,7 @@ defmodule WebApp.Channels.Worker do
       end)
 
     timer = Process.send_after(self(), {:send_timeout, task.ref}, 16_000)
-    entry = %{pid: task.pid, timer: timer, delivery: d, part: p, attempt: attempt}
+    entry = %{pid: task.pid, timer: timer, delivery: d, part: p}
     %{state | tasks: Map.put(state.tasks, task.ref, entry)}
   end
 
@@ -481,26 +505,47 @@ defmodule WebApp.Channels.Worker do
   defp provider_send(connection, destination, operation, payload),
     do: WebApp.Channels.Native.send(connection, destination, operation, payload)
 
-  defp record_result({:ok, receipt}, _d, p, a) do
-    Channels.update(p, %{state: "sent", message_key: receipt.message_key})
-    Channels.update(a, %{state: "sent"})
+  defp record_result({:ok, receipt}, d, p) do
+    p = finish_attempt(p, "sent")
+
+    {:ok, _} =
+      save_part(d, %{p | state: "sent", message_key: receipt.message_key}, %{
+        current_part: p.position + 1
+      })
   end
 
-  defp record_result({:error, {:rate_limited, _ms}}, %{purpose: "lifecycle"} = d, p, a),
-    do: record_result({:error, {:rejected, :reaction_rate_limited}}, d, p, a)
+  defp record_result({:error, {:rate_limited, _ms}}, %{purpose: "lifecycle"} = d, p),
+    do: record_result({:error, {:rejected, :reaction_rate_limited}}, d, p)
 
-  defp record_result({:error, {:rate_limited, ms}}, d, p, a) do
-    Channels.update(p, %{state: "pending"})
-    Channels.update(a, %{state: "rate_limited"})
-    # A provider's retry-after applies to the whole connection, not just this message.
-    until = DateTime.add(DateTime.utc_now(), max(ms, 1), :millisecond)
-    Channels.update(Repo.get!(Connection, d.connection_id), %{next_attempt_at: until})
+  defp record_result({:error, {:rate_limited, ms}}, d, p) do
+    Repo.transaction(fn ->
+      p = finish_attempt(p, "rate_limited")
+      {:ok, _} = save_part(d, %{p | state: "pending"})
+      # A provider's retry-after applies to the whole connection, not just this message.
+      until = DateTime.add(DateTime.utc_now(), max(ms, 1), :millisecond)
+
+      {:ok, _} =
+        Channels.update(Repo.get!(Connection, d.connection_id), %{next_attempt_at: until})
+    end)
   end
 
-  defp record_result({:error, {kind, reason}}, d, p, a) when kind in [:rejected, :uncertain] do
+  defp record_result({:error, {kind, reason}}, d, p) when kind in [:rejected, :uncertain] do
     state = to_string(kind)
-    Channels.update(p, %{state: state})
-    Channels.update(a, %{state: state, error: inspect(reason)})
-    Channels.update(d, %{state: state, error: inspect(reason)})
+    p = finish_attempt(p, state, inspect(reason))
+    {:ok, _} = save_part(d, %{p | state: state}, %{state: state, error: inspect(reason)})
+  end
+
+  defp finish_attempt(part, state, error \\ nil) do
+    now = DateTime.utc_now()
+
+    history =
+      List.update_at(part.history, -1, &%{&1 | state: state, error: error, updated_at: now})
+
+    %{part | history: history, updated_at: now}
+  end
+
+  defp save_part(delivery, part, attrs \\ %{}) do
+    parts = List.replace_at(delivery.parts, part.position, part)
+    Channels.update(delivery, Map.put(attrs, :parts, parts))
   end
 end

@@ -12,6 +12,8 @@ defmodule WebApp.Channels.Delivery do
     field(:state, :string, default: "pending")
     field(:operation, :string, default: "send")
     field(:error, :string)
+    field(:current_part, :integer, default: 0)
+    embeds_many(:parts, WebApp.Channels.Part, on_replace: :delete)
     timestamps(type: :utc_datetime_usec)
   end
 end

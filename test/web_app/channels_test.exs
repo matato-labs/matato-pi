@@ -1,8 +1,7 @@
 defmodule WebApp.ChannelsTest do
   use ExUnit.Case, async: false
-  import Ecto.Query
   alias WebApp.Channels
-  alias WebApp.Channels.{Attempt, Binding, Connection, Delivery, Event, Part, Worker}
+  alias WebApp.Channels.{Attempt, Binding, Connection, Delivery, Event, Worker}
   alias WebApp.Channels.Telegram.Poller
   alias WebApp.Data.Repo
 
@@ -42,12 +41,14 @@ defmodule WebApp.ChannelsTest do
 
   defp clear do
     Worker.run(fn ->
-      for schema <- [Attempt, Part, Delivery, Event, Binding, Connection],
+      for schema <- [Delivery, Event, Binding, Connection],
           do: Repo.delete_all(schema)
 
       Repo.query!("DELETE FROM remote_sessions WHERE source = 'channel'")
     end)
   end
+
+  defp attempts, do: for(d <- Repo.all(Delivery), p <- d.parts, a <- p.history, do: a)
 
   defp connection do
     {:ok, c} =
@@ -140,13 +141,13 @@ defmodule WebApp.ChannelsTest do
     assert Repo.get!(Event, e.id).state == "running"
     :ok = Worker.scan()
     [d] = Channels.list_deliveries()
-    [p] = Repo.all(Part)
+    [p] = Repo.get!(Delivery, d.id).parts
     assert p.text == "Reply: Hello"
     assert p.state == "sent"
     assert p.message_key == "42"
     :ok = Worker.scan()
     assert Channels.delivery_status(d.id).state == "sent"
-    assert Repo.aggregate(Attempt, :count) == 1
+    assert length(attempts()) == 1
     b = Repo.get!(Binding, e.binding_id)
     assert is_binary(b.session_id)
     assert byte_size(b.session_id) == 12
@@ -182,7 +183,7 @@ defmodule WebApp.ChannelsTest do
     :ok = Worker.scan()
     assert Repo.get!(Event, e.id).state == "cancelled"
     assert Channels.delivery_status(d.id).state == "cancelled"
-    assert Repo.aggregate(Attempt, :count) == 0
+    assert attempts() == []
     {:ok, next} = Channels.receive_event(c.id, c.epoch, event("2"))
     Worker.scan()
     next_binding = Repo.get!(Binding, next.binding_id)
@@ -202,7 +203,7 @@ defmodule WebApp.ChannelsTest do
     Worker.scan()
     Worker.scan()
     assert Channels.delivery_status(d.id).state == "uncertain"
-    assert Repo.aggregate(Attempt, :count) == 1
+    assert length(attempts()) == 1
   end
 
   test "429 defers every delivery on the connection and never overtakes parts" do
@@ -225,10 +226,10 @@ defmodule WebApp.ChannelsTest do
     {:ok, _} = Channels.enqueue_delivery(%{key: "next", purpose: "test"}, e.binding_id, "Next")
     Worker.scan()
     Worker.scan()
-    assert Repo.aggregate(Attempt, :count) == 1
+    assert length(attempts()) == 1
     assert Channels.delivery_status(d.id).state == "pending"
 
-    assert Repo.all(from(p in Part, where: p.delivery_id == ^d.id, order_by: p.position))
+    assert Repo.get!(Delivery, d.id).parts
            |> Enum.map(& &1.attempts) == [1, 0, 0]
   end
 
@@ -324,15 +325,19 @@ defmodule WebApp.ChannelsTest do
     {:ok, d} = Channels.enqueue_delivery(%{key: "crash", purpose: "test"}, e.binding_id, "Output")
 
     Worker.run(fn ->
-      p = Repo.get_by!(Part, delivery_id: d.id)
-      Channels.update(p, %{state: "sending", attempts: 1})
-      Repo.insert!(%Attempt{part_id: p.id, state: "sending"})
+      delivery = Repo.get!(Delivery, d.id)
+      [p] = delivery.parts
+
+      Channels.update(delivery, %{
+        parts: [%{p | state: "sending", attempts: 1, history: [%Attempt{state: "sending"}]}]
+      })
+
       Worker.recover()
     end)
 
     assert Channels.delivery_status(d.id).state == "uncertain"
-    assert Repo.one!(Part).state == "uncertain"
-    assert Repo.one!(Attempt).state == "uncertain"
+    assert hd(Repo.get!(Delivery, d.id).parts).state == "uncertain"
+    assert [%{state: "uncertain"}] = attempts()
     assert Channels.status(c.id).state == "connected"
   end
 
@@ -456,10 +461,10 @@ defmodule WebApp.ChannelsTest do
     assert Channels.delivery_status(independent.id).state == "sent"
 
     for d <- [second, after_reset] do
-      assert Repo.get_by!(Part, delivery_id: d.id).attempts == 0
+      assert hd(Repo.get!(Delivery, d.id).parts).attempts == 0
     end
 
-    assert Repo.aggregate(Attempt, :count) == 2
+    assert length(attempts()) == 2
   end
 
   test "multipart replies cannot interleave across actors at the same destination" do
@@ -480,12 +485,12 @@ defmodule WebApp.ChannelsTest do
       Channels.enqueue_delivery(%{key: "second", purpose: "test"}, b.binding_id, "Next")
 
     Worker.scan()
-    assert Repo.get_by!(Part, delivery_id: second.id).attempts == 0
+    assert hd(Repo.get!(Delivery, second.id).parts).attempts == 0
     Worker.scan()
-    assert Repo.get_by!(Part, delivery_id: second.id).attempts == 0
+    assert hd(Repo.get!(Delivery, second.id).parts).attempts == 0
     Worker.scan()
     assert Channels.delivery_status(first.id).state == "sent"
-    assert Repo.get_by!(Part, delivery_id: second.id).state == "sent"
+    assert hd(Repo.get!(Delivery, second.id).parts).state == "sent"
   end
 
   test "an uncertain runtime turn can settle without redispatch" do
@@ -513,7 +518,7 @@ defmodule WebApp.ChannelsTest do
     assert Repo.get!(Event, e.id).state == "completed"
     assert Repo.get!(Event, e.id).turn_id == e.turn_id
     assert Repo.aggregate(Delivery, :count) == 1
-    assert Repo.aggregate(Attempt, :count) == 1
+    assert length(attempts()) == 1
   end
 
   test "blocked sends do not block ingress, acknowledgements or disconnect" do
@@ -542,7 +547,7 @@ defmodule WebApp.ChannelsTest do
 
     :ok = Worker.scan_async()
     assert_receive {:sending, sender}
-    assert Repo.one!(Attempt).state == "sending"
+    assert [%{state: "sending"}] = attempts()
     interaction = %{event("callback") | kind: "interaction", text: "/status"}
     assert {:ok, _} = Channels.receive_event(c.id, c.epoch, interaction)
     route = Map.merge(interaction, %{connection_id: c.id, connection_epoch: c.epoch})
@@ -552,7 +557,7 @@ defmodule WebApp.ChannelsTest do
     assert_receive {:DOWN, ^ref, :process, ^sender, _}
     Worker.flush()
     assert Channels.delivery_status(d.id).state == "uncertain"
-    assert Repo.one!(Attempt).state == "uncertain"
+    assert [%{state: "uncertain"}] = attempts()
   end
 
   test "sender process death records uncertainty instead of retrying" do
@@ -579,7 +584,7 @@ defmodule WebApp.ChannelsTest do
     Worker.flush()
     Worker.scan()
     assert Channels.delivery_status(d.id).state == "uncertain"
-    assert Repo.aggregate(Attempt, :count) == 1
+    assert length(attempts()) == 1
   end
 
   test "informational messages do not enqueue runtime turns" do

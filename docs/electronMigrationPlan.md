@@ -1,18 +1,16 @@
 # Electron + web migration plan
 
-## Goal and constraints
-- Baseline: `simplify-agent-automations` at `56ad467` (newer than this planning checkout's `9c180ad`); planning only, preserving every current non-authentication feature, contract, relationship and data workflow.
-- Omit signup, login, logout, administrator accounts, access-token management, and their screens; these are the only intentional feature exclusions.
-- Electron is the desktop shell, not the web server: one shared backend runs locally for desktop or as a private service for browser access; Pi executes on that backend's machine.
-- Architecture fit: retain the existing domain boundaries and entry point → domain service → storage flow; do not put database access or agent execution in UI components.
+## Requirements
+- Baseline: Elixir app plus `simplify-agent-automations` (`56ad467`). Port every feature below; preserve existing logic, processes, state transitions, workflows and failure/recovery behavior wherever possible. Change language/runtime, not product behavior.
+- Keep the same HTTP methods, endpoints, payloads, responses, errors and final SQLite schema: tables, columns, IDs, defaults, relationships, constraints, indexes and data formats. Preserve transcripts, media and encrypted secrets.
+- No user authentication: omit signup/login/logout and access management; retain existing auth tables during database adoption. Keep agent/session ownership checks and channel sender restrictions. The unauthenticated API must remain private.
 
-## Technologies
-- npm with package-lock.json and npm scripts; TypeScript strict mode throughout; Oxlint (`oxlint`), TypeScript checks, and a formatter as separate checks.
-- Electron + Electron Forge for desktop packaging; React + Vite + React Router + Tailwind CSS for the same desktop/browser UI.
-- Node.js backend + Fastify for HTTP/JSON and WebSocket events replacing Phoenix controllers, LiveView events, and PubSub.
-- Drizzle ORM + Drizzle Kit + SQLite (`better-sqlite3`): retain SQLite rather than introducing a database conversion; rebuild native bindings for Electron's ABI where applicable.
-- Reuse Matato Pi's actual Croner scheduler/watcher and Pi CLI; do not introduce another automation engine. npm manages packages; Bun is needed only for separately used Matato skill hooks, not app automation execution.
-- Vitest for TypeScript contracts/domain tests and Playwright for browser/Electron parity tests; preserve upstream Matato's Bun test suite.
+## Tech stack
+- npm + TypeScript strict mode; Node.js + Fastify + WebSockets for one backend shared by desktop and web.
+- Electron + Electron Forge; React + Vite + React Router + Tailwind CSS for the shared UI.
+- Drizzle ORM + Drizzle Kit + SQLite (`better-sqlite3`); retain existing data and rebuild native bindings for Electron where required.
+- Pi CLI/RPC and existing `pi-package` tools; reuse Matato Pi's actual Croner scheduler/watcher, not a replacement scheduler.
+- Oxlint, TypeScript checks, Vitest, Playwright and dependency-cruiser architecture checks, all run through npm scripts and CI.
 
 ## Folder structure
 ```text
@@ -49,52 +47,38 @@ scripts/                   # Migration, packaging and verification commands
 tests/                     # Contract, recovery, integration and UI tests
 ```
 
-## Database and file parity
-- Inventory both `20260411000000_createSchema.exs` and `20260412000000_agentAutomations.exs` under `priv/repo/migrations`, Ecto schemas, repository calls, configuration keys and transcript/media paths.
-- Preserve `settings`, `configuration`, `secrets`, `agents`, `remote_sessions`, `automations`, `session_turns`, `bot_messages`, `channel_connections`, `channel_bindings`, `channel_events`, and `channel_deliveries`.
-- Preserve final-schema columns/defaults, IDs, timestamp precision, JSON/binary formats, foreign-key actions, indexes and transactions; automations require agent_id and unique session_id referencing remote_sessions; parts/attempts stay embedded.
-- Keep existing encrypted secrets readable with the existing key/format; preserve private file permissions, storage environment overrides, canonical transcript identity, branch selection, and media ownership/cleanup.
-- Back up database, keys, transcripts and artifacts; stop writers; apply the agent-automation migration on a copy first (assign/delete standalone jobs; removed overrides cannot be restored), then baseline Drizzle without rerunning creation; retain legacy auth tables.
-- Verify row counts, relationships, decoded values and transcript references; retain a rollback copy and never run Phoenix and the replacement as competing owners of one database.
+## Clean layered architecture
+- Execution flow: **endpoints/entry points → domain → storage/output**. UI uses the API; endpoints never access the database, filesystem or Pi directly.
+- Domain owns use cases, workflow/state machines and repository/output interfaces; `storage`, `pi` and provider adapters implement them. Bootstrap wires implementations into domain services; domain does not import concrete adapters or Fastify/Electron/React/Drizzle.
+- Channel ingress enters domain use cases; outbound channel/Pi/storage adapters implement domain interfaces. Preserve current channel workflows while keeping transport code separate from business rules.
+- Use **dependency-cruiser** as the ArchUnit-style architecture check: fail CI on forbidden layer imports, adapter-to-entry-point dependencies, UI-to-backend imports, circular dependencies and cross-domain access to private modules; only bootstrap may wire layers directly.
 
-## End-to-end behavior to port
-- Sessions: general/agent conversations, external registration, canonical deduplication, open/resume/stop/delete, names, pins, archives, search, pagination and activity ordering; automation rows appear only for the selected agent and link directly to /sessions/:id.
-- Conversation: prompt/steer/follow-up, queued drafts and abort/queue restoration, model/thinking selection, streaming text/thinking/tools, Markdown/code/copy, work expansion, extension dialogs and editor/title hints.
-- Pi: preserve current RPC commands/events and JSONL framing, response correlation, model discovery, transcript replay, snapshot/sequence resynchronization and bounded subscriber fanout.
-- Turns: persist input/source key before dispatch, deduplicate full text/image input, admit one active turn per session, preserve queued/dispatching/running/waiting/uncertain/terminal behavior, cancellation and rejected-turn retry; repeated automation runs append to the same history.
-- Agents/settings: profile names/avatars/instructions/model/thinking, archival restrictions and retained history; global defaults/overrides and encrypted secret create/read/delete without exposing keys to renderers or child environments; automation execution inherits its agent's configuration.
-- Bot messaging: discovery, durable receipts/status/results, parent links, standing/fresh threads, source-session/generation ownership, deduplication and result delivery back to the originating session.
-- Channels: encrypted credentials, verified bot identities, connect/disconnect, allowed senders, credential rotation/revocation, epochs, durable binding/event admission, recovery and provider cursors.
-- Discord: Gateway intents/resume, mentions creating public conversation threads, existing-thread binding, shared thread sessions, per-sender DMs, interaction ACK/expiry and exact-thread reconciliation; never fallback-send uncertain thread creation.
-- Telegram: long polling, per-sender routes, durable offset advancement, provider-aware rendering, attachments and media identity; retain `/help`, `/status`, `/stop`, `/new`, `/reset`; scheduled outbound messages use verified explicit destinations saved in the prompt, never automatic forwarding.
-- Media/delivery: limits, quotas, deadlines, safe hosts/paths, inline images vs stored documents, cleanup, processing/outcome reactions, multipart progress, rate limits, backoff and physical-route ordering.
-- Preserve uncertain-send non-replay and stale-authority fencing; native model-callable actions remain disabled exactly as today. Port failures/rejections as well as successful paths.
-- Replace OTP supervision with explicit backend-owned process/task lifecycles, keyed session/connection serialization, durable recovery scanners, bounded queues and graceful process-tree shutdown; do not substitute untracked timers.
-- Port operational logging, errors, telemetry/export configuration and dashboard diagnostics; Phoenix-only developer mailbox tooling needs no production replacement because authentication mail is excluded.
+## Features to preserve from Elixir
+- **Agents:** list/create/edit/archive, names, avatars, instructions, model/thinking overrides, archival restrictions and retained history.
+- **Sessions:** general/agent conversations, external registration, canonical identity/deduplication, names, pins, archives, search, pagination, ordering, open/resume/stop/delete and safe transcript-path/branch handling.
+- **Conversation UI:** prompt/steer/follow-up, drafts/queue restoration, abort, model/thinking selection, streaming text/thinking/tools, Markdown/code/copy, expanded work, extension dialogs and editor/title hints.
+- **Pi integration:** RPC commands/events, JSONL framing, command correlation, model discovery, transcript persistence/replay, snapshots, sequence resynchronization, bounded fanout, process ownership and secret-safe child environments.
+- **Durable turns:** text/images, validation/limits, source-key deduplication, one admitted turn per session, queuing, waiting, cancellation, rejected-turn retry, terminal results and uncertainty handling.
+- **Automations:** CRUD/tools, agent-required immutable ownership, atomic job/session creation, one persistent session/history per job, inherited agent settings, lazy transcript creation/retry, cron/timezone, enable/disable and overlap rules.
+- **Automation behavior:** selected-agent navigation opens its conversation; deletion keeps history and does not cancel active work; referenced sessions cannot be deleted. Do not restore removed run pages, standalone execution or job-level skill/hooks/monitor/model/thinking fields.
+- **Matato integration:** reuse its scheduler/watcher with a database-backed loader and injected durable-session execution; preserve defaults, reload failure retention and `WEB_APP_TIME_ZONE` (Europe/Berlin default). No second JSON source of truth or JSON-print/daily-session execution path.
+- **Bot messaging:** bot discovery, standing/fresh threads, parent links, source-session/generation ownership, durable receipts/status/results, deduplication and result delivery to the originating conversation.
+- **Channel management:** Discord/Telegram setup, encrypted credentials, verified bot identities, connect/disconnect, allowed senders, rotation/revocation, epochs, bindings, durable events/admission, cursors and recovery.
+- **Discord:** Gateway connection/resume/intents, mention-created public threads, existing-thread binding, shared thread conversations, per-sender DMs, interaction ACK/expiry and exact-thread reconciliation without fallback sends.
+- **Telegram:** long polling, per-sender routing, durable offsets, rendering and media normalization. Preserve `/help`, `/status`, `/stop`, `/new`, `/reset` across providers.
+- **Media:** provider identity, safe downloads/paths, limits/quotas/deadlines, inline images, stored documents, artifact ownership and cleanup after failure/restart/revocation.
+- **Delivery:** explicit verified destinations, scheduled sending through messageSend rather than automatic forwarding, reactions, durable outbox, multipart progress/attempts, ordering, rate limits/backoff, stale-authority fencing and no replay of uncertain sends; native actions stay disabled.
+- **Settings/operations:** global defaults, overrides, encrypted secret management, logs, errors, telemetry/export and dashboard diagnostics. Replace OTP supervision with explicit bounded workers, serialized ownership, recovery scanners and graceful process-tree shutdown.
 
-## API exposed to Pi and UI
-- Preserve `/api/automations` GET/POST and `/api/automations/:id` GET/PUT/PATCH/DELETE, plus POST `/api/sessions`; automation responses include session_id and omit removed model/thinking/monitor/use_skill fields; preserve validation/errors.
-- Preserve `/api/internal/`: GET `message-destinations`, `message-status`, `channel-status`, `agents`, `bot-messages`, `threads`; POST `message-send`, `channel-actions`, `bot-messages`.
-- Retain every registered tool in `pi-package/extensions/{automations,channels,bot-messages}.ts`; update transport/base URL discovery without renaming tools or changing their payload contracts.
-- Add explicit HTTP commands and sequenced WebSocket subscriptions for existing LiveView-only operations; both desktop and browser use these same domain services and event projections.
-- No user authentication. Keep backend-owned per-child agent/session context via a private process-bound bridge rather than trusting agent-supplied identity; replace current bearer-token transport and test ownership/revocation parity.
-- Bind HTTP to loopback by default, enforce Host/Origin and browser request protections, disable permissive CORS, and keep Electron contextIsolation/sandbox on and nodeIntegration off.
-- A no-auth API trusts local callers; remote access requires a genuinely private network boundary. It is not safe to publish this agent-control API to the Internet.
+## Endpoint and database parity
+- Keep `/api/automations` GET/POST, `/api/automations/:id` GET/PUT/PATCH/DELETE and POST `/api/sessions`, including persistent session_id and current automation tool contracts.
+- Keep `/api/internal/` GET `message-destinations`, `message-status`, `channel-status`, `agents`, `bot-messages`, `threads`; POST `message-send`, `channel-actions`, `bot-messages`. Expose these to Pi through the existing tools with backend-owned execution context.
+- Preserve browser page paths still present in the baseline; replace LiveView-only interactions with HTTP commands/WebSocket events without changing their workflows. Keep Electron sandboxing and browser Host/Origin protections.
+- Preserve `settings`, `configuration`, `secrets`, `agents`, `remote_sessions`, `automations`, `session_turns`, `bot_messages`, `channel_connections`, `channel_bindings`, `channel_events`, `channel_deliveries`; parts/attempts remain embedded.
+- Use both existing migrations as the schema reference; older databases must resolve standalone jobs before the agent-automation migration. Back up database/keys/files, validate on a copy, baseline Drizzle without recreating tables and retain rollback data.
 
-## Exact Matato automation integration and gaps
-- Reuse `/home/leon/workspace/projects/matato-pi/worker/{scheduler,watcher}.ts` through a pinned package/export integration, not a copy or T3 scheduler; reuse process-tree cancellation where compatible with RPC ownership.
-- Keep SQLite authoritative; use the watcher's injectable loader for a Matato config projection and the scheduler's injected run callback to dispatch into the app's durable session service. No competing JSON source of truth.
-- Create the job and its own idle automation session atomically; require an active agent, unique job_name and stable session_id; reject agent reassignment, detachment and caller-chosen session replacement.
-- Every tick enqueues a new source-keyed turn into that existing session after verifying agent/source ownership; reuse its transcript across runs/restarts. Lazily create transcript files and clear failed-start mappings for safe retry.
-- Preserve enabled=true and can_overlap=false defaults, five/six-field cron, reload failure retention and WEB_APP_TIME_ZONE (default Europe/Berlin); adapt Matato's local-time schedule factory rather than silently changing timing.
-- Current jobs have no standalone execution, monitor mode, job-level skill/hooks/model/thinking, run-detail pages or run-count UI; do not reintroduce these via Matato's JSON-print runner or daily-session mode.
-- Map snake_case fields to Matato camelCase only at the adapter; resolve required upstream model/thinking fields from agent/settings, use_skill=false and monitor=false, without adding removed fields back to app storage/API.
-- Preserve automationList/Get/Create/Update/Delete contracts: creation injects trusted current-agent context; updates accept only job_name/schedule/user_prompt/enabled/can_overlap; lists are global, not agent-authorized views.
-- Deleting/disabling a job does not cancel active work; deleting a job retains its session/history, while deleting its referenced session is blocked until the job is deleted. Preserve admission/uncertainty semantics even when can_overlap=true.
-
-## Delivery and acceptance
-1. Freeze a parity checklist from every router route, controller, LiveView handler, domain public function, schema and existing test; record auth-only exclusions explicitly.
-2. Establish npm builds, Drizzle baseline/import checks and one shared backend; port storage/domain/Pi first, then channels/bot messaging and Matato integration, then UI and desktop packaging.
-3. Translate existing tests into executable contract/state-machine fixtures; compare API responses, database mutations, emitted events, tool payloads and transcripts for the same inputs against Phoenix.
-4. Test atomic job/session creation, same-history execution across ticks/restarts, lazy transcript retry, ownership/deletion guards and timezone/overlap; retain channel crash/media/revocation/uncertainty cases with mocked Pi/providers; smoke-test web/Electron separately.
-5. Require npm typecheck/lint/test/build, upstream worker tests, migration/rollback verification and a complete signed-off feature matrix before switching; never use live automation jobs or real provider sends as validation.
+## Migration, tests and CI
+- Move **all Elixir/Phoenix code and supporting project files** into `legacy/elixir/`: lib, test, config, priv, Phoenix assets, mix.exs/mix.lock and Elixir-specific scripts/tooling. Archive only; the replacement must not depend on an Elixir runtime.
+- Port existing tests into feature/API/schema/state-transition contracts; compare outputs, persisted mutations and events. Cover crashes, duplicates, concurrency, uncertainty, revoked credentials, media cleanup and automation session reuse; smoke-test browser and packaged Electron.
+- At cutover, remove `.github/workflows/elixir.yml` and every Elixir/Mix/BEAM-dependent CI job, setup step and check in other workflows; replace them with npm checks/build/tests and dependency-cruiser. Retain non-Elixir checks independently and exclude archived code from active analysis/builds.
+- Complete and verify the feature checklist before cutover; archive is reference material, not permission to drop logic. No live automation jobs or real provider sends during validation.

@@ -37,30 +37,33 @@ defmodule WebAppWeb.SessionComponentsTest do
            |> Enum.count() == 1
   end
 
-  test "renders one automation link with status counts and no run links" do
+  test "renders one direct automation session link without run history" do
     document =
-      sidebar([], [
-        %{
-          id: 12,
-          agent_id: nil,
-          label: "Daily review",
-          count: 4,
-          status_counts: %{working: 1, finished: 2, failed: 1}
-        }
-      ])
+      sidebar(
+        [],
+        [
+          %{
+            id: 12,
+            agent_id: 1,
+            session_id: "dedicated",
+            label: "Daily review"
+          }
+        ],
+        1
+      )
 
-    link = LazyHTML.query(document, "#automation-12[href='/automations/12']")
+    link = LazyHTML.query(document, "#automation-12[href='/sessions/dedicated']")
     assert Enum.count(link) == 1
     assert LazyHTML.text(link) =~ "Daily review"
-    assert LazyHTML.text(link) =~ "1 working · 2 finished · 1 failed"
+    refute LazyHTML.text(link) =~ "working"
     assert Enum.empty?(LazyHTML.query(document, "a[href^='/automation-runs/']"))
   end
 
-  defp sidebar(conversations, automation_groups \\ []) do
+  defp sidebar(conversations, automation_groups \\ [], agent_id \\ nil) do
     render_component(&SessionComponents.sidebar/1,
       agent_navigation: %{
         agents: [],
-        selected_agent_id: nil,
+        selected_agent_id: agent_id,
         selected_agent: nil,
         conversation_offset: 0,
         conversation_count: length(conversations),

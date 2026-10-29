@@ -126,6 +126,11 @@ defmodule WebApp.Sessions.Store do
           {:error, changeset} -> {:error, changeset}
         end
     end
+  rescue
+    error in Ecto.ConstraintError ->
+      if error.type == :foreign_key,
+        do: {:error, "Delete the automation before deleting its session"},
+        else: reraise(error, __STACKTRACE__)
   end
 
   def mark_interrupted do

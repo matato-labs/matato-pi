@@ -1,10 +1,5 @@
 import type { ToolDefinition, ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Type, type Static } from "typebox";
-
-const target = Type.Union([Type.Literal("current"), Type.Literal("standalone")], {
-  description:
-    "current associates with this process's profile; standalone has no profile. Never guess a profile ID.",
-});
+import { Type } from "typebox";
 const id = Type.Integer({ minimum: 1 });
 const idSchema = Type.Object({ id }, { additionalProperties: false });
 const listSchema = Type.Object({}, { additionalProperties: false });
@@ -17,25 +12,10 @@ const fields = {
   user_prompt: Type.String({
     minLength: 1,
     description:
-      "Instructions for each fresh run. For sending results, include messageSend and the verified explicit destination fields; outputs are not automatically forwarded.",
+      "Instructions for each run in the automation's own persistent session. For sending results, include messageSend and the verified explicit destination fields; outputs are not automatically forwarded.",
   }),
   enabled: Type.Boolean({ description: "New jobs default to true; disable only when requested." }),
   can_overlap: Type.Boolean(),
-  model: Type.Union([Type.String(), Type.Null()]),
-  thinking_level: Type.Union([
-    Type.Literal("off"),
-    Type.Literal("minimal"),
-    Type.Literal("low"),
-    Type.Literal("medium"),
-    Type.Literal("high"),
-    Type.Literal("xhigh"),
-    Type.Literal("max"),
-    Type.Null(),
-  ]),
-  use_skill: Type.Boolean({
-    description: "Standalone only: job_name must match an installed skill.",
-  }),
-  monitor: Type.Boolean(),
 };
 const createSchema = Type.Object(
   {
@@ -43,7 +23,6 @@ const createSchema = Type.Object(
     job_name: fields.job_name,
     schedule: fields.schedule,
     user_prompt: fields.user_prompt,
-    target,
   },
   { additionalProperties: false },
 );
@@ -51,20 +30,14 @@ const updateSchema = Type.Object(
   {
     id,
     ...Type.Partial(Type.Object(fields)).properties,
-    target: Type.Optional(target),
   },
   { additionalProperties: false },
 );
 
-type Target = Static<typeof target>;
-
-function association(value: Target) {
-  if (value === "standalone") return { agent_id: null };
+function association() {
   const raw = process.env.PI_BOT_AGENT_ID;
   if (!raw || !/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
-    throw new Error(
-      "No current profile ID is available. Use target standalone only if requested, or run in a pi-bot profile conversation.",
-    );
+    throw new Error("A valid PI_BOT_AGENT_ID is required; run in a pi-bot agent conversation.");
   }
   return { agent_id: Number(raw) };
 }
@@ -109,7 +82,7 @@ export const listTool = {
   name: "automationList",
   label: "List automations",
   description:
-    "List all pi-bot automations, including IDs and profile associations. Only change jobs requested by the user.",
+    "List all pi-bot automations, including IDs and agent associations. Only change jobs requested by the user.",
   parameters: listSchema,
   execute: async (_toolCallId, _params, signal?: AbortSignal) => request("GET", "", signal),
 } satisfies ToolDefinition<typeof listSchema>;
@@ -127,15 +100,14 @@ export const createTool = {
   name: "automationCreate",
   label: "Create automation",
   description:
-    "Create a scheduled pi-bot job, ENABLED by default. Explicitly choose current profile or standalone. Associated runs create NEW conversations, never resume this one.",
+    "Create a scheduled pi-bot job for the current agent, ENABLED by default. Requires agent context. Runs reuse the automation's own persistent session, never this conversation; agent configuration controls execution.",
   parameters: createSchema,
   async execute(_toolCallId, params, signal?: AbortSignal) {
-    const { target, ...attributes } = params;
     return request(
       "POST",
       "",
       signal,
-      JSON.stringify({ enabled: true, ...attributes, ...association(target) }),
+      JSON.stringify({ enabled: true, ...params, ...association() }),
     );
   },
 } satisfies ToolDefinition<typeof createSchema>;
@@ -144,16 +116,11 @@ export const updateTool = {
   name: "automationUpdate",
   label: "Update automation",
   description:
-    "Update only specified fields of one job. Omitted fields, including enabled and association, stay unchanged. target changes association only when requested.",
+    "Update only specified fields of one job. Omitted fields, including enabled, stay unchanged. The agent association cannot be changed.",
   parameters: updateSchema,
   async execute(_toolCallId, params, signal?: AbortSignal) {
-    const { id, target, ...attributes } = params;
-    return request(
-      "PATCH",
-      `/${id}`,
-      signal,
-      JSON.stringify({ ...attributes, ...(target ? association(target) : {}) }),
-    );
+    const { id, ...attributes } = params;
+    return request("PATCH", `/${id}`, signal, JSON.stringify(attributes));
   },
 } satisfies ToolDefinition<typeof updateSchema>;
 

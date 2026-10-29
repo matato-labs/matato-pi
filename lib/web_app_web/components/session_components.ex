@@ -73,17 +73,24 @@ defmodule WebAppWeb.SessionComponents do
           delete_session_id={@delete_session_id}
         />
 
-        <div class="mt-5 border-t border-base-content/10 pt-4">
+        <div
+          :if={@agent_navigation.selected_agent_id}
+          class="mt-5 border-t border-base-content/10 pt-4"
+        >
           <h2 class="mb-2 px-2 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
             Automations
           </h2>
           <nav id="automation-session-groups" class="space-y-0.5" aria-label="Automations">
-            <.automation_row :for={automation <- @automation_groups} automation={automation} />
+            <.automation_row
+              :for={automation <- @automation_groups}
+              automation={automation}
+              session_id={@session_id}
+            />
             <p
               :if={@automation_groups == []}
               class="px-2 py-1 text-xs leading-5 text-base-content/40"
             >
-              No enabled automations.
+              No automations yet.
             </p>
           </nav>
         </div>
@@ -216,18 +223,17 @@ defmodule WebAppWeb.SessionComponents do
   end
 
   attr :automation, :map, required: true
+  attr :session_id, :string, default: nil
 
   defp automation_row(assigns) do
     ~H"""
     <.link
       id={"automation-#{@automation.id}"}
-      navigate={"/automations/#{@automation.id}"}
-      class={session_row_class(false)}
+      navigate={"/sessions/#{@automation.session_id}"}
+      aria-current={if @automation.session_id == @session_id, do: "page"}
+      class={session_row_class(@automation.session_id == @session_id)}
     >
       <span class="min-w-0 flex-1 truncate">{@automation.label}</span>
-      <span class="shrink-0 text-[0.65rem] font-normal text-base-content/40">
-        {automation_count_summary(@automation)}
-      </span>
     </.link>
     """
   end
@@ -311,24 +317,6 @@ defmodule WebAppWeb.SessionComponents do
     </button>
     """
   end
-
-  defp automation_count_summary(%{count: 0}), do: "No runs"
-
-  defp automation_count_summary(group) do
-    counts = Map.get(group, :status_counts, %{})
-
-    [
-      count_label(counts[:working], "working"),
-      count_label(counts[:finished], "finished"),
-      count_label(counts[:failed], "failed")
-    ]
-    |> Enum.reject(&is_nil/1)
-    |> Enum.join(" · ")
-  end
-
-  defp count_label(nil, _label), do: nil
-  defp count_label(0, _label), do: nil
-  defp count_label(count, label), do: "#{count} #{label}"
 
   defp session_row_class(selected) do
     [

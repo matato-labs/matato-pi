@@ -29,23 +29,26 @@ defmodule WebApp.Sessions do
   defdelegate open(id, identity), to: Registry
   defdelegate stop(id), to: Registry
   defdelegate delete(id), to: Registry
-  defdelegate run_automation(agent_id, name, prompt), to: WebApp.Sessions.Automation, as: :run
+
+  def create_automation_session(id, agent_id, name) do
+    Store.create(%{id: id, agent_id: agent_id, name: name, source: "automation", status: "idle"})
+  end
+
+  defdelegate run_automation(agent_id, session_id, prompt),
+    to: WebApp.Sessions.Automation,
+    as: :run
 
   @doc """
   Runs a durable automation turn, reusing the session and result for the same source key.
   Returns `{:ok, %{turn_id: id, session_id: id, result: assistant_message}}` or an error.
   Persist the source key before calling; reuse with different input or agent is rejected.
   """
-  defdelegate run_automation_result(agent_id, name, prompt, source_key),
+  defdelegate run_automation_result(agent_id, session_id, prompt, source_key),
     to: WebApp.Sessions.Automation,
     as: :run_result
 
-  defdelegate register_automation(name), to: Registry
-  defdelegate complete_automation(id, status), to: Registry
-
   defdelegate register(attributes), to: Store
   defdelegate get(id), to: Store
-  defdelegate load_automation_transcript(metadata), to: Transcript, as: :load
   defdelegate read_view(id), to: Transcript
 
   defdelegate snapshot(id), to: Agent
@@ -74,7 +77,6 @@ defmodule WebApp.Sessions do
   defdelegate unsubscribe_agent(id), to: Fanout, as: :unsubscribe
 
   defdelegate automation_groups(records, automations), to: Catalog
-  defdelegate automation_runs(records, name), to: Catalog
 
   defdelegate clear_dialog(state), to: State
   defdelegate apply(state, event), to: State

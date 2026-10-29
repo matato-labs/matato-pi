@@ -3,7 +3,6 @@ defmodule WebApp.Automations do
     top_level?: true,
     deps: [
       WebApp.Data,
-      WebApp.Execution,
       WebApp.Sessions,
       WebApp.Agents
     ],
@@ -27,12 +26,40 @@ defmodule WebApp.Automations do
 
   def get(id), do: Repo.get(Record, id)
 
-  def create(attributes), do: persist(%Record{}, attributes, &Repo.insert/1)
+  def create(attributes) do
+    session_id = Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
+    changeset = Record.changeset(%Record{session_id: session_id}, attributes)
+
+    Ecto.Multi.new()
+    |> Ecto.Multi.run(:session, fn _repo, _changes ->
+      WebApp.Sessions.create_automation_session(
+        session_id,
+        Ecto.Changeset.get_field(changeset, :agent_id),
+        Ecto.Changeset.get_field(changeset, :job_name)
+      )
+    end)
+    |> Ecto.Multi.insert(:automation, changeset)
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{automation: automation}} -> notify_result({:ok, automation})
+      {:error, _step, error, _changes} -> {:error, error}
+    end
+  end
 
   def update(id, attributes) do
     case Repo.get(Record, id) do
-      nil -> {:error, :not_found}
-      record -> persist(record, attributes, &Repo.update/1)
+      nil ->
+        {:error, :not_found}
+
+      record ->
+        changeset = Record.changeset(record, attributes)
+
+        changeset =
+          if Ecto.Changeset.get_field(changeset, :agent_id) != record.agent_id,
+            do: Ecto.Changeset.add_error(changeset, :agent_id, "cannot be changed"),
+            else: changeset
+
+        changeset |> Repo.update() |> notify_result()
     end
   end
 
@@ -41,10 +68,6 @@ defmodule WebApp.Automations do
       nil -> {:error, :not_found}
       record -> Repo.delete(record) |> notify_result()
     end
-  end
-
-  defp persist(record, attributes, operation) do
-    record |> Record.changeset(attributes) |> operation.() |> notify_result()
   end
 
   defp notify_result({:ok, automation}) do

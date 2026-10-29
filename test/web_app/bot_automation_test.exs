@@ -12,17 +12,17 @@ defmodule WebApp.BotAutomationTest do
 
     {:ok, bot} =
       Agents.create(%{
-        name: "Automation bot",
+        name: "Automation bot #{System.unique_integer([:positive])}",
         instructions: "Use bot instructions",
         model: "bot-provider/bot-model"
       })
 
     on_exit(fn ->
-      for run <- Sessions.list(), run["agent_id"] == bot.id, do: Sessions.delete(run["id"])
-
       for automation <- Automations.list(),
           automation.agent_id == bot.id,
           do: Automations.delete(automation.id)
+
+      for run <- Sessions.list(), run["agent_id"] == bot.id, do: Sessions.delete(run["id"])
 
       Repo.delete!(Agents.get(bot.id))
     end)
@@ -30,7 +30,12 @@ defmodule WebApp.BotAutomationTest do
     %{bot: bot}
   end
 
-  test "persists, validates, and removes optional bot ownership", %{bot: bot} do
+  test "requires bot ownership and preserves the assigned bot and session", %{bot: bot} do
+    for overrides <- [%{}, %{agent_id: nil}, %{agent_id: -1}] do
+      assert {:error, changeset} = Automations.create(attributes(overrides))
+      assert changeset.errors[:agent_id]
+    end
+
     {:ok, automation} = Automations.create(attributes(%{agent_id: bot.id}))
     assert Automations.get(automation.id).agent_id == bot.id
     assert [%{agent_id: id}] = Sessions.automation_groups([], [automation])
@@ -40,12 +45,34 @@ defmodule WebApp.BotAutomationTest do
     assert changeset.errors[:agent_id]
     assert Automations.get(automation.id).agent_id == bot.id
 
-    assert {:ok, free} = Automations.update(automation.id, %{agent_id: nil})
-    assert is_nil(free.agent_id)
-    Automations.delete(free.id)
+    {:ok, other} = Agents.create(%{name: "Other automation bot"})
+    on_exit(fn -> Repo.delete!(other) end)
+
+    for owner <- [nil, other.id] do
+      assert {:error, changeset} = Automations.update(automation.id, %{agent_id: owner})
+      assert changeset.errors[:agent_id]
+    end
+
+    session_id = automation.session_id
+    assert is_binary(session_id)
+
+    assert {:ok, updated} =
+             Automations.update(automation.id, %{
+               session_id: Ecto.UUID.generate(),
+               job_name: "Renamed job"
+             })
+
+    assert updated.session_id == session_id
+    assert updated.agent_id == bot.id
+    assert Sessions.get(session_id)["agent_id"] == bot.id
+
+    assert {:error, "Delete the automation before deleting its session"} =
+             Sessions.delete(session_id)
+
+    assert Automations.get(automation.id).session_id == session_id
   end
 
-  test "scheduled bot work preserves explicit messaging instructions in a fresh profile session",
+  test "scheduled bot work reuses its session across success, failure and runtime restart",
        %{bot: bot} do
     root = Path.join(System.tmp_dir!(), "bot-automation-#{System.unique_integer([:positive])}")
     File.mkdir_p!(root)
@@ -91,9 +118,23 @@ defmodule WebApp.BotAutomationTest do
       ~s(Find technology news and call messageSend with destination {"connection_id":1,"channel_key":"123","thread_key":"456"}.)
 
     {:ok, automation} =
-      Automations.create(
-        attributes(%{agent_id: bot.id, use_skill: true, user_prompt: instructions})
-      )
+      Automations.create(attributes(%{agent_id: bot.id, user_prompt: instructions}))
+
+    session_id = automation.session_id
+
+    assert %{"status" => "idle", "source" => "automation", "session_file" => nil} =
+             Sessions.get(session_id)
+
+    assert WebApp.Sessions.Agent.whereis(session_id) == nil
+    refute File.exists?(args_path)
+
+    File.ln_s!(System.find_executable("readlink"), Path.join(root, "readlink"))
+    File.rename!(executable, executable <> ".unavailable")
+    System.put_env("PATH", root)
+    assert {:error, _} = Sessions.open(session_id)
+    assert %{"session_file" => nil, "pi_session_id" => nil} = Sessions.get(session_id)
+    File.rename!(executable <> ".unavailable", executable)
+    System.put_env("PATH", "#{root}:#{old_path}")
 
     Runner.run(automation)
     _ = :sys.get_state(WebApp.Sessions.Registry)
@@ -105,12 +146,13 @@ defmodule WebApp.BotAutomationTest do
     refute "--provider" in args
     assert ["--model", "bot-provider/bot-model"] in Enum.chunk_every(args, 2, 1, :discard)
     refute "automation-model" in args
-    assert "Agent Automation bot:\nUse bot instructions" in args
+    assert "Agent #{bot.name}:\nUse bot instructions" in args
     assert ["--extension", Path.expand("pi-package")] in Enum.chunk_every(args, 2, 1, :discard)
     context = Path.join(root, "context.json") |> File.read!() |> Jason.decode!()
     assert context["profile"] == to_string(bot.id)
 
-    assert [run] = Sessions.automation_runs(Sessions.list(), automation.job_name)
+    assert [run] = Sessions.list_for_agent(bot.id)
+    assert run["id"] == session_id
     assert run["agent_id"] == bot.id
     assert run["status"] == "settled"
     assert ["--session", run["session_file"]] in Enum.chunk_every(args, 2, 1, :discard)
@@ -126,23 +168,40 @@ defmodule WebApp.BotAutomationTest do
     assert capture_log(fn -> Runner.run(rejected) end) =~ "Bot rejected prompt"
     _ = :sys.get_state(WebApp.Sessions.Registry)
 
-    failed =
-      Sessions.list()
-      |> Enum.find(&(&1["name"] == automation.job_name and &1["id"] != run["id"]))
+    assert %{"status" => "failed", "id" => ^session_id} = Sessions.get(session_id)
+    assert Sessions.get(session_id)["session_file"] == run["session_file"]
 
-    assert failed["status"] == "failed"
-    assert failed["id"] != run["id"]
-    failed_args = args_path |> File.read!() |> Jason.decode!()
-    assert ["--session", failed["session_file"]] in Enum.chunk_every(failed_args, 2, 1, :discard)
-    assert failed["session_file"] != run["session_file"]
+    {:ok, recovered} = Automations.update(automation.id, %{user_prompt: instructions})
+    Runner.run(recovered)
+    _ = :sys.get_state(WebApp.Sessions.Registry)
+    assert Sessions.get(session_id)["status"] == "settled"
+
+    Sessions.stop(session_id)
+    assert WebApp.Sessions.Agent.whereis(session_id) == nil
+    Runner.run(Automations.get(automation.id))
+    _ = :sys.get_state(WebApp.Sessions.Registry)
+
+    assert [%{"id" => ^session_id, "status" => "settled"} = restarted] =
+             Sessions.list_for_agent(bot.id)
+
+    assert restarted["session_file"] == run["session_file"]
+    assert restarted["pi_session_id"] == pi_id
+    restarted_args = args_path |> File.read!() |> Jason.decode!()
+    assert ["--session", run["session_file"]] in Enum.chunk_every(restarted_args, 2, 1, :discard)
   end
 
-  test "does not run archived bots as free automations", %{bot: bot} do
-    {:ok, automation} = Automations.create(attributes(%{agent_id: bot.id}))
+  test "creates idle metadata for archived bots but does not run them", %{bot: bot} do
     {:ok, _bot} = Agents.archive(bot)
+    {:ok, automation} = Automations.create(attributes(%{agent_id: bot.id}))
 
     assert capture_log(fn -> Runner.run(automation) end) =~ "archived"
-    assert Sessions.automation_runs(Sessions.list(), automation.job_name) == []
+
+    assert [%{"status" => "idle", "session_file" => nil} = session] =
+             Sessions.list_for_agent(bot.id)
+
+    assert session["id"] == automation.session_id
+    assert session["agent_id"] == bot.id
+    assert WebApp.Sessions.Agent.whereis(automation.session_id) == nil
   end
 
   defp attributes(overrides) do
@@ -150,9 +209,7 @@ defmodule WebApp.BotAutomationTest do
       %{
         job_name: "bot-job-#{System.unique_integer([:positive])}",
         schedule: "0 9 * * *",
-        user_prompt: "Review open work.",
-        model: "automation-model",
-        thinking_level: "low"
+        user_prompt: "Review open work."
       },
       overrides
     )

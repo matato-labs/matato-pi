@@ -11,7 +11,7 @@ defmodule WebApp.PiPackage do
   def env(profile \\ nil, context \\ nil) do
     id = if profile, do: to_charlist(to_string(profile.id)), else: false
 
-    session_id = if profile && context, do: context.session_id
+    session_id = if context, do: context.session_id
     token = WebApp.Bridge.issue(profile, session_id)
 
     [
@@ -37,7 +37,7 @@ defmodule WebApp.PiPackage do
     )
   end
 
-  defp peer_env(%{id: _id}, %{session_id: session_id}) do
+  defp peer_env(_profile, %{session_id: session_id}) do
     [{~c"PI_BOT_SESSION_ID", to_charlist(session_id)}]
   end
 

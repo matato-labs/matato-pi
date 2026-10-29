@@ -169,9 +169,7 @@ defmodule WebApp.Sessions.AgentTest do
 
     assert environment["PI_BOT_SESSION_ID"] == id
     token = environment["PI_BOT_BRIDGE_TOKEN"]
-    assert %{session_id: ^id, execution_identity: 42, scopes: scopes} = WebApp.Bridge.scope(token)
-    assert "bot_messages:read" in scopes
-    assert "bot_messages:write" in scopes
+    assert WebApp.Bridge.scope(token) == %{session_id: id, execution_identity: 42}
     assert :ok = Agent.command(id, %{"type" => "peer_started"})
 
     assert {:ok, %{agent_id: 42, status: :working, generation: generation}} =
@@ -263,7 +261,7 @@ defmodule WebApp.Sessions.AgentTest do
       context.root |> Path.join("automationEnv.json") |> File.read!() |> Jason.decode!()
 
     assert environment["PI_BOT_AGENT_ID"] == nil
-    assert environment["PI_BOT_SESSION_ID"] == nil
+    assert environment["PI_BOT_SESSION_ID"] == id
     assert System.get_env("PI_BOT_AGENT_ID") == "999"
   end
 

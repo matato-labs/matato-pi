@@ -76,7 +76,7 @@ defmodule WebApp.AutomationsTest do
     assert Automations.list() == [existing]
   end
 
-  test "runs a prompt-only automation without a skill" do
+  test "passes explicit messaging instructions to a standalone automation without a binding" do
     job_name = "automation-#{System.unique_integer([:positive])}"
     pi_dir = Path.join(System.tmp_dir!(), "pi-#{System.unique_integer([:positive])}")
     pi_path = Path.join(pi_dir, "pi")
@@ -104,12 +104,19 @@ defmodule WebApp.AutomationsTest do
       File.rm_rf!(pi_dir)
     end)
 
-    Runner.run(%{automation(job_name, "* * * * *") | use_skill: false})
+    instructions =
+      ~s(Find technology news and call messageSend with destination {"connection_id":1,"channel_key":"-100123","thread_key":"7"}.)
 
-    prompt = File.read!(prompt_path)
+    Runner.run(%{
+      automation(job_name, "* * * * *")
+      | use_skill: false,
+        user_prompt: instructions
+    })
+
+    prompt = File.read!(prompt_path) |> Jason.decode!()
     assert File.read!(mix_env_path) == "unset"
-    assert prompt =~ "Run it"
-    refute prompt =~ "/skill:"
+    assert prompt["message"] == instructions
+    refute prompt["message"] =~ "/skill:"
     args = args_path |> File.read!() |> String.split("\n", trim: true)
 
     for flag <- ~w(--session --session-id --no-extensions --no-tools) do

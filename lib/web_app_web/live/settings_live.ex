@@ -17,8 +17,6 @@ defmodule WebAppWeb.SettingsLive do
        models_error: nil,
        configuration: configuration,
        secrets_configured: Settings.secrets_configured?(),
-       secret_revision: 0,
-       secret_form: to_form(%{}, as: :secret),
        form: to_form(Settings.change(configuration))
      )
      |> stream_configure(:secrets,
@@ -103,41 +101,6 @@ defmodule WebAppWeb.SettingsLive do
       {:error, changeset} ->
         {:noreply, assign(socket, form: to_form(changeset))}
     end
-  end
-
-  def handle_event("save_secret", %{"secret" => attrs}, socket) do
-    socket =
-      assign(socket,
-        secret_form: to_form(%{}, as: :secret),
-        secret_revision: socket.assigns.secret_revision + 1
-      )
-
-    case Settings.put_secret(attrs) do
-      :ok ->
-        {:noreply,
-         socket
-         |> stream(:secrets, Settings.list_secrets(), reset: true)
-         |> put_flash(:info, "Secret saved. Its value will not be shown again.")}
-
-      {:error, :not_configured} ->
-        {:noreply, put_flash(socket, :error, "Configure the deployment encryption key first.")}
-
-      {:error, :invalid_secret} ->
-        {:noreply,
-         socket
-         |> put_flash(
-           :error,
-           "Use a dotted key such as service.apiKey and a value of 1–16,384 characters."
-         )}
-    end
-  end
-
-  def handle_event("replace_secret", %{"key" => key}, socket) do
-    {:noreply,
-     assign(socket,
-       secret_form: to_form(%{"key" => key}, as: :secret),
-       secret_revision: socket.assigns.secret_revision + 1
-     )}
   end
 
   def handle_event("delete_secret", %{"key" => key}, socket) do

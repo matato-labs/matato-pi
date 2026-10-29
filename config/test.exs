@@ -8,7 +8,9 @@ File.mkdir_p!(test_storage)
 
 config :web_app,
   database_path: database_path,
+  session_dir: Path.join(test_storage, "sessions"),
   automation_storage_path: test_storage,
+  channel_media_root: Path.join(test_storage, "channelMedia"),
   secrets_key: :crypto.strong_rand_bytes(32)
 
 config :web_app, WebApp.Data.Repo,

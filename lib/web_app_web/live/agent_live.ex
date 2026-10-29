@@ -292,7 +292,18 @@ defmodule WebAppWeb.AgentLive do
 
   defp command(socket, command) do
     with :ok <- Sessions.open(socket.assigns.session_id) do
-      Sessions.command(socket.assigns.session_id, command)
+      if command["type"] in ["prompt", "follow_up"] do
+        Sessions.enqueue_turn(
+          socket.assigns.session_id,
+          Map.take(command, ["message", "images"]),
+          %{
+            key: "web:#{Ecto.UUID.generate()}",
+            kind: "web"
+          }
+        )
+      else
+        Sessions.command(socket.assigns.session_id, command)
+      end
     end
   catch
     :exit, _reason -> {:error, "Agent process is unavailable. Resume the session to reconnect."}
@@ -423,6 +434,7 @@ defmodule WebAppWeb.AgentLive do
   defp apply_hint(socket, {:hint, %{"method" => "setTitle", "title" => title}}),
     do: assign(socket, page_title: title)
 
+  defp apply_hint(socket, {:command_error, error}), do: assign(socket, error: error)
   defp apply_hint(socket, _update), do: socket
 
   defp apply_dialog_form(socket, {:event, %{"type" => "extension_ui_request"} = event}),

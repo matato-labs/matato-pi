@@ -3,7 +3,7 @@ defmodule WebApp.Sessions.Agent do
 
   require Logger
 
-  alias WebApp.Sessions.{Fanout, Framer, State}
+  alias WebApp.Sessions.{Fanout, Framer, State, Turns}
 
   @command_timeout 15_000
   @max_record 16_777_216
@@ -25,6 +25,16 @@ defmodule WebApp.Sessions.Agent do
 
   def command(id, command),
     do: GenServer.call(via(id), {:command, command}, @command_timeout + 1_000)
+
+  # Allow the SQLite busy timeout to finish before the admission caller times out.
+  def admit(id, turn_id),
+    do: GenServer.call(via(id), {:admit, turn_id}, @command_timeout + 1_000)
+
+  def current_turn(id) do
+    GenServer.call(via(id), :current_turn)
+  catch
+    :exit, _ -> nil
+  end
 
   def peer_context(id) do
     GenServer.call(via(id), :peer_context)
@@ -68,6 +78,7 @@ defmodule WebApp.Sessions.Agent do
       dialog_timer: nil,
       prompt_times: [],
       closing: false,
+      turn_id: nil,
       notifier: options[:notifier] || fn _event -> :ok end,
       view: State.new(interrupted: options[:interrupted] || false)
     }
@@ -81,6 +92,26 @@ defmodule WebApp.Sessions.Agent do
 
   @impl true
   def handle_call(:snapshot, _from, state), do: {:reply, state.view, state}
+
+  def handle_call(:current_turn, _from, state), do: {:reply, state.turn_id, state}
+
+  def handle_call({:admit, id}, _from, state) do
+    if state.turn_id || state.view.status not in [:settled, :interrupted] do
+      {:reply, {:error, :busy}, state}
+    else
+      case Turns.claim(id) do
+        {:ok, turn} ->
+          command = prompt_command(turn.input)
+
+          state.notifier.({:prompt, state.id, command["message"]})
+          state = send_command(%{state | turn_id: id}, command, :turn, nil)
+          {:reply, :ok, state}
+
+        {:error, reason} ->
+          {:reply, {:error, reason}, state}
+      end
+    end
+  end
 
   def handle_call(:snapshot_with_sequence, _from, state),
     do: {:reply, %{sequence: state.update_sequence, view: state.view}, state}
@@ -134,6 +165,7 @@ defmodule WebApp.Sessions.Agent do
       {:reply, {:error, "This interaction is no longer pending"}, state}
     else
       true = Port.command(state.port, Jason.encode!(response) <> "\n")
+      Turns.change(state.turn_id, %{status: "running"})
       state = cancel_dialog_timer(state)
 
       {:reply, :ok, publish(%{state | view: State.clear_dialog(state.view)}, :dialog_cleared)}
@@ -163,6 +195,7 @@ defmodule WebApp.Sessions.Agent do
     if !state.closing,
       do: Logger.warning("Pi RPC child exited", session_id: state.id, status: status)
 
+    Turns.change(state.turn_id, %{status: "uncertain", error: error})
     fail_pending(state.pending, error)
     reply_waiters(state.startup_waiters, {:error, error})
     view = if state.closing, do: state.view, else: State.exit(state.view, error)
@@ -189,6 +222,10 @@ defmodule WebApp.Sessions.Agent do
 
       {pending, rest} ->
         error = "Pi command timed out; delivery is uncertain and was not retried"
+
+        if pending.kind == :turn,
+          do: Turns.change(pending.turn_id, %{status: "uncertain", error: error})
+
         reply(pending.from, {:error, error})
         view = State.command_error(state.view, error)
         {:noreply, publish(%{state | pending: rest, view: view}, {:command_error, error})}
@@ -208,6 +245,11 @@ defmodule WebApp.Sessions.Agent do
 
   @impl true
   def terminate(_reason, state) do
+    Turns.change(state.turn_id, %{
+      status: "uncertain",
+      error: "Pi process stopped before completion"
+    })
+
     WebApp.PiPackage.revoke()
     if Port.info(state.port), do: Port.close(state.port)
     File.rm(state.stderr_path)
@@ -259,6 +301,12 @@ defmodule WebApp.Sessions.Agent do
     ])
   end
 
+  defp prompt_command(input) do
+    input
+    |> Map.put("type", "prompt")
+    |> Map.update("images", [], fn images -> Enum.map(images, &Map.put(&1, "type", "image")) end)
+  end
+
   defp send_command(state, command, kind, from) do
     id = "#{state.id}-#{state.sequence + 1}"
     payload = Map.put(command, "id", id)
@@ -266,7 +314,16 @@ defmodule WebApp.Sessions.Agent do
     try do
       true = Port.command(state.port, Jason.encode!(payload) <> "\n")
       timer = Process.send_after(self(), {:command_timeout, id}, @command_timeout)
-      pending = Map.put(state.pending, id, %{kind: kind, from: from, timer: timer})
+
+      pending =
+        Map.put(state.pending, id, %{
+          kind: kind,
+          from: from,
+          timer: timer,
+          turn_id: state.turn_id,
+          message: command["message"]
+        })
+
       %{state | pending: pending, sequence: state.sequence + 1}
     rescue
       ArgumentError -> protocol_failure(state, "Pi exited before accepting a command")
@@ -310,6 +367,19 @@ defmodule WebApp.Sessions.Agent do
   end
 
   defp handle_response(_response, state), do: state
+
+  defp apply_response(response, %{kind: :turn, turn_id: id} = pending, state) do
+    Turns.response(id, response)
+
+    case Turns.status(id) do
+      %{"status" => "failed"} = turn when state.turn_id == id ->
+        state = %{state | turn_id: nil}
+        rejected_turn(state, pending, response, turn)
+
+      _ ->
+        state
+    end
+  end
 
   defp apply_response(%{"success" => false} = response, %{kind: :commands}, state) do
     error = "Command discovery failed: #{response["error"] || "Pi rejected the request"}"
@@ -363,7 +433,25 @@ defmodule WebApp.Sessions.Agent do
     state
   end
 
+  defp rejected_turn(state, pending, %{"success" => false}, turn) do
+    state =
+      publish(
+        %{state | view: State.command_error(state.view, turn["error"])},
+        {:command_error, turn["error"]}
+      )
+
+    if turn["source_kind"] == "web",
+      do: publish(state, {:hint, %{"method" => "set_editor_text", "text" => pending.message}}),
+      else: state
+  end
+
+  defp rejected_turn(state, _pending, _response, _turn), do: state
+
   defp publish_event(event, state) do
+    # Persist the uncapped completion before publishing browser or worker notifications.
+    Turns.event(state.turn_id, event)
+    state = if event["type"] == "agent_settled", do: %{state | turn_id: nil}, else: state
+
     state =
       if event["type"] == "agent_start",
         do: %{state | generation: Ecto.UUID.generate()},
@@ -400,6 +488,7 @@ defmodule WebApp.Sessions.Agent do
   end
 
   defp protocol_failure(state, error) do
+    Turns.change(state.turn_id, %{status: "uncertain", error: error})
     Logger.warning("Pi RPC protocol failure", session_id: state.id, reason: error)
     send(self(), :stop_protocol_failure)
     fail_pending(state.pending, error)

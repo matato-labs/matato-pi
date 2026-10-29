@@ -11,6 +11,9 @@ config :web_app,
   ecto_repos: [WebApp.Data.Repo],
   generators: [timestamp_type: :utc_datetime]
 
+# Acquire the SQLite writer lock before reads so pooled transactions cannot upgrade stale snapshots.
+config :web_app, WebApp.Data.Repo, default_transaction_mode: :immediate
+
 # Configure the endpoint
 config :web_app, WebAppWeb.Endpoint,
   url: [host: "localhost"],

@@ -6,6 +6,7 @@ defmodule WebApp.ArchitectureTest do
     WebApp.Agents,
     WebApp.Automations,
     WebApp.BotMessages,
+    WebApp.Channels,
     WebApp.Bridge,
     WebApp.Sessions,
     WebApp.Settings
@@ -22,6 +23,7 @@ defmodule WebApp.ArchitectureTest do
   @controller_domains %{
     WebAppWeb.AutomationController => WebApp.Automations,
     WebAppWeb.BotMessageController => WebApp.BotMessages,
+    WebAppWeb.ChannelController => WebApp.Channels,
     WebAppWeb.SessionController => WebApp.Sessions
   }
 
@@ -32,6 +34,11 @@ defmodule WebApp.ArchitectureTest do
 
       invalid_calls =
         imports
+        # Channel actions derive identity from the runtime, never from model parameters.
+        |> Enum.reject(
+          &(controller == WebAppWeb.ChannelController and
+              &1 == {WebApp.Sessions, :peer_context, 1})
+        )
         |> Enum.map(&elem(&1, 0))
         |> Enum.uniq()
         |> Enum.filter(&application_module?/1)

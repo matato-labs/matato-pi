@@ -1,0 +1,239 @@
+defmodule WebApp.Channels.OperationsTest do
+  use ExUnit.Case, async: false
+  alias WebApp.Channels
+  alias WebApp.Channels.{Binding, Connection, Delivery, Event, Worker}
+  alias WebApp.Data.Repo
+
+  setup do
+    clear()
+    Application.put_env(:web_app, :discord_req_options, plug: {Req.Test, __MODULE__})
+    Application.put_env(:web_app, :discord_native_req_options, plug: {Req.Test, __MODULE__})
+    Req.Test.stub(__MODULE__, fn conn -> Req.Test.json(conn, %{id: "123"}) end)
+    Req.Test.set_req_test_to_shared()
+    WebApp.Settings.put_secret(%{"key" => "channels.operations", "value" => "private"})
+
+    {:ok, c} =
+      Channels.configure_connection(%{
+        "provider" => "discord",
+        "label" => "Operations",
+        "secret_ref" => "channels.operations",
+        "mode" => "gateway",
+        "allowed_sender_ids" => ["7"],
+        "allowed_destination_ids" => ["9"],
+        "config" => %{"native_actions" => ["edit", "pin"]}
+      })
+
+    Worker.run(fn ->
+      Channels.update(c, %{
+        enabled: true,
+        state: "connected",
+        bot_id: "operationsBot",
+        credential_fingerprint: WebApp.Channels.Credentials.fingerprint("private")
+      })
+    end)
+
+    {:ok, e} =
+      Channels.receive_event(c.id, c.epoch, %{
+        event_key: "operation",
+        kind: "message",
+        actor_key: "7",
+        channel_key: "9",
+        text: "Hello"
+      })
+
+    Worker.run(fn -> Channels.update(e, %{state: "rejected"}) end)
+
+    on_exit(fn ->
+      Worker.flush()
+      Application.delete_env(:web_app, :discord_req_options)
+      Application.delete_env(:web_app, :discord_native_req_options)
+      clear()
+      WebApp.Settings.delete_secret("channels.operations")
+    end)
+
+    {:ok, binding_id: e.binding_id, connection_id: c.id}
+  end
+
+  defp clear do
+    Worker.run(fn ->
+      for schema <- [Delivery, Event, Binding, Connection],
+          do: Repo.delete_all(schema)
+    end)
+  end
+
+  test "automation admission fences the original binding epoch atomically", %{binding_id: id} do
+    binding = Repo.get!(Binding, id)
+
+    source = %{
+      key: "automation:stable",
+      purpose: "automation",
+      expected_binding_epoch: binding.epoch
+    }
+
+    {:ok, reset} = Channels.reset_binding(id, binding.epoch)
+
+    assert {:error, :stale_binding_epoch} = Channels.enqueue_delivery(source, reset.id, "Stale")
+    assert Repo.aggregate(Delivery, :count) == 0
+    assert Enum.flat_map(Repo.all(Delivery), & &1.parts) == []
+
+    assert {:ok, delivery} =
+             Channels.enqueue_delivery(
+               %{source | expected_binding_epoch: reset.epoch},
+               reset.id,
+               "Current"
+             )
+
+    assert delivery.binding_epoch == reset.epoch
+    assert delivery.source_key == source.key
+  end
+
+  test "Discord parent-thread and direct-channel routes share a physical ordering fence", %{
+    binding_id: id,
+    connection_id: connection_id
+  } do
+    c = Channels.status(connection_id)
+    Worker.run(fn -> Channels.update(c, %{allowed_destination_ids: ["9", "77"]}) end)
+
+    {:ok, event} =
+      Channels.receive_event(c.id, c.epoch, %{
+        event_key: "thread",
+        kind: "message",
+        actor_key: "7",
+        channel_key: "77",
+        thread_key: "9",
+        text: "Hello"
+      })
+
+    Worker.run(fn -> Channels.update(event, %{state: "rejected"}) end)
+    {:ok, first} = Channels.enqueue_delivery(%{key: "uncertain", purpose: "test"}, id, "First")
+
+    Worker.run(fn ->
+      [part] = first.parts
+      Channels.update(first, %{state: "uncertain", parts: [%{part | state: "uncertain"}]})
+    end)
+
+    {:ok, second} =
+      Channels.enqueue_delivery(%{key: "thread", purpose: "test"}, event.binding_id, "Next")
+
+    refute first.destination == second.destination
+    assert first.destination["physical_key"] == second.destination["physical_key"]
+    Worker.scan()
+
+    assert Repo.all(Delivery)
+           |> Enum.flat_map(& &1.parts)
+           |> Enum.flat_map(& &1.history) == []
+
+    assert Channels.delivery_status(second.id).state == "pending"
+  end
+
+  test "legacy queued edit and pin operations are rejected before HTTP", %{binding_id: id} do
+    owner = self()
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      if conn.method == "PATCH" do
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(owner, {:edit_body, Jason.decode!(body)})
+        Req.Test.json(conn, %{id: "123"})
+      else
+        send(owner, {:pin_path, conn.request_path})
+        Plug.Conn.send_resp(conn, 204, "")
+      end
+    end)
+
+    {:ok, edit} =
+      Channels.enqueue_operation(%{key: "edit", purpose: "test"}, id, "edit", %{
+        text: "Edited",
+        external_message_key: "123"
+      })
+
+    {:ok, pin} =
+      Channels.enqueue_operation(%{key: "pin", purpose: "test"}, id, "pin", %{
+        external_message_key: "123"
+      })
+
+    Worker.scan()
+    Worker.scan()
+    assert Channels.delivery_status(edit.id).state == "rejected"
+    assert Channels.delivery_status(pin.id).state == "rejected"
+    refute_receive {:edit_body, _}
+    refute_receive {:pin_path, _}
+  end
+
+  test "native pin aliases and configured policies cannot enable queued actions", %{
+    binding_id: id,
+    connection_id: connection_id
+  } do
+    owner = self()
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      send(owner, {:native_request, conn.method, conn.request_path})
+      Plug.Conn.send_resp(conn, 204, "")
+    end)
+
+    {:ok, delivery} =
+      Channels.enqueue_operation(%{key: "alias", purpose: "test"}, id, "pin_message", %{
+        external_message_key: "123"
+      })
+
+    Worker.scan()
+    Worker.scan()
+    refute_receive {:native_request, _, _}
+    assert Channels.delivery_status(delivery.id).state == "rejected"
+
+    {:ok, denied} =
+      Channels.enqueue_operation(%{key: "revoked", purpose: "test"}, id, "pin", %{
+        external_message_key: "123"
+      })
+
+    Worker.run(fn -> Channels.update(Channels.status(connection_id), %{config: %{}}) end)
+    Worker.scan()
+    assert Channels.delivery_status(denied.id).state == "rejected"
+    refute_receive {:native_request, _, _}
+  end
+
+  test "outbox keeps bounded payloads and stable local deduplication", %{
+    binding_id: id,
+    connection_id: connection_id
+  } do
+    for {op, payload} <- [
+          {"edit", %{text: "Edited", external_message_key: "123"}},
+          {"upload", %{artifact: "opaqueArtifactId", text: "File"}},
+          {"pin_message", %{external_message_key: "123"}},
+          {"unpin_message", %{external_message_key: "123"}},
+          {"pin", %{external_message_key: "123"}},
+          {"unpin", %{external_message_key: "123"}},
+          {"delete_message", %{external_message_key: "123"}},
+          {"create_thread", %{external_message_key: "123", name: "Topic"}},
+          {"add_role", %{member_id: "7", role_id: "55"}},
+          {"remove_role", %{member_id: "7", role_id: "55"}}
+        ] do
+      source = %{key: op, purpose: "test"}
+      assert {:ok, d} = Channels.enqueue_operation(source, id, op, payload)
+      assert {:ok, duplicate} = Channels.enqueue_operation(source, id, op, payload)
+      assert d.id == duplicate.id
+      assert d.operation == op
+
+      assert hd(Repo.get!(Delivery, d.id).parts).payload ==
+               Jason.decode!(Jason.encode!(payload))
+    end
+
+    for operation <- ["react", "reaction_add", "reaction_remove", "reaction_set", "unsupported"] do
+      assert {:error, :unsupported_operation} =
+               Channels.enqueue_operation(%{key: "x", purpose: "test"}, id, operation, %{})
+    end
+
+    assert {:error, :invalid_or_oversized_payload} =
+             Channels.enqueue_operation(%{key: "x", purpose: "test"}, id, "send", %{
+               text: "x",
+               token: "secret"
+             })
+
+    assert {:error, :invalid_or_oversized_payload} =
+             Channels.enqueue_operation(%{key: "x", purpose: "test"}, id, "send", %{
+               text: String.duplicate("x", 65_537)
+             })
+
+    # Prevent scanner dispatch: these assertions exercise durable admission only.
+    Channels.disconnect(connection_id)
+  end
+end

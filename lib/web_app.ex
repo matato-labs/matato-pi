@@ -5,6 +5,7 @@ defmodule WebApp do
       WebApp.Agents,
       WebApp.Automations,
       WebApp.BotMessages,
+      WebApp.Channels,
       WebApp.Bridge,
       WebApp.Data,
       WebApp.Sessions
@@ -30,6 +31,7 @@ defmodule WebApp do
       WebApp.Bridge.child_specs() ++
       WebApp.Data.child_specs() ++
       WebApp.Sessions.child_specs() ++
+      WebApp.Channels.child_specs() ++
       WebApp.BotMessages.child_specs() ++ WebApp.Automations.child_specs()
   end
 

@@ -1,0 +1,111 @@
+<Layouts.app flash={@flash} current_scope={@current_scope}>
+  <main
+    id="channel-settings"
+    class="min-h-screen bg-base-300 px-5 py-8 text-base-content sm:px-10"
+  >
+    <div class="mx-auto max-w-5xl">
+      <.link
+        id="channels-settings-back"
+        navigate="/settings"
+        class="mb-8 inline-flex items-center gap-2 rounded text-sm text-base-content/70 transition-colors hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-4"
+      >
+        <.icon name="hero-arrow-left" class="size-4" /> Settings
+      </.link>
+      <header class="mb-10">
+        <h1 id="channels-heading" class="text-2xl font-semibold tracking-tight">Channels</h1>
+      </header>
+      <div class="grid gap-8 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-12">
+        <nav id="channel-integrations" aria-label="Integrations" class="space-y-1">
+          <.link
+            :for={provider <- ["telegram", "discord"]}
+            id={"integration-#{provider}"}
+            patch={"/settings/channels?integration=#{provider}"}
+            aria-current={if @provider == provider, do: "page", else: nil}
+            class={[
+              "flex items-center justify-between rounded-lg px-3 py-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-4",
+              if(@provider == provider,
+                do: "bg-base-content/10 font-semibold text-base-content",
+                else: "text-base-content/65 hover:bg-base-content/5 hover:text-base-content"
+              )
+            ]}
+          >
+            {provider_name(provider)}
+          </.link>
+        </nav>
+        <section aria-labelledby="integration-heading" class="min-w-0 max-w-xl">
+          <header class="mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-base-content/10 pb-5">
+            <h2 id="integration-heading" class="text-xl font-semibold">
+              {provider_name(@provider)}
+            </h2>
+            <span
+              id="integration-status"
+              role="status"
+              class={[
+                "inline-flex items-center gap-2 text-xs font-medium",
+                if(@connection && @connection.state == "connected",
+                  do: "text-success",
+                  else: "text-base-content/60"
+                )
+              ]}
+            >
+              <span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>
+              {if @connection && @connection.state == "connected",
+                do: "Connected",
+                else: "Not connected"}
+            </span>
+          </header>
+          <p
+            :if={@form_error}
+            id="channel-form-error"
+            role="alert"
+            class="mb-5 text-sm text-error"
+          >
+            {@form_error}
+          </p>
+          <.form for={@form} id="channel-connection-form" phx-submit="configure" class="space-y-7">
+            <div>
+              <.input
+                field={@form[:bot_token]}
+                type="password"
+                label="Bot token"
+                autocomplete="new-password"
+                required={is_nil(@connection)}
+                maxlength="16384"
+                placeholder={
+                  if @connection,
+                    do: "Leave blank to keep the saved token",
+                    else: "Paste your bot token"
+                }
+                aria-describedby="bot-token-help"
+              />
+              <p id="bot-token-help" class="mt-2 text-xs leading-5 text-base-content/60">
+                {if @provider == "telegram",
+                  do: "Get your token from @BotFather in Telegram.",
+                  else: "Get your token from the Bot page in the Discord Developer Portal."} Tokens are stored encrypted and are never displayed.
+              </p>
+            </div>
+            <div>
+              <.input
+                field={@form[:allow_list]}
+                type="textarea"
+                label="Allow list"
+                placeholder="One user ID per line"
+                rows="5"
+                required
+              />
+            </div>
+            <div class="border-t border-base-content/10 pt-6">
+              <button
+                id="save-channel-connection"
+                phx-disable-with="Connecting…"
+                class="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content transition-colors hover:bg-primary/85 focus-visible:outline-2 focus-visible:outline-offset-4 disabled:cursor-wait disabled:opacity-60"
+              >
+                Save and connect
+              </button>
+            </div>
+          </.form>
+        </section>
+      </div>
+    </div>
+  </main>
+</Layouts.app>

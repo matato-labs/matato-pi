@@ -12,8 +12,18 @@ defmodule WebApp.Sessions.TranscriptTest do
 
     File.mkdir_p!(root)
     path = Path.join(root, "transcript-#{System.unique_integer([:positive])}.jsonl")
-    on_exit(fn -> File.rm(path) end)
-    %{path: path}
+    sessions = Path.join(System.tmp_dir!(), "transcripts-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(sessions)
+    previous = Application.fetch_env!(:web_app, :session_dir)
+    Application.put_env(:web_app, :session_dir, sessions)
+
+    on_exit(fn ->
+      File.rm(path)
+      File.rm_rf!(sessions)
+      Application.put_env(:web_app, :session_dir, previous)
+    end)
+
+    %{path: path, sessions: sessions}
   end
 
   test "loads messages and tool results from a monitored run", %{path: path} do
@@ -76,12 +86,50 @@ defmodule WebApp.Sessions.TranscriptTest do
            }
   end
 
-  test "rejects transcripts outside automation storage" do
-    path = Path.join(System.tmp_dir!(), "outside-#{System.unique_integer([:positive])}.jsonl")
-    File.write!(path, "{}\n")
-    on_exit(fn -> File.rm(path) end)
+  test "loads a successful agent-linked transcript from configured session storage", %{
+    sessions: sessions
+  } do
+    path = Path.join(sessions, "linked.jsonl")
+    alias_path = Path.join(sessions, "alias.jsonl")
+    File.write!(path, Jason.encode!(entry("answer", nil, "assistant", "Finished")) <> "\n")
+    File.ln_s!(path, alias_path)
 
-    assert {:error, :unavailable} = Transcript.load(metadata(path, "failed"))
+    for file <- [path, alias_path] do
+      run = metadata(file, "settled") |> Map.put("agent_id", "linked-agent")
+      assert {:ok, transcript} = Transcript.load(run)
+      assert transcript.status == :settled
+      assert Enum.map(transcript.messages, & &1["content"]) == ["Finished"]
+    end
+  end
+
+  test "rejects outside paths and symlink escapes from either storage root", %{
+    path: automation_path,
+    sessions: sessions
+  } do
+    outside = sessions <> "-outside"
+    File.mkdir_p!(outside)
+    path = Path.join(outside, "outside.jsonl")
+    File.write!(path, "{}\n")
+    on_exit(fn -> File.rm_rf!(outside) end)
+
+    for root <- [sessions, Path.dirname(automation_path)] do
+      escape = Path.join(root, "escape-#{System.unique_integer([:positive])}")
+      File.ln_s!(outside, escape)
+      on_exit(fn -> File.rm(escape) end)
+
+      for file <- [path, Path.join(escape, "outside.jsonl")] do
+        assert {:error, :unavailable} = Transcript.load(metadata(file, "settled"))
+      end
+    end
+  end
+
+  test "rejects missing files and directories in either storage root", %{
+    path: path,
+    sessions: sessions
+  } do
+    for file <- [path, Path.join(sessions, "missing.jsonl"), sessions, Path.dirname(path)] do
+      assert {:error, :unavailable} = Transcript.load(metadata(file, "settled"))
+    end
   end
 
   test "reads only the saved branch without starting Pi", %{path: path} do

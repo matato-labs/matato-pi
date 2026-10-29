@@ -18,37 +18,22 @@ defmodule WebAppWeb.Router do
     plug :require_administrator
   end
 
-  pipeline :api do
+  pipeline :authenticated_api do
     plug :accepts, ["json"]
-  end
-
-  pipeline :session_access do
-    plug :require_api_access, :sessions
-  end
-
-  pipeline :automation_access do
-    plug :require_api_access, :automations
-  end
-
-  pipeline :bot_message_read do
-    plug :require_api_scope, "bot_messages:read"
-  end
-
-  pipeline :bot_message_write do
-    plug :require_api_scope, "bot_messages:write"
+    plug :require_api_access
   end
 
   scope "/api/internal", WebAppWeb do
-    pipe_through [:api, :bot_message_read]
+    pipe_through :authenticated_api
 
+    get "/message-destinations", ChannelController, :destinations
+    post "/message-send", ChannelController, :send_message
+    get "/message-status", ChannelController, :message_status
+    get "/channel-status", ChannelController, :status
+    post "/channel-actions", ChannelController, :perform
     get "/agents", BotMessageController, :agents
     get "/bot-messages", BotMessageController, :message_status
     get "/threads", BotMessageController, :threads
-  end
-
-  scope "/api/internal", WebAppWeb do
-    pipe_through [:api, :bot_message_write]
-
     post "/bot-messages", BotMessageController, :send_message
   end
 
@@ -68,6 +53,7 @@ defmodule WebAppWeb.Router do
       live "/", SessionLive, :index
       live "/settings", SettingsLive, :edit
       live "/settings/access", AccessLive, :index
+      live "/settings/channels", ChannelLive, :index
       live "/sessions/:id", AgentLive, :show
       live "/agents", AgentSettingsLive, :index
       live "/agents/new", AgentSettingsLive, :new
@@ -78,14 +64,11 @@ defmodule WebAppWeb.Router do
   end
 
   scope "/api", WebAppWeb do
-    pipe_through [:api, :automation_access]
+    pipe_through :authenticated_api
 
     resources "/automations", AutomationController,
       only: [:index, :show, :create, :update, :delete]
-  end
 
-  scope "/api", WebAppWeb do
-    pipe_through [:api, :session_access]
     post "/sessions", SessionController, :create
   end
 

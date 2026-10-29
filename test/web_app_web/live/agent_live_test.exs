@@ -295,6 +295,8 @@ defmodule WebAppWeb.AgentLiveTest do
     |> form("#composer-form", composer: %{message: "Review this"})
     |> render_submit()
 
+    WebApp.Sessions.TurnScanner.scan()
+    Agent.command(id, %{"type" => "get_state"})
     assert command_types(root) |> Enum.member?("prompt")
   end
 
@@ -302,6 +304,8 @@ defmodule WebAppWeb.AgentLiveTest do
     {:ok, view, _html} = live(conn, ~p"/sessions/#{id}")
     view |> form("#composer-form", composer: %{message: "Reject this"}) |> render_change()
     view |> form("#composer-form", composer: %{message: "Reject this"}) |> render_submit()
+    WebApp.Sessions.TurnScanner.scan()
+    Agent.command(id, %{"type" => "get_state"})
     assert has_element?(view, "#composer-message", "Reject this")
     assert has_element?(view, "#session-error", "Prompt rejected")
   end
@@ -324,7 +328,9 @@ defmodule WebAppWeb.AgentLiveTest do
     |> form("#composer-form", composer: %{message: "Run the tests"})
     |> render_submit()
 
-    assert List.last(command_types(root)) == "follow_up"
+    WebApp.Sessions.TurnScanner.scan()
+    refute "follow_up" in command_types(root)
+    assert %{"status" => "queued"} = WebApp.Sessions.latest_turn(id)
     assert :ok = Agent.command(id, %{"type" => "queue_follow_up"})
     sync_snapshot(view, id)
     assert has_element?(view, "#queued-follow-up")

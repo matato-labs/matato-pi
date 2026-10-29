@@ -4,7 +4,8 @@ defmodule WebAppWeb.AutomationController do
   alias WebApp.Automations
   alias WebApp.Automations.Record
 
-  def index(conn, _params), do: json(conn, %{automations: Enum.map(Automations.list(), &data/1)})
+  def index(conn, _params),
+    do: json(conn, %{automations: Enum.map(Automations.list(), &data/1)})
 
   def show(conn, %{"id" => id}) do
     with {:ok, automation_id} <- parse_id(id),

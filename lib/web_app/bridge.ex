@@ -3,16 +3,14 @@ defmodule WebApp.Bridge do
   use Boundary, top_level?: true, exports: []
 
   @registry WebApp.Bridge.Registry
-  @scopes ~w(automations:read automations:write)
 
   def child_specs, do: [{Registry, keys: :unique, name: @registry}]
 
   def issue(profile, session_id \\ nil) do
     token = :crypto.strong_rand_bytes(32) |> Base.url_encode64(padding: false)
     identity = if profile, do: profile.id
-    session_id = if identity, do: session_id
-    scopes = if session_id, do: @scopes ++ ~w(bot_messages:read bot_messages:write), else: @scopes
-    scope = %{scopes: scopes, execution_identity: identity, session_id: session_id}
+
+    scope = %{execution_identity: identity, session_id: session_id}
     {:ok, _} = Registry.register(@registry, hash(token), scope)
     token
   end

@@ -56,6 +56,13 @@ defmodule WebApp.BotMessagesTest do
     assert {:ok, %{"threads" => threads}} = BotMessages.list_threads(c.source)
     thread = Enum.find(threads, &(&1["id"] == message.session_id))
     assert [%{"messageId" => ^id}] = thread["messages"]
+    assert result_prompts(c) == []
+    settle_runtime(c.source)
+    WebApp.Sessions.TurnScanner.scan()
+
+    assert_receive {:agent_update, source, _, {:event, %{"type" => "agent_settled"}}}
+                   when source == c.source
+
     assert length(result_prompts(c)) == 1
   end
 
@@ -208,6 +215,7 @@ defmodule WebApp.BotMessagesTest do
 
     assert Repo.get!(Message, child).parent_id == id
     assert is_nil(Repo.get!(Message, parent.parent_id).parent_id)
+    settle_runtime(parent.session_id)
     await_completed(child)
     await_delivery(child, "consumed")
     await_completed(id)
@@ -249,17 +257,12 @@ defmodule WebApp.BotMessagesTest do
     session = Repo.get!(Message, id).session_id
     reply = %{"role" => "assistant", "content" => "Current answer", "stopReason" => "stop"}
 
-    for message <- [reply, %{"role" => "user", "content" => "Not an answer"}] do
-      send(
-        Worker,
-        {:agent_update, session, 1000, {:event, %{"type" => "message_end", "message" => message}}}
-      )
-    end
-
-    :sys.get_state(Worker)
+    Sessions.subscribe_agent(session)
+    Sessions.command(session, %{"type" => "reply", "message" => "Current answer"})
+    assert_receive {:agent_update, ^session, _, {:event, %{"type" => "message_end"}}}
     assert Repo.get!(Message, id).status == "running"
-    assert Jason.decode!(Repo.get!(Message, id).result) == reply
-    send(Worker, {:agent_update, session, 1001, {:event, %{"type" => "agent_settled"}}})
+    assert Sessions.turn_by_source("bot-message:#{id}")["result"] == reply
+    settle_runtime(session)
     await_completed(id)
     assert Jason.decode!(Repo.get!(Message, id).result) == reply
   end
@@ -357,11 +360,19 @@ defmodule WebApp.BotMessagesTest do
       )
 
     :sys.replace_state(Worker, fn state ->
-      {:noreply, updated} =
-        Worker.handle_info(
-          {:agent_update, parent.session_id, 1000, {:event, %{"type" => "agent_settled"}}},
-          state
-        )
+      Sessions.command(parent.session_id, %{"type" => "reply", "message" => "Parent waiting"})
+      Sessions.command(parent.session_id, %{"type" => "settle"})
+
+      event =
+        receive do
+          {:agent_update, session, _, {:event, %{"type" => "agent_settled"}}} = event
+          when session == parent.session_id ->
+            event
+        after
+          1000 -> flunk("Runtime did not settle")
+        end
+
+      {:noreply, updated} = Worker.handle_info(event, state)
 
       assert Repo.get!(Message, id).status == "waiting"
       assert Repo.get!(Message, child.id).delivery_status == "pending"
@@ -396,5 +407,12 @@ defmodule WebApp.BotMessagesTest do
     assert Sessions.get(c.source)["status"] == "stopped"
     assert {:error, _} = Sessions.peer_context(c.source)
     assert result_prompts(c) == []
+  end
+
+  defp settle_runtime(session) do
+    Sessions.unsubscribe_agent(session)
+    Sessions.subscribe_agent(session)
+    Sessions.command(session, %{"type" => "settle"})
+    assert_receive {:agent_update, ^session, _, {:event, %{"type" => "agent_settled"}}}
   end
 end

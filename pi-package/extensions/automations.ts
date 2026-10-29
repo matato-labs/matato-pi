@@ -14,7 +14,11 @@ const fields = {
     minLength: 1,
     description: "Five- or six-field cron in the server's configured time zone.",
   }),
-  user_prompt: Type.String({ minLength: 1, description: "Instructions to execute on each run." }),
+  user_prompt: Type.String({
+    minLength: 1,
+    description:
+      "Instructions for each fresh run. For sending results, include messageSend and the verified explicit destination fields; outputs are not automatically forwarded.",
+  }),
   enabled: Type.Boolean({ description: "New jobs default to true; disable only when requested." }),
   can_overlap: Type.Boolean(),
   model: Type.Union([Type.String(), Type.Null()]),
@@ -105,7 +109,7 @@ export const listTool = {
   name: "automationList",
   label: "List automations",
   description:
-    "List all pi-bot automations, including their IDs and profile associations. Shared private-deployment API, not scoped to this profile.",
+    "List all pi-bot automations, including IDs and profile associations. Only change jobs requested by the user.",
   parameters: listSchema,
   execute: async (_toolCallId, _params, signal?: AbortSignal) => request("GET", "", signal),
 } satisfies ToolDefinition<typeof listSchema>;

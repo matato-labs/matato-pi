@@ -28,10 +28,11 @@ pi_session_dir =
     Path.join([System.user_home!(), ".pi", "agent", "sessions"])
 
 config :web_app,
-  session_dir: expand_path.(pi_session_dir),
   pi_package_root: System.get_env("PI_BOT_PACKAGE_ROOT") || Path.expand("..", __DIR__)
 
 if config_env() != :test do
+  config :web_app, session_dir: expand_path.(pi_session_dir)
+
   pi_bot_config =
     System.get_env("PI_BOT_CONFIG") || Path.join(System.user_home!(), ".config/pi-bot")
 
@@ -42,7 +43,8 @@ if config_env() != :test do
 
   config :web_app,
     automation_storage_path: pi_bot_config,
-    database_path: database_path
+    database_path: database_path,
+    channel_media_root: Path.join(pi_bot_config, "channelMedia")
 
   config :web_app, WebApp.Data.Repo,
     database: database_path,

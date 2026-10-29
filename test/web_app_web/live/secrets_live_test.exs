@@ -12,39 +12,21 @@ defmodule WebAppWeb.SecretsLiveTest do
     :ok
   end
 
-  test "secrets section supports write-only replacement and deletion", %{
-    conn: conn
-  } do
+  test "secrets section lists keys without exposing values or an entry form", %{conn: conn} do
+    :ok = Settings.put_secret(%{key: "service.apiKey", value: "private-test-value"})
     {:ok, view, _} = live(conn, "/settings?section=secrets")
     assert has_element?(view, "#settings-nav-secrets[aria-current='page']")
-    assert has_element?(view, "#secret-entry input[type='password'][value='']")
-
-    view
-    |> form("#secret-entry form", secret: %{key: "service.apiKey", value: "private-test-value"})
-    |> render_submit()
-
+    assert has_element?(view, "#saved-secrets", "service.apiKey")
+    refute has_element?(view, "#settings-secrets form")
+    refute has_element?(view, "#settings-secrets h3")
+    refute has_element?(view, "#settings-secrets", "private-test-value")
+    refute has_element?(view, "#saved-secrets button[phx-click='replace_secret']")
     assert {:ok, "private-test-value"} = Settings.fetch_secret("service.apiKey")
-    assert has_element?(view, "#secret-form-1")
-    assert has_element?(view, "#secret-entry input[type='password'][value='']")
-    refute has_element?(view, "#settings-secrets", "private-test-value")
-    refute has_element?(view, "[value='private-test-value']")
-    assert has_element?(view, "#saved-secrets button[phx-click='replace_secret']")
 
-    view |> element("#saved-secrets button[phx-click='replace_secret']") |> render_click()
-    assert has_element?(view, "#secret-entry input[value='service.apiKey']")
-    refute has_element?(view, "#settings-secrets", "private-test-value")
-
-    view
-    |> form("#secret-entry form",
-      secret: %{key: "service.apiKey", value: "replacement-test-value"}
-    )
-    |> render_submit()
-
-    assert {:ok, "replacement-test-value"} = Settings.fetch_secret("service.apiKey")
-    assert has_element?(view, "#secret-form-3")
     view |> element("#saved-secrets button[phx-click='delete_secret']") |> render_click()
     assert {:error, :not_found} = Settings.fetch_secret("service.apiKey")
     refute has_element?(view, "#saved-secrets button")
+    assert has_element?(view, "#secrets-empty")
   end
 
   test "saved secrets remain actionable when entering and revisiting the section", %{conn: conn} do
@@ -53,35 +35,19 @@ defmodule WebAppWeb.SecretsLiveTest do
 
     for _ <- 1..2 do
       render_patch(view, "/settings?section=secrets")
-      assert has_element?(view, "#saved-secrets button[phx-click='replace_secret']")
       assert has_element?(view, "#saved-secrets button[phx-click='delete_secret']")
       view |> element("#settings-nav-general") |> render_click()
       assert has_element?(view, "#project-settings-form")
     end
   end
 
-  test "invalid secret submissions never redisplay the submitted value", %{conn: conn} do
-    {:ok, view, _} = live(conn, "/settings?section=secrets")
-
-    view
-    |> form("#secret-entry form", secret: %{key: "not a valid key", value: "do-not-redisplay"})
-    |> render_submit()
-
-    assert has_element?(view, "#secret-form-1 input[type='password'][value='']")
-    refute has_element?(view, "#project-secrets", "do-not-redisplay")
-    refute has_element?(view, "[value='do-not-redisplay']")
-    assert {:error, :not_found} = Settings.fetch_secret("not a valid key")
-  end
-
-  test "missing deployment key disables saving without affecting ordinary configuration", %{
-    conn: conn
-  } do
+  test "missing deployment key does not affect ordinary configuration", %{conn: conn} do
     key = Application.fetch_env!(:web_app, :secrets_key)
     Application.delete_env(:web_app, :secrets_key)
     on_exit(fn -> Application.put_env(:web_app, :secrets_key, key) end)
     {:ok, view, _} = live(conn, "/settings?section=secrets")
     assert has_element?(view, "#secrets-unavailable")
-    assert has_element?(view, "#save-secret[disabled]")
+    refute has_element?(view, "#settings-secrets form")
     view |> element("#settings-nav-general") |> render_click()
     assert has_element?(view, "#project-settings-form")
   end

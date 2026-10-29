@@ -128,7 +128,7 @@ defmodule WebApp.Sessions.Transcript do
 
   def load(%{"source" => "automation", "session_file" => path, "status" => status})
       when is_binary(path) do
-    with :ok <- validate_path(path),
+    with {:ok, path} <- Store.validate_session_file(path, "automation"),
          {:ok, body} <- File.read(path) do
       messages =
         body
@@ -148,26 +148,6 @@ defmodule WebApp.Sessions.Transcript do
     case Jason.decode(line) do
       {:ok, %{"type" => "message", "message" => message}} -> [message]
       _result -> []
-    end
-  end
-
-  defp validate_path(path) do
-    root = Path.join(Application.fetch_env!(:web_app, :automation_storage_path), "sessions")
-
-    with {:ok, canonical_root} <- canonical(root),
-         {:ok, canonical_path} <- canonical(path),
-         true <- String.starts_with?(canonical_path, canonical_root <> "/"),
-         true <- File.regular?(canonical_path) do
-      :ok
-    else
-      _reason -> {:error, :invalid_path}
-    end
-  end
-
-  defp canonical(path) do
-    case System.cmd("readlink", ["-f", "--", path], stderr_to_stdout: true) do
-      {canonical, 0} -> {:ok, String.trim(canonical)}
-      {_error, _status} -> :error
     end
   end
 

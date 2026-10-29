@@ -66,6 +66,20 @@ after(async () => {
 });
 const attributes = { job_name: "review", schedule: "0 9 * * *", user_prompt: "Review work" };
 
+test("sending instructions and explicit destination survive fresh-run prompt storage", async () => {
+  const user_prompt =
+    'Summarize work, then call messageSend with destination {"connection_id":17,"channel_key":"42","thread_key":"99","guild_key":"7"} and the summary as text.';
+  await createTool.execute("schedule", { ...attributes, target: "standalone", user_prompt });
+  assert.deepEqual(JSON.parse(calls.at(-1)!.body), {
+    enabled: true,
+    ...attributes,
+    user_prompt,
+    agent_id: null,
+  });
+  await updateTool.execute("instructions", { id: 7, user_prompt });
+  assert.deepEqual(JSON.parse(calls.at(-1)!.body), { user_prompt });
+});
+
 test("current creation resolves the profile and defaults enabled; explicit false stays false", async () => {
   process.env.PI_BOT_AGENT_ID = "42";
   await createTool.execute("a", { ...attributes, target: "current" });

@@ -5,7 +5,16 @@ defmodule WebApp.Settings do
   alias WebApp.Data.Repo
   alias WebApp.Settings.{Configuration, Encryption, Secret}
 
-  def get, do: Repo.get!(Configuration, 1)
+  def get do
+    case Repo.get(Configuration, 1) do
+      nil ->
+        Repo.insert!(%Configuration{id: 1}, on_conflict: :nothing)
+        Repo.get!(Configuration, 1)
+
+      configuration ->
+        configuration
+    end
+  end
 
   def change(configuration, attributes \\ %{}),
     do: Configuration.changeset(configuration, attributes)

@@ -2,46 +2,51 @@ defmodule WebApp.Sessions.Automation do
   alias WebApp.Sessions.{Agent, Fanout, Registry}
 
   def run(agent_id, name, prompt) do
-    with {:ok, id} <-
-           Registry.create_general(%{agent_id: agent_id, name: name, source: "automation"}) do
+    case run_result(agent_id, name, prompt, "automation:#{Ecto.UUID.generate()}") do
+      {:ok, _result} -> :ok
+      error -> error
+    end
+  end
+
+  def run_result(agent_id, name, prompt, source_key) do
+    with {:ok, turn} <- Registry.automation_turn(agent_id, name, prompt, source_key) do
+      id = turn["session_id"]
       :ok = Fanout.subscribe(id)
-      ref = Process.monitor(Agent.whereis(id))
+      pid = Agent.whereis(id)
+      ref = if pid, do: Process.monitor(pid)
 
       try do
-        result =
-          case Agent.command(id, %{"type" => "prompt", "message" => prompt}) do
-            :ok -> await_result(id, ref)
-            {:ok, _data} -> await_result(id, ref)
-            {:error, reason} -> {:error, reason}
-          end
-
+        result = await_result(id, turn["id"], ref)
         if match?({:error, _}, result), do: Registry.complete_automation(id, :failed)
         result
       after
         Fanout.unsubscribe(id)
-        Process.demonitor(ref, [:flush])
+        if ref, do: Process.demonitor(ref, [:flush])
       end
     end
   catch
     :exit, reason -> {:error, "Bot session disconnected: #{inspect(reason)}"}
   end
 
-  defp await_result(id, ref) do
-    receive do
-      {:agent_update, ^id, _sequence, _update} ->
-        case Agent.snapshot(id).status do
-          :settled ->
-            :ok
+  defp await_result(id, turn_id, ref) do
+    case WebApp.Sessions.turn_status(turn_id) do
+      %{"status" => "completed", "result" => result} ->
+        {:ok, %{turn_id: turn_id, session_id: id, result: result}}
 
-          status when status in [:failed, :stopped, :interrupted] ->
-            {:error, "Bot session #{status}"}
+      %{"status" => status, "error" => error}
+      when status in ["failed", "cancelled", "uncertain"] ->
+        {:error, error || "Bot session #{status}"}
 
-          _status ->
-            await_result(id, ref)
+      _ ->
+        receive do
+          {:agent_update, ^id, _sequence, _update} ->
+            await_result(id, turn_id, ref)
+
+          {:DOWN, ^ref, :process, _pid, reason} ->
+            {:error, "Bot session disconnected: #{inspect(reason)}"}
+        after
+          250 -> await_result(id, turn_id, ref)
         end
-
-      {:DOWN, ^ref, :process, _pid, reason} ->
-        {:error, "Bot session disconnected: #{inspect(reason)}"}
     end
   end
 end

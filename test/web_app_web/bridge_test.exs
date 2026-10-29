@@ -4,19 +4,20 @@ defmodule WebAppWeb.BridgeTest do
   import Phoenix.LiveViewTest
   alias WebApp.Bridge
 
-  test "bridge credentials authorize only automation endpoints and revoke with the execution", %{
+  test "bridge credentials authenticate shared API access and revoke with the execution", %{
     conn: conn
   } do
     token = Bridge.issue(%{id: 42})
 
-    assert %{execution_identity: 42, scopes: ["automations:read", "automations:write"]} =
-             Bridge.scope(token)
+    assert Bridge.scope(token) == %{execution_identity: 42, session_id: nil}
 
     authenticated = put_req_header(conn, "authorization", "Bearer #{token}")
     assert %{"automations" => _} = authenticated |> get("/api/automations") |> json_response(200)
 
-    assert %{"error" => "insufficient_scope"} =
-             authenticated |> post("/api/sessions", %{}) |> json_response(403)
+    assert %{"error" => "session_file is required to register a session"} =
+             authenticated
+             |> post("/api/sessions", %{"invalid" => "request"})
+             |> json_response(422)
 
     assert {:error, {:redirect, %{to: "/login"}}} = live(authenticated, "/settings")
 
@@ -46,9 +47,7 @@ defmodule WebAppWeb.BridgeTest do
       )
 
     assert_receive {:issued, token}
-    assert %{session_id: "conversation", scopes: scopes} = Bridge.scope(token)
-    assert "bot_messages:read" in scopes
-    assert "bot_messages:write" in scopes
+    assert Bridge.scope(token) == %{session_id: "conversation", execution_identity: 42}
     monitor = Process.monitor(owner)
     send(owner, :stop)
     assert_receive {:DOWN, ^monitor, :process, ^owner, :normal}

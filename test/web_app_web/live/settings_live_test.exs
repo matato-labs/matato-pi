@@ -57,6 +57,17 @@ defmodule WebAppWeb.SettingsLiveTest do
     assert %{model: nil, thinking_level: "off"} = Settings.get()
   end
 
+  test "channels navigation opens the private connection manager", %{conn: conn} do
+    {:ok, view, _} = live(conn, "/settings")
+    assert has_element?(view, "#settings-nav-channels[href='/settings/channels']")
+
+    {:ok, channels, _} =
+      view |> element("#settings-nav-channels") |> render_click() |> follow_redirect(conn)
+
+    assert has_element?(channels, "#channel-settings")
+    assert has_element?(channels, "#channel-integrations")
+  end
+
   test "section navigation discards unsaved defaults without a guard", %{conn: conn} do
     {:ok, view, _} = live(conn, "/settings")
 
@@ -72,22 +83,15 @@ defmodule WebAppWeb.SettingsLiveTest do
     assert Settings.get().model == nil
   end
 
-  test "sidebar links open secrets, integrations, and settings", %{conn: conn} do
+  test "sidebar links open secrets and settings without integrations", %{conn: conn} do
     {:ok, view, _} = live(conn, "/settings")
     view |> element("#settings-nav-secrets") |> render_click()
     assert has_element?(view, "#settings-secrets")
     assert has_element?(view, "#settings-nav-secrets[aria-current='page']")
 
-    {:ok, integrations, _} =
-      view |> element("#settings-nav-access") |> render_click() |> follow_redirect(conn)
-
-    assert has_element?(integrations, "#credential-form")
-    assert has_element?(integrations, "#settings-nav-access[aria-current='page']", "Integrations")
-
-    {:ok, settings, _} =
-      integrations |> element("#settings-nav-general") |> render_click() |> follow_redirect(conn)
-
-    assert has_element?(settings, "#project-settings-form")
+    refute has_element?(view, "#settings-nav-access")
+    view |> element("#settings-nav-general") |> render_click()
+    assert has_element?(view, "#project-settings-form")
   end
 
   test "shows invalid model without changing saved defaults", %{conn: conn} do

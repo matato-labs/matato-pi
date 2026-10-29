@@ -27,6 +27,7 @@ defmodule WebAppWeb.AutomationControllerTest do
 
     automation = json_response(conn, 201)["automation"]
     assert %{"monitor" => false} = automation
+    refute Map.has_key?(automation, "notification_binding_id")
     refute Map.has_key?(automation, "__meta__")
     refute Map.has_key?(automation, "inserted_at")
     refute Map.has_key?(automation, "updated_at")
@@ -35,7 +36,7 @@ defmodule WebAppWeb.AutomationControllerTest do
     refute Map.has_key?(automation, "can_launch_sub_agents")
   end
 
-  test "creates, reads, updates, and deletes automations", %{conn: conn} do
+  test "bot and admin tokens share automation CRUD", %{conn: conn} do
     {:ok, bot} = WebApp.Agents.create(%{name: "API bot"})
     on_exit(fn -> WebApp.Data.Repo.delete!(bot) end)
     bot_id = bot.id
@@ -53,7 +54,12 @@ defmodule WebAppWeb.AutomationControllerTest do
       "use_skill" => true
     }
 
-    conn = post(conn, "/api/automations", attributes)
+    token = WebApp.Bridge.issue(bot, "automationApiSession")
+
+    conn =
+      conn
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> post("/api/automations", attributes)
 
     assert %{
              "id" => id,

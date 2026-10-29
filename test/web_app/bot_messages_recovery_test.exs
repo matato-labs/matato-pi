@@ -12,6 +12,13 @@ defmodule WebApp.BotMessagesRecoveryTest do
 
     await_completed(id)
     await_delivery(id, "consumed")
+    settle_runtime(c.source)
+    WebApp.Sessions.TurnScanner.scan()
+    Sessions.command(c.source, %{"type" => "get_state"})
+    Delivery.deliver()
+    WebApp.Sessions.TurnScanner.scan()
+    source = c.source
+    assert_receive {:agent_update, ^source, _, {:event, %{"type" => "agent_settled"}}}
     root_id = Repo.get!(Message, id).parent_id
 
     assert Repo.aggregate(
@@ -44,6 +51,11 @@ defmodule WebApp.BotMessagesRecoveryTest do
       Delivery.deliver()
       assert Repo.get!(Message, message.id).delivery_status == "consumed"
       Delivery.deliver()
+      assert result_prompts(c) == []
+      settle_runtime(c.source)
+      WebApp.Sessions.TurnScanner.scan()
+      source = c.source
+      assert_receive {:agent_update, ^source, _, {:event, %{"type" => "agent_settled"}}}
       assert length(result_prompts(c)) == 1
     after
       :sys.resume(Worker)
@@ -261,5 +273,12 @@ defmodule WebApp.BotMessagesRecoveryTest do
     assert commands(c) == before
     assert {:error, _} = Sessions.peer_context(stopped)
     assert Sessions.get(stopped)["status"] == "stopped"
+  end
+
+  defp settle_runtime(session) do
+    Sessions.unsubscribe_agent(session)
+    Sessions.subscribe_agent(session)
+    Sessions.command(session, %{"type" => "settle"})
+    assert_receive {:agent_update, ^session, _, {:event, %{"type" => "agent_settled"}}}
   end
 end

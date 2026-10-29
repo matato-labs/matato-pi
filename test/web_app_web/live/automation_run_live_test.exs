@@ -13,7 +13,10 @@ defmodule WebAppWeb.AutomationRunLiveTest do
     job_name = "daily-review-#{System.unique_integer([:positive])}"
 
     session_dir =
-      Path.join(Application.fetch_env!(:web_app, :automation_storage_path), "sessions")
+      Path.join(
+        Application.fetch_env!(:web_app, :automation_storage_path),
+        "sessions/automations"
+      )
 
     File.mkdir_p!(session_dir)
     session_file = Path.join(session_dir, "#{id}.jsonl")
@@ -123,6 +126,28 @@ defmodule WebAppWeb.AutomationRunLiveTest do
     refute has_element?(view, "#composer-form")
     refute has_element?(view, "#model-select")
     refute has_element?(view, "#stop-button")
+  end
+
+  test "renders a linked run transcript from the configured agent session directory", %{
+    conn: conn,
+    id: id
+  } do
+    previous = Application.fetch_env!(:web_app, :session_dir)
+    root = Path.join(System.tmp_dir!(), "linkedTranscript#{System.unique_integer([:positive])}")
+    File.mkdir_p!(root)
+    Application.put_env(:web_app, :session_dir, root)
+
+    on_exit(fn ->
+      Application.put_env(:web_app, :session_dir, previous)
+      File.rm_rf!(root)
+    end)
+
+    file = Path.join(root, "#{id}.jsonl")
+    File.cp!(Store.get(id)["session_file"], file)
+    {:ok, _} = Store.update(id, %{session_file: file})
+    {:ok, view, _html} = live(conn, "/automation-runs/#{id}")
+    assert has_element?(view, "#transcript")
+    assert has_element?(view, "#messages", "Review complete")
   end
 
   test "offers retry only for failed runs", %{conn: conn, id: id, automation: automation} do

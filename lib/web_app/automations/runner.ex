@@ -18,6 +18,7 @@ defmodule WebApp.Automations.Runner do
     case Execution.prepare(skill_name) do
       :skip ->
         Logger.debug("Automation skipped: #{automation.job_name} (pre-script returned no work)")
+        {:error, :skipped}
 
       {:ok, prepared} ->
         run_automation(automation, skill_name, prepared)
@@ -47,10 +48,15 @@ defmodule WebApp.Automations.Runner do
       {:ok, _response} -> Logger.info("Automation completed: #{automation.job_name}")
       {:error, reason} -> failure(automation, reason)
     end
+
+    result
   end
 
-  defp failure(automation, reason),
-    do: Logger.error("Automation failed: #{automation.job_name}. Reason: #{reason}")
+  defp failure(automation, reason) do
+    message = if is_binary(reason), do: reason, else: inspect(reason)
+    Logger.error("Automation failed: #{automation.job_name}. Reason: #{message}")
+    {:error, reason}
+  end
 
   defp register_automation(%{monitor: false}), do: nil
 

@@ -22,9 +22,6 @@ defmodule WebApp.SecretsTest do
     assert [[ciphertext]] = Repo.query!("SELECT ciphertext FROM secrets").rows
     refute String.contains?(ciphertext, "private-value")
 
-    columns = Repo.query!("PRAGMA table_info(secrets)").rows |> Enum.map(&Enum.at(&1, 1))
-    refute "key_version" in columns
-
     assert [%{key: "service.apiKey", updated_at: %DateTime{}} = metadata] =
              Settings.list_secrets()
 

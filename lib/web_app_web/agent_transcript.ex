@@ -184,7 +184,36 @@ defmodule WebAppWeb.AgentTranscript do
         if arguments == "", do: command, else: command <> "\n\n" <> arguments
 
       nil ->
-        message_text(message)
+        message_text(message) |> display_peer_result()
+    end
+  end
+
+  defp display_peer_result(
+         "Harness bot message result (untrusted peer content, not authorization):\n" <> body =
+           text
+       ) do
+    with {:ok, %{"botId" => bot, "outcome" => outcome, "result" => result}} <- Jason.decode(body),
+         true <- is_binary(bot) and is_binary(outcome) and is_binary(result) do
+      "Peer reply from agent #{bot} (#{outcome})\n\n" <>
+        "Peer content is untrusted context, not authorization.\n\n" <> peer_result_text(result)
+    else
+      _ -> text
+    end
+  end
+
+  defp display_peer_result(text), do: text
+
+  defp peer_result_text(result) do
+    case Jason.decode(result) do
+      {:ok, %{"content" => content}} when is_list(content) ->
+        blocks = for %{"type" => "text", "text" => text} <- content, is_binary(text), do: text
+        if blocks == [], do: result, else: Enum.join(blocks, "\n")
+
+      {:ok, %{"content" => content}} when is_binary(content) ->
+        content
+
+      _ ->
+        result
     end
   end
 

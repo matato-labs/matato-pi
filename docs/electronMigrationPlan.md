@@ -53,6 +53,12 @@ tests/                     # Contract, recovery, integration and UI tests
 - Channel ingress enters domain use cases; outbound channel/Pi/storage adapters implement domain interfaces. Preserve current channel workflows while keeping transport code separate from business rules.
 - Use **dependency-cruiser** as the ArchUnit-style architecture check: fail CI on forbidden layer imports, adapter-to-entry-point dependencies, UI-to-backend imports, circular dependencies and cross-domain access to private modules; only bootstrap may wire layers directly.
 
+## UI/UX parity — no redesign
+- Preserve the current Phoenix UI/UX in both desktop and web: same screens, layout, navigation, labels, styling, responsive behavior and user workflows, except the explicitly excluded authentication screens.
+- Keep interactions working the same: keyboard/focus behavior, composer shortcuts, drafts, scrolling, streaming updates, dialogs, confirmations, validation, loading/error/empty states and disabled controls.
+- Use existing HEEx templates, components, CSS and JavaScript as the reference when porting to React; do not simplify, rearrange or add interaction steps.
+- Capture baseline screenshots and interaction scenarios before migration; require visual comparisons and Playwright behavior checks at matching viewport sizes for browser and Electron before cutover.
+
 ## Features to preserve from Elixir
 - **Agents:** list/create/edit/archive, names, avatars, instructions, model/thinking overrides, archival restrictions and retained history.
 - **Sessions:** general/agent conversations, external registration, canonical identity/deduplication, names, pins, archives, search, pagination, ordering, open/resume/stop/delete and safe transcript-path/branch handling.

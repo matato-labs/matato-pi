@@ -40,6 +40,7 @@ before(async () => {
   bridgeUrl = `http://127.0.0.1:${address.port}`;
   process.env.PORT = String(address.port);
   process.env.PI_BOT_BRIDGE_TOKEN = token;
+  process.env.PI_BOT_AGENT_ID = "42";
   globalThis.fetch = (input, init) => {
     fetchAttempts++;
     assert(input instanceof URL);
@@ -66,67 +67,53 @@ after(async () => {
 });
 const attributes = { job_name: "review", schedule: "0 9 * * *", user_prompt: "Review work" };
 
-test("sending instructions and explicit destination survive fresh-run prompt storage", async () => {
+test("sending instructions and explicit destination survive automation prompt storage", async () => {
   const user_prompt =
     'Summarize work, then call messageSend with destination {"connection_id":17,"channel_key":"42","thread_key":"99","guild_key":"7"} and the summary as text.';
-  await createTool.execute("schedule", { ...attributes, target: "standalone", user_prompt });
+  await createTool.execute("schedule", { ...attributes, user_prompt });
   assert.deepEqual(JSON.parse(calls.at(-1)!.body), {
     enabled: true,
     ...attributes,
     user_prompt,
-    agent_id: null,
+    agent_id: 42,
   });
   await updateTool.execute("instructions", { id: 7, user_prompt });
   assert.deepEqual(JSON.parse(calls.at(-1)!.body), { user_prompt });
 });
 
-test("current creation resolves the profile and defaults enabled; explicit false stays false", async () => {
+test("creation resolves the current agent and defaults enabled; explicit false stays false", async () => {
   process.env.PI_BOT_AGENT_ID = "42";
-  await createTool.execute("a", { ...attributes, target: "current" });
+  await createTool.execute("a", attributes);
   assert.deepEqual(calls.at(-1), {
     method: "POST",
     path: "/api/automations",
     body: JSON.stringify({ enabled: true, ...attributes, agent_id: 42 }),
   });
-  await createTool.execute("b", { ...attributes, target: "current", enabled: false });
+  await createTool.execute("b", { ...attributes, enabled: false });
   assert.equal(JSON.parse(calls.at(-1)!.body).enabled, false);
 });
 
-test("standalone creation never inherits profile association", async () => {
-  process.env.PI_BOT_AGENT_ID = "42";
-  await createTool.execute("a", { ...attributes, target: "standalone" });
-  assert.equal(JSON.parse(calls.at(-1)!.body).agent_id, null);
-});
-
-test("unavailable or invalid current profile fails without sending a mutation", async () => {
-  for (const id of [undefined, "", "0", "-2", "12oops", "9007199254740992"]) {
+test("unavailable or invalid current agent fails without sending a mutation", async () => {
+  for (const id of [undefined, "", " ", "0", "-2", "01", "1.5", "12oops", "9007199254740992"]) {
     if (id === undefined) delete process.env.PI_BOT_AGENT_ID;
     else process.env.PI_BOT_AGENT_ID = id;
-    const count = calls.length;
-    await assert.rejects(
-      createTool.execute("a", { ...attributes, target: "current" }),
-      /No current profile ID/,
-    );
-    await assert.rejects(
-      updateTool.execute("b", { id: 7, target: "current" }),
-      /No current profile ID/,
-    );
-    assert.equal(calls.length, count);
+    const count = fetchAttempts;
+    await assert.rejects(createTool.execute("a", attributes), /valid PI_BOT_AGENT_ID is required/);
+    assert.equal(fetchAttempts, count);
   }
 });
 
-test("partial update preserves all omitted fields and allows explicit detachment", async () => {
+test("partial update preserves association regardless of current agent context", async () => {
+  delete process.env.PI_BOT_AGENT_ID;
   await updateTool.execute("a", { id: 7, user_prompt: "New work" });
   assert.deepEqual(calls.at(-1), {
     method: "PATCH",
     path: "/api/automations/7",
     body: '{"user_prompt":"New work"}',
   });
-  await updateTool.execute("b", { id: 7, target: "standalone", enabled: false, model: null });
-  assert.deepEqual(JSON.parse(calls.at(-1)!.body), { enabled: false, model: null, agent_id: null });
   process.env.PI_BOT_AGENT_ID = "43";
-  await updateTool.execute("c", { id: 7, target: "current" });
-  assert.deepEqual(JSON.parse(calls.at(-1)!.body), { agent_id: 43 });
+  await updateTool.execute("b", { id: 7, enabled: false, can_overlap: true });
+  assert.deepEqual(JSON.parse(calls.at(-1)!.body), { enabled: false, can_overlap: true });
 });
 
 test("read and delete use existing API paths; delete handles empty 204", async () => {
@@ -162,10 +149,7 @@ test("missing bridge credentials never send a request", async () => {
       if (value === undefined) delete process.env.PI_BOT_BRIDGE_TOKEN;
       else process.env.PI_BOT_BRIDGE_TOKEN = value;
       await assert.rejects(listTool.execute("a", {}), /PI_BOT_BRIDGE_TOKEN is required/);
-      await assert.rejects(
-        createTool.execute("b", { ...attributes, target: "standalone" }),
-        /PI_BOT_BRIDGE_TOKEN is required/,
-      );
+      await assert.rejects(createTool.execute("b", attributes), /PI_BOT_BRIDGE_TOKEN is required/);
     }
   } finally {
     process.env.PI_BOT_BRIDGE_TOKEN = token;
@@ -246,11 +230,32 @@ test("cancellation reports a clear failure", async () => {
   await assert.rejects(listTool.execute("b", {}, AbortSignal.abort()), /not retried/);
 });
 
-test("TypeBox input schemas require explicit creation targeting and positive IDs", () => {
-  assert.equal(Value.Check(createTool.parameters, attributes), false);
-  assert.equal(Value.Check(createTool.parameters, { ...attributes, target: "current" }), true);
+test("TypeBox schemas accept only job fields and positive IDs, without targeting or overrides", () => {
+  assert.equal(Value.Check(createTool.parameters, attributes), true);
+  assert.equal(
+    Value.Check(createTool.parameters, { ...attributes, enabled: false, can_overlap: true }),
+    true,
+  );
+  for (const field of ["job_name", "schedule", "user_prompt"]) {
+    const missing = { ...attributes };
+    Reflect.deleteProperty(missing, field);
+    assert.equal(Value.Check(createTool.parameters, missing), false);
+  }
   assert.equal(Value.Check(updateTool.parameters, { id: 0 }), false);
-  assert.equal(Value.Check(updateTool.parameters, { id: 7, thinking_level: "wrong" }), false);
   assert.equal(Value.Check(updateTool.parameters, { id: 7 }), true);
-  assert.equal(Value.Check(updateTool.parameters, { id: 7, agent_id: 99 }), false);
+  for (const removed of [
+    { target: "current" },
+    { target: "standalone" },
+    { agent_id: 99 },
+    { model: "model" },
+    { thinking_level: "high" },
+    { use_skill: true },
+    { pre_script: "pre.ts" },
+    { post_script: "post.ts" },
+    { monitor: true },
+    { session_id: "creator-session" },
+  ]) {
+    assert.equal(Value.Check(createTool.parameters, { ...attributes, ...removed }), false);
+    assert.equal(Value.Check(updateTool.parameters, { id: 7, ...removed }), false);
+  }
 });

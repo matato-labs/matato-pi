@@ -15,8 +15,6 @@ defmodule WebAppWeb.AuthTest do
           "/agents",
           "/agents/new",
           "/sessions/private",
-          "/automations/private",
-          "/automation-runs/private",
           "/dashboard"
         ] do
       assert build_conn() |> get(path) |> redirected_to() == "/login"

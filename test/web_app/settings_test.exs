@@ -1,7 +1,7 @@
 defmodule WebApp.SettingsTest do
   use ExUnit.Case, async: false
 
-  alias WebApp.{Agents, Automations, Execution, Sessions, Settings}
+  alias WebApp.{Agents, Sessions, Settings}
   alias WebApp.Data.Repo
 
   setup do
@@ -50,7 +50,7 @@ defmodule WebApp.SettingsTest do
              %{model: "default-model", thinking_level: "high"}
   end
 
-  test "new bot sessions, general sessions, and free automations use project defaults" do
+  test "new bot sessions and general sessions use project defaults" do
     registry = WebApp.Sessions.Registry
     previous_times = :sys.get_state(registry).creation_times
     :sys.replace_state(registry, &%{&1 | creation_times: []})
@@ -80,43 +80,23 @@ defmodule WebApp.SettingsTest do
     before_ids = MapSet.new(Sessions.list(), & &1["id"])
     {:ok, bot} = Agents.create(%{name: "Defaults bot"})
 
-    {:ok, automation} =
-      Automations.create(%{
-        job_name: "defaults-job",
-        schedule: "0 0 1 1 *",
-        user_prompt: "Review"
-      })
-
     on_exit(fn ->
       Sessions.list()
       |> Enum.reject(&MapSet.member?(before_ids, &1["id"]))
       |> Enum.each(&Sessions.delete(&1["id"]))
 
-      Automations.delete(automation.id)
       Repo.delete!(bot)
       System.put_env("PATH", old_path)
       File.rm_rf!(root)
     end)
 
     assert is_nil(bot.thinking_level)
-    assert is_nil(automation.model)
-    assert is_nil(automation.thinking_level)
     Settings.update(%{model: "global-model", thinking_level: "high"})
 
     assert {:ok, _id} = Sessions.create_general()
     assert_defaults(args_path, "global-model")
     assert {:ok, _id} = Sessions.create_general(%{agent_id: bot.id})
     assert_defaults(args_path, "global-model")
-    assert {:ok, _response} = Execution.run(%{name: "defaults-job", prompt: "Review"}, {nil, nil})
-    assert_defaults(args_path, "global-model")
-
-    assert {:ok, _response} =
-             Execution.run(
-               %{name: "defaults-job", prompt: "Review", model: "provider/automation-model"},
-               {nil, nil}
-             )
-
-    assert_defaults(args_path, "provider/automation-model")
     assert Settings.get().model == "global-model"
 
     Settings.update(%{model: "updated-model"})

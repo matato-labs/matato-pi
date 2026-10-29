@@ -161,6 +161,8 @@ defmodule WebApp.Sessions.TurnsTest do
 
   test "automation result reentry reuses a durable turn and full result", %{root: root} do
     {:ok, bot} = Agents.create(%{name: "Durable automation"})
+    session = Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
+    assert {:ok, _} = Sessions.create_automation_session(session, bot.id, "Result job")
 
     on_exit(fn ->
       for session <- Sessions.list_for_agent(bot.id), do: Sessions.delete(session["id"])
@@ -171,7 +173,7 @@ defmodule WebApp.Sessions.TurnsTest do
       Task.async(fn ->
         Sessions.run_automation_result(
           bot.id,
-          "Result job",
+          session,
           "automation_result",
           "automation-result"
         )
@@ -182,7 +184,7 @@ defmodule WebApp.Sessions.TurnsTest do
     assert {:ok, turn} =
              Registry.automation_turn(
                bot.id,
-               "Result job",
+               session,
                "automation_result",
                "automation-result"
              )
@@ -197,7 +199,7 @@ defmodule WebApp.Sessions.TurnsTest do
     assert {:ok, ^result} =
              Sessions.run_automation_result(
                bot.id,
-               "Result job",
+               session,
                "automation_result",
                "automation-result"
              )
@@ -205,7 +207,7 @@ defmodule WebApp.Sessions.TurnsTest do
     assert {:error, _} =
              Sessions.run_automation_result(
                bot.id,
-               "Result job",
+               session,
                "different",
                "automation-result"
              )
@@ -213,13 +215,13 @@ defmodule WebApp.Sessions.TurnsTest do
     assert {:error, _} =
              Sessions.run_automation_result(
                nil,
-               "Result job",
+               session,
                "automation_result",
                "automation-result"
              )
 
     assert {:error, _} =
-             Sessions.run_automation_result(bot.id, "Invalid", "", "invalid-automation")
+             Sessions.run_automation_result(bot.id, session, "", "invalid-automation")
 
     assert Sessions.turn_by_source("invalid-automation") == nil
     assert Sessions.turn_by_source("automation-result")["source_kind"] == "automation"
@@ -232,14 +234,52 @@ defmodule WebApp.Sessions.TurnsTest do
            ) == 1
   end
 
+  test "automation admission requires existing automation metadata owned by the agent", %{
+    session: general
+  } do
+    {:ok, bot} = Agents.create(%{name: "Automation admission owner"})
+    {:ok, other} = Agents.create(%{name: "Automation admission other"})
+    session = Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
+    assert {:ok, _} = Sessions.create_automation_session(session, bot.id, "Owned job")
+    assert {:ok, _} = Store.update(general, %{agent_id: bot.id})
+
+    on_exit(fn ->
+      Sessions.delete(session)
+      Sessions.delete(general)
+      Repo.delete!(other)
+      Repo.delete!(bot)
+    end)
+
+    for {owner, id, key} <- [
+          {bot.id, Ecto.UUID.generate(), "missing-automation"},
+          {bot.id, general, "general-automation"},
+          {nil, session, "unowned-automation"},
+          {other.id, session, "wrong-owner-automation"}
+        ] do
+      assert {:error, _} = Registry.automation_turn(owner, id, "work", key)
+      assert Sessions.turn_by_source(key) == nil
+    end
+
+    assert Sessions.get(session)["status"] == "idle"
+    assert Sessions.get(session)["session_file"] == nil
+    assert Agent.whereis(session) == nil
+  end
+
   test "failed automation sources return their durable failure without another execution", %{
     root: root
   } do
-    assert {:ok, turn} =
-             Registry.automation_turn(nil, "Deferred job", "work", "automation-deferred")
+    {:ok, bot} = Agents.create(%{name: "Deferred automation"})
+    session = Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
+    assert {:ok, _} = Sessions.create_automation_session(session, bot.id, "Deferred job")
 
-    session = turn["session_id"]
-    on_exit(fn -> Sessions.delete(session) end)
+    on_exit(fn ->
+      Sessions.delete(session)
+      Repo.delete!(bot)
+    end)
+
+    assert {:ok, turn} =
+             Registry.automation_turn(bot.id, session, "work", "automation-deferred")
+
     Sessions.subscribe_agent(session)
     TurnScanner.scan()
     assert_receive {:agent_update, ^session, _, {:event, %{"type" => "agent_start"}}}
@@ -247,7 +287,7 @@ defmodule WebApp.Sessions.TurnsTest do
     assert_receive {:agent_update, ^session, _, {:event, %{"type" => "agent_settled"}}}
 
     assert {:error, "deferred"} =
-             Sessions.run_automation_result(nil, "Deferred job", "work", "automation-deferred")
+             Sessions.run_automation_result(bot.id, session, "work", "automation-deferred")
 
     assert Sessions.turn_by_source("automation-deferred")["id"] == turn["id"]
     assert Sessions.turn_status(turn["id"])["result"]["stopReason"] == "deferred"
@@ -257,6 +297,40 @@ defmodule WebApp.Sessions.TurnsTest do
              |> File.read!()
              |> String.split("\n", trim: true)
            ) == 1
+  end
+
+  test "deleting a queued automation session releases its waiting runner" do
+    {:ok, bot} = Agents.create(%{name: "Deleted queued automation"})
+    session = Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
+    {:ok, _} = Sessions.create_automation_session(session, bot.id, "Deleted automation")
+
+    on_exit(fn ->
+      Sessions.delete(session)
+      Repo.delete!(bot)
+    end)
+
+    parent = self()
+    supervisor = start_supervised!(Task.Supervisor)
+
+    :erlang.trace_pattern(
+      {WebApp.Sessions.Fanout, :subscribe, 1},
+      [{:_, [], [{:return_trace}]}],
+      []
+    )
+
+    on_exit(fn -> :erlang.trace_pattern({WebApp.Sessions.Fanout, :subscribe, 1}, false, []) end)
+
+    task =
+      Task.Supervisor.async_nolink(supervisor, fn ->
+        :erlang.trace(self(), true, [:call, {:tracer, parent}])
+        Sessions.run_automation_result(bot.id, session, "work", "deleted-automation")
+      end)
+
+    pid = task.pid
+    assert_receive {:trace, ^pid, :return_from, {WebApp.Sessions.Fanout, :subscribe, 1}, :ok}
+    assert Sessions.turn_by_source("deleted-automation")["status"] == "queued"
+    assert :ok = Sessions.delete(session)
+    assert {:error, "Automation turn was deleted"} = Task.await(task)
   end
 
   test "claim reserves the SQLite writer before reading admission state", %{session: session} do

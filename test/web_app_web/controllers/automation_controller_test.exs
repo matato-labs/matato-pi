@@ -12,10 +12,31 @@ defmodule WebAppWeb.AutomationControllerTest do
     :ok = clear_automations()
   end
 
-  test "defaults monitoring to disabled", %{conn: conn} do
+  test "requires an agent and exposes only prompt-based automation fields", %{conn: conn} do
+    assert %{"errors" => %{"agent_id" => [_]}} =
+             conn
+             |> post("/api/automations", %{
+               "job_name" => "unowned",
+               "schedule" => "0 9 * * *",
+               "user_prompt" => "Review"
+             })
+             |> json_response(422)
+
+    {:ok, agent} = WebApp.Agents.create(%{name: "Required automation agent"})
+
+    on_exit(fn ->
+      clear_automations()
+
+      for session <- WebApp.Sessions.list_for_agent(agent.id),
+          do: WebApp.Sessions.delete(session["id"])
+
+      WebApp.Data.Repo.delete!(agent)
+    end)
+
     conn =
       post(conn, "/api/automations", %{
         "job_name" => "unmonitored",
+        "agent_id" => agent.id,
         "enabled" => true,
         "schedule" => "0 9 * * *",
         "user_prompt" => "Review open work.",
@@ -26,7 +47,11 @@ defmodule WebAppWeb.AutomationControllerTest do
       })
 
     automation = json_response(conn, 201)["automation"]
-    assert %{"monitor" => false} = automation
+    assert is_binary(automation["session_id"])
+
+    for field <- ~w(monitor use_skill model thinking_level),
+        do: refute(Map.has_key?(automation, field))
+
     refute Map.has_key?(automation, "notification_binding_id")
     refute Map.has_key?(automation, "__meta__")
     refute Map.has_key?(automation, "inserted_at")
@@ -38,7 +63,16 @@ defmodule WebAppWeb.AutomationControllerTest do
 
   test "bot and admin tokens share automation CRUD", %{conn: conn} do
     {:ok, bot} = WebApp.Agents.create(%{name: "API bot"})
-    on_exit(fn -> WebApp.Data.Repo.delete!(bot) end)
+
+    on_exit(fn ->
+      clear_automations()
+
+      for session <- WebApp.Sessions.list_for_agent(bot.id),
+          do: WebApp.Sessions.delete(session["id"])
+
+      WebApp.Data.Repo.delete!(bot)
+    end)
+
     bot_id = bot.id
 
     attributes = %{
@@ -66,7 +100,7 @@ defmodule WebAppWeb.AutomationControllerTest do
              "agent_id" => ^bot_id,
              "job_name" => "daily-review",
              "can_overlap" => true,
-             "monitor" => true
+             "session_id" => session_id
            } = json_response(conn, 201)["automation"]
 
     conn = get(WebApp.AccountsFixtures.api_conn(build_conn()), "/api/automations")
@@ -81,14 +115,14 @@ defmodule WebAppWeb.AutomationControllerTest do
         "agent_id" => -1
       })
 
-    assert %{"errors" => %{"agent_id" => [_error]}} = json_response(invalid, 422)
+    assert %{"errors" => %{"agent_id" => [_ | _]}} = json_response(invalid, 422)
 
     detached =
       put(WebApp.AccountsFixtures.api_conn(build_conn()), "/api/automations/#{id}", %{
         "agent_id" => nil
       })
 
-    assert %{"automation" => %{"agent_id" => nil}} = json_response(detached, 200)
+    assert %{"errors" => %{"agent_id" => [_ | _]}} = json_response(detached, 422)
 
     conn =
       put(WebApp.AccountsFixtures.api_conn(build_conn()), "/api/automations/#{id}", %{
@@ -96,7 +130,8 @@ defmodule WebAppWeb.AutomationControllerTest do
         | "enabled" => false
       })
 
-    assert %{"enabled" => false} = json_response(conn, 200)["automation"]
+    assert %{"enabled" => false, "session_id" => ^session_id} =
+             json_response(conn, 200)["automation"]
 
     conn = delete(WebApp.AccountsFixtures.api_conn(build_conn()), "/api/automations/#{id}")
     assert response(conn, 204)

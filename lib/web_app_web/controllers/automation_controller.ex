@@ -66,10 +66,7 @@ defmodule WebAppWeb.AutomationController do
       :schedule,
       :user_prompt,
       :can_overlap,
-      :model,
-      :thinking_level,
-      :monitor,
-      :use_skill
+      :session_id
     ])
   end
 

@@ -9,10 +9,7 @@ defmodule WebApp.Automations.Record do
     field(:schedule, :string)
     field(:user_prompt, :string)
     field(:can_overlap, :boolean, default: false)
-    field(:model, :string)
-    field(:thinking_level, :string)
-    field(:monitor, :boolean, default: false)
-    field(:use_skill, :boolean, default: false)
+    field(:session_id, :string)
     timestamps(type: :utc_datetime)
   end
 
@@ -24,22 +21,17 @@ defmodule WebApp.Automations.Record do
       :enabled,
       :schedule,
       :user_prompt,
-      :can_overlap,
-      :model,
-      :thinking_level,
-      :monitor,
-      :use_skill
+      :can_overlap
     ])
     |> validate_required([
+      :agent_id,
+      :session_id,
       :job_name,
       :enabled,
       :schedule,
       :user_prompt,
-      :can_overlap,
-      :monitor,
-      :use_skill
+      :can_overlap
     ])
-    |> validate_inclusion(:thinking_level, ~w(off minimal low medium high xhigh max))
     |> validate_schedule()
     |> validate_agent()
     |> unique_constraint(:job_name)

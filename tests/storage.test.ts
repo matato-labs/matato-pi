@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { migrateDatabase } from '../scripts/migrateDatabase.js';
-import { openDatabase, schemaSql, sqlTimestamp } from '../src/storage/database.js';
+import { openDatabase, sqlTimestamp } from '../src/storage/database.js';
 import { storageFixture, temporaryDirectory } from './storageFixtures.js';
 
 const normalize = (sql: string) => sql.replaceAll('"', '').replace(/\s+/g, '').toLowerCase();
@@ -24,6 +24,7 @@ test('fresh database matches the application schema, indexes and constraints', (
       .all(),
   ).toEqual(
     [
+      '__drizzle_migrations',
       'agents',
       'automations',
       'bot_messages',
@@ -67,27 +68,38 @@ test('migrate creates a database in the configured directory and preserves data 
   }
 });
 
-test('unrecognized databases are rejected without modifying data', () => {
-  const path = join(temporaryDirectory(), 'unrecognized.sqlite3');
+test('databases without migration history fail without replacing data or partially applying the migration', () => {
+  const path = join(temporaryDirectory(), 'legacy.sqlite3');
   const original = new Database(path);
-  original.exec("CREATE TABLE notes (body TEXT); INSERT INTO notes VALUES ('keep')");
+  original.exec("CREATE TABLE configuration (value TEXT); INSERT INTO configuration VALUES ('keep')");
   original.close();
-  expect(() => openDatabase(path)).toThrow(/Unsupported database tables/);
+  expect(() => openDatabase(path)).toThrow(/configuration/);
   const unchanged = new Database(path);
   try {
-    expect(unchanged.prepare('SELECT * FROM notes').all()).toEqual([{ body: 'keep' }]);
+    expect(unchanged.prepare('SELECT * FROM configuration').all()).toEqual([{ value: 'keep' }]);
+    expect(unchanged.prepare('SELECT * FROM __drizzle_migrations').all()).toEqual([]);
+    expect(unchanged.prepare("SELECT name FROM sqlite_master WHERE name = 'agents'").all()).toEqual([]);
   } finally {
     unchanged.close();
   }
 });
 
-test('fails closed on schema drift and never replaces existing tables', () => {
-  const path = join(temporaryDirectory(), 'drift.sqlite3');
-  const altered = new Database(path);
-  altered.exec(schemaSql);
-  altered.exec('DROP INDEX session_turns_admitted');
-  altered.close();
-  expect(() => openDatabase(path)).toThrow(/indexes: session_turns/);
+test('startup records the initial migration once and does not synchronize schema drift', () => {
+  const path = join(temporaryDirectory(), 'migrated.sqlite3');
+  const app = openDatabase(path);
+  const history = app.sqlite.prepare('SELECT * FROM __drizzle_migrations').all();
+  expect(history).toHaveLength(1);
+  app.sqlite.exec('DROP INDEX session_turns_admitted');
+  app.close();
+  const reopened = openDatabase(path);
+  try {
+    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toEqual(history);
+    expect(
+      reopened.sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'session_turns_admitted'").all(),
+    ).toEqual([]);
+  } finally {
+    reopened.close();
+  }
 });
 
 test('stored timestamps use ISO UTC with millisecond precision', () => {

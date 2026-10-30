@@ -1,35 +1,23 @@
 import Database from 'better-sqlite3';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { openDatabase, schemaSql } from '../src/storage/database.js';
+import { openDatabase } from '../src/storage/database.js';
 
-test('the former multi-session schema is rejected without changing its schema, records or file', () => {
+test('the former multi-session schema is rejected without changing its session records', () => {
   const directory = mkdtempSync(join(tmpdir(), 'oldSessions'));
   const path = join(directory, 'database.sqlite');
   const legacy = new Database(path);
   legacy.exec(
-    schemaSql
-      .replace(
-        'agent_id INTEGER NOT NULL CONSTRAINT remote_sessions_agent_id_fkey',
-        'agent_id INTEGER CONSTRAINT remote_sessions_agent_id_fkey',
-      )
-      .replace('CREATE UNIQUE INDEX remote_sessions_agent_id_index ON remote_sessions(agent_id);', '')
-      .replace('CREATE INDEX automations_session_id_index', 'CREATE UNIQUE INDEX automations_session_id_index')
-      .replace(
-        'CREATE INDEX channel_bindings_session_id_index',
-        'CREATE UNIQUE INDEX channel_bindings_session_id_index',
-      ),
+    'CREATE TABLE remote_sessions (id TEXT PRIMARY KEY, name TEXT, agent_id INTEGER, source TEXT, status TEXT, inserted_at TEXT, updated_at TEXT)',
   );
   legacy.exec(
     "INSERT INTO remote_sessions(id,name,source,status,inserted_at,updated_at) VALUES('legacyBotless','Legacy','general','idle','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')",
   );
   legacy.close();
   try {
-    const bytes = readFileSync(path);
-    expect(() => openDatabase(path)).toThrow('Unsupported database schema: remote_sessions');
-    expect(readFileSync(path)).toEqual(bytes);
+    expect(() => openDatabase(path)).toThrow(/remote_sessions/);
     const unchanged = new Database(path, { readonly: true });
     try {
       expect(unchanged.prepare('SELECT id,agent_id FROM remote_sessions').all()).toEqual([

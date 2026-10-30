@@ -134,7 +134,7 @@ function ArchiveAgent({ profile, reload }: { profile: Agent; reload: () => void 
   if (profile.archived_at) return null;
   if (!confirm)
     return (
-      <button id="archive-agent" className="button ghost" type="button" onClick={() => setConfirm(true)}>
+      <button id="archive-agent" className="button outline" type="button" onClick={() => setConfirm(true)}>
         <Archive size={16} /> Archive
       </button>
     );
@@ -247,8 +247,8 @@ function AgentForm({
           <Link className="button ghost" to={profile ? `/?agent=${profile.id}` : '/'}>
             Cancel
           </Link>
+          {profile && <ArchiveAgent profile={profile} reload={reload} />}
         </div>
-        {profile && <ArchiveAgent profile={profile} reload={reload} />}
       </form>
     </section>
   );

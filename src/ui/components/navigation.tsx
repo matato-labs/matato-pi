@@ -1,14 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Archive,
   Check,
+  ChevronDown,
   MessageSquare,
   MoreHorizontal,
-  Pencil,
   Pin,
   Plus,
   Settings,
-  Terminal,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
@@ -79,63 +79,135 @@ export function AgentRail({ state }: { state: WorkspaceState }) {
     </nav>
   );
 }
-function SessionActions({ session, refresh }: { session: SessionRecord; refresh: () => void }) {
-  const action = useAction();
-  const mutate = (field: 'pinned_at' | 'archived_at') =>
-    void action.run(async () => {
-      await api.updateSession(session.id, { [field]: session[field] ? null : new Date().toISOString() });
-      refresh();
-    });
+function RowActions({ label, children }: { label: string; children: (close: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menu.current?.contains(event.target)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape, true);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape, true);
+    };
+  }, [open]);
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
   return (
-    <details className="sessionMenu">
-      <summary aria-label={`Actions for ${session.name || 'conversation'}`}>
+    <div
+      className="sessionMenu"
+      ref={menu}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
+      <button
+        ref={trigger}
+        type="button"
+        className="iconButton"
+        aria-label={`Actions for ${label}`}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         <MoreHorizontal size={16} />
-      </summary>
-      <div>
-        <button type="button" className="textButton" disabled={action.pending} onClick={() => mutate('pinned_at')}>
-          <Pin size={13} />
-          {session.pinned_at ? 'Unpin' : 'Pin'}
-        </button>
-        <button type="button" className="textButton" disabled={action.pending} onClick={() => mutate('archived_at')}>
-          <Archive size={13} />
-          {session.archived_at ? 'Unarchive' : 'Archive'}
-        </button>
-        <Feedback error={action.error} />
-      </div>
-    </details>
+      </button>
+      {open && <div className="sessionMenuOptions">{children(close)}</div>}
+    </div>
   );
 }
-function DeleteSession({ session, state }: { session: SessionRecord; state: WorkspaceState }) {
+function SessionActions({ session, state }: { session: SessionRecord; state: WorkspaceState }) {
+  const action = useAction();
+  const mutate = (field: 'pinned_at' | 'archived_at', close: () => void) =>
+    void action.run(async () => {
+      await api.updateSession(session.id, { [field]: session[field] ? null : new Date().toISOString() });
+      close();
+      state.refresh();
+    });
+  return (
+    <RowActions label={session.name || 'conversation'}>
+      {(close) => (
+        <>
+          <button
+            type="button"
+            className="textButton"
+            disabled={action.pending}
+            onClick={() => mutate('pinned_at', close)}
+          >
+            <Pin size={13} />
+            {session.pinned_at ? 'Unpin' : 'Pin'}
+          </button>
+          <button
+            type="button"
+            className="textButton"
+            disabled={action.pending}
+            onClick={() => mutate('archived_at', close)}
+          >
+            <Archive size={13} />
+            {session.archived_at ? 'Unarchive' : 'Archive'}
+          </button>
+          <InlineDelete
+            id={`session-${session.id}`}
+            label={session.name || 'conversation'}
+            prompt="Delete this conversation?"
+            onDelete={async () => {
+              await api.deleteSession(session.id);
+              close();
+              state.afterDelete(session.id);
+            }}
+          />
+          <Feedback error={action.error} />
+        </>
+      )}
+    </RowActions>
+  );
+}
+function InlineDelete({
+  id,
+  label,
+  prompt,
+  onDelete,
+}: {
+  id: string;
+  label: string;
+  prompt: string;
+  onDelete: () => Promise<void>;
+}) {
   const [confirm, setConfirm] = useState(false);
   const action = useAction();
-  const label = session.name || 'conversation';
   if (!confirm)
     return (
       <button
-        id={`delete-session-${session.id}`}
+        id={`delete-${id}`}
         type="button"
-        className="iconButton"
+        className="textButton"
         aria-label={`Delete ${label}`}
         onClick={() => setConfirm(true)}
       >
-        <Trash2 size={13} />
+        <Trash2 size={13} /> Delete
       </button>
     );
   return (
     <div className="deleteConfirmation">
-      <span>Delete this conversation?</span>
+      <span>{prompt}</span>
       <button
-        id={`confirm-delete-session-${session.id}`}
+        id={`confirm-delete-${id}`}
         className="iconButton danger"
         type="button"
         aria-label={`Confirm deletion of ${label}`}
         disabled={action.pending}
-        onClick={() =>
-          void action.run(async () => {
-            await api.deleteSession(session.id);
-            state.afterDelete(session.id);
-          })
-        }
+        onClick={() => void action.run(onDelete)}
       >
         <Check size={15} />
       </button>
@@ -158,42 +230,42 @@ function SessionRow({ session, state }: { session: SessionRecord; state: Workspa
         >
           {session.name || 'Untitled conversation'}
         </Link>
-        <DeleteSession session={session} state={state} />
-        <SessionActions session={session} refresh={state.refresh} />
+        <SessionActions session={session} state={state} />
       </div>
     </div>
   );
 }
-function Pagination({ state }: { state: WorkspaceState }) {
-  const { result, page, setPage } = state.conversations;
+function Pagination({ conversations }: { conversations: WorkspaceState['conversations'] }) {
+  const { result, page, setPage, archived } = conversations;
   if (!result) return null;
   if (page === 1 && result.total <= result.page_size) return null;
   return (
-    <nav className="pagination" aria-label="Conversation pages">
+    <nav className="pagination" aria-label={archived ? 'Archived session pages' : 'Conversation pages'}>
       <button
-        id="previous-conversations"
+        id={archived ? 'previous-archived-conversations' : 'previous-conversations'}
         className="button ghost small"
         type="button"
         disabled={page === 1}
         onClick={() => setPage((value) => value - 1)}
       >
-        Previous
+        {archived ? 'Previous archived' : 'Previous'}
       </button>
       <span>{page}</span>
       <button
-        id="more-conversations"
+        id={archived ? 'more-archived-conversations' : 'more-conversations'}
         className="button ghost small"
         type="button"
         disabled={page * result.page_size >= result.total}
         onClick={() => setPage((value) => value + 1)}
       >
-        Next
+        {archived ? 'Next archived' : 'Next'}
       </button>
     </nav>
   );
 }
-function ConversationList({ state }: { state: WorkspaceState }) {
-  const { result, error, search } = state.conversations;
+function ConversationList({ state, archived = false }: { state: WorkspaceState; archived?: boolean }) {
+  const conversations = archived ? state.archivedConversations : state.conversations;
+  const { result, error, search } = conversations;
   return (
     <>
       <Feedback error={error} />
@@ -202,18 +274,18 @@ function ConversationList({ state }: { state: WorkspaceState }) {
           Retry
         </button>
       )}
-      <div id="conversations">
+      <div id={archived ? 'archived-conversations' : 'conversations'}>
         {!result && !error && <Loading label="Loading sessions…" />}
         {result?.sessions.length === 0 && (
-          <p id="conversations-empty" className="muted emptyList">
-            No sessions {search ? 'match your search.' : 'yet.'}
+          <p id={archived ? 'archived-conversations-empty' : 'conversations-empty'} className="muted emptyList">
+            {archived ? 'No archived sessions yet.' : `No sessions ${search ? 'match your search.' : 'yet.'}`}
           </p>
         )}
         {result?.sessions.map((session) => (
           <SessionRow key={session.id} session={session} state={state} />
         ))}
       </div>
-      <Pagination state={state} />
+      <Pagination conversations={conversations} />
     </>
   );
 }
@@ -225,36 +297,52 @@ function Automations({ state }: { state: WorkspaceState }) {
       <h2>Automations</h2>
       <nav id="automation-session-groups" aria-label="Automations">
         {owned.map((automation) => (
-          <Link
-            className={`automationLink ${state.id === automation.session_id ? 'selected' : ''}`}
-            key={automation.id}
-            id={`automation-${automation.id}`}
-            to={`/sessions/${encodeURIComponent(automation.session_id)}`}
-            aria-current={state.id === automation.session_id ? 'page' : undefined}
-          >
-            {automation.job_name}
-          </Link>
+          <div key={automation.id} className={`sessionRow ${state.id === automation.session_id ? 'selected' : ''}`}>
+            <div className="sessionRowMain">
+              <Link
+                id={`automation-${automation.id}`}
+                to={`/sessions/${encodeURIComponent(automation.session_id)}`}
+                aria-current={state.id === automation.session_id ? 'page' : undefined}
+                title={automation.job_name}
+              >
+                {automation.job_name}
+              </Link>
+              <RowActions label={`automation ${automation.job_name}`}>
+                {(close) => (
+                  <InlineDelete
+                    id={`automation-${automation.id}`}
+                    label={`automation ${automation.job_name}`}
+                    prompt="Delete this automation? Its session will be preserved."
+                    onDelete={async () => {
+                      await api.deleteAutomation(automation.id);
+                      close();
+                      state.refresh();
+                    }}
+                  />
+                )}
+              </RowActions>
+            </div>
+          </div>
         ))}
         {!owned.length && <p className="muted emptyList">No automations yet.</p>}
       </nav>
     </section>
   );
 }
-function SidebarHeading({ state }: { state: WorkspaceState }) {
+function SidebarSearch({ state }: { state: WorkspaceState }) {
   return (
     <div className="sidebarHeader">
-      <Terminal size={18} aria-hidden="true" />
-      <strong>{state.selected?.name || 'Pi Bot'}</strong>
-      {state.selected && (
-        <Link
-          className="iconButton"
-          to={`/agents/${state.selected.id}/edit`}
-          aria-label="Edit agent"
-          title="Edit agent"
-        >
-          <Pencil size={15} />
-        </Link>
-      )}
+      <label className="searchField">
+        <span className="srOnly">Search</span>
+        <Search size={15} aria-hidden="true" />
+        <input
+          id="conversation-search"
+          type="search"
+          placeholder="Search"
+          value={state.conversations.search}
+          onChange={(event) => state.conversations.searchFor(event.target.value)}
+        />
+      </label>
       <button className="iconButton mobileOnly" type="button" aria-label="Close menu" onClick={state.drawer.close}>
         <X size={18} />
       </button>
@@ -262,10 +350,9 @@ function SidebarHeading({ state }: { state: WorkspaceState }) {
   );
 }
 export function SessionSidebar({ state }: { state: WorkspaceState }) {
-  const { conversations } = state;
   return (
     <aside id="session-sidebar" className={`sessionSidebar ${state.drawer.open ? 'open' : ''}`} aria-label="Sessions">
-      <SidebarHeading state={state} />
+      <SidebarSearch state={state} />
       <div className="sidebarContent">
         <div className="sectionTitle">
           <h2>Sessions</h2>
@@ -279,29 +366,24 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
             <Plus size={17} />
           </button>
         </div>
-        <label className="searchField">
-          <span className="srOnly">Search conversations</span>
-          <input
-            id="conversation-search"
-            type="search"
-            placeholder="Search conversations…"
-            value={conversations.search}
-            onChange={(event) => conversations.searchFor(event.target.value)}
-          />
-        </label>
-        <button
-          id="toggle-archived"
-          type="button"
-          className="textButton archivedToggle"
-          aria-pressed={conversations.archived}
-          onClick={conversations.toggleArchived}
-        >
-          <Archive size={13} aria-hidden="true" />
-          {conversations.archived ? 'Showing archived' : 'Show archived'}
-        </button>
         <Feedback error={state.catalog.error || state.action.error} />
         <ConversationList state={state} />
         <Automations state={state} />
+        <section className="archivedSessions" aria-labelledby="archived-sessions-toggle">
+          <button
+            id="archived-sessions-toggle"
+            type="button"
+            className="textButton"
+            aria-expanded={state.archivesOpen}
+            aria-controls="archived-conversations"
+            onClick={() => state.setArchivesOpen((open) => !open)}
+          >
+            <Archive size={13} aria-hidden="true" />
+            Archived sessions
+            <ChevronDown size={13} aria-hidden="true" />
+          </button>
+          {state.archivesOpen && <ConversationList state={state} archived />}
+        </section>
       </div>
     </aside>
   );

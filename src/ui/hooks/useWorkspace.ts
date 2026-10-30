@@ -31,18 +31,17 @@ function useCatalog(revision: number) {
   }, [revision]);
   return { agents, automations, error };
 }
-function useConversations(selectedId: number | null, revision: number) {
+function useConversations(selectedId: number | null, revision: number, archived = false, enabled = true) {
   const [result, setResult] = useState<SessionPage | null>(null);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const [archived, setArchived] = useState(false);
   const [page, setPage] = useState(1);
   useEffect(() => {
     setSearch('');
-    setArchived(false);
     setPage(1);
   }, [selectedId]);
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     let request = 0;
     setResult(null);
@@ -66,7 +65,7 @@ function useConversations(selectedId: number | null, revision: number) {
       clearInterval(timer);
       window.removeEventListener('focus', load);
     };
-  }, [selectedId, search, archived, page, revision]);
+  }, [selectedId, search, archived, page, revision, enabled]);
   return {
     result,
     error,
@@ -76,10 +75,6 @@ function useConversations(selectedId: number | null, revision: number) {
     setPage,
     searchFor: (text: string) => {
       setSearch(text);
-      setPage(1);
-    },
-    toggleArchived: () => {
-      setArchived((value) => !value);
       setPage(1);
     },
   };
@@ -112,6 +107,9 @@ export function useWorkspace() {
   const selectedId = id && record?.id === id ? record.agent_id : requestedAgent;
   const catalog = useCatalog(revision);
   const conversations = useConversations(selectedId, revision);
+  const [archivesOpen, setArchivesOpen] = useState(false);
+  const archivedConversations = useConversations(selectedId, revision, true, archivesOpen);
+  useEffect(() => setArchivesOpen(false), [selectedId]);
   const drawer = useDrawer();
   const action = useAction();
   const selected = catalog.agents.find((agent) => agent.id === selectedId);
@@ -133,6 +131,9 @@ export function useWorkspace() {
     selected,
     catalog,
     conversations,
+    archivedConversations,
+    archivesOpen,
+    setArchivesOpen,
     record,
     action,
     drawer,

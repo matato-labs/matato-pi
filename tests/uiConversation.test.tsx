@@ -24,6 +24,38 @@ function mount(path = '/sessions/chat') {
 }
 const messageInput = () => screen.getByRole('textbox', { name: 'Message' });
 
+it('hides informational extension notices but keeps warnings, errors and chat history', async () => {
+  vi.mocked(api.snapshot).mockResolvedValue({
+    sequence: 1,
+    metadata: session,
+    view: sessionView({
+      notices: [
+        { message: 'Ponytail loaded: ultra', type: 'info' },
+        { message: 'Extension status' },
+        { message: 'Extension warning', type: 'warning' },
+        { message: 'Extension failed', type: 'error' },
+      ],
+    }),
+  });
+  mount();
+  await screen.findByText('First reply');
+  expect(screen.queryByText('Ponytail loaded: ultra')).toBeNull();
+  expect(screen.queryByText('Extension status')).toBeNull();
+  expect(screen.getByText('Extension warning').getAttribute('role')).toBe('status');
+  expect(screen.getByRole('alert').textContent).toBe('Extension failed');
+  expect(screen.getByText('First prompt')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
+  act(() =>
+    TestSocket.instances[0]!.emit({
+      type: 'change',
+      sequence: 2,
+      view: sessionView({ notices: [{ message: 'Live info notice', type: 'info' }] }),
+    }),
+  );
+  expect(screen.queryByText('Live info notice')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 it('reads offline history without starting Pi, preserves drafts and keeps rejected input', async () => {
   const rendered = mount();
   const input = await screen.findByRole('textbox', { name: 'Message' });
@@ -138,16 +170,67 @@ it('submits extension editor responses and changes model/thinking through typed 
   await waitFor(() => expect(api.command).toHaveBeenCalledWith('chat', { type: 'set_thinking_level', level: 'high' }));
 });
 
+it('cancels automation deletion and preserves its session after confirmed deletion', async () => {
+  const remove = vi.spyOn(api, 'deleteAutomation').mockResolvedValue();
+  vi.mocked(api.sessions).mockResolvedValue({
+    sessions: [{ ...session, id: 'scheduled', name: 'Automation history' }],
+    total: 1,
+    page: 1,
+    page_size: 50,
+  });
+  mount('/?agent=1');
+  const menu = await screen.findByRole('button', { name: 'Actions for automation Daily review' });
+  expect(screen.queryByRole('button', { name: 'Delete automation Daily review' })).toBeNull();
+  fireEvent.click(menu);
+  fireEvent.click(screen.getByRole('button', { name: 'Delete automation Daily review' }));
+  expect(remove).not.toHaveBeenCalled();
+  expect(screen.getByText('Delete this automation? Its session will be preserved.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel deletion' }));
+  expect(screen.queryByRole('button', { name: 'Confirm deletion of automation Daily review' })).toBeNull();
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Delete automation Daily review' }));
+  vi.mocked(api.automations).mockResolvedValue({ automations: [] });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }));
+  await screen.findByText('No automations yet.');
+  expect(remove).toHaveBeenCalledExactlyOnceWith(7);
+  expect(api.deleteSession).not.toHaveBeenCalled();
+  expect(screen.getByRole('link', { name: 'Automation history' }).getAttribute('href')).toBe('/sessions/scheduled');
+});
+
+it('keeps a failed automation deletion visible and allows retry', async () => {
+  const remove = vi
+    .spyOn(api, 'deleteAutomation')
+    .mockRejectedValueOnce(new Error('Delete failed'))
+    .mockResolvedValue();
+  mount('/?agent=1');
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions for automation Daily review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete automation Daily review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }));
+  await screen.findByText('Delete failed');
+  expect(screen.getByRole('link', { name: 'Daily review' })).toBeTruthy();
+  expect(api.deleteSession).not.toHaveBeenCalled();
+  vi.mocked(api.automations).mockResolvedValue({ automations: [] });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }));
+  await screen.findByText('No automations yet.');
+  expect(remove).toHaveBeenCalledTimes(2);
+});
+
 it('scopes automations to the selected agent, preserves disabled jobs and confirms deletion', async () => {
   mount('/?agent=1');
   const link = await screen.findByRole('link', { name: 'Daily review' });
   expect(link.getAttribute('href')).toBe('/sessions/scheduled');
   expect(screen.queryByRole('link', { name: 'Other job' })).toBeNull();
-  fireEvent.click(await screen.findByRole('button', { name: 'Delete Review' }));
+  expect(screen.queryByRole('button', { name: 'Delete Review' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for Review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete Review' }));
   expect(api.deleteSession).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of Review' }));
   await waitFor(() => expect(api.deleteSession).toHaveBeenCalledWith('chat'));
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search conversations' }), { target: { value: 'needle' } });
+  const search = screen.getByRole('searchbox', { name: 'Search' });
+  expect(search.getAttribute('placeholder')).toBe('Search');
+  expect(search.closest('.sidebarHeader')).not.toBeNull();
+  expect(screen.getAllByRole('searchbox')).toHaveLength(1);
+  fireEvent.change(search, { target: { value: 'needle' } });
   await waitFor(() =>
     expect(api.sessions).toHaveBeenCalledWith(
       { agentId: 1, search: 'needle', archived: false, page: 1 },

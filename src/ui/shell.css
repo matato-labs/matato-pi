@@ -320,18 +320,27 @@ small {
   gap: 0.65rem;
   align-items: center;
   min-height: 4rem;
-  padding: 1rem;
+  padding: 0.75rem;
   border-bottom: 1px solid var(--line);
 }
-.sidebarHeader > strong {
+.sidebarContent {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100% - 4rem);
+  padding: 1rem 0.75rem;
+}
+.searchField {
+  position: relative;
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.sidebarContent {
-  padding: 1rem 0.75rem;
+.searchField > svg {
+  position: absolute;
+  left: 0.65rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
 }
 .sectionTitle {
   display: flex;
@@ -348,13 +357,24 @@ small {
 }
 .searchField input {
   font-size: 0.75rem;
-  padding: 0.5rem 0.6rem;
+  padding: 0.5rem 0.6rem 0.5rem 2rem;
 }
-.archivedToggle {
-  margin: 0.4rem 0 0.65rem;
+.archivedSessions {
+  margin-top: auto;
+  padding-top: 1.25rem;
 }
-.archivedToggle[aria-pressed='true'] {
-  color: var(--color-primary);
+.archivedSessions > button {
+  width: 100%;
+  padding: 0.65rem 0.5rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+.archivedSessions > button > svg:last-child {
+  margin-left: auto;
+  transform: rotate(-90deg);
+}
+.archivedSessions > button[aria-expanded='true'] > svg:last-child {
+  transform: none;
 }
 .emptyList {
   font-size: 0.75rem;
@@ -365,12 +385,10 @@ small {
   border-radius: 0.5rem;
   color: var(--muted);
 }
-.sessionRow:hover,
-.automationLink:hover {
+.sessionRow:hover {
   background: oklch(92% 0.008 55 / 0.04);
 }
-.sessionRow.selected,
-.automationLink.selected {
+.sessionRow.selected {
   color: var(--color-base-content);
   background: oklch(92% 0.008 55 / 0.08);
 }
@@ -390,26 +408,39 @@ small {
   padding: 0.35rem 0;
 }
 .sessionMenu {
-  display: contents;
+  position: relative;
 }
-.sessionMenu > summary {
-  display: grid;
-  place-items: center;
-  list-style: none;
-  min-width: 1.8rem;
-  min-height: 1.8rem;
-  border-radius: 0.35rem;
+.sessionMenuOptions {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 9rem;
+  padding: 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--color-base-200);
+  box-shadow: 0 0.5rem 1.5rem oklch(10% 0.008 35 / 0.3);
 }
-.sessionMenu > summary:hover {
+.sessionMenuOptions > button {
+  justify-content: flex-start;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.25rem;
+}
+.sessionMenuOptions > button:hover {
   background: var(--color-base-100);
 }
-.sessionMenu > div {
-  width: 100%;
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.75rem;
-  border-top: 1px solid var(--line);
-  padding-top: 0.3rem;
+.sessionMenuOptions:has(.deleteConfirmation) {
+  min-width: 14rem;
+}
+.sessionMenuOptions .deleteConfirmation {
+  flex-wrap: wrap;
+}
+.sessionMenuOptions .deleteConfirmation > span,
+.sessionMenuOptions .deleteConfirmation > .feedback {
+  flex-basis: 100%;
 }
 .deleteConfirmation {
   display: flex;
@@ -437,13 +468,4 @@ small {
 }
 .automationNavigation h2 {
   padding: 0 0.5rem 0.5rem;
-}
-.automationLink {
-  display: block;
-  padding: 0.6rem;
-  border-radius: 0.5rem;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }

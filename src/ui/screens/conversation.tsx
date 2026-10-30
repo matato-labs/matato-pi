@@ -25,11 +25,13 @@ function SessionNotices({ view, resume, pending }: { view: SessionView; resume: 
           </button>
         </div>
       )}
-      {view.notices?.map((notice, index) => (
-        <p key={index} className="feedback" role="status">
-          {notice.message}
-        </p>
-      ))}
+      {view.notices
+        ?.filter((notice) => notice.type === 'warning' || notice.type === 'error')
+        .map((notice, index) => (
+          <p key={index} className={`feedback ${notice.type}`} role={notice.type === 'error' ? 'alert' : 'status'}>
+            {notice.message}
+          </p>
+        ))}
     </>
   );
 }

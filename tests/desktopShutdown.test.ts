@@ -1,16 +1,17 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createApplication } from '../src/server/bootstrap.js';
 
 const desktop = vi.hoisted(() => ({
   handlers: new Map<string, (event: { preventDefault(): void }) => void>(),
   close: vi.fn(async () => {}),
-  start: vi.fn(async () => ({ url: 'http://127.0.0.1:4000' })),
+  start: vi.fn(async () => ({ url: 'http://127.0.0.1:3000' })),
   loadURL: vi.fn(async () => {}),
   quit: vi.fn(),
   exit: vi.fn(),
   showErrorBox: vi.fn(),
 }));
 vi.mock('../src/server/bootstrap.js', () => ({
-  createApplication: () => ({ start: desktop.start, close: desktop.close }),
+  createApplication: vi.fn(() => ({ start: desktop.start, close: desktop.close })),
 }));
 vi.mock('electron', () => ({
   app: {
@@ -39,7 +40,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   desktop.handlers.clear();
   desktop.close.mockResolvedValue();
-  desktop.start.mockResolvedValue({ url: 'http://127.0.0.1:4000' });
+  desktop.start.mockResolvedValue({ url: 'http://127.0.0.1:3000' });
   desktop.loadURL.mockResolvedValue();
 });
 afterEach(() => vi.restoreAllMocks());
@@ -52,6 +53,11 @@ async function launch() {
   await import('../src/desktop/main.js');
   await expect.poll(() => desktop.loadURL.mock.calls.length).toBe(1);
 }
+
+it('desktop starts its backend only on port 3000', async () => {
+  await launch();
+  expect(createApplication).toHaveBeenCalledExactlyOnceWith({ port: 3000 });
+});
 
 it('desktop reports failed cleanup without quitting, then permits an explicit retry', async () => {
   await launch();
@@ -90,7 +96,7 @@ it('desktop owns pending startup before there is a backend and never opens a win
   let ready = () => {};
   desktop.start.mockReturnValueOnce(
     new Promise((resolve) => {
-      ready = () => resolve({ url: 'http://127.0.0.1:4000' });
+      ready = () => resolve({ url: 'http://127.0.0.1:3000' });
     }),
   );
   let stopped = () => {};

@@ -32,7 +32,10 @@ it('redirects a missing agent to the list with an error rather than an editable 
 it('refreshes the archived agent list and preserves history navigation', async () => {
   vi.spyOn(api, 'archiveAgent').mockResolvedValue();
   mount('/agents/1/edit');
-  fireEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+  const archive = await screen.findByRole('button', { name: 'Archive' });
+  expect(archive.classList.contains('outline')).toBe(true);
+  expect(archive.parentElement).toBe(screen.getByRole('button', { name: 'Save agent' }).parentElement);
+  fireEvent.click(archive);
   expect(api.archiveAgent).not.toHaveBeenCalled();
   vi.mocked(api.agents).mockResolvedValue({ agents: [{ ...agent, archived_at: '2026-06-16T12:00:00Z' }] });
   fireEvent.click(screen.getByRole('button', { name: 'Archive agent' }));

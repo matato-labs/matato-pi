@@ -42,8 +42,8 @@ The marker protects interrupted/failed shutdown once written, not arbitrary cras
 
 | Variable | Purpose |
 | --- | --- |
-| `PI_BOT_CONFIG` | Data directory containing `pi-bot.sqlite3`, `channelMedia/`, and rotating `logs/web-app.log`. Both web and desktop default to `~/.config/pi-bot`. Electron's browser-profile directory is separate. Set explicitly when adopting a copied database. |
-| `PI_CODING_AGENT_SESSION_DIR` | Allowed Pi transcript root; defaults to `~/.pi/agent/sessions`. Keep the original root when adopting absolute transcript paths. |
+| `PI_BOT_CONFIG` | Data directory containing `pi-bot.sqlite3`, `channelMedia/`, and rotating `logs/web-app.log`. Both web and desktop default to `~/.config/pi-bot`. Electron's browser-profile directory is separate. Use a fresh directory; Elixir data import is unsupported. |
+| `PI_CODING_AGENT_SESSION_DIR` | Allowed Pi transcript root; defaults to `~/.pi/agent/sessions`. Independent of the database directory. |
 | `PI_BOT_SECRETS_KEY` | Existing base64-encoded 32-byte encryption key. Without it, encrypted credential operations are unavailable. Encryption and channel/server credentials are removed from Pi child environments; model-provider credentials remain available to Pi. |
 | `WEB_APP_TIME_ZONE` | Automation time zone; default `Europe/Berlin`. |
 | `PORT` | Web listener port; default 4000. Electron chooses an ephemeral loopback port. |
@@ -53,21 +53,19 @@ The marker protects interrupted/failed shutdown once written, not arbitrary cras
 
 There is deliberately **no user login/access management**. HTTP and WebSockets bind to loopback and reject foreign Hosts/Origins. Do not expose the port publicly; remote use needs a separately authenticated private ingress. Loopback is not per-user authorization: other local processes/users able to reach the listener are trusted, so an untrusted shared host is unsuitable. Process-lifetime bridge credentials still protect Pi's internal tools and source-session ownership. Provider sender restrictions and generation/epoch fencing remain enforced.
 
-## Adopt existing data without destroying rollback data
+## Create the application database
 
-1. Stop Phoenix and any desktop/web backend. Retain the original application, database, key, transcript tree and media directory together. Back up the complete data directory and transcript root, including SQLite WAL/SHM files if present; do not copy an actively written database with ordinary file copying.
-2. Create a separate target data directory. Keep the **same encryption key** and original transcript locations, or move the full transcript tree and deliberately update its paths before use.
-3. Validate and migrate a database **copy**:
-   ```sh
-   npm run db:adopt -- /absolute/original/pi-bot.sqlite3 /absolute/target/pi-bot.sqlite3
-   ```
-   Existing standalone automations must first be assigned an agent or deleted in the old application. The adoption command refuses them rather than inventing ownership. Agent-owned jobs receive their persistent session when upgrading the older schema.
-4. Copy `channelMedia/` into the target data directory, preserving retained artifacts. Secure the directory and key with owner-only permissions. Supply `PI_BOT_CONFIG`, `PI_CODING_AGENT_SESSION_DIR`, and the original key when launching the replacement.
-5. Verify the copied application's history/settings and disabled test jobs before enabling real connections or schedules. Enabled jobs and connected providers resume on startup. Do not use real scheduling or outbound sends as a migration smoke test.
+Elixir data import is unsupported. Start with a fresh data directory; do not point the new app at the old Phoenix database.
 
-`openDatabase` validates the final physical Ecto schema and uses Drizzle for query mapping. **Do not run `drizzle-kit push` against an adopted database.** It may rebuild tables due to differences between Drizzle's inferred primary-key nullability and Ecto's physical DDL. `db:generate` is for reviewed future migrations, not adoption.
+```sh
+npm run db:migrate
+# Or choose a separate data directory:
+PI_BOT_CONFIG=/absolute/new/data npm run db:migrate
+```
 
-To roll back, stop the replacement and use the untouched Phoenix database/key/files snapshot. Do not point Phoenix at the replacement's actively written copy. The migration does not remove account tables, transcripts, completed media or historical conversations.
+No source or destination arguments are required. The command creates `pi-bot.sqlite3` in `PI_BOT_CONFIG` (default `~/.config/pi-bot`) using the same schema setup as app startup. Repeating it validates the existing application database without clearing its data. Stop the backend before running it.
+
+Currently the only migration is initial schema creation; incompatible schemas fail instead of being rebuilt or imported. `db:generate` generates SQL for reviewed future schema changes; generated files are not automatically applied by this command. Keep the old Phoenix data and backups separate.
 
 ## Processes and workflows
 

@@ -1,5 +1,7 @@
 # Electron + web migration plan
 
+Scope update: database adoption and Elixir data import are no longer supported. Start from a fresh data directory using `npm run db:migrate`. Retention/import requirements below describe the original plan, not the current setup workflow.
+
 ## Requirements
 - Baseline: Elixir app plus `simplify-agent-automations` (`56ad467`). Port every feature below; preserve existing logic, processes, state transitions, workflows and failure/recovery behavior wherever possible. Change language/runtime, not product behavior.
 - Keep the same HTTP methods, endpoints, payloads, responses, errors and final SQLite schema: tables, columns, IDs, defaults, relationships, constraints, indexes and data formats. Preserve transcripts, media and encrypted secrets.

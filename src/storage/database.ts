@@ -90,9 +90,7 @@ function validateIndexes(sqlite: Database.Database, reference: Database.Database
 }
 function validateTable(sqlite: Database.Database, reference: Database.Database, { name, sql }: SchemaEntry): void {
   if (JSON.stringify(columns(sqlite, name)) !== JSON.stringify(columns(reference, name))) {
-    throw new Error(
-      `Unsupported database schema: ${name} columns differ from the two Ecto migrations. Validate a copy before adoption.`,
-    );
+    throw new Error(`Unsupported database schema: ${name} columns differ from the application schema.`);
   }
   const foreignKeys = (db: Database.Database) => db.prepare<[], ForeignKey>(`PRAGMA foreign_key_list("${name}")`).all();
   if (JSON.stringify(foreignKeys(sqlite)) !== JSON.stringify(foreignKeys(reference)))
@@ -115,41 +113,12 @@ export function validateDatabase(sqlite: Database.Database): void {
       .all();
     for (const table of tables) validateTable(sqlite, reference, table);
     if (sqlite.prepare<[], { table: string }>('PRAGMA foreign_key_check').all().length)
-      throw new Error('Database contains foreign key violations; repair a copy before adoption');
+      throw new Error('Database contains foreign key violations; restore a valid backup');
     if (sqlite.prepare<[], { integrity_check: string }>('PRAGMA integrity_check').get()?.integrity_check !== 'ok')
       throw new Error('Database integrity check failed');
   } finally {
     reference.close();
   }
-}
-
-export function migrateLegacyAutomations(sqlite: Database.Database): void {
-  if (!columns(sqlite, 'automations').some((column) => column.name === 'use_skill')) return;
-  const standalone = sqlite
-    .prepare<[], { count: number }>('SELECT count(*) AS count FROM automations WHERE agent_id IS NULL')
-    .get();
-  if (standalone?.count)
-    throw new Error(
-      'Assign an agent to or delete existing standalone automations before migrating. Use the legacy app on a backed-up database, then rerun scripts/adoptDatabase.ts.',
-    );
-  sqlite.transaction(() => {
-    sqlite.exec(`ALTER TABLE automations ADD COLUMN session_id TEXT;
-      UPDATE automations SET session_id = lower(hex(randomblob(6)));
-      INSERT INTO remote_sessions (id,name,agent_id,source,status,inserted_at,updated_at)
-      SELECT session_id,job_name,agent_id,'automation','idle',inserted_at,updated_at FROM automations;
-      ALTER TABLE automations RENAME TO legacyAutomations;`);
-    const statements = schemaSql
-      .split(';')
-      .filter((statement) => /^\s*CREATE (TABLE automations|(?:UNIQUE )?INDEX automations_)/.test(statement));
-    const [table, ...indexes] = statements;
-    if (!table) throw new Error('Automation schema definition missing');
-    sqlite.exec(table);
-    sqlite.exec(`INSERT INTO automations (id,agent_id,session_id,job_name,enabled,schedule,user_prompt,can_overlap,inserted_at,updated_at)
-      SELECT id,agent_id,session_id,job_name,enabled,schedule,user_prompt,can_overlap,inserted_at,updated_at FROM legacyAutomations;
-      DROP TABLE legacyAutomations;`);
-    for (const index of indexes) sqlite.exec(index);
-    validateDatabase(sqlite);
-  })();
 }
 
 export function openDatabase(path: string, options: { onQuery?: QueryObserver } = {}) {
@@ -164,16 +133,7 @@ export function openDatabase(path: string, options: { onQuery?: QueryObserver } 
       .all();
     if (tables.length === 0) sqlite.transaction(() => sqlite.exec(schemaSql))();
     if (columns(sqlite, 'automations').some((column) => column.name === 'use_skill')) {
-      const standalone = sqlite
-        .prepare<[], { count: number }>('SELECT count(*) AS count FROM automations WHERE agent_id IS NULL')
-        .get();
-      if (standalone?.count)
-        throw new Error(
-          'Assign an agent to or delete existing standalone automations before migrating. Back up the database and rerun scripts/adoptDatabase.ts.',
-        );
-      throw new Error(
-        'Legacy automations require migration. Run scripts/adoptDatabase.ts SOURCE COPY to preserve the original database.',
-      );
+      throw new Error('Elixir database import is unsupported. Set PI_BOT_CONFIG to a fresh data directory.');
     }
     validateDatabase(sqlite);
     sqlite.pragma('journal_mode = WAL');

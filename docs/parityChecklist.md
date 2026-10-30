@@ -86,6 +86,8 @@ The required `browser-testing/scripts/runBrowser.ts` runner launched its own Pho
 
 ## P0: database adoption, security and destructive operations
 
+Scope update: Elixir adoption requirements DB01/DB06/DB07/DB08 below are historical, not supported workflows. The app now starts with a fresh database; `db:migrate` initializes/validates only the new app schema. Adoption tests have been removed.
+
 Baseline: both `priv/repo/migrations/*.exs`, `freshSchema_test.exs`, `secrets_test.exs`, `sessions/registration_test.exs`, `sessions/transcript_test.exs`, `bridge_test.exs`, channel credential/media suites.
 
 - [x] **DB01 (B/E/P)** Compare adopted SQLite `sqlite_schema` against `tests/fixtures/legacySchema.json`: table/column types, nullability, defaults, IDs, unique/partial indexes, foreign-key targets/actions and JSON/binary/time formats. Do not merely compare table names or use an empty fresh Drizzle database as adoption evidence.

@@ -1,0 +1,94 @@
+import type { Connection, ProviderSink } from '../types.js';
+import type { DiscordInteractions } from './interactions.js';
+import { GatewaySession, gatewayUrl } from './gatewaySocket.js';
+import type { DiscordSocket, ResumeState } from './gatewaySocket.js';
+
+export { discordIntents } from './gatewaySocket.js';
+export type { DiscordSocket } from './gatewaySocket.js';
+export interface DiscordGatewayOptions {
+  socket: (url: string) => DiscordSocket;
+  random?: () => number;
+  now?: () => number;
+  onError?: (code: string) => void;
+}
+
+function resumeState(cursor: string | null): ResumeState | null {
+  if (!cursor) return null;
+  try {
+    const value = JSON.parse(cursor) as ResumeState;
+    if (!value.sessionId || !Number.isSafeInteger(value.sequence) || value.sequence < 0) return null;
+    gatewayUrl(value.resumeUrl);
+    return value;
+  } catch {
+    return null;
+  }
+}
+function pause(delay: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, delay);
+    signal.addEventListener('abort', done, { once: true });
+    if (signal.aborted) done();
+  });
+}
+
+export class DiscordGateway {
+  constructor(
+    private readonly options: DiscordGatewayOptions,
+    private readonly interactions: DiscordInteractions,
+  ) {}
+
+  async start(connection: Connection, token: string, sink: ProviderSink): Promise<() => Promise<void>> {
+    const abort = new AbortController();
+    const running = this.run({ connection, token, sink, signal: abort.signal }).catch(() => {
+      if (!abort.signal.aborted) this.fail(sink, 'gateway_failure');
+    });
+    return async () => {
+      abort.abort();
+      await running;
+    };
+  }
+
+  private fail(sink: ProviderSink, code: string): void {
+    sink.failed?.(code);
+    this.options.onError?.(code);
+  }
+
+  private async run(input: {
+    connection: Connection;
+    token: string;
+    sink: ProviderSink;
+    signal: AbortSignal;
+  }): Promise<void> {
+    const random = this.options.random ?? Math.random;
+    let resume = resumeState(input.connection.cursor);
+    let failures = 0;
+    while (!input.signal.aborted && (await input.sink.current())) {
+      if (input.signal.aborted) return;
+      const result = await new GatewaySession({
+        ...input,
+        resume,
+        random,
+        now: this.options.now ?? Date.now,
+        socket: this.options.socket,
+        interactions: this.interactions,
+      }).run();
+      resume = result.resume;
+      if (input.signal.aborted) return;
+      if (result.fatal) {
+        this.fail(input.sink, result.fatal);
+        return;
+      }
+      failures = result.stable ? 0 : failures + 1;
+      if (failures >= 8) {
+        this.fail(input.sink, 'gateway_reconnect_exhausted');
+        return;
+      }
+      await pause(result.delay ?? Math.min(60_000, 1000 * 2 ** failures) + Math.floor(random() * 1000), input.signal);
+    }
+  }
+}

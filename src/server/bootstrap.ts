@@ -1,0 +1,175 @@
+import Fastify, { type FastifyInstance } from 'fastify';
+import staticFiles from '@fastify/static';
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { applicationPaths } from './paths.js';
+import { acquireApplicationLease } from './shutdownLease.js';
+import { createBridge, protectLocalServer } from './security.js';
+import { createOperations } from './operations.js';
+import { createRuntime, type RuntimeOptions } from './runtime.js';
+import { registerApi } from './api/index.js';
+import { trackHttpHandlers } from './httpLifecycle.js';
+
+export interface ApplicationOptions {
+  port?: number;
+  dataDirectory?: string;
+  sessionDirectory?: string;
+  uiDirectory?: string;
+  startWorkers?: boolean;
+  pi?: RuntimeOptions['pi'];
+  providers?: RuntimeOptions['providers'];
+  encryptionKey?: string;
+  telemetryEndpoint?: string;
+}
+
+async function registerPages(app: FastifyInstance, directory: string) {
+  if (!existsSync(join(directory, 'index.html')))
+    throw new Error('UI build missing; run npm run build before starting Pi Bot');
+  await app.register(staticFiles, { root: directory, index: false, wildcard: false });
+  for (const page of [
+    '/',
+    '/settings',
+    '/settings/channels',
+    '/agents',
+    '/agents/new',
+    '/agents/:id/edit',
+    '/sessions/:id',
+    '/dashboard',
+  ]) {
+    app.get(page, (_request, reply) => reply.sendFile('index.html', { cacheControl: false }));
+  }
+}
+
+function diagnostics(
+  runtime: ReturnType<typeof createRuntime>,
+  operations: ReturnType<typeof createOperations>,
+  databasePath: string,
+) {
+  const sessions = runtime.sessions.list();
+  const active = sessions.filter((session) =>
+    ['starting', 'working', 'waiting_for_input', 'retrying', 'compacting'].includes(session.status),
+  ).length;
+  return {
+    status: 'running',
+    version: '0.2.0',
+    ...operations.snapshot(),
+    sessions: { total: sessions.length, active },
+    database: { status: 'connected', size_bytes: statSync(databasePath).size },
+    workers: [
+      { name: 'Pi runtimes', state: 'running', pending: active },
+      { name: 'Automations', state: 'running', pending: runtime.scheduler.names().length },
+      {
+        name: 'Channels',
+        state: 'running',
+        pending: runtime.channels.listConnections().filter((connection) => connection.enabled).length,
+      },
+      { name: 'Bot messages', state: 'running' },
+    ],
+  };
+}
+
+export function createApplication(options: ApplicationOptions = {}) {
+  const cancellation = new AbortController();
+  let ownerClose: (() => Promise<void>) | undefined;
+  let starting: ReturnType<typeof bootApplication> | undefined;
+  return {
+    start() {
+      return (starting ??= bootApplication(options, cancellation, (close) => {
+        ownerClose = close;
+      }));
+    },
+    async close() {
+      cancellation.abort();
+      // Acquisition may still be pending; cancellation prevents it from starting any services.
+      if (!ownerClose) await starting?.catch(() => {});
+      await ownerClose?.();
+    },
+  };
+}
+
+export function startApplication(options: ApplicationOptions = {}) {
+  return createApplication(options).start();
+}
+
+async function bootApplication(
+  options: ApplicationOptions,
+  cancellation: AbortController,
+  own: (close: () => Promise<void>) => void,
+) {
+  cancellation.signal.throwIfAborted();
+  const paths = applicationPaths(options);
+  const lease = await acquireApplicationLease(paths.data);
+  let operations: ReturnType<typeof createOperations> | undefined;
+  let app: FastifyInstance | undefined;
+  let fenceIngress = () => {};
+  let url = '';
+  let runtime: ReturnType<typeof createRuntime> | undefined;
+  let closing: Promise<void> | undefined;
+  let keepAlive: ReturnType<typeof setInterval> | undefined;
+  async function shutdown() {
+    cancellation.abort();
+    // A failed marker write must not let ordinary Node exit silently drop the lease.
+    keepAlive ??= setInterval(() => {}, 60_000);
+    fenceIngress();
+    const ingressClosed = app?.close() ?? Promise.resolve();
+    try {
+      if (runtime) lease.quarantine();
+    } finally {
+      await (runtime?.close(ingressClosed) ?? ingressClosed);
+    }
+    await operations?.close();
+    await lease.release();
+    clearInterval(keepAlive);
+  }
+  const close = () =>
+    (closing ??= shutdown().catch((error) => {
+      closing = undefined;
+      throw error;
+    }));
+  own(close);
+  try {
+    cancellation.signal.throwIfAborted();
+    const logging = createOperations(paths.data, options.telemetryEndpoint);
+    operations = logging;
+    app = Fastify({ logger: false, bodyLimit: 16_777_216, forceCloseConnections: true, requestTimeout: 30_000 });
+    fenceIngress = trackHttpHandlers(app);
+    runtime = createRuntime({
+      paths,
+      bridge: createBridge(),
+      baseUrl: () => url,
+      onError: logging.reportError,
+      onQuery: logging.recordQuery,
+      pi: options.pi,
+      providers: options.providers,
+      encryptionKey: options.encryptionKey,
+    });
+    const services = runtime;
+    protectLocalServer(app);
+    app.addHook('onResponse', async (request, reply) => {
+      logging.request(
+        `${request.method} ${request.routeOptions.url ?? 'not-found'}`,
+        reply.statusCode,
+        reply.elapsedTime,
+      );
+    });
+    await registerApi(app, {
+      ...services,
+      diagnostics: {
+        snapshot: () => diagnostics(services, logging, paths.database),
+        reportError: logging.reportError,
+      },
+    });
+    cancellation.signal.throwIfAborted();
+    await registerPages(app, paths.ui);
+    cancellation.signal.throwIfAborted();
+    url = await app.listen({ host: '127.0.0.1', port: options.port ?? 4000 });
+    cancellation.signal.throwIfAborted();
+    if (options.startWorkers !== false) await runtime.start(cancellation.signal);
+    cancellation.signal.throwIfAborted();
+    logging.log('info', `Pi Bot started at ${url}`);
+    return { url, close, services, server: app };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}

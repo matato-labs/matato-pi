@@ -1,0 +1,9 @@
+{
+  "name": "parity.synthetic",
+  "ciphertext": "XCP._vsti8VC-Xtn-W0cVAS7dRvts0tSDef2rEdBIofOC_7jKWYkvUx5RuF7iNOXEgNVlWmG0xuUL2dTWa7Uq9WT39k1jT5m4vt6yxeE4IlYigX7I0jwCQWAC5vmwUz6EzfC",
+  "synthetic": true,
+  "sourceCommit": "5cbdfc0775bc25495fc13100797111b455872f4c",
+  "plaintext": "Synthetic parity fixture; never a deployment credential.",
+  "keyBase64": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+  "aad": "[\"pi-bot-secret\",\"parity.synthetic\"]"
+}

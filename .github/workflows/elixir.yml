@@ -1,31 +1,25 @@
-name: Elixir
+name: Legacy contracts
 
 on:
   pull_request:
     branches: [main]
     paths:
-      - lib/**
-      - test/**
-      - config/**
-      - priv/**
-      - assets/**
-      - mix.exs
-      - mix.lock
-      - .formatter.exs
-      - .credo.exs
+      - legacy/elixir/**
+      - pi-package/**
+      - src/**
+      - tests/**
+      - package.json
+      - package-lock.json
       - .github/workflows/elixir.yml
   push:
     branches: [main]
     paths:
-      - lib/**
-      - test/**
-      - config/**
-      - priv/**
-      - assets/**
-      - mix.exs
-      - mix.lock
-      - .formatter.exs
-      - .credo.exs
+      - legacy/elixir/**
+      - pi-package/**
+      - src/**
+      - tests/**
+      - package.json
+      - package-lock.json
       - .github/workflows/elixir.yml
 
 permissions:
@@ -37,11 +31,14 @@ concurrency:
 
 jobs:
   check:
-    name: Elixir checks
+    name: Archived baseline and differential contracts
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: legacy/elixir
     env:
       MIX_ENV: test
-      RUSTLER_PRECOMPILED_GLOBAL_CACHE_PATH: ${{ github.workspace }}/_build/precompiledNifs
+      RUSTLER_PRECOMPILED_GLOBAL_CACHE_PATH: ${{ github.workspace }}/legacy/elixir/_build/precompiledNifs
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -52,9 +49,9 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: |
-            deps
-            _build/test
-          key: ${{ runner.os }}-otp29-elixir1.20.4-${{ hashFiles('mix.lock') }}
+            legacy/elixir/deps
+            legacy/elixir/_build/test
+          key: ${{ runner.os }}-otp29-elixir1.20.4-${{ hashFiles('legacy/elixir/mix.lock') }}
       - run: mix deps.get --check-locked
       # shortcut: prefetch the Linux x64 MDEx NIF until Rustler handles GitHub's large headers.
       # Rustler still verifies the downloaded archive against the package checksum.
@@ -66,5 +63,15 @@ jobs:
           curl --fail --location --retry 3 \
             "https://github.com/leandrocp/mdex_native/releases/download/v${version}/${artifact}" \
             --output "$RUSTLER_PRECOMPILED_GLOBAL_CACHE_PATH/$artifact"
-      - name: Compile, lint, check formatting, and test
-        run: mix precommit
+      - name: Compile, lint, check formatting, and test the archived baseline
+        run: mix precommit --max-cases 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install replacement test dependencies
+        working-directory: ${{ github.workspace }}
+        run: npm ci
+      - name: Compare legacy and replacement HTTP contracts
+        working-directory: ${{ github.workspace }}
+        run: PR10_LEGACY_PARITY=1 npm exec vitest -- run tests/legacyContractParity.test.ts

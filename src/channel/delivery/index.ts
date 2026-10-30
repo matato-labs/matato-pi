@@ -1,0 +1,242 @@
+import { channelTime } from '../time.js';
+import type { Connection, Delivery, DeliveryPart } from '../types.js';
+import {
+  beginAttempt,
+  currentRoute,
+  earlierDelivery,
+  finishAttempt,
+  pendingPart,
+  recoverDeliveries,
+  supportedDelivery,
+} from './state.js';
+import type { DeliveryOutcome, DeliveryRepository, DeliveryWorker, DeliveryWorkerDependencies } from './types.js';
+export type { DeliveryOutcome, DeliveryRepository, DeliveryWorker, DeliveryWorkerDependencies } from './types.js';
+
+interface ActiveSend {
+  delivery: Delivery;
+  connection: Connection;
+  controller: AbortController;
+  cancel: (reason: string) => void;
+  interrupted: Promise<DeliveryOutcome>;
+  done: Promise<void>;
+}
+
+class DeliveryRunner implements DeliveryWorker {
+  private readonly repository: DeliveryRepository;
+  private readonly now: () => Date;
+  private readonly active = new Map<number, ActiveSend>();
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private initialized = false;
+  private running = false;
+  private stopped = false;
+  private faulted = false;
+
+  constructor(private readonly dependencies: DeliveryWorkerDependencies) {
+    this.repository = dependencies.repository;
+    this.now = dependencies.now ?? (() => new Date());
+  }
+
+  recover(): void {
+    if (this.active.size) throw new Error('delivery_worker_busy');
+    recoverDeliveries(this.repository, this.now().toISOString());
+    this.initialized = true;
+  }
+
+  private stillAuthorized(task: ActiveSend): boolean {
+    const connection = currentRoute(task.delivery, this.repository);
+    return (
+      connection?.state === 'connected' &&
+      connection.credential_fingerprint === task.connection.credential_fingerprint &&
+      connection.bot_id === task.connection.bot_id
+    );
+  }
+
+  private terminate(delivery: Delivery, state: 'cancelled' | 'rejected', error: string): void {
+    this.repository.updateDelivery(delivery.id, { state, error });
+  }
+
+  private eligible(delivery: Delivery): Connection | undefined {
+    const connection = currentRoute(delivery, this.repository);
+    if (!connection) {
+      this.terminate(delivery, 'cancelled', 'stale_or_revoked_route');
+      return undefined;
+    }
+    if (!supportedDelivery(delivery, connection)) {
+      this.terminate(delivery, 'rejected', 'unsupported_delivery');
+      return undefined;
+    }
+    if (connection.state !== 'connected') return undefined;
+    if (connection.next_attempt_at && channelTime(connection.next_attempt_at) > this.now().getTime()) return undefined;
+    if (earlierDelivery(delivery, this.repository)) return undefined;
+    return connection;
+  }
+
+  private claim(task: ActiveSend): { delivery: Delivery; part: DeliveryPart } | undefined {
+    if (task.controller.signal.aborted || this.stopped || this.faulted) return undefined;
+    return this.repository.transaction(() => {
+      const delivery = this.repository.getDelivery(task.delivery.id);
+      if (!delivery || delivery.state !== 'pending' || !this.eligible(delivery)) return undefined;
+      const authority = this.dependencies.authorize(delivery);
+      if (authority === 'deferred') return undefined;
+      if (authority === 'revoked' || !this.stillAuthorized(task)) {
+        this.terminate(delivery, 'cancelled', 'stale_or_revoked_route');
+        return undefined;
+      }
+      const part = pendingPart(delivery, this.repository);
+      if (!part) return undefined;
+      const sending = beginAttempt(part, this.now().toISOString());
+      const saved = this.repository.updateDelivery(delivery.id, {
+        parts: delivery.parts.map((item) => (item.position === part.position ? sending : item)),
+      });
+      return { delivery: saved, part: sending };
+    });
+  }
+
+  private async perform(task: ActiveSend): Promise<void> {
+    const claimed = this.claim(task);
+    if (!claimed) return;
+    const { delivery, part } = claimed;
+    if (this.dependencies.authorize(delivery) !== 'authorized' || !this.stillAuthorized(task)) {
+      this.repository.transaction(() => {
+        finishAttempt({
+          repository: this.repository,
+          delivery,
+          part,
+          outcome: { state: 'rejected', error: 'revoked_before_send' },
+          now: this.now(),
+        });
+        this.terminate(delivery, 'cancelled', 'stale_or_revoked_route');
+      });
+      return;
+    }
+    const timeout = setTimeout(() => task.cancel('send_timeout'), 16_000);
+    try {
+      const result = await Promise.race([this.invoke(delivery, part, task.controller.signal), task.interrupted]);
+      finishAttempt({ repository: this.repository, delivery, part, outcome: result, now: this.now() });
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  private async invoke(delivery: Delivery, part: DeliveryPart, signal: AbortSignal): Promise<DeliveryOutcome> {
+    try {
+      return await this.dependencies.send(delivery, part, signal);
+    } catch {
+      return { state: 'uncertain', error: 'transport_failure' };
+    }
+  }
+
+  private reportFailure(): void {
+    this.faulted = true;
+    for (const task of this.active.values()) task.cancel('worker_failure');
+    // Neither provider exceptions nor persistence exceptions may expose secrets.
+    this.dependencies.onError?.(new Error('delivery_worker_failed'));
+  }
+
+  private launch(delivery: Delivery, connection: Connection): void {
+    const controller = new AbortController();
+    let interrupt: (outcome: DeliveryOutcome) => void = () => {};
+    const interrupted = new Promise<DeliveryOutcome>((resolve) => {
+      interrupt = resolve;
+    });
+    const task: ActiveSend = {
+      delivery,
+      connection,
+      controller,
+      interrupted,
+      done: Promise.resolve(),
+      cancel(reason) {
+        interrupt({ state: 'uncertain', error: reason });
+        controller.abort();
+      },
+    };
+    this.active.set(delivery.id, task);
+    task.done = Promise.resolve()
+      .then(() => this.perform(task))
+      .catch(() => {
+        this.reportFailure();
+        throw new Error('delivery_worker_failed');
+      })
+      .finally(() => {
+        this.active.delete(delivery.id);
+      });
+    void task.done.catch(() => {});
+  }
+
+  private dispatch(delivery: Delivery): void {
+    if (delivery.purpose === 'conversation' || this.active.has(delivery.id)) return;
+    const connection = this.eligible(delivery);
+    if (!connection || this.active.size >= 8) return;
+    const reactions = [...this.active.values()].filter((task) => task.delivery.purpose === 'lifecycle').length;
+    if (delivery.purpose === 'lifecycle' && reactions >= 2) return;
+    this.launch(delivery, connection);
+  }
+
+  private scan(): void {
+    if (this.stopped) return;
+    if (this.faulted) throw new Error('delivery_worker_failed');
+    if (!this.initialized) this.recover();
+    for (const task of this.active.values()) {
+      if (!this.stillAuthorized(task) || this.dependencies.authorize(task.delivery) !== 'authorized')
+        task.cancel('revoked_during_send');
+    }
+    const pending = this.repository.listDeliveries(['pending']).sort((a, b) => a.id - b.id);
+    pending.forEach((delivery) => this.dispatch(delivery));
+  }
+
+  private schedule(): void {
+    if (!this.running || this.faulted) return;
+    this.timer = setTimeout(() => {
+      try {
+        this.scan();
+      } catch {
+        this.reportFailure();
+      }
+      this.schedule();
+    }, 1_000);
+    this.timer.unref();
+  }
+
+  async tick(): Promise<void> {
+    try {
+      this.scan();
+    } catch {
+      this.reportFailure();
+      throw new Error('delivery_worker_failed');
+    }
+    await Promise.all([...this.active.values()].map((task) => task.done));
+  }
+
+  async start(): Promise<void> {
+    if (this.running) return;
+    this.stopped = false;
+    try {
+      this.scan();
+    } catch {
+      this.reportFailure();
+      throw new Error('delivery_worker_failed');
+    }
+    this.running = true;
+    this.schedule();
+  }
+
+  async stop(): Promise<void> {
+    this.stopped = true;
+    this.running = false;
+    if (this.timer) clearTimeout(this.timer);
+    for (const task of this.active.values()) task.cancel('worker_stopped');
+    const results = await Promise.allSettled([...this.active.values()].map((task) => task.done));
+    this.initialized = false;
+    if (results.some((result) => result.status === 'rejected')) throw new Error('delivery_worker_failed');
+  }
+}
+
+export function createDeliveryWorker(dependencies: DeliveryWorkerDependencies): DeliveryWorker {
+  const runner = new DeliveryRunner(dependencies);
+  return {
+    start: () => runner.start(),
+    stop: () => runner.stop(),
+    tick: () => runner.tick(),
+    recover: () => runner.recover(),
+  };
+}

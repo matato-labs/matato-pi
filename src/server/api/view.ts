@@ -1,0 +1,72 @@
+import type { ContentBlock, DialogRequest, Message, SessionView } from '../../domain/sessions/index.js';
+
+export type Hints = {
+  editor_text?: { id: string; text: string };
+  title?: string;
+  notices: Array<{ id: string; message: string }>;
+};
+function block(value: ContentBlock) {
+  if (value.type !== 'toolCall') return value;
+  return {
+    ...value,
+    arguments: typeof value.arguments === 'string' ? value.arguments : JSON.stringify(value.arguments),
+  };
+}
+function message(value: Message) {
+  if (typeof value.content === 'string' || value.content === undefined) return { ...value, content: value.content };
+  return { ...value, content: value.content.map(block) };
+}
+function dialog(value: DialogRequest | null) {
+  if (!value) return null;
+  const method = value.method;
+  if (method !== 'select' && method !== 'confirm' && method !== 'input' && method !== 'editor') return null;
+  return {
+    id: value.id,
+    method,
+    title: value.title ?? '',
+    message: value.message,
+    options: value.options,
+    prefill: value.prefill,
+    placeholder: value.placeholder,
+  };
+}
+function status(value: SessionView['status']) {
+  if (value === 'idle' || value === 'completed') return 'settled';
+  return value === 'error' ? 'failed' : value;
+}
+export function viewSnapshot(view: SessionView, hints: Hints) {
+  const tools = Object.fromEntries(
+    Object.entries(view.tools).map(([key, tool]) => [
+      key,
+      { ...tool, result: tool.result ? { content: tool.result.content.filter((part) => part.type === 'text') } : null },
+    ]),
+  );
+  return {
+    ...view,
+    status: status(view.status),
+    messages: view.messages.map(message),
+    tools,
+    dialog: dialog(view.dialog),
+    notices: [
+      ...view.notices.map((notice) => ({ message: notice.message ?? notice.text ?? '', type: notice.notifyType })),
+      ...hints.notices.map((notice) => ({ message: notice.message })),
+    ],
+    editor_text: view.editor_text ?? hints.editor_text ?? null,
+    title: view.title ?? hints.title ?? null,
+  };
+}
+export function updateHint(hints: Hints, event: DialogRequest, sequence: number): Hints {
+  if (event.method === 'set_editor_text')
+    return { ...hints, editor_text: { id: `${sequence}:${event.id}`, text: event.text ?? '' } };
+  if (event.method === 'setTitle') return { ...hints, title: event.title ?? event.text ?? '' };
+  const notice =
+    event.method === 'setStatus'
+      ? { id: `status:${event.statusKey}`, message: event.statusText ?? '' }
+      : { id: `widget:${event.widgetKey}`, message: event.widgetLines?.join('\n') ?? '' };
+  return {
+    ...hints,
+    notices: [...hints.notices.filter((item) => item.id !== notice.id), notice]
+      .filter((item) => item.message)
+      .slice(-5),
+  };
+}

@@ -1,0 +1,102 @@
+import { expect, test } from 'vitest';
+import {
+  createSettingsService,
+  DomainError,
+  ValidationError,
+  type EncryptionPort,
+} from '../src/domain/settings/index.js';
+import { createEncryption, decodeEncryptionKey } from '../src/storage/encryption.js';
+import { createSettingsRepository } from '../src/storage/settingsRepository.js';
+import { storageFixture } from './storageFixtures.js';
+
+function fixture(encryption: EncryptionPort = createEncryption(Buffer.alloc(32, 7))) {
+  const storage = storageFixture();
+  return { ...storage, settings: createSettingsService({ repository: createSettingsRepository(storage), encryption }) };
+}
+
+test('persists singleton defaults, validation and explicit overrides without configuration pollution', () => {
+  const { settings, sqlite } = fixture();
+  expect(settings.get()).toMatchObject({ id: 1, model: null, thinking_level: 'off' });
+  settings.update({ model: ' example/model ', thinking_level: 'high' });
+  expect(settings.resolve()).toEqual({ model: 'example/model', thinking_level: 'high' });
+  expect(settings.resolve({ model: null, thinking_level: null })).toEqual(settings.resolve());
+  expect(settings.resolve({ model: 'other', thinking_level: 'off' })).toEqual({
+    model: 'other',
+    thinking_level: 'off',
+  });
+  expect(() => settings.update({ thinking_level: 'invented' })).toThrow(ValidationError);
+  expect(() => settings.update({ model: 'x'.repeat(241) })).toThrow(ValidationError);
+  expect(settings.get().thinking_level).toBe('high');
+  expect(settings.update({ model: '  ' }).model).toBeNull();
+  expect(sqlite.prepare('SELECT * FROM configuration').all()).toEqual([]);
+});
+
+test('secrets remain encrypted/write-only, replace atomically, retain insertion date and delete idempotently', () => {
+  const { settings, sqlite } = fixture();
+  settings.putSecret({ key: 'service.apiKey', value: 'private-value' });
+  expect(settings.fetchSecret('service.apiKey')).toBe('private-value');
+  const stored = sqlite.prepare<[], { ciphertext: Buffer; inserted_at: string }>('SELECT * FROM secrets').get()!;
+  expect(stored.ciphertext.toString()).not.toContain('private-value');
+  expect(Object.keys(settings.listSecrets()[0]).sort()).toEqual(['key', 'updated_at']);
+  expect(() => settings.putSecret({ key: 'service.apiKey', value: '' })).toThrow(DomainError);
+  expect(settings.fetchSecret('service.apiKey')).toBe('private-value');
+  settings.putSecret({ key: 'service.apiKey', value: 'replacement' });
+  expect(settings.fetchSecret('service.apiKey')).toBe('replacement');
+  expect(sqlite.prepare('SELECT inserted_at FROM secrets').get()).toEqual({ inserted_at: stored.inserted_at });
+  expect(settings.listSecrets()).toHaveLength(1);
+  settings.deleteSecret('service.apiKey');
+  settings.deleteSecret('service.apiKey');
+  expect(() => settings.fetchSecret('service.apiKey')).toThrow('not_found');
+});
+
+test.each(['', '../token', 'service bad', 'service.token\n', 'x'.repeat(161)])(
+  'rejects invalid secret key %s',
+  (key) => {
+    const { settings } = fixture();
+    expect(() => settings.putSecret({ key, value: 'secret' })).toThrow('invalid_secret');
+    expect(settings.listSecrets()).toEqual([]);
+  },
+);
+
+test('unconfigured encryption never persists plaintext', () => {
+  const { settings } = fixture(createEncryption(null));
+  expect(settings.secretsConfigured()).toBe(false);
+  expect(() => settings.putSecret({ key: 'service.token', value: 'secret' })).toThrow('not_configured');
+  expect(settings.listSecrets()).toEqual([]);
+});
+
+test('ciphertext fails closed after renaming, corruption or changing/removing encryption key', () => {
+  const { settings, sqlite } = fixture();
+  settings.putSecret({ key: 'service.first', value: 'first-value' });
+  const ciphertext = sqlite.prepare<[], { ciphertext: Buffer }>('SELECT ciphertext FROM secrets').get()!.ciphertext;
+  expect(() => createEncryption(null).decrypt('service.first', ciphertext)).toThrow('unavailable');
+  expect(() => createEncryption(Buffer.alloc(32, 8)).decrypt('service.first', ciphertext)).toThrow('unavailable');
+  sqlite.exec("UPDATE secrets SET key = 'service.other'");
+  expect(() => settings.fetchSecret('service.other')).toThrow('unavailable');
+  sqlite.exec("UPDATE secrets SET key = 'service.first', ciphertext = x'1234'");
+  expect(() => settings.fetchSecret('service.first')).toThrow('unavailable');
+});
+
+test('decodes actual Plug.Crypto 2.2.1 XChaCha and legacy AES-GCM byte envelopes', () => {
+  const encryption = createEncryption(Buffer.alloc(32, 7));
+  // Generated and verified with baseline Plug.Crypto using a 32-byte key of repeated 0x07.
+  const xcp = 'XCP.Z0mlekFh8xZnvnfzuOOg2JZ0W5qyCSp2i3XIi2iLrbC0EHD8vDRomY-iGQh4U6bGgZJkRpy52zhE';
+  const aes =
+    'QTEyOEdDTQ.PZY_L9es3bNx7bJzt32jg5zZpFB54FcNATo4B-OM4MQKCgoKCgoKCgoKCgo.CQkJCQkJCQkJCQkJ.Mrm-q0_d2AUNllDeKfcJKwNcJ9Pi.k1k6y2RfDcrjchQRLhVTvg';
+  expect(encryption.decrypt('service.token', Buffer.from(xcp))).toBe('Elixir secret ✓');
+  expect(encryption.decrypt('service.token', Buffer.from(aes))).toBe('Elixir AES secret ✓');
+  expect(() => encryption.decrypt('service.other', Buffer.from(aes))).toThrow('unavailable');
+});
+
+test('validates encryption keys without leaking malformed key material', () => {
+  const key = Buffer.alloc(32, 7);
+  expect(decodeEncryptionKey(key.toString('base64'))).toEqual(key);
+  for (const value of [
+    '',
+    'not base64!',
+    Buffer.from('short').toString('base64'),
+    Buffer.alloc(33).toString('base64'),
+  ]) {
+    expect(() => decodeEncryptionKey(value)).toThrow('PI_BOT_SECRETS_KEY must be a base64-encoded 32-byte key');
+  }
+});

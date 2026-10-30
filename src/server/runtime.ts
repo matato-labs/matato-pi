@@ -1,0 +1,163 @@
+import { createAgentsService } from '../domain/agents/index.js';
+import { createSettingsService, thinkingLevels, type EncryptionPort } from '../domain/settings/index.js';
+import { createAutomationsService, createAutomationRuntime } from '../domain/automations/index.js';
+import { createSessions, type PiPort, type PiEvent } from '../domain/sessions/index.js';
+import { createBotMessages, type BotMessages } from '../domain/botMessages/index.js';
+import { createChannels, type ChannelProvider, type Provider } from '../channel/index.js';
+import { DiscordProvider } from '../channel/discord/index.js';
+import { TelegramProvider } from '../channel/telegram/index.js';
+import { createChannelMedia } from '../channel/ingress/mediaBridge.js';
+import { openDatabase, type AppDatabase } from '../storage/database.js';
+import type { QueryObserver } from '../storage/queryMetrics.js';
+import { createAgentsRepository } from '../storage/agentsRepository.js';
+import { createSettingsRepository } from '../storage/settingsRepository.js';
+import { createAutomationsRepository } from '../storage/automationsRepository.js';
+import { createSessionsRepository } from '../storage/sessionsRepository.js';
+import { createBotMessagesRepository } from '../storage/botMessagesRepository.js';
+import { createChannelsRepository } from '../storage/channelsRepository.js';
+import { createEncryption, decodeEncryptionKey } from '../storage/encryption.js';
+import { createTranscripts } from '../storage/transcripts.js';
+import { createPi } from '../pi/index.js';
+import { botAgents, botSessions, channelSecrets, channelSessions, sessionAgent } from './adapters.js';
+import type { Bridge } from './security.js';
+import type { applicationPaths } from './paths.js';
+
+export interface RuntimeOptions {
+  paths: ReturnType<typeof applicationPaths>;
+  bridge: Bridge;
+  baseUrl(): string;
+  onError(error: Error): void;
+  onQuery?: QueryObserver;
+  pi?: PiPort;
+  providers?: Record<Provider, ChannelProvider>;
+  encryptionKey?: string;
+}
+
+function notifyBot(
+  bots: BotMessages | undefined,
+  notification: { sessionId: string; generation: string; event: PiEvent },
+  onError: RuntimeOptions['onError'],
+) {
+  if (!bots) return;
+  const { sessionId, generation, event } = notification;
+  const update =
+    event.type === 'message_end'
+      ? { type: 'message_end' as const, message: event.message }
+      : { type: event.type === 'agent_start' || event.type === 'agent_settled' ? event.type : ('activity' as const) };
+  void bots.onSessionEvent(sessionId, generation, update).catch(onError);
+}
+
+export function createRuntime(options: RuntimeOptions) {
+  const key = options.encryptionKey ?? process.env.PI_BOT_SECRETS_KEY;
+  const encryption = createEncryption(key ? decodeEncryptionKey(key) : null);
+  new Intl.DateTimeFormat('en', { timeZone: process.env.WEB_APP_TIME_ZONE ?? 'Europe/Berlin' }).format();
+  const pi =
+    options.pi ??
+    createPi({
+      workingDirectory: options.paths.data,
+      executable: process.env.PI_BOT_EXECUTABLE,
+      packageRoot: options.paths.tools,
+      bridge: options.bridge,
+      baseUrl: options.baseUrl,
+    });
+  const database = openDatabase(options.paths.database, { onQuery: options.onQuery });
+  try {
+    return wireRuntime(options, database, encryption, pi);
+  } catch (error) {
+    database.close();
+    throw error;
+  }
+}
+
+function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption: EncryptionPort, pi: PiPort) {
+  const { paths, bridge, onError } = options;
+  const settings = createSettingsService({ repository: createSettingsRepository(database), encryption });
+  const agents = createAgentsService({ repository: createAgentsRepository(database) });
+  let botMessages: BotMessages | undefined;
+  const sessions = createSessions({
+    repository: createSessionsRepository(database.sqlite),
+    transcripts: createTranscripts({ sessionRoot: paths.sessions, storageRoot: paths.data }),
+    pi,
+    getAgent: (id) => sessionAgent(agents, id),
+    resolveSettings: (profile) => {
+      const resolved = settings.resolve(profile ?? {});
+      return {
+        model: resolved.model,
+        thinkingLevel: thinkingLevels.find((level) => level === resolved.thinking_level) ?? 'off',
+      };
+    },
+    autoStart: false,
+    onError,
+    onEvent: (sessionId, generation, event) => notifyBot(botMessages, { sessionId, generation, event }, onError),
+  });
+  const automations = createAutomationsService({ repository: createAutomationsRepository(database), agents, sessions });
+  const scheduler = createAutomationRuntime({
+    load: automations.list,
+    run: automations.run,
+    onError: (message) => onError(new Error(message)),
+  });
+  botMessages = createBotMessages({
+    repository: createBotMessagesRepository(database),
+    agents: botAgents(agents),
+    sessions: botSessions(sessions),
+    onWorkerError: onError,
+  });
+  const channelRepository = createChannelsRepository(database);
+  const providers = options.providers ?? {
+    discord: new DiscordProvider({
+      fetch,
+      socket: (url) => new WebSocket(url),
+      findThread: (connectionId, guildKey, threadKey) =>
+        channelRepository
+          .listBindings(connectionId)
+          .find(
+            (binding) =>
+              binding.state === 'active' && binding.guild_key === guildKey && binding.thread_key === threadKey,
+          ),
+      onError: (code) => onError(new Error(code)),
+    }),
+    telegram: new TelegramProvider({ fetch, onError: (code) => onError(new Error(code)) }),
+  };
+  const channels = createChannels({
+    repository: channelRepository,
+    sessions: channelSessions(sessions),
+    secrets: channelSecrets(settings),
+    providers,
+    onError,
+    createMedia: (ports) => createChannelMedia({ ...ports, root: paths.media }),
+  });
+  const services = { agents, settings, automations, sessions, botMessages, channels, bridge };
+  let closed = false;
+  return {
+    ...services,
+    database,
+    scheduler,
+    async start(signal: AbortSignal) {
+      signal.throwIfAborted();
+      sessions.start();
+      await botMessages.start();
+      signal.throwIfAborted();
+      await channels.start();
+      signal.throwIfAborted();
+      await scheduler.start();
+    },
+    async close(ingressClosed: Promise<void>) {
+      if (closed) return;
+      scheduler.stop();
+      const sessionsClosed = sessions.close();
+      const workers = await Promise.allSettled([
+        sessionsClosed,
+        pi.close(),
+        channels.stop(),
+        botMessages.stop(),
+        ingressClosed,
+      ]);
+      await sessionsClosed;
+      if (workers.some((result) => result.status === 'rejected'))
+        throw new Error('A background worker did not stop cleanly');
+      bridge.clear();
+      database.close();
+      closed = true;
+    },
+  };
+}

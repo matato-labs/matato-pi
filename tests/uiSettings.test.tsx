@@ -1,0 +1,118 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { App } from '../src/ui/App.js';
+import { ApiError, api, type Connection } from '../src/ui/api.js';
+import { agent, mockWorkspace } from './uiFixtures.js';
+
+beforeEach(() => {
+  mockWorkspace();
+  vi.spyOn(api, 'settings').mockResolvedValue({
+    configuration: { model: 'saved/model', thinking_level: 'off' },
+    secrets_configured: true,
+  });
+  vi.spyOn(api, 'saveSettings').mockResolvedValue();
+  vi.spyOn(api, 'secrets').mockResolvedValue({
+    configured: true,
+    secrets: [{ key: 'service.apiKey', updated_at: '2026-06-16T12:00:00Z' }],
+  });
+  vi.spyOn(api, 'deleteSecret').mockResolvedValue();
+  vi.spyOn(api, 'putSecret').mockResolvedValue();
+  vi.spyOn(api, 'saveAgent').mockResolvedValue({ agent });
+  vi.spyOn(api, 'archiveAgent').mockResolvedValue();
+  vi.spyOn(api, 'connections').mockResolvedValue({ connections: [] });
+  vi.spyOn(api, 'connect').mockResolvedValue();
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+function mount(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  );
+}
+
+it('retains an unavailable saved model and discards unsaved defaults across sections', async () => {
+  mount('/settings');
+  const model = await screen.findByRole('combobox', { name: 'Model' });
+  expect((model as HTMLSelectElement).value).toBe('saved/model');
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Thinking level' }), { target: { value: 'high' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+  await waitFor(() => expect(api.saveSettings).toHaveBeenCalledWith({ model: 'saved/model', thinking_level: 'high' }));
+  await screen.findByText('Project defaults saved');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Model' }), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('link', { name: 'Secrets' }));
+  await screen.findByText('service.apiKey');
+  fireEvent.click(screen.getByRole('link', { name: 'Settings' }));
+  expect(((await screen.findByRole('combobox', { name: 'Model' })) as HTMLSelectElement).value).toBe('saved/model');
+});
+
+it('lists secret metadata in UTC without an entry form and confirms deletion', async () => {
+  mount('/settings?section=secrets');
+  const deletion = await screen.findByRole('button', { name: 'Delete service.apiKey' });
+  expect(screen.getByText(/16 Jun 2026, 12:00 UTC/)).toBeTruthy();
+  expect(document.querySelector('#settings-secrets form')).toBeNull();
+  fireEvent.click(deletion);
+  expect(api.deleteSecret).not.toHaveBeenCalled();
+  vi.mocked(api.secrets).mockResolvedValue({ configured: true, secrets: [] });
+  fireEvent.click(screen.getByRole('button', { name: /^Delete$/ }));
+  await screen.findByText('No secrets saved yet.');
+  expect(api.putSecret).not.toHaveBeenCalled();
+});
+
+it('keeps validation failures visible without navigating away from an agent form', async () => {
+  vi.mocked(api.saveAgent).mockRejectedValueOnce(
+    new ApiError('name: has already been taken', 422, { name: ['has already been taken'] }),
+  );
+  mount('/agents/new');
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Existing' } });
+  fireEvent.change(screen.getByLabelText('Instructions'), { target: { value: 'Careful instructions' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save agent' }));
+  await screen.findByText('name: has already been taken');
+  expect(document.getElementById('agent-name')?.getAttribute('aria-invalid')).toBe('true');
+  expect(screen.getByText('has already been taken')).toBeTruthy();
+  expect((screen.getByLabelText('Instructions') as HTMLTextAreaElement).value).toBe('Careful instructions');
+  expect(api.saveAgent).toHaveBeenCalledWith(
+    { name: 'Existing', instructions: 'Careful instructions', avatar_ref: null, model: null, thinking_level: null },
+    undefined,
+  );
+});
+
+it('deduplicates exact channel senders and never echoes credentials after a failed connect', async () => {
+  const connection: Connection = {
+    id: 3,
+    provider: 'telegram',
+    allowed_sender_ids: ['123', '456'],
+    state: 'disconnected',
+  };
+  vi.spyOn(api, 'saveConnection').mockResolvedValue({ connection });
+  vi.mocked(api.connect).mockRejectedValue(new Error('Provider unavailable. Try again.'));
+  mount('/settings/channels');
+  fireEvent.change(await screen.findByLabelText(/Bot token/), { target: { value: 'private-token' } });
+  fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '123, 456\n123' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
+  await screen.findByText('Provider unavailable. Try again.');
+  expect(api.saveConnection).toHaveBeenCalledWith(
+    { provider: 'telegram', bot_token: 'private-token', allowed_sender_ids: ['123', '456'] },
+    undefined,
+  );
+  expect((screen.getByLabelText(/Bot token/) as HTMLInputElement).value).toBe('');
+  fireEvent.click(screen.getByRole('link', { name: 'Discord' }));
+  expect(((await screen.findByLabelText(/Allow list/)) as HTMLTextAreaElement).value).toBe('');
+});
+
+it('rejects wildcard and empty channel allow lists without sending tokens', async () => {
+  vi.spyOn(api, 'saveConnection').mockRejectedValue(new Error('Should not be called'));
+  mount('/settings/channels');
+  fireEvent.change(await screen.findByLabelText(/Bot token/), { target: { value: 'private-token' } });
+  fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '*' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
+  await screen.findByText('Enter at least one exact user ID. Wildcards are not allowed.');
+  expect(api.saveConnection).not.toHaveBeenCalled();
+  expect((screen.getByLabelText(/Bot token/) as HTMLInputElement).value).toBe('');
+});

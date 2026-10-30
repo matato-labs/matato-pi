@@ -1,0 +1,65 @@
+export type ChildEnvironment = Record<string, string | undefined>;
+const forbidden = new Set([
+  'MIX_ENV',
+  'SECRET_KEY_BASE',
+  'PI_BOT_SECRETS_KEY',
+  'PI_BOT_SECRETS_KEY_FILE',
+  'TELEGRAM_BOT_TOKEN',
+  'DISCORD_BOT_TOKEN',
+  'API_TOKEN',
+  'WEB_APP_API_TOKEN',
+  'PI_BOT_AGENT_ID',
+  'PI_BOT_SESSION_ID',
+  'PI_BOT_BRIDGE_TOKEN',
+  'PI_BOT_GENERATION',
+  'WEB_APP_URL',
+  'PORT',
+  'ELECTRON_RUN_AS_NODE',
+]);
+export function safeChildEnvironment(parent: ChildEnvironment, bridge: ChildEnvironment = {}): ChildEnvironment {
+  const env = Object.fromEntries(
+    Object.entries(parent).filter(([key]) => !forbidden.has(key) && !key.startsWith('PI_BOT_SECRETS_')),
+  );
+  for (const key of [
+    'WEB_APP_URL',
+    'PORT',
+    'API_TOKEN',
+    'PI_BOT_BRIDGE_TOKEN',
+    'PI_BOT_AGENT_ID',
+    'PI_BOT_SESSION_ID',
+    'PI_BOT_GENERATION',
+  ])
+    if (bridge[key] !== undefined) env[key] = bridge[key];
+  return env;
+}
+type Redaction = { start: number; end: number };
+
+export function redactDiagnostics(text: string, environment: ChildEnvironment): string {
+  const values = Object.entries(environment)
+    .filter(([key, value]) => value && /TOKEN|SECRET|PASSWORD|API_KEY/i.test(key))
+    .flatMap(([, value]) => value!.split(/[\r\n]+/))
+    .filter((value) => value.length > 0 && value.length <= text.length)
+    .sort((left, right) => right.length - left.length);
+  const ranges = secretRanges(text, values);
+  for (const match of text.matchAll(/(?=(Bearer\s+)(\S+))/gi))
+    ranges.push({ start: match.index + match[1]!.length, end: match.index + match[1]!.length + match[2]!.length });
+  return maskRanges(text, ranges);
+}
+
+function secretRanges(text: string, values: Array<string>): Array<Redaction> {
+  if (!values.length) return [];
+  const escaped = values.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const pattern = new RegExp(`(?=(${escaped.join('|')}))`, 'g');
+  return [...text.matchAll(pattern)].map((match) => ({ start: match.index, end: match.index + match[1]!.length }));
+}
+
+function maskRanges(text: string, ranges: Array<Redaction>): string {
+  let result = '';
+  let end = 0;
+  // Match the original text so overlapping credentials cannot expose each other's suffixes.
+  for (const range of ranges.sort((left, right) => left.start - right.start)) {
+    if (range.start >= end) result += text.slice(end, range.start) + '[redacted]';
+    end = Math.max(end, range.end);
+  }
+  return result + text.slice(end);
+}

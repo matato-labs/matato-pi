@@ -1,0 +1,124 @@
+import { api, type SessionRecord, type SessionView } from '../api.js';
+import { AgentDialog, Composer } from '../components/composer.js';
+import { Feedback, Loading } from '../components/common.js';
+import { Transcript } from '../components/transcript.js';
+import { useConversation, withCurrentModel } from '../hooks/useConversation.js';
+
+function SessionNotices({ view, resume, pending }: { view: SessionView; resume: () => void; pending: boolean }) {
+  return (
+    <>
+      {view.status === 'starting' && (
+        <p id="starting-session" className="feedback" role="status">
+          Starting Pi…
+        </p>
+      )}
+      {view.status === 'interrupted' && (
+        <p id="interrupted-run" className="feedback warning" role="status">
+          The previous run was interrupted. Completed history was restored; prompts were not replayed.
+        </p>
+      )}
+      {['stopped', 'interrupted', 'failed'].includes(view.status) && (
+        <div id="offline-session" className="feedback offline">
+          <p>Conversation is offline. Send a message to continue, or resume Pi.</p>
+          <button id="resume-button" className="button outline small" type="button" disabled={pending} onClick={resume}>
+            Resume
+          </button>
+        </div>
+      )}
+      {view.notices?.map((notice, index) => (
+        <p key={index} className="feedback" role="status">
+          {notice.message}
+        </p>
+      ))}
+    </>
+  );
+}
+function ConversationFeedback({ state }: { state: ReturnType<typeof useConversation> }) {
+  return (
+    <div id="session-error" className="conversationFeedback">
+      <Feedback error={state.action.error || state.session.error} />
+      {state.catalog.error && (
+        <p role="status" className="warningText">
+          Models unavailable: {state.catalog.error}{' '}
+          <button type="button" className="textButton" onClick={state.catalog.reload}>
+            Retry
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}
+function ConversationComposer({ state, name }: { state: ReturnType<typeof useConversation>; name?: string }) {
+  const { view, catalog, draft, action } = state;
+  if (!view) return null;
+  return (
+    <Composer
+      view={view}
+      name={name}
+      draft={draft.draft}
+      setDraft={draft.setDraft}
+      pending={action.pending}
+      send={state.send}
+      models={withCurrentModel(view.available_models ?? catalog.models, view.model)}
+      levels={view.thinking_levels ?? catalog.levels}
+      setModel={state.setModel}
+      setThinking={state.setThinking}
+      stop={state.stop}
+      abort={state.abort}
+    />
+  );
+}
+export function Conversation({
+  id,
+  name,
+  onMetadata,
+}: {
+  id: string;
+  name?: string;
+  onMetadata: (metadata: SessionRecord) => void;
+}) {
+  const state = useConversation(id, onMetadata);
+  const { session, view, action } = state;
+  if (!view)
+    return (
+      <div className="conversationLoading">
+        <Feedback error={session.error} />
+        {session.error ? (
+          <button className="button outline" type="button" onClick={() => void session.refresh()}>
+            Retry
+          </button>
+        ) : (
+          <Loading label="Loading conversation…" />
+        )}
+      </div>
+    );
+  return (
+    <>
+      {session.connection !== 'live' && (
+        <p id="connection-status" role="status" className="connectionStatus">
+          {session.connection === 'connecting'
+            ? 'Connecting to live updates…'
+            : 'Connection lost. Attempting to reconnect…'}
+        </p>
+      )}
+      <Transcript view={view}>
+        <SessionNotices view={view} resume={state.resume} pending={action.pending} />
+      </Transcript>
+      <ConversationFeedback state={state} />
+      {view.dialog && (
+        <AgentDialog
+          key={view.dialog.id}
+          dialog={view.dialog}
+          pending={action.pending}
+          respond={(response) =>
+            void action.run(async () => {
+              await api.respond(id, response);
+              await session.refresh();
+            })
+          }
+        />
+      )}
+      <ConversationComposer state={state} name={name} />
+    </>
+  );
+}

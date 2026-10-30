@@ -1,0 +1,106 @@
+@media (max-width: 1023px) {
+  .workspace {
+    grid-template-columns: 4rem minmax(0, 1fr);
+  }
+  .sessionSidebar {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(17rem, calc(100vw - 4rem));
+    z-index: 30;
+    transform: translateX(100%);
+    visibility: hidden;
+    transition:
+      transform 200ms ease-out,
+      visibility 200ms;
+    box-shadow: -12px 0 30px oklch(0% 0 0 / 0.2);
+  }
+  .sessionSidebar.open {
+    transform: translateX(0);
+    visibility: visible;
+  }
+  .sidebarBackdrop {
+    position: fixed;
+    inset: 0;
+    background: oklch(16% 0.008 35 / 0.75);
+    z-index: 20;
+  }
+  .mobileOnly {
+    display: inline-flex;
+  }
+  .chatHeader > .mobileOnly {
+    margin-left: auto;
+  }
+  .chatHeader {
+    padding: 0.75rem 1.25rem;
+  }
+  .transcript {
+    padding: 1.5rem 1.25rem;
+  }
+  .composerFooter {
+    padding: 0.75rem 1.25rem;
+  }
+}
+@media (max-width: 639px) {
+  .page {
+    padding: 1.5rem 1.25rem;
+  }
+  .page h1 {
+    font-size: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+  .settingsGrid {
+    display: block;
+  }
+  .settingsNav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    position: static;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 0 0 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .settingsNav a {
+    padding: 0.45rem 0.65rem;
+  }
+  .transcript {
+    padding: 1.25rem 0.75rem;
+  }
+  .composerFooter {
+    padding: 0.65rem 0.5rem;
+  }
+  .composerBox {
+    padding: 0.65rem;
+  }
+  .composerToolbar {
+    flex-wrap: wrap;
+  }
+  .modelControls {
+    width: 100%;
+  }
+  .modelControls select {
+    max-width: 55%;
+  }
+  .composerActions {
+    margin-left: auto;
+  }
+  .composerHelp small {
+    display: none;
+  }
+  .agentDialog {
+    padding: 0.75rem;
+  }
+  .conversationFeedback {
+    padding: 0 0.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

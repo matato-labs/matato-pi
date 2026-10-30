@@ -20,7 +20,11 @@ const messageSchema = Type.Object(
       }),
     ),
     thread: Type.Optional(
-      Type.Union([Type.Literal("standing"), Type.Literal("new")], { default: "standing" }),
+      Type.Union([Type.Literal("standing"), Type.Literal("new")], {
+        default: "standing",
+        description:
+          "Both values reuse the recipient bot's permanent conversation and shared history.",
+      }),
     ),
     in_my_folder: Type.Optional(Type.Boolean()),
     reply: Type.Optional(
@@ -140,7 +144,7 @@ export const sendBotMessageTool = {
   name: "send_bot_message",
   label: "Send bot message",
   description:
-    "Send existing teammates a question or concrete work request, not transfer ownership. Default standing thread is keyed to each teammate and this caller conversation; work there serializes. thread new opens independent history. Teammates see only your message and harness provenance (Harness bot message #{id}), using their own model/tools/permissions, not your private history. After sending all messages END your turn: do not poll or wait, and never call bot_message_status in the same turn. A receipt is not completion; replies return here as Harness bot message result and resume you automatically (reply none is one-way, never awaited and never resumes you). Recipients reply or ask their parent by ending their turn, never sending back to the parent or an ancestor. consult true asks for an answer from existing knowledge, acting on nothing: guidance, not a sandbox. Include exact accessible paths, constraints and done_when; file bytes are NOT automatically transferred. Verify returned outcomes; use rework true for concrete corrections, not thanks or acknowledgements. Never repeat a refused call unchanged. Rooms/group_id, teams and optional approvals are not yet host features.",
+    "Send existing teammates a question or concrete work request, not transfer ownership. Each teammate has one permanent conversation shared by UI, automations and bot messages; work there serializes. Both thread standing and thread new reuse that conversation and its history. Teammates receive your message and harness provenance (Harness bot message #{id}), not a copy of your private history, and use their own model/tools/permissions. After sending all messages END your turn: do not poll or wait, and never call bot_message_status in the same turn. A receipt is not completion; replies return here as Harness bot message result and resume you automatically (reply none is one-way, never awaited and never resumes you). Recipients reply or ask their parent by ending their turn, never sending back to the parent or an ancestor. consult true asks for an answer from existing knowledge, acting on nothing: guidance, not a sandbox. Include exact accessible paths, constraints and done_when; file bytes are NOT automatically transferred. Verify returned outcomes; use rework true for concrete corrections, not thanks or acknowledgements. Never repeat a refused call unchanged. Rooms/group_id, teams and optional approvals are not yet host features.",
   parameters: messageSchema,
   execute: async (_toolCallId, params, signal?: AbortSignal) =>
     request("POST", "bot-messages", signal, {
@@ -168,7 +172,7 @@ export const listThreadsTool = {
   name: "list_threads",
   label: "List threads",
   description:
-    "Read your own threads and teammate threads you opened, with state and message IDs. Does not start work or change the operator's selected conversation. Mention titles as #Title. No room/team or Chief-of-Staff visibility features are claimed by this host.",
+    "Read your permanent conversation and teammate conversations you messaged, with state and message IDs. Does not start work or change the operator's selected conversation. Mention titles as #Title. No room/team or Chief-of-Staff visibility features are claimed by this host.",
   parameters: emptySchema,
   execute: async (_toolCallId, _params, signal?: AbortSignal) => request("GET", "threads", signal),
 } satisfies ToolDefinition<typeof emptySchema>;

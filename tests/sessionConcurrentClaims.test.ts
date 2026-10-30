@@ -33,7 +33,7 @@ test('independent processes racing durable claims admit exactly one turn per ses
   const fixture = sessionFixture({ autoStart: false });
   const workers: Array<ReturnType<typeof claimProcess>> = [];
   try {
-    const session = await fixture.sessions.createGeneral({ start: false });
+    const session = await fixture.sessions.create({ start: false });
     for (const id of ['firstTurn', 'secondTurn'])
       fixture.repository.enqueue({
         id,

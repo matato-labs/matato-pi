@@ -10,13 +10,15 @@ function AgentProfile({ agent }: { agent: WorkspaceState['selected'] }) {
       <span className="profileAvatar" aria-hidden="true">
         {agent ? agentInitials(agent) : <MessageSquare size={28} />}
       </span>
-      <h3>{agent?.name || 'Unassigned conversations'}</h3>
+      <h3>{agent?.name || 'No agent selected'}</h3>
       <p className="muted">
-        {agent ? (agent.archived_at ? 'Archived agent' : 'Personal agent') : 'Using project defaults'}
+        {agent ? (agent.archived_at ? 'Archived agent' : 'Personal agent') : 'Create an agent to start a conversation'}
       </p>
-      <Link className="textButton" to={agent ? `/agents/${agent.id}/edit` : '/settings'}>
-        <Settings size={14} aria-hidden="true" /> {agent ? 'Edit agent' : 'Edit defaults'}
-      </Link>
+      {agent && (
+        <Link className="textButton" to={`/agents/${agent.id}/edit`}>
+          <Settings size={14} aria-hidden="true" /> Edit agent
+        </Link>
+      )}
     </section>
   );
 }

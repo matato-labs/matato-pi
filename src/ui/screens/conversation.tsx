@@ -1,7 +1,7 @@
 import { api, type SessionRecord, type SessionView } from '../api.js';
 import { AgentDialog, Composer } from '../components/composer.js';
 import { Feedback, Loading } from '../components/common.js';
-import { Transcript } from '../components/transcript.js';
+import { activeStatus, Transcript } from '../components/transcript.js';
 import { useConversation, withCurrentModel } from '../hooks/useConversation.js';
 
 function SessionNotices({ view, resume, pending }: { view: SessionView; resume: () => void; pending: boolean }) {
@@ -70,30 +70,48 @@ function ConversationComposer({ state, name }: { state: ReturnType<typeof useCon
     />
   );
 }
+function ArchivedConversationControls({ state }: { state: ReturnType<typeof useConversation> }) {
+  return (
+    <div className="feedback warning">
+      <p role="status">This agent is archived. Conversation history is read-only.</p>
+      {state.view && activeStatus(state.view.status) && (
+        <button className="button outline small" type="button" disabled={state.action.pending} onClick={state.stop}>
+          Stop
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ConversationLoading({ session }: { session: ReturnType<typeof useConversation>['session'] }) {
+  return (
+    <div className="conversationLoading">
+      <Feedback error={session.error} />
+      {session.error ? (
+        <button className="button outline" type="button" onClick={() => void session.refresh()}>
+          Retry
+        </button>
+      ) : (
+        <Loading label="Loading conversation…" />
+      )}
+    </div>
+  );
+}
+
 export function Conversation({
   id,
   name,
+  readOnly = false,
   onMetadata,
 }: {
   id: string;
   name?: string;
+  readOnly?: boolean;
   onMetadata: (metadata: SessionRecord) => void;
 }) {
   const state = useConversation(id, onMetadata);
   const { session, view, action } = state;
-  if (!view)
-    return (
-      <div className="conversationLoading">
-        <Feedback error={session.error} />
-        {session.error ? (
-          <button className="button outline" type="button" onClick={() => void session.refresh()}>
-            Retry
-          </button>
-        ) : (
-          <Loading label="Loading conversation…" />
-        )}
-      </div>
-    );
+  if (!view) return <ConversationLoading session={session} />;
   return (
     <>
       {session.connection !== 'live' && (
@@ -104,7 +122,7 @@ export function Conversation({
         </p>
       )}
       <Transcript view={view}>
-        <SessionNotices view={view} resume={state.resume} pending={action.pending} />
+        {!readOnly && <SessionNotices view={view} resume={state.resume} pending={action.pending} />}
       </Transcript>
       <ConversationFeedback state={state} />
       {view.dialog && (
@@ -120,7 +138,7 @@ export function Conversation({
           }
         />
       )}
-      <ConversationComposer state={state} name={name} />
+      {readOnly ? <ArchivedConversationControls state={state} /> : <ConversationComposer state={state} name={name} />}
     </>
   );
 }

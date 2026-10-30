@@ -2,6 +2,7 @@ import type {
   BotMessage,
   BotMessagesDependencies,
   BotPeerContext,
+  BotTurn,
   DeliveryStatus,
   MessageChanges,
   MessageStatus,
@@ -10,11 +11,18 @@ import { busy, live, reject } from './validation.js';
 
 function truncateResult(result: string): string {
   const segments: Array<string> = [];
-  for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(result)) {
+  for (const { segment } of new Intl.Segmenter(undefined, {
+    granularity: 'grapheme',
+  }).segment(result)) {
     if (segments.length === 24000) break;
     segments.push(segment);
   }
   return segments.join('');
+}
+
+function laterTurn(turn: BotTurn, previous: BotTurn | null): boolean {
+  if (!previous) return true;
+  return turn.insertedAt === previous.insertedAt ? turn.id > previous.id : turn.insertedAt > previous.insertedAt;
 }
 
 export class BotLedger {
@@ -23,13 +31,32 @@ export class BotLedger {
   readonly agents;
   readonly now;
   readonly newId;
+  readonly onMessageQueued;
 
   constructor(dependencies: BotMessagesDependencies) {
     this.repo = dependencies.repository;
     this.sessions = dependencies.sessions;
     this.agents = dependencies.agents;
+    this.onMessageQueued = dependencies.onMessageQueued;
     this.now = dependencies.now ?? (() => new Date());
     this.newId = dependencies.newId ?? (() => crypto.randomUUID());
+  }
+
+  async executionTurn(message: BotMessage): Promise<BotTurn | null> {
+    const children = this.repo.list({
+      parentId: message.id,
+      deliveryStatuses: ['consumed', 'uncertain'],
+    });
+    const keys = [`bot-message:${message.id}`, ...children.map((child) => `bot-result:${child.id}`)];
+    let latest: BotTurn | null = null;
+    for (const key of keys) {
+      const turn = await this.sessions.turnBySource(key);
+      if (!turn) continue;
+      if (turn.sessionId !== message.sessionId || turn.sourceKey !== key)
+        reject('Turn source key already used for different input');
+      if (laterTurn(turn, latest)) latest = turn;
+    }
+    return latest;
   }
 
   timestamp(): string {
@@ -37,7 +64,10 @@ export class BotLedger {
   }
 
   update(message: BotMessage, changes: MessageChanges): BotMessage {
-    return this.repo.update(message.id, { ...changes, updatedAt: this.timestamp() });
+    return this.repo.update(message.id, {
+      ...changes,
+      updatedAt: this.timestamp(),
+    });
   }
 
   settle(message: BotMessage, status: 'completed' | 'failed', result: string): BotMessage {
@@ -115,8 +145,9 @@ export class BotLedger {
 
   insert(
     values: Pick<BotMessage, 'sourceSessionId' | 'recipientId' | 'generation' | 'message'> & Partial<BotMessage>,
+    sourceTurn: BotTurn | null = null,
   ): BotMessage {
-    return this.repo.insert({
+    const message = this.repo.insert({
       id: this.newId(),
       parentId: null,
       sessionId: null,
@@ -129,6 +160,8 @@ export class BotLedger {
       updatedAt: this.timestamp(),
       ...values,
     });
+    if (sourceTurn && message.deliveryStatus === 'pending') this.onMessageQueued?.(message, sourceTurn);
+    return message;
   }
 
   childrenOwed(id: string): boolean {

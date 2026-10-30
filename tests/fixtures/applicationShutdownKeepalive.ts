@@ -14,7 +14,7 @@ const backend = await startApplication({
   telemetryEndpoint: '',
   pi,
 });
-await backend.services.sessions.createGeneral();
+await backend.services.sessions.createForAgent(backend.services.agents.create({ name: 'Keepalive fixture' }).id);
 control.failStop = true;
 await backend.close().then(
   () => {

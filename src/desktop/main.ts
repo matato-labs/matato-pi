@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApplication } from '../server/bootstrap.js';
 
-const application = createApplication({ port: 3000 });
+const application = createApplication({ port: Number(process.env.PORT ?? 3000) });
 let backend: Awaited<ReturnType<typeof application.start>> | undefined;
 let quitting = false;
 let closing = false;

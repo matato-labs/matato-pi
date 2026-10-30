@@ -58,7 +58,7 @@ export function mockWorkspace() {
         schedule: '0 9 * * *',
         user_prompt: 'Review',
         can_overlap: false,
-        session_id: 'scheduled',
+        session_id: 'chat',
       },
       {
         id: 8,
@@ -72,8 +72,18 @@ export function mockWorkspace() {
       },
     ],
   });
-  vi.spyOn(api, 'sessions').mockResolvedValue({ sessions: [session], total: 1, page: 1, page_size: 50 });
-  vi.spyOn(api, 'snapshot').mockResolvedValue({ sequence: 1, view: sessionView(), metadata: session });
+  const otherSession = { ...session, id: 'other', agent_id: 2, name: 'Other conversation' };
+  vi.spyOn(api, 'sessions').mockImplementation(async ({ agentId }) => ({
+    sessions: [agentId === 2 ? otherSession : session],
+    total: 1,
+    page: 1,
+    page_size: 50,
+  }));
+  vi.spyOn(api, 'snapshot').mockImplementation(async (id) => ({
+    sequence: 1,
+    view: sessionView(),
+    metadata: id === 'other' ? otherSession : session,
+  }));
   vi.spyOn(api, 'models').mockResolvedValue({
     models: [{ provider: 'test', id: 'model', name: 'Test model' }],
     thinking_levels: ['off', 'high'],
@@ -82,7 +92,8 @@ export function mockWorkspace() {
   vi.spyOn(api, 'respond').mockResolvedValue();
   vi.spyOn(api, 'openSession').mockResolvedValue();
   vi.spyOn(api, 'stopSession').mockResolvedValue();
-  vi.spyOn(api, 'createSession').mockResolvedValue({ session });
+  vi.spyOn(api, 'createSession').mockImplementation(async (agentId) => ({
+    session: agentId === 2 ? otherSession : session,
+  }));
   vi.spyOn(api, 'updateSession').mockResolvedValue({ session });
-  vi.spyOn(api, 'deleteSession').mockResolvedValue();
 }

@@ -2,27 +2,9 @@ import type { BotMessage, BotSessionEvent, BotTurn, MessageChanges } from './typ
 import { BotLedger } from './ledger.js';
 import { BotMessagingError, BotTurnRejectedError, busy, live, reject, terminal } from './validation.js';
 
-function laterTurn(turn: BotTurn, previous: BotTurn): boolean {
-  return turn.insertedAt === previous.insertedAt ? turn.id > previous.id : turn.insertedAt > previous.insertedAt;
-}
-
 export class BotExecution {
   readonly activity = new Map<string, number>();
   constructor(readonly ledger: BotLedger) {}
-
-  async executionTurn(message: BotMessage): Promise<BotTurn | null> {
-    const children = this.ledger.repo.list({ parentId: message.id, deliveryStatuses: ['consumed', 'uncertain'] });
-    const keys = [`bot-message:${message.id}`, ...children.map((child) => `bot-result:${child.id}`)];
-    let latest: BotTurn | null = null;
-    for (const key of keys) {
-      const turn = await this.ledger.sessions.turnBySource(key);
-      if (!turn) continue;
-      if (turn.sessionId !== message.sessionId || turn.sourceKey !== key)
-        reject('Turn source key already used for different input');
-      if (!latest || laterTurn(turn, latest)) latest = turn;
-    }
-    return latest;
-  }
 
   async complete(message: BotMessage, failed = false): Promise<void> {
     if (
@@ -66,7 +48,7 @@ export class BotExecution {
 
   async inspectRunning(message: BotMessage): Promise<void> {
     try {
-      const turn = await this.executionTurn(message);
+      const turn = await this.ledger.executionTurn(message);
       if (turn && terminal.has(turn.status)) return await this.finishTurn(message, turn);
       if (turn) return this.captureTurn(message, turn);
       this.recoverInterrupted(message);
@@ -95,22 +77,9 @@ export class BotExecution {
 
   async destination(message: BotMessage): Promise<string> {
     if (await this.matchingSession(message.sessionId, message.recipientId)) return message.sessionId!;
-    const existing = await this.standingDestination(message);
-    if (existing) return existing;
     const id = await this.ledger.sessions.createForAgent(message.recipientId);
     this.ledger.update(message, { sessionId: id });
     return id;
-  }
-
-  async standingDestination(message: BotMessage): Promise<string | null> {
-    if (message.threadMode !== 'standing') return null;
-    const candidates = this.ledger.repo
-      .list({ sourceSessionId: message.sourceSessionId, recipientId: message.recipientId, threadMode: 'standing' })
-      .reverse();
-    for (const candidate of candidates) {
-      if (await this.matchingSession(candidate.sessionId, message.recipientId)) return candidate.sessionId;
-    }
-    return null;
   }
 
   async prompt(message: BotMessage): Promise<string> {
@@ -212,7 +181,7 @@ export class BotExecution {
   }
 
   async recoverMessage(message: BotMessage): Promise<void> {
-    const turn = await this.executionTurn(message);
+    const turn = await this.ledger.executionTurn(message);
     if (turn && terminal.has(turn.status)) return this.finishTurn(message, turn);
     if (turn) return;
     this.recoverInterrupted(message);
@@ -232,38 +201,36 @@ export class BotExecution {
       await this.recoverOne(message);
   }
 
-  async settled(message: BotMessage): Promise<void> {
-    const turn = await this.executionTurn(message);
-    if (turn && terminal.has(turn.status)) await this.finishTurn(message, turn);
-  }
-
-  async event(message: BotMessage, event: BotSessionEvent): Promise<void> {
-    if (event.type === 'agent_start') {
-      this.ledger.update(message, { started: true, result: null });
-      return;
-    }
-    if (!message.started) return;
-    if (event.type === 'message_end' && event.message.role === 'assistant') {
-      this.ledger.update(message, { result: JSON.stringify(event.message) });
-    }
-    if (event.type === 'agent_settled') await this.settled(message);
-  }
-
-  refreshActivity(sessionId: string, event: BotSessionEvent): void {
+  refreshActivity(sessionId: string, event: BotSessionEvent, messages: Array<BotMessage>): void {
     const time = this.ledger.now().getTime();
     if (time - (this.activity.get(sessionId) ?? -Infinity) >= 10000) {
-      const messages = this.ledger.repo.list({ sessionId, statuses: ['running'], childrenOnly: true });
       messages.forEach((message) => this.ledger.update(message, {}));
       this.activity.set(sessionId, time);
     }
     if (event.type === 'agent_settled') this.activity.delete(sessionId);
   }
 
+  async observeEventTurn(message: BotMessage): Promise<boolean> {
+    // Shared-session events are wakeups; the source-key ledger owns results and progress.
+    const turn = await this.ledger.executionTurn(message);
+    if (!turn) return false;
+    if (terminal.has(turn.status)) {
+      await this.finishTurn(message, turn);
+      return false;
+    }
+    if (!['dispatching', 'running', 'waiting'].includes(turn.status)) return false;
+    this.captureTurn(message, turn);
+    return true;
+  }
+
   async onSessionEvent(sessionId: string, generation: string, event: BotSessionEvent): Promise<void> {
     const peer = await this.ledger.sessions.peerContext(sessionId);
     if (!peer || peer.generation !== generation) return;
     const messages = this.ledger.repo.list({ sessionId, statuses: ['running'], childrenOnly: true });
-    for (const message of messages) await this.event(message, event);
-    if (messages.length) this.refreshActivity(sessionId, event);
+    const active: Array<BotMessage> = [];
+    for (const message of messages) {
+      if (await this.observeEventTurn(message)) active.push(message);
+    }
+    if (active.length) this.refreshActivity(sessionId, event, active);
   }
 }

@@ -11,15 +11,16 @@ CREATE TABLE secrets (key TEXT PRIMARY KEY, ciphertext BLOB NOT NULL, inserted_a
 CREATE TABLE agents (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, avatar_ref TEXT, instructions TEXT DEFAULT '' NOT NULL, model TEXT, thinking_level TEXT, archived_at TEXT, inserted_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE UNIQUE INDEX agents_name_index ON agents(name);
 CREATE INDEX agents_archived_at_name_id_index ON agents(archived_at,name,id);
-CREATE TABLE remote_sessions (id TEXT PRIMARY KEY, name TEXT NOT NULL, session_file TEXT, pi_session_id TEXT, agent_id INTEGER CONSTRAINT remote_sessions_agent_id_fkey REFERENCES agents(id) ON DELETE RESTRICT, pinned_at TEXT, archived_at TEXT, last_activity_at TEXT, source TEXT DEFAULT 'web' NOT NULL, status TEXT NOT NULL, inserted_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE remote_sessions (id TEXT PRIMARY KEY, name TEXT NOT NULL, session_file TEXT, pi_session_id TEXT, agent_id INTEGER NOT NULL CONSTRAINT remote_sessions_agent_id_fkey REFERENCES agents(id) ON DELETE RESTRICT, pinned_at TEXT, archived_at TEXT, last_activity_at TEXT, source TEXT DEFAULT 'web' NOT NULL, status TEXT NOT NULL, inserted_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE INDEX remote_sessions_updated_at_index ON remote_sessions(updated_at);
 CREATE INDEX remote_sessions_status_index ON remote_sessions(status);
 CREATE UNIQUE INDEX remote_sessions_session_file_index ON remote_sessions(session_file);
+CREATE UNIQUE INDEX remote_sessions_agent_id_index ON remote_sessions(agent_id);
 CREATE INDEX remote_sessions_agent_id_archived_at_pinned_at_last_activity_at_id_index ON remote_sessions(agent_id,archived_at,pinned_at,last_activity_at,id);
 CREATE TABLE automations (id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id INTEGER NOT NULL CONSTRAINT automations_agent_id_fkey REFERENCES agents(id) ON DELETE RESTRICT, session_id TEXT NOT NULL CONSTRAINT automations_session_id_fkey REFERENCES remote_sessions(id), job_name TEXT NOT NULL, enabled INTEGER DEFAULT true NOT NULL, schedule TEXT NOT NULL, user_prompt TEXT NOT NULL, can_overlap INTEGER DEFAULT false NOT NULL, inserted_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE UNIQUE INDEX automations_job_name_index ON automations(job_name);
 CREATE INDEX automations_agent_id_index ON automations(agent_id);
-CREATE UNIQUE INDEX automations_session_id_index ON automations(session_id);
+CREATE INDEX automations_session_id_index ON automations(session_id);
 CREATE TABLE bot_messages (id TEXT PRIMARY KEY, parent_id TEXT, source_session_id TEXT NOT NULL, recipient_id INTEGER NOT NULL, session_id TEXT, generation TEXT NOT NULL, message TEXT NOT NULL, thread_mode TEXT DEFAULT 'standing' NOT NULL, status TEXT NOT NULL, result TEXT, started INTEGER DEFAULT false NOT NULL, delivery_status TEXT DEFAULT 'disabled' NOT NULL, inserted_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE INDEX bot_messages_source_session_id_generation_index ON bot_messages(source_session_id,generation);
 CREATE INDEX bot_messages_session_id_status_index ON bot_messages(session_id,status);
@@ -34,7 +35,7 @@ CREATE TABLE channel_connections (id INTEGER PRIMARY KEY AUTOINCREMENT, provider
 CREATE UNIQUE INDEX channel_connections_provider_bot_id_index ON channel_connections(provider,bot_id) WHERE state = 'connected';
 CREATE TABLE channel_bindings (id INTEGER PRIMARY KEY AUTOINCREMENT, connection_id INTEGER NOT NULL CONSTRAINT channel_bindings_connection_id_fkey REFERENCES channel_connections(id), channel_key TEXT NOT NULL, guild_key TEXT DEFAULT '' NOT NULL, thread_key TEXT DEFAULT '' NOT NULL, scope_key TEXT NOT NULL, session_id TEXT, state TEXT DEFAULT 'active' NOT NULL, epoch INTEGER DEFAULT 1 NOT NULL, inserted_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE UNIQUE INDEX channel_route ON channel_bindings(connection_id,channel_key,guild_key,thread_key,scope_key) WHERE state = 'active';
-CREATE UNIQUE INDEX channel_bindings_session_id_index ON channel_bindings(session_id);
+CREATE INDEX channel_bindings_session_id_index ON channel_bindings(session_id);
 CREATE TABLE channel_events (id INTEGER PRIMARY KEY AUTOINCREMENT, connection_id INTEGER NOT NULL CONSTRAINT channel_events_connection_id_fkey REFERENCES channel_connections(id), binding_id INTEGER CONSTRAINT channel_events_binding_id_fkey REFERENCES channel_bindings(id), event_key TEXT NOT NULL, connection_epoch INTEGER NOT NULL, binding_epoch INTEGER, payload TEXT NOT NULL, prepared_input TEXT, media_artifacts TEXT DEFAULT ('{}') NOT NULL, state TEXT DEFAULT 'pending' NOT NULL, turn_id TEXT, admission_session_id TEXT, interaction_ack_state TEXT, error TEXT, inserted_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE UNIQUE INDEX channel_events_connection_id_event_key_index ON channel_events(connection_id,event_key);
 CREATE TABLE channel_deliveries (id INTEGER PRIMARY KEY AUTOINCREMENT, connection_id INTEGER NOT NULL CONSTRAINT channel_deliveries_connection_id_fkey REFERENCES channel_connections(id), binding_id INTEGER CONSTRAINT channel_deliveries_binding_id_fkey REFERENCES channel_bindings(id), source_key TEXT NOT NULL, purpose TEXT NOT NULL, connection_epoch INTEGER NOT NULL, binding_epoch INTEGER, destination TEXT NOT NULL, state TEXT DEFAULT 'pending' NOT NULL, operation TEXT DEFAULT 'send' NOT NULL, error TEXT, parts TEXT DEFAULT '[]' NOT NULL, current_part INTEGER DEFAULT 0 NOT NULL, inserted_at TEXT NOT NULL, updated_at TEXT NOT NULL);
@@ -42,8 +43,21 @@ CREATE UNIQUE INDEX channel_deliveries_source_key_binding_id_index ON channel_de
 CREATE UNIQUE INDEX channel_explicit_source ON channel_deliveries(source_key) WHERE binding_id IS NULL;
 `;
 
-type Column = { cid: number; name: string; type: string; notnull: number; dflt_value: string | null; pk: number };
-type Index = { seq: number; name: string; unique: number; origin: string; partial: number };
+type Column = {
+  cid: number;
+  name: string;
+  type: string;
+  notnull: number;
+  dflt_value: string | null;
+  pk: number;
+};
+type Index = {
+  seq: number;
+  name: string;
+  unique: number;
+  origin: string;
+  partial: number;
+};
 type IndexColumn = { seqno: number; cid: number; name: string };
 type ForeignKey = {
   id: number;
@@ -79,7 +93,12 @@ function validateIndexes(sqlite: Database.Database, reference: Database.Database
       .sort((a, b) => a.name.localeCompare(b.name));
   const expected = indexes(reference);
   const metadata = (entries: Array<Index>) =>
-    entries.map(({ name, unique, origin, partial }) => ({ name, unique, origin, partial }));
+    entries.map(({ name, unique, origin, partial }) => ({
+      name,
+      unique,
+      origin,
+      partial,
+    }));
   if (JSON.stringify(metadata(indexes(sqlite))) !== JSON.stringify(metadata(expected)))
     throw new Error(`Unsupported database indexes: ${name}`);
   for (const entry of expected) validateIndex(sqlite, reference, entry);
@@ -140,7 +159,11 @@ export function openDatabase(path: string, options: { onQuery?: QueryObserver } 
     validateDatabase(sqlite);
     sqlite.pragma('journal_mode = WAL');
     if (options.onQuery) observeQueries(sqlite, options.onQuery);
-    return { db: drizzle(sqlite, { schema }), sqlite, close: () => sqlite.close() };
+    return {
+      db: drizzle(sqlite, { schema }),
+      sqlite,
+      close: () => sqlite.close(),
+    };
   } catch (error) {
     sqlite.close();
     throw error;

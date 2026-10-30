@@ -97,6 +97,8 @@ export interface BotSessionsPort {
   createForAgent(agentId: number): Awaitable<string>;
   open(id: string): Awaitable<void>;
   peerContext(id: string): Awaitable<BotPeerContext | null>;
+  // The admitted turn, never a queued turn; uncertain ownership must remain visible.
+  activeTurn(id: string): Awaitable<BotTurn | null>;
   // Must durably deduplicate the key and reject mismatched session, input or kind.
   submitTurn(
     sessionId: string,
@@ -121,6 +123,8 @@ export interface BotMessagesDependencies {
   repository: BotMessagesRepository;
   agents: BotAgentsPort;
   sessions: BotSessionsPort;
+  // New reply-enabled children only; synchronous inside enqueue's transaction. Throw to roll back admission.
+  onMessageQueued?: (message: BotMessage, sourceTurn: BotTurn) => void;
   now?: () => Date;
   newId?: () => string;
   onWorkerError?: (error: Error) => void;

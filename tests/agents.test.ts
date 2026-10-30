@@ -2,18 +2,32 @@ import { expect, test, vi } from 'vitest';
 import { createAgentsService } from '../src/domain/agents/index.js';
 import { ValidationError } from '../src/domain/settings/index.js';
 import { createAgentsRepository } from '../src/storage/agentsRepository.js';
+import { createSessionsRepository } from '../src/storage/sessionsRepository.js';
 import { storageFixture } from './storageFixtures.js';
 
 test('agent lifecycle normalizes fields, broadcasts, retains identity and current settings when archived', () => {
   const fixture = storageFixture();
   const changed = vi.fn();
-  const service = createAgentsService({ repository: createAgentsRepository(fixture), onChanged: changed });
+  const service = createAgentsService({
+    repository: createAgentsRepository(fixture),
+    onChanged: changed,
+  });
   const initial = service.create({
     name: ' Agent ',
     avatar_ref: ' AB ',
     instructions: '  Keep spacing\n',
     model: '  ',
   });
+  const sessions = createSessionsRepository(fixture.sqlite);
+  const session = sessions.forAgent(initial.id)!;
+  expect(session).toMatchObject({
+    agent_id: initial.id,
+    name: 'Agent',
+    source: 'general',
+    status: 'idle',
+    session_file: null,
+  });
+  expect(session.id).toMatch(/^[A-Za-z0-9_-]{12}$/);
   expect(initial).toMatchObject({
     name: 'Agent',
     avatar_ref: 'AB',
@@ -24,7 +38,9 @@ test('agent lifecycle normalizes fields, broadcasts, retains identity and curren
   });
   service.update(initial.id, { model: ' exact/model ' });
   const archived = service.archive(initial.id);
-  const updated = service.update(initial.id, { instructions: 'Saved from stale form' });
+  const updated = service.update(initial.id, {
+    instructions: 'Saved from stale form',
+  });
   expect(updated).toMatchObject({
     archived_at: archived.archived_at,
     model: 'exact/model',
@@ -35,6 +51,17 @@ test('agent lifecycle normalizes fields, broadcasts, retains identity and curren
   expect(changed).toHaveBeenCalledTimes(4);
   expect(() => service.requireActive(initial.id)).toThrow('Agent is archived or missing');
   expect(() => service.requireActive(-1)).toThrow('Agent is archived or missing');
+  expect(sessions.forAgent(initial.id)).toEqual(session);
+});
+
+test('bot creation rolls back the bot if its session cannot be persisted', () => {
+  const { agents, sqlite } = storageFixture();
+  sqlite.exec(
+    "CREATE TRIGGER rejectSession BEFORE INSERT ON remote_sessions BEGIN SELECT RAISE(ABORT, 'session rejected'); END",
+  );
+  expect(() => agents.create({ name: 'Rejected' })).toThrow('session rejected');
+  expect(agents.list()).toEqual([]);
+  expect(sqlite.prepare('SELECT * FROM remote_sessions').all()).toEqual([]);
 });
 
 test('case-sensitive name uniqueness includes archived profiles and failed edits leave data intact', () => {
@@ -66,7 +93,11 @@ test.each([
 
 test('supports all thinking levels, unicode initials and exact instruction byte boundary', () => {
   const { agents } = storageFixture();
-  const profile = agents.create({ name: 'Unicode', avatar_ref: 'É42', instructions: 'é'.repeat(32_768) });
+  const profile = agents.create({
+    name: 'Unicode',
+    avatar_ref: 'É42',
+    instructions: 'é'.repeat(32_768),
+  });
   for (const level of ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']) {
     expect(agents.update(profile.id, { thinking_level: level }).thinking_level).toBe(level);
   }

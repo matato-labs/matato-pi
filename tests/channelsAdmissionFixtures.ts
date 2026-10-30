@@ -28,6 +28,7 @@ function sessionFixture() {
   const turns = new Map<string, ChannelTurn>();
   const sources = new Map<string, string>();
   const sessions = {
+    activeTurn: vi.fn<ChannelSessions['activeTurn']>(async () => null),
     create: vi.fn<ChannelSessions['create']>(async (input) => input.id),
     open: vi.fn<ChannelSessions['open']>(async () => {}),
     peerContext: vi.fn<ChannelSessions['peerContext']>(async () => null),

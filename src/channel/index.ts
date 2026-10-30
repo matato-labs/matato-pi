@@ -47,6 +47,8 @@ export function createChannels(dependencies: ChannelsDependencies) {
     resetBinding: ingress.resetBinding.bind(ingress),
     messageDestinations: messaging.messageDestinations.bind(messaging),
     sendMessage: messaging.sendMessage.bind(messaging),
+    completeTurn: messaging.completeTurn.bind(messaging),
+    reserveContinuation: messaging.reserveContinuation.bind(messaging),
     messageStatus: messaging.messageStatus.bind(messaging),
     performAction: messaging.performAction.bind(messaging),
     channelStatus: messaging.channelStatus.bind(messaging),

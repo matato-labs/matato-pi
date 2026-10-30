@@ -143,6 +143,39 @@ function TokenField({
     </Field>
   );
 }
+function ConnectionActions({
+  connection,
+  action,
+  reload,
+}: {
+  connection?: Connection;
+  action: ReturnType<typeof useAction>;
+  reload: () => void;
+}) {
+  return (
+    <div className="formActions">
+      <button id="save-channel-connection" className="button primary" disabled={action.pending}>
+        {action.pending ? 'Connecting…' : 'Save and connect'}
+      </button>
+      {connection && (
+        <button
+          id="disconnect-channel"
+          type="button"
+          className="button outline"
+          disabled={action.pending || connection.state === 'disconnected'}
+          onClick={() =>
+            void action.run(async () => {
+              await api.disconnect(connection.id);
+              reload();
+            }, 'Integration disconnected.')
+          }
+        >
+          Disconnect
+        </button>
+      )}
+    </div>
+  );
+}
 function ConnectionForm({
   provider,
   connection,
@@ -154,6 +187,7 @@ function ConnectionForm({
 }) {
   const [token, setToken] = useState('');
   const [allowList, setAllowList] = useState(connection?.allowed_sender_ids.join('\n') || '');
+  const [target, setTarget] = useState(connection?.allowed_destination_ids[0] || '');
   const action = useAction();
   return (
     <section aria-labelledby="integration-heading">
@@ -165,6 +199,10 @@ function ConnectionForm({
         onSubmit={(event) => {
           event.preventDefault();
           const ids = senderIds(allowList);
+          if (!target.trim()) {
+            action.setError(`Enter a target ${provider === 'discord' ? 'channel' : 'chat'} ID.`);
+            return;
+          }
           const submittedToken = token;
           setToken('');
           if (!ids.length || ids.some((id) => id.includes('*'))) {
@@ -173,7 +211,12 @@ function ConnectionForm({
           }
           void action.run(async () => {
             const result = await api.saveConnection(
-              { provider, allowed_sender_ids: ids, ...(submittedToken ? { bot_token: submittedToken } : {}) },
+              {
+                provider,
+                target_channel_id: target.trim(),
+                allowed_sender_ids: ids,
+                ...(submittedToken ? { bot_token: submittedToken } : {}),
+              },
               connection?.id,
             );
             try {
@@ -191,6 +234,18 @@ function ConnectionForm({
           token={token}
           setToken={setToken}
         />
+        <Field
+          label={provider === 'discord' ? 'Target channel ID' : 'Target chat ID'}
+          errors={action.fields.target_channel_id}
+        >
+          <input
+            id="connection-target-channel-id"
+            required
+            aria-invalid={!!action.fields.target_channel_id}
+            value={target}
+            onChange={(event) => setTarget(event.target.value)}
+          />
+        </Field>
         <Field label="Allow list" hint="One exact user ID per line. Only these senders may use this bot.">
           <textarea
             id="connection-allow-list"
@@ -201,27 +256,7 @@ function ConnectionForm({
             onChange={(event) => setAllowList(event.target.value)}
           />
         </Field>
-        <div className="formActions">
-          <button id="save-channel-connection" className="button primary" disabled={action.pending}>
-            {action.pending ? 'Connecting…' : 'Save and connect'}
-          </button>
-          {connection && (
-            <button
-              id="disconnect-channel"
-              type="button"
-              className="button outline"
-              disabled={action.pending || connection.state === 'disconnected'}
-              onClick={() =>
-                void action.run(async () => {
-                  await api.disconnect(connection.id);
-                  reload();
-                }, 'Integration disconnected.')
-              }
-            >
-              Disconnect
-            </button>
-          )}
-        </div>
+        <ConnectionActions connection={connection} action={action} reload={reload} />
       </form>
       {connection && <RevokeConnection connection={connection} reload={reload} />}
     </section>

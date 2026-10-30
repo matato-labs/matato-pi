@@ -46,7 +46,6 @@ export const automationBody = object(
   [],
   true,
 );
-export const registrationBody = object({ session_file: nullableText, pi_session_id: nullableText, name: {} }, [], true);
 export const commandBody = {
   oneOf: [
     object({ type: { enum: ['prompt', 'steer', 'follow_up'] }, message: text }, ['type', 'message']),
@@ -72,8 +71,9 @@ export const connectionBody = object(
     provider: { enum: ['discord', 'telegram'] },
     bot_token: text,
     allowed_sender_ids: { type: 'array', items: text, maxItems: 1000 },
+    target_channel_id: { type: 'string', minLength: 1, maxLength: 200 },
   },
-  ['provider', 'allowed_sender_ids'],
+  ['provider', 'allowed_sender_ids', 'target_channel_id'],
 );
 export const destinationBody = object(
   {

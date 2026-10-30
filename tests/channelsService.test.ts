@@ -124,12 +124,12 @@ it('durably replies once to completed direct channel turns alongside lifecycle r
   expect(fixture.submitTurn).toHaveBeenCalledTimes(1);
 });
 
-it('fences bound action tools by live generation and retires old session authority on reset', async () => {
+it('fences bound action tools by live generation and retires old route authority on reset', async () => {
   const connection = await fixture.online();
   const event = await fixture.channels.receiveEvent(connection.id, connection.epoch, channelEvent());
   await fixture.channels.flush();
   const binding = fixture.repository.getBinding(event.binding_id!)!;
-  const context = { session_id: binding.session_id!, agent_id: null, generation: 'generation' };
+  const context = { session_id: binding.session_id!, agent_id: connection.agent_id, generation: 'generation' };
   expect(await fixture.channels.performAction(context, { action: 'status' })).toMatchObject({
     binding_id: binding.id,
     actions: ['status', 'send'],
@@ -139,7 +139,7 @@ it('fences bound action tools by live generation and retires old session authori
   ).rejects.toThrow('forbidden_or_stale');
   await expect(fixture.channels.performAction(context, { action: 'pin' })).rejects.toThrow('unsupported_action');
   const replacement = fixture.channels.resetBinding(binding.id, binding.epoch);
-  expect(replacement.session_id).toBeNull();
+  expect(replacement.session_id).toBe(binding.session_id);
   expect(fixture.repository.getBinding(binding.id)?.session_id).toBe(binding.session_id);
   await expect(fixture.channels.performAction(context, { action: 'send', text: 'Old authority' })).rejects.toThrow(
     'forbidden_or_stale',

@@ -38,7 +38,6 @@ export class SessionsService {
     this.changed = this.catalog.changed;
     this.required = this.catalog.required;
     this.profileFor = this.catalog.profileFor;
-    this.makeSession = this.catalog.makeSession;
     this.updateMetadata = this.catalog.updateMetadata;
     this.promptActivity = this.catalog.promptActivity;
     const lifecycle = new SessionLifecycle(dependencies, {
@@ -93,10 +92,8 @@ export class SessionsService {
   publish = this.notifications.publish;
   subscribe = this.notifications.subscribe;
   waiters = this.notifications.waiters;
-  creationTimes: Array<number> = [];
   closed = false;
   readonly now: SessionCatalog['now'];
-  readonly makeSession: SessionCatalog['makeSession'];
   readonly updateMetadata: SessionCatalog['updateMetadata'];
   newTurnId = () => this.dependencies.newTurnId?.() ?? randomUUID();
   report = (error: Error) => this.dependencies.onError?.(error);
@@ -111,7 +108,10 @@ export class SessionsService {
     if (this.closed) throw new Error('Sessions service is closed');
   };
   readonly profileFor: SessionCatalog['profileFor'];
-  notifyTurn = this.notifications.notifyTurn;
+  notifyTurn = (turn: Turn | null): void => {
+    this.notifications.notifyTurn(turn);
+    if (turn) this.dependencies.onTurn?.(turn);
+  };
   changeTurn = (id: string, patch: TurnPatch, expected: Array<TurnStatus> = admittedStatuses): Turn | null => {
     const turn = this.repo.changeTurn(id, patch, expected);
     this.notifyTurn(turn);
@@ -219,27 +219,13 @@ export class SessionsService {
     this.publish(id, { type: 'exit', error });
     this.runtimes.delete(id);
   };
-  create = async (options: CreateSessionOptions, agentId: number | null): Promise<Session> => {
+  create = async (options: CreateSessionOptions, agentId: number): Promise<Session> => {
     this.assertOpen();
-    const time = Date.now();
-    this.creationTimes = this.creationTimes.filter((value) => time - value < 60_000);
-    if (this.creationTimes.length >= 10) throw new Error('Session creation rate limit exceeded');
-    this.creationTimes.push(time);
-    const session = this.makeSession(options, agentId);
-    this.profileFor(session);
-    this.repo.transaction(() => {
-      this.repo.insert(session);
-      if (options.turn) this.enqueue(session.id, options.turn.sourceKey, options.turn.sourceKind, options.turn.input);
-    });
-    try {
-      if (options.start !== false) await this.open(session.id, options.identity ? { identity: options.identity } : {});
-    } catch (error) {
-      if (!this.runtimes.has(session.id)) this.repo.delete(session.id);
-      this.changed();
-      throw error;
-    }
-    this.changed();
-    if (options.turn) this.scheduleDispatch(session.id);
+    const session = this.repo.forAgent(agentId);
+    if (!session) throw new Error('Bot session not found');
+    if (options.start !== false || options.turn) this.profileFor(session);
+    if (options.turn) this.submitTurn(session.id, options.turn.sourceKey, options.turn.sourceKind, options.turn.input);
+    if (options.start !== false) await this.open(session.id, options.identity ? { identity: options.identity } : {});
     return this.required(session.id);
   };
   register = (params: RegisterSession): Session => {
@@ -288,6 +274,7 @@ export class SessionsService {
     this.changed();
   };
   command = async (id: string, cmd: RpcCommand): Promise<RpcResponse> => {
+    if (cmd.type !== 'abort' && !cmd.type.startsWith('get_')) this.profileFor(this.required(id));
     await this.open(id);
     const runtime = this.runtimes.get(id);
     if (!runtime) throw new Error('Agent process is unavailable');
@@ -359,7 +346,7 @@ export class SessionsService {
   enqueue = (id: string, sourceKey: string, sourceKind: string, input: TurnInput): Turn => {
     this.assertOpen();
     validateTurn(input, sourceKey, sourceKind);
-    this.required(id);
+    this.profileFor(this.required(id));
     const timestamp = this.now();
     return this.repo.enqueue({
       id: this.newTurnId(),
@@ -410,6 +397,7 @@ export class SessionsService {
     if (!next) return;
     try {
       await this.open(id);
+      this.profileFor(this.required(id));
     } catch (error) {
       this.admissionFailed(next, error instanceof Error ? error.message : 'Pi failed to start');
       return;
@@ -565,19 +553,12 @@ export class SessionsService {
     sourceKey = `automation:${randomUUID()}`,
   ) => {
     const session = this.required(sessionId);
-    if (session.agent_id !== agentId || session.source !== 'automation')
-      throw new Error('Automation session is missing or belongs to a different agent');
+    if (session.agent_id !== agentId) throw new Error('Automation session is missing or belongs to a different agent');
     this.profileFor(session);
     const receipt = this.submitTurn(sessionId, sourceKey, 'automation', { message: prompt });
-    try {
-      const turn = await this.waitTurn(receipt.id);
-      if (turn.status !== 'completed') throw new Error(turn.error ?? `Turn ${turn.status}`);
-      return { turn_id: turn.id, session_id: turn.session_id, result: turn.result! };
-    } catch (error) {
-      if (this.repo.get(sessionId)) this.repo.update(sessionId, { status: 'failed' });
-      this.changed();
-      throw error;
-    }
+    const turn = await this.waitTurn(receipt.id);
+    if (turn.status !== 'completed') throw new Error(turn.error ?? `Turn ${turn.status}`);
+    return { turn_id: turn.id, session_id: turn.session_id, result: turn.result! };
   };
   private closePromise: Promise<void> | null = null;
   close = (): Promise<void> =>

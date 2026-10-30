@@ -13,9 +13,9 @@ afterEach(async () => {
   await Promise.all(fixtures.splice(0).map((value) => value.close()));
 });
 
-test('general creation persists an empty header, resumes, derives names and retains transcript on deletion', async () => {
+test('bot session persists an empty header, resumes the same history and rejects deletion', async () => {
   const { sessions } = fixture();
-  const session = await sessions.createGeneral();
+  const session = await sessions.create();
   const path = session.session_file!;
   expect(JSON.parse(readFileSync(path, 'utf8')).id).toBe(session.pi_session_id);
   expect(sessions.snapshot(session.id).view.status).toBe('settled');
@@ -25,41 +25,47 @@ test('general creation persists an empty header, resumes, derives names and reta
     message: 'Plan the next release with careful tests please',
   });
   expect((await sessions.waitTurn(turn.id)).status).toBe('completed');
-  expect(sessions.get(session.id)?.name).toBe('Plan the next release with careful');
+  expect(sessions.get(session.id)?.name).toBe('Bot 1');
+  expect((await sessions.createForAgent(session.agent_id)).id).toBe(session.id);
   await sessions.stop(session.id);
   expect(sessions.snapshot(session.id).view.messages).toHaveLength(2);
-  await sessions.delete(session.id);
-  expect(sessions.get(session.id)).toBeNull();
+  await expect(sessions.delete(session.id)).rejects.toThrow('Bot sessions cannot be deleted');
+  expect(sessions.get(session.id)?.id).toBe(session.id);
   expect(existsSync(path)).toBe(true);
 });
 
-test('canonical registration deduplicates aliases and rejects symlink escapes and agent takeover', async () => {
-  const { root, sessions, repository, database } = fixture();
-  const file = join(root, 'history', 'remote.jsonl');
-  writeFileSync(file, '{}\n');
+test('registration only finds an already owned transcript and never changes ownership or metadata', async () => {
+  const { root, sessions } = fixture();
+  const session = await sessions.create();
+  const file = session.session_file!;
   symlinkSync(file, join(root, 'history', 'alias.jsonl'));
-  const registered = sessions.register({ session_file: file, name: ' Remote ' });
-  expect(sessions.register({ session_file: join(root, 'history', 'alias.jsonl'), name: 'Renamed' }).id).toBe(
-    registered.id,
-  );
+  expect(
+    sessions.register({
+      session_file: join(root, 'history', 'alias.jsonl'),
+      name: 'Renamed',
+    }),
+  ).toEqual(session);
+  const imported = join(root, 'history', 'remote.jsonl');
+  writeFileSync(imported, '{}\n');
+  expect(() => sessions.register({ session_file: imported })).toThrow('must already belong to a bot');
   const outside = join(root, 'outside');
   writeFileSync(outside, '{}\n');
   symlinkSync(outside, join(root, 'history', 'escape'));
   expect(() => sessions.register({ session_file: join(root, 'history', 'escape') })).toThrow('Invalid session path');
-  database.sqlite.exec(
-    "INSERT INTO agents(id,name,inserted_at,updated_at) VALUES(1,'Agent','2026-01-01','2026-01-01')",
-  );
-  repository.update(registered.id, { agent_id: 1 });
-  expect(() => sessions.register({ session_file: file })).toThrow('Agent session cannot be externally registered');
+  expect(sessions.list()).toHaveLength(1);
 });
 
 test('list scopes, searches, paginates and orders pins while metadata preserves activity', async () => {
   const { sessions, repository } = fixture();
-  const first = await sessions.createGeneral({ start: false, name: 'One' });
-  const second = await sessions.createGeneral({ start: false, name: 'Two' });
+  const first = await sessions.create({ start: false, name: 'One' });
+  const second = await sessions.create({ start: false, name: 'Two' });
   repository.update(first.id, { last_activity_at: '2026-01-01T00:00:00.001Z' });
-  repository.update(second.id, { last_activity_at: '2026-01-01T00:00:00.009Z' });
-  expect(sessions.list({ agentId: null }).map((item) => item.id)).toEqual([second.id, first.id]);
+  repository.update(second.id, {
+    last_activity_at: '2026-01-01T00:00:00.009Z',
+  });
+  expect(sessions.list({}).map((item) => item.id)).toEqual([second.id, first.id]);
+  expect(sessions.list({ agentId: first.agent_id }).map((item) => item.id)).toEqual([first.id]);
+  expect(sessions.list({ agentId: null })).toEqual([]);
   sessions.pin(first.id);
   expect(sessions.list({ limit: 1 })[0]?.id).toBe(first.id);
   expect(sessions.list({ search: ' TWO ', limit: 1 })[0]?.id).toBe(second.id);
@@ -70,11 +76,11 @@ test('list scopes, searches, paginates and orders pins while metadata preserves 
 
 test('missing mapped history is never replaced; referenced deletion does not stop active runtime', async () => {
   const { sessions, database } = fixture();
-  const session = await sessions.createGeneral();
+  const session = await sessions.create();
   database.sqlite.exec(
-    `INSERT INTO agents(id,name,inserted_at,updated_at) VALUES(1,'A','2026-01-01','2026-01-01'); INSERT INTO automations(agent_id,session_id,job_name,schedule,user_prompt,inserted_at,updated_at) VALUES(1,'${session.id}','job','* * * * *','x','2026-01-01','2026-01-01')`,
+    `INSERT INTO automations(agent_id,session_id,job_name,schedule,user_prompt,inserted_at,updated_at) VALUES(${session.agent_id},'${session.id}','job','* * * * *','x','2026-01-01','2026-01-01')`,
   );
-  await expect(sessions.delete(session.id)).rejects.toThrow('Delete the automation before deleting its session');
+  await expect(sessions.delete(session.id)).rejects.toThrow('Bot sessions cannot be deleted');
   expect(sessions.peerContext(session.id).status).toBe('settled');
   await sessions.stop(session.id);
   unlinkSync(session.session_file!);
@@ -84,23 +90,40 @@ test('missing mapped history is never replaced; referenced deletion does not sto
 
 test('dialog responses fence stale IDs and model/thinking updates appear in snapshots', async () => {
   const { sessions } = fixture();
-  const session = await sessions.createGeneral();
-  const turn = sessions.submitTurn(session.id, 'dialog', 'web', { message: 'dialog' });
+  const session = await sessions.create();
+  const turn = sessions.submitTurn(session.id, 'dialog', 'web', {
+    message: 'dialog',
+  });
   await expect.poll(() => sessions.snapshot(session.id).view.dialog?.id).toBe('dialog1');
   await expect(
-    sessions.respond(session.id, { type: 'extension_ui_response', id: 'stale', confirmed: true }),
+    sessions.respond(session.id, {
+      type: 'extension_ui_response',
+      id: 'stale',
+      confirmed: true,
+    }),
   ).rejects.toThrow('no longer pending');
-  await sessions.respond(session.id, { type: 'extension_ui_response', id: 'dialog1', confirmed: true });
+  await sessions.respond(session.id, {
+    type: 'extension_ui_response',
+    id: 'dialog1',
+    confirmed: true,
+  });
   expect((await sessions.waitTurn(turn.id)).status).toBe('completed');
-  await sessions.command(session.id, { type: 'set_model', provider: 'fixture', modelId: 'test' });
-  await sessions.command(session.id, { type: 'set_thinking_level', level: 'high' });
+  await sessions.command(session.id, {
+    type: 'set_model',
+    provider: 'fixture',
+    modelId: 'test',
+  });
+  await sessions.command(session.id, {
+    type: 'set_thinking_level',
+    level: 'high',
+  });
   expect(sessions.snapshot(session.id).view.thinking_level).toBe('high');
   expect(await sessions.availableModels(session.id)).toEqual([{ id: 'test', provider: 'fixture' }]);
 });
 
 test('slow subscribers get bounded resync instead of blocking persistence', async () => {
   const { sessions } = fixture();
-  const session = await sessions.createGeneral();
+  const session = await sessions.create();
   const notifications: Array<SessionNotification> = [];
   let release = () => {};
   const blocked = new Promise<void>((resolve) => {
@@ -111,7 +134,9 @@ test('slow subscribers get bounded resync instead of blocking persistence', asyn
     await blocked;
   });
   for (let index = 0; index < 140; index++)
-    sessions.submitTurn(session.id, `queued:${index}`, 'test', { message: 'wait' });
+    sessions.submitTurn(session.id, `queued:${index}`, 'test', {
+      message: 'wait',
+    });
   await expect.poll(() => notifications.length).toBeGreaterThan(0);
   release();
   await expect.poll(() => notifications.some((item) => item.update.type === 'resync')).toBe(true);

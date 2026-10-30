@@ -1,9 +1,9 @@
-import type { Binding, ChannelEvent, ChannelSessions, ChannelsRepository, Delivery } from '../types.js';
+import type { Binding, ChannelEvent, ChannelSessions, ChannelsRepository, Delivery, JsonObject } from '../types.js';
 
 export const channelCommands = ['/help', '/status', '/stop', '/new', '/reset'] as const;
 export const channelHelp =
   'Send text or an attachment. Images go to Pi; other supported files are provided as local paths. ' +
-  '/status shows this route; /stop stops its work; /new or /reset opens fresh history. ' +
+  '/status shows this route; /stop stops this bot’s work. /new and /reset preserve its shared history. ' +
   'Native actions need explicit operator configuration.';
 export type ChannelCommand = (typeof channelCommands)[number];
 export type AdmissionReactionPhase = 'start' | 'success' | 'failure';
@@ -25,6 +25,10 @@ export interface AdmissionDependencies {
   now?: () => Date;
 }
 
+export function hasChannelAttachments(event: ChannelEvent): boolean {
+  const metadata = event.payload.metadata as { attachments?: Array<JsonObject> } | undefined;
+  return (event.payload.attachments ?? metadata?.attachments ?? []).length > 0;
+}
 export function channelCommand(text: string): ChannelCommand | null {
   const first = text.trim().split(/\s+/, 1)[0];
   return channelCommands.find((command) => command === first) ?? null;

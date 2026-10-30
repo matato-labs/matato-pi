@@ -8,7 +8,7 @@ afterEach(async () => {
   await fixture?.close();
 });
 
-it('replies to a channel turn and sends scheduled output only when explicitly requested', async () => {
+it('replies to a channel turn and forwards bot-session scheduled output to the configured target', async () => {
   const setup = channelsFixture();
   fixture = setup;
   let polled = false;
@@ -48,7 +48,7 @@ it('replies to a channel turn and sends scheduled output only when explicitly re
         return saved;
       },
     });
-  const connection = await setup.online();
+  const connection = await setup.channels.saveIntegration('telegram', 'privateCredential', ['7'], '-9');
   await admitted.promise;
   await setup.channels.flush();
   const event = setup.repository.listEvents()[0];
@@ -61,18 +61,27 @@ it('replies to a channel turn and sends scheduled output only when explicitly re
     started_at: new Date().toISOString(),
     result: 'Channel reply',
   });
-  setup.turns.set('automationRun', {
+  const turn = {
     id: 'automationRun',
-    status: 'completed',
-    result: 'Do not forward scheduled output',
-  });
+    session_id: setup.repository.getBinding(event.binding_id!)!.session_id!,
+    status: 'queued',
+    source_kind: 'automation',
+    result: null,
+  };
+  await setup.channels.completeTurn(turn);
+  await setup.channels.completeTurn({ ...turn, status: 'completed', result: 'Scheduled output' });
   await setup.channels.flush();
   const destination = (await setup.channels.messageDestinations())[0];
   const sent = await setup.channels.sendMessage('operator', 'chosen', destination, 'Chosen public answer');
   await setup.channels.tick();
   const messageCalls = fetch.mock.calls.filter(([url]) => url.endsWith('/sendMessage'));
-  expect(messageCalls).toHaveLength(2);
-  expect(JSON.parse(messageCalls[0][1].body as string)).toEqual({ chat_id: '-9', text: 'Channel reply' });
-  expect(JSON.parse(messageCalls[1][1].body as string)).toEqual({ chat_id: '-9', text: 'Chosen public answer' });
+  expect(messageCalls).toHaveLength(3);
+  expect(messageCalls.map(([, options]) => JSON.parse(options.body as string))).toEqual(
+    expect.arrayContaining([
+      { chat_id: '-9', text: 'Channel reply' },
+      { chat_id: '-9', text: 'Scheduled output' },
+      { chat_id: '-9', text: 'Chosen public answer' },
+    ]),
+  );
   expect(setup.repository.getDelivery(sent.id)?.parts[0].message_key).toBe('42');
 });

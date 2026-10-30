@@ -50,7 +50,6 @@ export function createSessions(dependencies: SessionsDependencies) {
   return {
     get: (id: string) => service.repo.get(id),
     list: (filters?: SessionFilters) => service.repo.list(filters),
-    createGeneral: (options: CreateSessionOptions = {}) => service.create(options, null),
     createForAgent: (agentId: number, options: CreateSessionOptions = {}) => service.create(options, agentId),
     register: service.register,
     open: service.open,
@@ -65,7 +64,9 @@ export function createSessions(dependencies: SessionsDependencies) {
     rename: (id: string, name: string) => service.updateMetadata(id, { name }),
     pin: (id: string, pinned = true) => service.updateMetadata(id, { pinned_at: pinned ? service.now() : null }),
     archive: (id: string, archived = true) =>
-      service.updateMetadata(id, { archived_at: archived ? service.now() : null }),
+      service.updateMetadata(id, {
+        archived_at: archived ? service.now() : null,
+      }),
     subscribeCatalog: (listener: () => void) => {
       service.catalogListeners.add(listener);
       return () => {
@@ -74,6 +75,7 @@ export function createSessions(dependencies: SessionsDependencies) {
     },
     submitTurn: service.submitTurn,
     getTurn: (id: string) => service.repo.getTurn(id),
+    turns: (id?: string) => service.repo.turns(id),
     bySource: (key: string) => service.repo.bySource(key),
     waitTurn: service.waitTurn,
     cancelTurn: service.cancelTurn,

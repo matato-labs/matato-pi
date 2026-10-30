@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { asc, eq } from 'drizzle-orm';
 import type { AutomationsRepository } from '../domain/automations/index.js';
 import { DomainError, ValidationError } from '../domain/settings/index.js';
@@ -23,22 +22,20 @@ export function createAutomationsRepository({ db }: AppDatabase): AutomationsRep
         db.transaction(
           (transaction) => {
             const now = sqlTimestamp();
-            const sessionId = randomBytes(9).toString('base64url');
-            transaction
-              .insert(remoteSessions)
+            const session = transaction
+              .select()
+              .from(remoteSessions)
+              .where(eq(remoteSessions.agent_id, attributes.agent_id))
+              .get();
+            if (!session) throw new DomainError('not_found');
+            return transaction
+              .insert(automations)
               .values({
-                id: sessionId,
-                name: attributes.job_name,
-                agent_id: attributes.agent_id,
-                source: 'automation',
-                status: 'idle',
+                ...attributes,
+                session_id: session.id,
                 inserted_at: now,
                 updated_at: now,
               })
-              .run();
-            return transaction
-              .insert(automations)
-              .values({ ...attributes, session_id: sessionId, inserted_at: now, updated_at: now })
               .returning()
               .get();
           },

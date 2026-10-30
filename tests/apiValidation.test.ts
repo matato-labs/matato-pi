@@ -26,8 +26,12 @@ test('bot validation maps schema failures to legacy human-readable errors', asyn
 
 test('channel action schema rejects forged routing while finite native actions stay disabled', async () => {
   const { app, services } = await apiFixture();
-  const session = await services.sessions.createGeneral();
-  const token = services.bridge.issue(session.id, null, services.sessions.peerContext(session.id).generation);
+  const session = await services.sessions.createForAgent(services.agents.create({ name: 'Validation fixture' }).id);
+  const token = services.bridge.issue(
+    session.id,
+    session.agent_id,
+    services.sessions.peerContext(session.id).generation,
+  );
   const headers = { authorization: `Bearer ${token}`, 'x-pi-bot-session': session.id };
   const forged = await app.inject({
     method: 'POST',

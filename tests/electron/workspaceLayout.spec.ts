@@ -1,11 +1,11 @@
-import { test, expect, expectUnclipped, newConversation, sendPrompt } from './parityFixture.js';
+import { test, expect, expectUnclipped, openConversation, sendPrompt } from './parityFixture.js';
 
 test('desktop places sessions, chat and details in order and keeps narrow drawers keyboard accessible', async ({
   desktop,
 }) => {
   const { page } = desktop;
   await page.setViewportSize({ width: 1280, height: 860 });
-  await newConversation(page);
+  await openConversation(page);
   await sendPrompt(page, 'Check the desktop layout');
   await expect(page.getByText('Fixture reply: Check the desktop layout', { exact: true })).toBeVisible();
   const sessions = page.getByRole('complementary', { name: 'Sessions', exact: true });
@@ -34,7 +34,7 @@ test('desktop places sessions, chat and details in order and keeps narrow drawer
   const close = page.getByRole('button', { name: 'Close agent details', exact: true });
   await expect(close).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(page.getByRole('link', { name: 'Edit defaults', exact: true })).toBeFocused();
+  await expect(details.getByText('Instructions', { exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(close).toBeFocused();
   await page.keyboard.press('Escape');

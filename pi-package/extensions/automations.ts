@@ -12,7 +12,7 @@ const fields = {
   user_prompt: Type.String({
     minLength: 1,
     description:
-      "Instructions for each run in the automation's own persistent session. For sending results, include messageSend and the verified explicit destination fields; outputs are not automatically forwarded.",
+      "Instructions for each queued run in the current bot's permanent conversation, shared with UI messages and other jobs. Channel bots automatically send assistant output to their configured target; do not add messageSend for the same output.",
   }),
   enabled: Type.Boolean({ description: "New jobs default to true; disable only when requested." }),
   can_overlap: Type.Boolean(),
@@ -100,7 +100,7 @@ export const createTool = {
   name: "automationCreate",
   label: "Create automation",
   description:
-    "Create a scheduled pi-bot job for the current agent, ENABLED by default. Requires agent context. Runs reuse the automation's own persistent session, never this conversation; agent configuration controls execution.",
+    "Create a scheduled pi-bot job for the current agent, ENABLED by default. Requires agent context. Runs queue in this bot's permanent conversation with shared history. Channel bots automatically deliver assistant output to their configured target; agent configuration controls execution.",
   parameters: createSchema,
   async execute(_toolCallId, params, signal?: AbortSignal) {
     return request(

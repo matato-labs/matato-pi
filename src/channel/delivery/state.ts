@@ -28,7 +28,7 @@ function blocksLane(other: Delivery, purpose: string): boolean {
   }
   if (other.purpose === 'lifecycle') return false;
   return (
-    ['pending', 'uncertain'].includes(other.state) ||
+    ['awaiting_result', 'pending', 'uncertain'].includes(other.state) ||
     other.parts.some((part) => ['sending', 'uncertain'].includes(part.state))
   );
 }

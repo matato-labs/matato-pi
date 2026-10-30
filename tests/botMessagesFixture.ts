@@ -40,9 +40,20 @@ export class SessionFixture implements BotSessionsPort {
     return this.contexts.get(id) ?? null;
   }
   createForAgent(agentId: number): string {
+    const existing = this.list().find((session) => session.agentId === agentId);
+    if (existing) return existing.id;
     const id = `session${this.sessions.size + 1}`;
-    this.sessions.set(id, { id, agentId, name: `Bot ${agentId}`, status: 'idle' });
-    this.contexts.set(id, { agentId, generation: `generation${id}`, status: 'idle' });
+    this.sessions.set(id, {
+      id,
+      agentId,
+      name: `Bot ${agentId}`,
+      status: 'idle',
+    });
+    this.contexts.set(id, {
+      agentId,
+      generation: `generation${id}`,
+      status: 'idle',
+    });
     return id;
   }
   open(id: string): void {
@@ -55,14 +66,17 @@ export class SessionFixture implements BotSessionsPort {
     if (session) session.status = 'stopped';
     this.contexts.delete(id);
   }
+  activeTurn(id: string): BotTurn | null {
+    return (
+      [...this.turns.values()].find(
+        (turn) => turn.sessionId === id && ['dispatching', 'running', 'waiting', 'uncertain'].includes(turn.status),
+      ) ?? null
+    );
+  }
   turnBySource(key: string): BotTurn | null {
     return this.turns.get(key) ?? null;
   }
-  submitTurn(
-    sessionId: string,
-    input: { message: string },
-    source: { key: string; kind: 'bot_message' | 'bot_result' },
-  ): SubmitResult {
+  submitTurn(sessionId: string, input: { message: string }, source: { key: string; kind: string }): SubmitResult {
     if (this.submissionFailure) throw this.submissionFailure;
     this.submitted.push({ sessionId, message: input.message, key: source.key });
     if (this.handleNext) {
@@ -108,7 +122,11 @@ export class SessionFixture implements BotSessionsPort {
   }
   finish(
     key: string,
-    result: AssistantReply | null = { role: 'assistant', content: 'specialist answer', stopReason: 'stop' },
+    result: AssistantReply | null = {
+      role: 'assistant',
+      content: 'specialist answer',
+      stopReason: 'stop',
+    },
     status: BotTurn['status'] = 'completed',
   ): void {
     const turn = this.turns.get(key)!;
@@ -152,7 +170,10 @@ export function fixture() {
     [2, { id: 2, name: 'Recipient', model: 'targetModel', archivedAt: null }],
     [3, { id: 3, name: 'Third', model: null, archivedAt: null }],
   ]);
-  const agents = { get: (id: number) => profiles.get(id) ?? null, list: () => [...profiles.values()] };
+  const agents = {
+    get: (id: number) => profiles.get(id) ?? null,
+    list: () => [...profiles.values()],
+  };
   const dependencies = {
     repository: repo,
     sessions,
@@ -180,7 +201,11 @@ export function fixture() {
       ...changes,
     });
   const send = async (message = 'Question', extra: Partial<Parameters<typeof service.sendMessage>[1]> = {}) => {
-    const response = await service.sendMessage('source', { bot_ids: ['2'], message, ...extra });
+    const response = await service.sendMessage('source', {
+      bot_ids: ['2'],
+      message,
+      ...extra,
+    });
     return response.messages[0]!;
   };
   const complete = async (id: string, result?: AssistantReply | null, status?: BotTurn['status']) => {

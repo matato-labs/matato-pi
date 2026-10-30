@@ -11,7 +11,7 @@ test('editor/title hints survive overflow resynchronization with stable editor i
     release = resolve;
   });
   try {
-    const session = await fixture.sessions.createGeneral();
+    const session = await fixture.sessions.create();
     const notifications: Array<SessionNotification> = [];
     const unsubscribe = fixture.sessions.subscribe(session.id, async (notification) => {
       notifications.push(notification);
@@ -44,13 +44,13 @@ test('pre-admission web failure retains draft and error without dispatching or r
   };
   const fixture = sessionFixture({ getAgent: () => profile });
   try {
-    fixture.database.sqlite.exec(
-      "INSERT INTO agents(id,name,inserted_at,updated_at) VALUES(1,'Agent','2026-01-01','2026-01-01')",
-    );
+    fixture.agents.create({ name: 'Agent' });
     const session = await fixture.sessions.createForAgent(1);
     await fixture.sessions.stop(session.id);
+    const turn = fixture.sessions.submitTurn(session.id, 'coldFailure', 'web', {
+      message: 'Keep my draft',
+    });
     profile.archived_at = new Date().toISOString();
-    const turn = fixture.sessions.submitTurn(session.id, 'coldFailure', 'web', { message: 'Keep my draft' });
     expect((await fixture.sessions.waitTurn(turn.id)).status).toBe('failed');
     const snapshot = fixture.sessions.snapshot(session.id);
     expect(snapshot.view.error).toBe('Agent is archived or missing');

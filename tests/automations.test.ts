@@ -27,7 +27,12 @@ function fixture() {
     sessions: { runAutomation },
     onChanged,
   });
-  const input = { agent_id: agent.id, job_name: 'daily', schedule: '0 9 * * *', user_prompt: 'Review work' };
+  const input = {
+    agent_id: agent.id,
+    job_name: 'daily',
+    schedule: '0 9 * * *',
+    user_prompt: 'Review work',
+  };
   return { ...storage, agent, service, input, runAutomation, onChanged };
 }
 function schedules() {
@@ -63,16 +68,20 @@ const record = (overrides: Partial<Automation> = {}): Automation => ({
   ...overrides,
 });
 
-test('job+idle session creation is atomic, ownership immutable and deletion retains history', () => {
+test('jobs reuse the bot idle session, keep ownership immutable and retain history after deletion', () => {
   const { service, input, sqlite, onChanged, agents } = fixture();
   const job = service.create({ ...input, session_id: 'spoofed' });
-  expect(job).toMatchObject({ agent_id: input.agent_id, enabled: true, can_overlap: false });
+  expect(job).toMatchObject({
+    agent_id: input.agent_id,
+    enabled: true,
+    can_overlap: false,
+  });
   expect(job.session_id).toMatch(/^[A-Za-z0-9_-]{12}$/);
   expect(sqlite.prepare('SELECT * FROM remote_sessions').get()).toMatchObject({
     id: job.session_id,
-    name: 'daily',
+    name: 'Agent',
     agent_id: input.agent_id,
-    source: 'automation',
+    source: 'general',
     status: 'idle',
     session_file: null,
     pi_session_id: null,
@@ -90,7 +99,9 @@ test('job+idle session creation is atomic, ownership immutable and deletion reta
   expect(service.get(job.id)?.agent_id).toBe(input.agent_id);
   expect(service.delete(job.id).id).toBe(job.id);
   expect(service.get(job.id)).toBeNull();
-  expect(sqlite.prepare('SELECT id FROM remote_sessions').get()).toEqual({ id: job.session_id });
+  expect(sqlite.prepare('SELECT id FROM remote_sessions WHERE agent_id = ?').get(input.agent_id)).toEqual({
+    id: job.session_id,
+  });
   expect(onChanged).toHaveBeenCalledTimes(3);
 });
 
@@ -99,11 +110,23 @@ test('duplicate names and invalid inputs roll back all session creation and part
   const first = service.create(input);
   const second = service.create({ ...input, job_name: 'other' });
   const sessions = sqlite.prepare('SELECT * FROM remote_sessions').all();
+  expect(second.session_id).toBe(first.session_id);
+  expect(sessions).toHaveLength(1);
   expect(() => service.create(input)).toThrow(ValidationError);
-  expect(() => service.create({ ...input, job_name: 'invalid', enabled: false, schedule: 'invalid' })).toThrow(
-    ValidationError,
-  );
-  expect(() => service.update(second.id, { job_name: input.job_name, user_prompt: 'Lost' })).toThrow(ValidationError);
+  expect(() =>
+    service.create({
+      ...input,
+      job_name: 'invalid',
+      enabled: false,
+      schedule: 'invalid',
+    }),
+  ).toThrow(ValidationError);
+  expect(() =>
+    service.update(second.id, {
+      job_name: input.job_name,
+      user_prompt: 'Lost',
+    }),
+  ).toThrow(ValidationError);
   expect(() => service.update(second.id, { enabled: false, schedule: 'invalid' })).toThrow(ValidationError);
   expect(service.list()).toEqual([first, second]);
   expect(sqlite.prepare('SELECT * FROM remote_sessions').all()).toEqual(sessions);
@@ -121,7 +144,7 @@ test.each([
   const { service, input, sqlite } = fixture();
   expect(() => service.create({ ...input, ...overrides })).toThrow(ValidationError);
   expect(service.list()).toEqual([]);
-  expect(sqlite.prepare('SELECT * FROM remote_sessions').all()).toEqual([]);
+  expect(sqlite.prepare('SELECT * FROM remote_sessions').all()).toHaveLength(1);
 });
 
 test('runs through injected durable session service and keeps session identity after failure/retry/deletion', async () => {
@@ -156,7 +179,13 @@ test('validates five/six-part cron and does not expose removed job execution fie
   expect(validSchedule('*/5 * * * * *')).toBe(true);
   expect(validSchedule('0 9 * * *')).toBe(true);
   expect(validSchedule('0 0 9 * * * *')).toBe(false);
-  const extra = { ...input, use_skill: true, monitor: true, model: 'job-model', thinking_level: 'low' };
+  const extra = {
+    ...input,
+    use_skill: true,
+    monitor: true,
+    model: 'job-model',
+    thinking_level: 'low',
+  };
   const job = service.create(extra);
   for (const key of ['use_skill', 'monitor', 'model', 'thinking_level']) expect(job).not.toHaveProperty(key);
 });
@@ -175,7 +204,15 @@ test('Matato watcher retains previous schedules on failed reload and retries unc
   await runtime.poll();
   expect(runtime.names()).toEqual(['daily']);
   expect(factory.resumed).toEqual([true]);
-  jobs = [record({ job_name: 'next' }), record({ id: 2, job_name: 'disabled', enabled: false, schedule: 'invalid' })];
+  jobs = [
+    record({ job_name: 'next' }),
+    record({
+      id: 2,
+      job_name: 'disabled',
+      enabled: false,
+      schedule: 'invalid',
+    }),
+  ];
   await runtime.poll();
   await runtime.poll();
   expect(error).toHaveBeenCalledTimes(1);

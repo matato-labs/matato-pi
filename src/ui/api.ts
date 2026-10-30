@@ -4,10 +4,10 @@
  * GET agents?include_archived=true -> {agents}; POST/PATCH -> {agent}; archive POST.
  * GET sessions?agent_id=&search=&archived=false&page=1 -> {sessions,total,page,page_size}.
  * Pages are 1-based; preserve the baseline page_size of 50.
- * POST sessions {agent_id?: number|null} -> {session: SessionRecord}; PATCH -> {session}.
+ * POST sessions {agent_id: number} -> existing canonical {session: SessionRecord}; PATCH name -> {session}.
  * GET sessions/:id/snapshot -> {sequence,view,metadata?: SessionRecord}; read never opens Pi.
  * POST sessions/:id/open|stop -> 204; command receives Command directly and opens Pi lazily;
- * prompt/follow_up must use durable turns, not raw RPC. respond receives DialogResponse.
+ * prompt/follow_up/legacy steer all use durable turns, not raw RPC. respond receives DialogResponse.
  * GET settings -> {configuration,secrets_configured}; PATCH receives Configuration directly.
  * GET models?session_id=... -> {models,thinking_levels?}; includes current model if unavailable.
  * Session thinking_levels must be queried from Pi for the selected model (not the global enum).
@@ -48,7 +48,7 @@ export interface Configuration {
 export interface SessionRecord {
   id: string;
   name: string | null;
-  agent_id: number | null;
+  agent_id: number;
   status: string;
   pinned_at?: string | null;
   archived_at?: string | null;
@@ -169,12 +169,14 @@ export interface ConnectionInput {
   provider: Provider;
   bot_token?: string;
   allowed_sender_ids: Array<string>;
+  target_channel_id: string;
 }
 export interface Connection {
   id: number;
   provider: Provider;
   state: string;
   allowed_sender_ids: Array<string>;
+  allowed_destination_ids: Array<string>;
   credentials_configured?: boolean;
   bot_id?: string | null;
   bot_username?: string | null;
@@ -251,11 +253,10 @@ export const api = {
       undefined,
       signal,
     ),
-  createSession: (agentId: number | null) =>
+  createSession: (agentId: number) =>
     request<{ session: SessionRecord }>(`${base}/sessions`, 'POST', { agent_id: agentId }),
-  updateSession: (id: string, value: Partial<Pick<SessionRecord, 'name' | 'pinned_at' | 'archived_at'>>) =>
+  updateSession: (id: string, value: Pick<SessionRecord, 'name'>) =>
     request<{ session: SessionRecord }>(`${base}/sessions/${part(id)}`, 'PATCH', value),
-  deleteSession: (id: string) => request<void>(`${base}/sessions/${part(id)}`, 'DELETE'),
   snapshot: (id: string, signal?: AbortSignal) =>
     request<Snapshot>(`${base}/sessions/${part(id)}/snapshot`, 'GET', undefined, signal),
   openSession: (id: string) => request<void>(`${base}/sessions/${part(id)}/open`, 'POST'),

@@ -75,7 +75,7 @@ it('reads offline history without starting Pi, preserves drafts and keeps reject
   expect((messageInput() as HTMLTextAreaElement).value).toBe('Reject this');
 });
 
-it('steers with Enter, follows up with Alt+Enter, and restores both queues on Escape', async () => {
+it('queues with Enter and Alt+Enter and restores both queues on Escape', async () => {
   vi.mocked(api.snapshot).mockResolvedValue({
     sequence: 1,
     metadata: session,
@@ -85,7 +85,9 @@ it('steers with Enter, follows up with Alt+Enter, and restores both queues on Es
   await screen.findByRole('textbox', { name: 'Message' });
   fireEvent.change(messageInput(), { target: { value: 'Change direction' } });
   fireEvent.keyDown(messageInput(), { key: 'Enter' });
-  await waitFor(() => expect(api.command).toHaveBeenCalledWith('chat', { type: 'steer', message: 'Change direction' }));
+  await waitFor(() =>
+    expect(api.command).toHaveBeenCalledWith('chat', { type: 'follow_up', message: 'Change direction' }),
+  );
   await waitFor(() => expect((messageInput() as HTMLTextAreaElement).value).toBe(''));
   fireEvent.change(messageInput(), { target: { value: 'Run tests' } });
   fireEvent.keyDown(messageInput(), { key: 'Enter', altKey: true });
@@ -172,19 +174,13 @@ it('submits extension editor responses and changes model/thinking through typed 
 
 it('cancels automation deletion and preserves its session after confirmed deletion', async () => {
   const remove = vi.spyOn(api, 'deleteAutomation').mockResolvedValue();
-  vi.mocked(api.sessions).mockResolvedValue({
-    sessions: [{ ...session, id: 'scheduled', name: 'Automation history' }],
-    total: 1,
-    page: 1,
-    page_size: 50,
-  });
   mount('/?agent=1');
   const menu = await screen.findByRole('button', { name: 'Actions for automation Daily review' });
   expect(screen.queryByRole('button', { name: 'Delete automation Daily review' })).toBeNull();
   fireEvent.click(menu);
   fireEvent.click(screen.getByRole('button', { name: 'Delete automation Daily review' }));
   expect(remove).not.toHaveBeenCalled();
-  expect(screen.getByText('Delete this automation? Its session will be preserved.')).toBeTruthy();
+  expect(screen.getByText('Delete this automation? The conversation will be preserved.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel deletion' }));
   expect(screen.queryByRole('button', { name: 'Confirm deletion of automation Daily review' })).toBeNull();
   expect(remove).not.toHaveBeenCalled();
@@ -193,8 +189,8 @@ it('cancels automation deletion and preserves its session after confirmed deleti
   fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }));
   await screen.findByText('No automations yet.');
   expect(remove).toHaveBeenCalledExactlyOnceWith(7);
-  expect(api.deleteSession).not.toHaveBeenCalled();
-  expect(screen.getByRole('link', { name: 'Automation history' }).getAttribute('href')).toBe('/sessions/scheduled');
+  expect(api.updateSession).not.toHaveBeenCalled();
+  expect(screen.getByRole('link', { name: 'Review' }).getAttribute('href')).toBe('/sessions/chat');
 });
 
 it('keeps a failed automation deletion visible and allows retry', async () => {
@@ -208,24 +204,23 @@ it('keeps a failed automation deletion visible and allows retry', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }));
   await screen.findByText('Delete failed');
   expect(screen.getByRole('link', { name: 'Daily review' })).toBeTruthy();
-  expect(api.deleteSession).not.toHaveBeenCalled();
+  expect(api.updateSession).not.toHaveBeenCalled();
   vi.mocked(api.automations).mockResolvedValue({ automations: [] });
   fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }));
   await screen.findByText('No automations yet.');
   expect(remove).toHaveBeenCalledTimes(2);
 });
 
-it('scopes automations to the selected agent, preserves disabled jobs and confirms deletion', async () => {
+it('scopes automations to the selected agent and links them to the same canonical conversation', async () => {
   mount('/?agent=1');
   const link = await screen.findByRole('link', { name: 'Daily review' });
-  expect(link.getAttribute('href')).toBe('/sessions/scheduled');
+  expect(link.getAttribute('href')).toBe('/sessions/chat');
   expect(screen.queryByRole('link', { name: 'Other job' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Delete Review' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Actions for Review' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Delete Review' }));
-  expect(api.deleteSession).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of Review' }));
-  await waitFor(() => expect(api.deleteSession).toHaveBeenCalledWith('chat'));
+  expect(screen.queryByRole('button', { name: 'Actions for Review' })).toBeNull();
+  fireEvent.click(link);
+  await screen.findByRole('textbox', { name: 'Message' });
+  expect(api.snapshot).toHaveBeenCalledWith('chat', expect.any(AbortSignal));
   const search = screen.getByRole('searchbox', { name: 'Search' });
   expect(search.getAttribute('placeholder')).toBe('Search');
   expect(search.closest('.sidebarHeader')).not.toBeNull();

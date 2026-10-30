@@ -19,7 +19,7 @@ export type Session = {
   name: string;
   session_file: string | null;
   pi_session_id: string | null;
-  agent_id: number | null;
+  agent_id: number;
   source: string;
   status: SessionStatus;
   pinned_at: string | null;
@@ -64,9 +64,20 @@ export type ImageInput = {
 export type TurnInput = { message: string; images?: Array<ImageInput> };
 export type ContentBlock =
   | { type: 'text'; text: string; textSignature?: string }
-  | { type: 'thinking'; thinking: string; thinkingSignature?: string; redacted?: boolean }
+  | {
+      type: 'thinking';
+      thinking: string;
+      thinkingSignature?: string;
+      redacted?: boolean;
+    }
   | { type: 'image'; data: string; mimeType: string }
-  | { type: 'toolCall'; id: string; name: string; arguments: JsonValue; thoughtSignature?: string };
+  | {
+      type: 'toolCall';
+      id: string;
+      name: string;
+      arguments: JsonValue;
+      thoughtSignature?: string;
+    };
 export type Message = {
   role: string;
   content?: string | Array<ContentBlock>;
@@ -96,7 +107,13 @@ export type DiscoverableCommand = {
   name: string;
   description?: string;
   source?: string;
-  sourceInfo?: { path?: string; scope?: string; source?: string; origin?: string; baseDir?: string };
+  sourceInfo?: {
+    path?: string;
+    scope?: string;
+    source?: string;
+    origin?: string;
+    baseDir?: string;
+  };
 };
 export type RpcData = {
   disposition?: 'handled' | 'queued' | 'started';
@@ -134,7 +151,10 @@ export type RpcResponse = {
   error?: string;
 };
 export type RpcCommand =
-  | ({ type: 'prompt' | 'steer' | 'follow_up'; streamingBehavior?: 'steer' | 'followUp' } & TurnInput)
+  | ({
+      type: 'prompt' | 'steer' | 'follow_up';
+      streamingBehavior?: 'steer' | 'followUp';
+    } & TurnInput)
   | {
       type:
         | 'abort'
@@ -153,7 +173,10 @@ export type RpcCommand =
   | { type: 'set_model'; provider: string; modelId: string }
   | { type: 'set_thinking_level'; level: ThinkingLevel }
   | { type: 'set_session_name'; name: string }
-  | { type: 'set_steering_mode' | 'set_follow_up_mode'; mode: 'all' | 'one-at-a-time' }
+  | {
+      type: 'set_steering_mode' | 'set_follow_up_mode';
+      mode: 'all' | 'one-at-a-time';
+    }
   | { type: 'set_auto_retry' | 'set_auto_compaction'; enabled: boolean }
   | { type: 'compact'; customInstructions?: string }
   | { type: 'get_entries'; since?: string };
@@ -268,7 +291,9 @@ export type SessionView = {
   status: SessionStatus;
   interrupted: boolean;
   messages: Array<Message>;
-  partial: { blocks: Record<number, { type: 'text' | 'thinking' | 'tool_call'; content: string }> };
+  partial: {
+    blocks: Record<number, { type: 'text' | 'thinking' | 'tool_call'; content: string }>;
+  };
   tools: Record<string, ToolView>;
   tool_order: Array<string>;
   queue: { steering: Array<string>; followUp: Array<string> };
@@ -296,9 +321,17 @@ export type SessionUpdate =
   | { type: 'command_error' | 'commands_failed' | 'exit'; error: string }
   | { type: 'commands_ready'; commands: Array<DiscoverableCommand> }
   | { type: 'turn'; turn: Turn };
-export type SessionNotification = { sessionId: string; sequence: number; update: SessionUpdate };
+export type SessionNotification = {
+  sessionId: string;
+  sequence: number;
+  update: SessionUpdate;
+};
 export type SessionListener = (notification: SessionNotification) => void | Promise<void>;
-export type PeerContext = { agent_id: number | null; generation: string; status: SessionStatus };
+export type PeerContext = {
+  agent_id: number | null;
+  generation: string;
+  status: SessionStatus;
+};
 
 /** Synchronous repository operations must commit atomically before returning. */
 export interface SessionsRepository {
@@ -306,7 +339,8 @@ export interface SessionsRepository {
   list(filters?: SessionFilters): Array<Session>;
   insert(session: Session): Session;
   update(id: string, patch: SessionPatch): Session;
-  register(session: Session): Session;
+  forAgent(agentId: number): Session | null;
+  byTranscript(path: string): Session | null;
   assertDeletable(id: string): void;
   delete(id: string): void;
   markInterrupted(): void;
@@ -354,14 +388,17 @@ export type SessionsDependencies = {
   transcripts: TranscriptsPort;
   pi: PiPort;
   getAgent(id: number): AgentProfile | null;
-  resolveSettings(profile: AgentProfile | null): { model: string | null; thinkingLevel: ThinkingLevel };
+  resolveSettings(profile: AgentProfile | null): {
+    model: string | null;
+    thinkingLevel: ThinkingLevel;
+  };
   now?: () => Date;
-  newId?: () => string;
   newTurnId?: () => string;
   scanIntervalMs?: number;
   autoStart?: boolean;
   onError?: (error: Error) => void;
   onEvent?: (sessionId: string, generation: string, event: PiEvent) => void;
+  onTurn?: (turn: Turn) => void;
   onExit?: (sessionId: string, generation: string, error: string) => void;
 };
 export type CreateSessionOptions = {
@@ -372,4 +409,8 @@ export type CreateSessionOptions = {
   start?: boolean;
   turn?: { sourceKey: string; sourceKind: string; input: TurnInput };
 };
-export type RegisterSession = { session_file: string; pi_session_id?: string | null; name?: string };
+export type RegisterSession = {
+  session_file: string;
+  pi_session_id?: string | null;
+  name?: string;
+};

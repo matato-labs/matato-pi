@@ -123,7 +123,7 @@ test('a reconnect accepts restarted sequences and discards a response from the o
 });
 
 test('valid large history stays live on a real WebSocket and subsequent changes reach the UI through HTTP', async () => {
-  const { app, sessions, root } = await apiFixture();
+  const { app, sessions, services, repository, root } = await apiFixture();
   const file = join(root, 'history', 'large.jsonl');
   const content = 'x'.repeat(24_000);
   const entries = Array.from({ length: 400 }, (_, index) =>
@@ -137,7 +137,8 @@ test('valid large history stays live on a real WebSocket and subsequent changes 
   writeFileSync(file, [JSON.stringify({ type: 'session', version: 3, id: 'largeHistory' }), ...entries, ''].join('\n'));
   expect(statSync(file).size).toBeGreaterThan(8 * 1024 * 1024);
   expect(statSync(file).size).toBeLessThan(33_554_432);
-  const session = sessions.register({ session_file: file });
+  const session = await sessions.createForAgent(services.agents.create({ name: 'Large history' }).id, { start: false });
+  repository.update(session.id, { session_file: file });
   const address = await app.listen({ host: '127.0.0.1', port: 0 });
   const frames: Array<string> = [];
   class LiveSocket extends WebSocket {

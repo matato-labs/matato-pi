@@ -31,7 +31,7 @@ it('groups agents and sessions on the left and scopes details and automations to
   expect(within(sessions).getByRole('link', { name: 'Review' })).toBeTruthy();
   expect(within(sessions).getByRole('link', { name: 'Project settings' })).toBeTruthy();
   expect(within(sessions).queryByRole('navigation', { name: 'Automations' })).toBeNull();
-  expect(within(context).getByRole('link', { name: 'Daily review' }).getAttribute('href')).toBe('/sessions/scheduled');
+  expect(within(context).getByRole('link', { name: 'Daily review' }).getAttribute('href')).toBe('/sessions/chat');
   expect(within(context).getByText('Paused')).toBeTruthy();
   expect(within(context).getByRole('link', { name: 'Edit agent' }).getAttribute('href')).toBe('/agents/1/edit');
   expect(within(context).queryByRole('link', { name: 'Other job' })).toBeNull();
@@ -47,22 +47,22 @@ it('keeps automation deletion confirmation and failure recovery in the details p
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for automation Daily review' }));
   fireEvent.click(screen.getByRole('button', { name: 'Delete automation Daily review' }));
   expect(api.deleteAutomation).not.toHaveBeenCalled();
-  expect(screen.getByText('Delete this automation? Its session will be preserved.')).toBeTruthy();
+  expect(screen.getByText('Delete this automation? The conversation will be preserved.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }));
   await screen.findByText('Delete failed');
   fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }));
   await waitFor(() => expect(api.deleteAutomation).toHaveBeenCalledTimes(2));
   expect(api.deleteAutomation).toHaveBeenLastCalledWith(7);
-  expect(api.deleteSession).not.toHaveBeenCalled();
+  expect(api.updateSession).not.toHaveBeenCalled();
 });
 
-it('shows project defaults for unassigned conversations instead of another agent’s automations', async () => {
+it('shows the automatically selected agent’s profile and automations on entry', async () => {
   mount('/');
   const context = screen.getByRole('complementary', { name: 'Agent details' });
-  await screen.findByRole('link', { name: 'Support Agent' });
-  expect(within(context).getByText('Using project defaults')).toBeTruthy();
-  expect(within(context).queryByRole('navigation', { name: 'Automations' })).toBeNull();
-  expect(within(context).getByRole('link', { name: 'Edit defaults' }).getAttribute('href')).toBe('/settings');
+  await within(context).findByRole('link', { name: 'Daily review' });
+  expect(within(context).getByText('Personal agent')).toBeTruthy();
+  expect(within(context).getByRole('link', { name: 'Edit agent' }).getAttribute('href')).toBe('/agents/1/edit');
+  expect(within(context).queryByRole('link', { name: 'Other job' })).toBeNull();
 });
 
 it('does not close agent details when the composer handles Escape', async () => {

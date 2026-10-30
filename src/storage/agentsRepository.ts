@@ -1,8 +1,9 @@
+import { randomBytes } from 'node:crypto';
 import { asc, eq, isNull } from 'drizzle-orm';
 import type { AgentsRepository } from '../domain/agents/index.js';
 import { DomainError, ValidationError } from '../domain/settings/index.js';
 import { type AppDatabase, sqlTimestamp } from './database.js';
-import { agents } from './schema.js';
+import { agents, remoteSessions } from './schema.js';
 
 export function createAgentsRepository({ db }: AppDatabase): AgentsRepository {
   const unique = <T>(operation: () => T): T => {
@@ -24,14 +25,32 @@ export function createAgentsRepository({ db }: AppDatabase): AgentsRepository {
         .all(),
     get: (id) => db.select().from(agents).where(eq(agents.id, id)).get() ?? null,
     create: (attributes) =>
-      unique(() => {
-        const now = sqlTimestamp();
-        return db
-          .insert(agents)
-          .values({ ...attributes, inserted_at: now, updated_at: now })
-          .returning()
-          .get();
-      }),
+      unique(() =>
+        db.transaction(
+          (transaction) => {
+            const now = sqlTimestamp();
+            const agent = transaction
+              .insert(agents)
+              .values({ ...attributes, inserted_at: now, updated_at: now })
+              .returning()
+              .get();
+            transaction
+              .insert(remoteSessions)
+              .values({
+                id: randomBytes(9).toString('base64url'),
+                name: agent.name,
+                agent_id: agent.id,
+                source: 'general',
+                status: 'idle',
+                inserted_at: now,
+                updated_at: now,
+              })
+              .run();
+            return agent;
+          },
+          { behavior: 'immediate' },
+        ),
+      ),
     update: (id, attributes) =>
       unique(() => {
         const updated = db

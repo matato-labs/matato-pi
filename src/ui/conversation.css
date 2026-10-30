@@ -12,7 +12,7 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.75rem 2rem;
+  padding: 0.75rem 1.5rem;
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }
@@ -22,6 +22,26 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   letter-spacing: -0.01em;
+}
+.headerAvatar {
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.7rem;
+  font-weight: 650;
+  margin-right: 0.25rem;
+}
+.chatHeading {
+  min-width: 0;
+}
+.chatHeading p {
+  font-size: 0.7rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.detailsToggle {
+  margin-left: auto;
 }
 .renameForm {
   display: flex;
@@ -59,7 +79,7 @@
   padding: 2rem;
 }
 .transcriptInner {
-  max-width: 72rem;
+  max-width: 48rem;
   margin: auto;
 }
 .emptyState {
@@ -75,7 +95,7 @@
   color: var(--color-base-content);
 }
 .message {
-  margin-top: 1.6rem;
+  margin-top: 1rem;
   font-size: 0.875rem;
   line-height: 1.7;
   overflow-wrap: anywhere;
@@ -87,15 +107,23 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  margin-top: 2rem;
+  margin-top: 1.5rem;
 }
-.message.user article {
-  max-width: 92%;
+.message article {
+  max-width: min(92%, 70ch);
+  min-width: 0;
   width: fit-content;
-  background: oklch(20% 0.008 35 / 0.65);
-  border: 1px solid var(--line);
   border-radius: 1rem;
   padding: 0.65rem 0.9rem;
+  background: var(--color-base-100);
+}
+.message.user article {
+  background: var(--color-base-200);
+  border: 1px solid var(--line);
+  border-bottom-right-radius: 0.35rem;
+}
+.message.agent article {
+  border-bottom-left-radius: 0.35rem;
 }
 .messageImage {
   max-width: 100%;
@@ -279,8 +307,7 @@
 }
 .composerFooter {
   flex-shrink: 0;
-  border-top: 1px solid var(--line);
-  padding: 1rem 2rem 0.65rem;
+  padding: 0.75rem 2rem 0.65rem;
 }
 .composerInner {
   max-width: 48rem;
@@ -304,7 +331,7 @@
   background: transparent;
   resize: none;
   line-height: 1.7;
-  min-height: 4.5rem;
+  min-height: 3rem;
   max-height: 12rem;
 }
 .composerBox textarea:focus-visible {

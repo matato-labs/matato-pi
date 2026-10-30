@@ -259,7 +259,7 @@ export function Composer(props: ComposerProps) {
               aria-controls={picker.open ? 'slash-command-picker' : undefined}
               aria-expanded={picker.open}
               aria-activedescendant={picker.open && selected ? `slash-command-${selected.name}` : undefined}
-              rows={3}
+              rows={2}
               placeholder={`Message ${props.name || 'Pi'}…`}
               value={props.draft}
               onChange={(event) => change(event.target.value)}

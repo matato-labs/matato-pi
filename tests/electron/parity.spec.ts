@@ -152,7 +152,7 @@ test('packaged narrow CSS viewport keeps core controls reachable and keyboard fo
     '#composer-send',
     '#stop-button',
     '#mobile-menu-button',
-    '#project-settings-link',
+    '#details-button',
   ]) {
     await expectUnclipped(page, selector);
   }
@@ -171,6 +171,7 @@ test('packaged narrow CSS viewport keeps core controls reachable and keyboard fo
   await page.getByRole('button', { name: 'Open menu', exact: true }).click();
   await expect(page.getByRole('complementary', { name: 'Sessions', exact: true })).toBeVisible();
   await expectUnclipped(page, '#conversation-search');
+  await expectUnclipped(page, '#project-settings-link');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Open menu', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Send', exact: true }).click();

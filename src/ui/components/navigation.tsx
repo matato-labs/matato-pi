@@ -3,6 +3,8 @@ import {
   Archive,
   Check,
   ChevronDown,
+  Clock3,
+  CirclePause,
   MessageSquare,
   MoreHorizontal,
   Pin,
@@ -10,6 +12,7 @@ import {
   Settings,
   Search,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -42,7 +45,6 @@ export function AgentRail({ state }: { state: WorkspaceState }) {
       >
         <MessageSquare size={20} aria-hidden="true" />
       </Link>
-      <div className="railDivider" />
       {state.catalog.agents
         .filter((agent) => !agent.archived_at || agent.id === state.selectedId)
         .map((agent) => (
@@ -66,15 +68,6 @@ export function AgentRail({ state }: { state: WorkspaceState }) {
         className="agentAvatar"
       >
         <Plus size={20} aria-hidden="true" />
-      </Link>
-      <Link
-        id="project-settings-link"
-        className="agentAvatar railBottom"
-        to="/settings"
-        aria-label="Project settings"
-        title="Project settings"
-      >
-        <Settings size={20} aria-hidden="true" />
       </Link>
     </nav>
   );
@@ -227,8 +220,21 @@ function SessionRow({ session, state }: { session: SessionRecord; state: Workspa
           to={`/sessions/${encodeURIComponent(session.id)}`}
           aria-current={session.id === state.id ? 'page' : undefined}
           title={session.name || 'Untitled conversation'}
+          aria-label={session.name || 'Untitled conversation'}
+          className="conversationLink"
         >
-          {session.name || 'Untitled conversation'}
+          <span className="sessionAvatar" aria-hidden="true">
+            <MessageSquare size={17} />
+          </span>
+          <span className="sessionSummary">
+            <span className="sessionTitle">{session.name || 'Untitled conversation'}</span>
+            <span className="sessionSubtitle">{session.status.replaceAll('_', ' ')}</span>
+          </span>
+          {session.updated_at && (
+            <time dateTime={session.updated_at}>
+              {new Date(session.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+            </time>
+          )}
         </Link>
         <SessionActions session={session} state={state} />
       </div>
@@ -289,7 +295,7 @@ function ConversationList({ state, archived = false }: { state: WorkspaceState; 
     </>
   );
 }
-function Automations({ state }: { state: WorkspaceState }) {
+export function Automations({ state }: { state: WorkspaceState }) {
   if (!state.selectedId) return null;
   const owned = state.catalog.automations.filter((automation) => automation.agent_id === state.selectedId);
   return (
@@ -304,8 +310,18 @@ function Automations({ state }: { state: WorkspaceState }) {
                 to={`/sessions/${encodeURIComponent(automation.session_id)}`}
                 aria-current={state.id === automation.session_id ? 'page' : undefined}
                 title={automation.job_name}
+                aria-label={automation.job_name}
+                className="automationLink"
               >
-                {automation.job_name}
+                {automation.enabled ? (
+                  <Clock3 size={16} className="successText" aria-hidden="true" />
+                ) : (
+                  <CirclePause size={16} aria-hidden="true" />
+                )}
+                <span className="sessionSummary">
+                  <span className="sessionTitle">{automation.job_name}</span>
+                  <span className="sessionSubtitle">{automation.enabled ? automation.schedule : 'Paused'}</span>
+                </span>
               </Link>
               <RowActions label={`automation ${automation.job_name}`}>
                 {(close) => (
@@ -352,10 +368,19 @@ function SidebarSearch({ state }: { state: WorkspaceState }) {
 export function SessionSidebar({ state }: { state: WorkspaceState }) {
   return (
     <aside id="session-sidebar" className={`sessionSidebar ${state.drawer.open ? 'open' : ''}`} aria-label="Sessions">
+      <div className="workspaceBrand">
+        <span>Pi Bot</span>
+        <Link className="textButton" to="/agents" aria-label="Manage agents">
+          <Users size={16} aria-hidden="true" /> Agents
+        </Link>
+      </div>
+      <AgentRail state={state} />
       <SidebarSearch state={state} />
       <div className="sidebarContent">
         <div className="sectionTitle">
-          <h2>Sessions</h2>
+          <h2 title={state.selected?.name}>
+            {state.selected?.name || 'Unassigned'} <span>sessions</span>
+          </h2>
           <button
             className="iconButton"
             type="button"
@@ -368,7 +393,6 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
         </div>
         <Feedback error={state.catalog.error || state.action.error} />
         <ConversationList state={state} />
-        <Automations state={state} />
         <section className="archivedSessions" aria-labelledby="archived-sessions-toggle">
           <button
             id="archived-sessions-toggle"
@@ -385,6 +409,11 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
           {state.archivesOpen && <ConversationList state={state} archived />}
         </section>
       </div>
+      <footer className="sidebarFooter">
+        <Link id="project-settings-link" to="/settings">
+          <Settings size={17} aria-hidden="true" /> Project settings
+        </Link>
+      </footer>
     </aside>
   );
 }

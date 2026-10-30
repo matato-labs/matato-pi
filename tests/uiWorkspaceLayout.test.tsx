@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { App } from '../src/ui/App.js';
+import { api } from '../src/ui/api.js';
+import { mockWorkspace, session } from './uiFixtures.js';
+
+beforeEach(() => {
+  mockWorkspace();
+  vi.stubGlobal('innerWidth', 1280);
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+function mount(path = '/?agent=1') {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  );
+}
+
+it('groups agents and sessions on the left and scopes details and automations to the selected agent', async () => {
+  mount();
+  const sessions = screen.getByRole('complementary', { name: 'Sessions' });
+  const context = screen.getByRole('complementary', { name: 'Agent details' });
+  await within(sessions).findByRole('link', { name: 'Support Agent' });
+  expect(within(sessions).getByRole('link', { name: 'Review' })).toBeTruthy();
+  expect(within(sessions).getByRole('link', { name: 'Project settings' })).toBeTruthy();
+  expect(within(sessions).queryByRole('navigation', { name: 'Automations' })).toBeNull();
+  expect(within(context).getByRole('link', { name: 'Daily review' }).getAttribute('href')).toBe('/sessions/scheduled');
+  expect(within(context).getByText('Paused')).toBeTruthy();
+  expect(within(context).getByRole('link', { name: 'Edit agent' }).getAttribute('href')).toBe('/agents/1/edit');
+  expect(within(context).queryByRole('link', { name: 'Other job' })).toBeNull();
+  fireEvent.click(within(sessions).getByRole('link', { name: 'Other Agent' }));
+  await within(context).findByRole('link', { name: 'Other job' });
+  expect(within(context).getByText('0 9 * * *')).toBeTruthy();
+  expect(within(context).queryByRole('link', { name: 'Daily review' })).toBeNull();
+});
+
+it('keeps automation deletion confirmation and failure recovery in the details panel', async () => {
+  vi.spyOn(api, 'deleteAutomation').mockRejectedValueOnce(new Error('Delete failed')).mockResolvedValue();
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions for automation Daily review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete automation Daily review' }));
+  expect(api.deleteAutomation).not.toHaveBeenCalled();
+  expect(screen.getByText('Delete this automation? Its session will be preserved.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }));
+  await screen.findByText('Delete failed');
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }));
+  await waitFor(() => expect(api.deleteAutomation).toHaveBeenCalledTimes(2));
+  expect(api.deleteAutomation).toHaveBeenLastCalledWith(7);
+  expect(api.deleteSession).not.toHaveBeenCalled();
+});
+
+it('shows project defaults for unassigned conversations instead of another agent’s automations', async () => {
+  mount('/');
+  const context = screen.getByRole('complementary', { name: 'Agent details' });
+  await screen.findByRole('link', { name: 'Support Agent' });
+  expect(within(context).getByText('Using project defaults')).toBeTruthy();
+  expect(within(context).queryByRole('navigation', { name: 'Automations' })).toBeNull();
+  expect(within(context).getByRole('link', { name: 'Edit defaults' }).getAttribute('href')).toBe('/settings');
+});
+
+it('does not close agent details when the composer handles Escape', async () => {
+  mount('/sessions/chat');
+  const draft = await screen.findByRole('textbox', { name: 'Message' });
+  fireEvent.keyDown(draft, { key: 'Escape' });
+  expect(screen.getByRole('button', { name: 'Agent details' }).getAttribute('aria-expanded')).toBe('true');
+});
+
+it('collapses panels on narrow windows, contains focus, and restores focus without losing the draft', async () => {
+  mount('/sessions/chat');
+  const draft = await screen.findByRole('textbox', { name: 'Message' });
+  fireEvent.change(draft, { target: { value: 'Keep this draft' } });
+  vi.stubGlobal('innerWidth', 390);
+  fireEvent(window, new Event('resize'));
+  const toggle = screen.getByRole('button', { name: 'Agent details' });
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(toggle);
+  const context = screen.getByRole('complementary', { name: 'Agent details' });
+  const close = within(context).getByRole('button', { name: 'Close agent details' });
+  expect(document.activeElement).toBe(close);
+  fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+  expect(document.activeElement).toBe(
+    within(context).getByRole('button', { name: 'Actions for automation Daily review' }),
+  );
+  fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+  expect(document.activeElement).toBe(close);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(toggle);
+  expect((draft as HTMLTextAreaElement).value).toBe('Keep this draft');
+  fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Manage agents' }));
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open menu' }));
+  expect(api.command).not.toHaveBeenCalled();
+  expect(api.snapshot).toHaveBeenCalledExactlyOnceWith(session.id, expect.any(AbortSignal));
+});

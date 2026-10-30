@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Check, Menu, Pencil, Plus, X } from 'lucide-react';
+import { Check, Menu, MessageSquare, PanelRight, Pencil, Plus, X } from 'lucide-react';
 import { api } from '../api.js';
 import { Feedback, useAction } from '../components/common.js';
-import { AgentRail, SessionSidebar } from '../components/navigation.js';
+import { agentInitials, SessionSidebar } from '../components/navigation.js';
+import { ContextSidebar } from '../components/contextSidebar.js';
 import { useWorkspace, type WorkspaceState } from '../hooks/useWorkspace.js';
+import { usePanelFocus } from '../hooks/usePanelFocus.js';
 import { Conversation } from './conversation.js';
 
 function RenameConversation({ state, cancel }: { state: WorkspaceState; cancel: () => void }) {
@@ -52,11 +54,31 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
   const current = state.record?.id === state.id ? state.record : null;
   return (
     <header id="chat-header" className="chatHeader">
+      <button
+        id="mobile-menu-button"
+        type="button"
+        className="iconButton mobileOnly"
+        aria-controls="session-sidebar"
+        aria-expanded={state.drawer.open}
+        aria-label={state.drawer.open ? 'Close menu' : 'Open menu'}
+        onClick={state.drawer.toggle}
+      >
+        <Menu size={20} />
+      </button>
+      <span className="headerAvatar" aria-hidden="true">
+        {state.selected ? agentInitials(state.selected) : <MessageSquare size={18} />}
+      </span>
       {renaming ? (
         <RenameConversation state={state} cancel={() => setRenaming(false)} />
       ) : (
         <>
-          <h1>{current?.name || 'Pi Bot'}</h1>
+          <div className="chatHeading">
+            <h1>{current?.name || state.selected?.name || 'Pi Bot'}</h1>
+            <p>
+              {state.selected?.name || 'Unassigned'}
+              {current ? ` · ${current.status.replaceAll('_', ' ')}` : ' · New conversation'}
+            </p>
+          </div>
           {current && (
             <button
               className="iconButton"
@@ -70,15 +92,15 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
         </>
       )}
       <button
-        id="mobile-menu-button"
+        id="details-button"
         type="button"
-        className="iconButton mobileOnly"
-        aria-controls="session-sidebar"
-        aria-expanded={state.drawer.open}
-        aria-label={state.drawer.open ? 'Close menu' : 'Open menu'}
-        onClick={state.drawer.toggle}
+        className="iconButton detailsToggle"
+        aria-controls="context-sidebar"
+        aria-expanded={state.details.open}
+        aria-label="Agent details"
+        onClick={state.details.toggle}
       >
-        <Menu size={20} />
+        <PanelRight size={19} />
       </button>
     </header>
   );
@@ -107,9 +129,10 @@ function NewConversation({ state }: { state: WorkspaceState }) {
 }
 export function Workspace() {
   const state = useWorkspace();
+  const panel = state.drawer.open ? 'session-sidebar' : state.details.open ? 'context-sidebar' : null;
+  usePanelFocus(state.narrow ? panel : null);
   return (
-    <div className="workspace">
-      <AgentRail state={state} />
+    <div className={`workspace ${state.details.open ? 'withContext' : ''}`}>
       <SessionSidebar state={state} />
       {state.drawer.open && (
         <button
@@ -120,7 +143,15 @@ export function Workspace() {
           onClick={state.drawer.close}
         />
       )}
-      <main className="conversationMain">
+      {state.details.open && (
+        <button
+          type="button"
+          className="sidebarBackdrop contextBackdrop"
+          aria-label="Dismiss agent details"
+          onClick={state.details.close}
+        />
+      )}
+      <main className="conversationMain" aria-hidden={state.narrow && !!panel ? true : undefined}>
         <ChatHeader state={state} />
         {state.id ? (
           <Conversation key={state.id} id={state.id} name={state.selected?.name} onMetadata={state.onMetadata} />
@@ -128,6 +159,7 @@ export function Workspace() {
           <NewConversation state={state} />
         )}
       </main>
+      <ContextSidebar state={state} />
     </div>
   );
 }

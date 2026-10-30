@@ -79,23 +79,62 @@ function useConversations(selectedId: number | null, revision: number, archived 
     },
   };
 }
-function useDrawer() {
+function usePanels() {
   const location = useLocation();
-  const [open, setOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [wide, setWide] = useState(window.innerWidth >= 1024);
+  const [detailsOpen, setDetailsOpen] = useState(wide);
+  const closeMenu = () => {
+    setMenuOpen(false);
+    document.getElementById('mobile-menu-button')?.focus();
+  };
+  const closeDetails = () => {
+    setDetailsOpen(false);
+    document.getElementById('details-button')?.focus();
+  };
   useEffect(() => {
-    setOpen(false);
+    setMenuOpen(false);
+    if (window.innerWidth < 1024) setDetailsOpen(false);
   }, [location]);
   useEffect(() => {
-    if (!open) return;
+    const resize = () => {
+      const nextWide = window.innerWidth >= 1024;
+      if (wide === nextWide) return;
+      setWide(nextWide);
+      setMenuOpen(false);
+      setDetailsOpen(nextWide);
+    };
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, [wide]);
+  useEffect(() => {
     const close = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setOpen(false);
-      document.getElementById('mobile-menu-button')?.focus();
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (menuOpen) closeMenu();
+      else if (detailsOpen) closeDetails();
     };
     document.addEventListener('keydown', close);
     return () => document.removeEventListener('keydown', close);
-  }, [open]);
-  return { open, close: () => setOpen(false), toggle: () => setOpen((value) => !value) };
+  }, [menuOpen, detailsOpen]);
+  return {
+    narrow: !wide,
+    drawer: {
+      open: menuOpen,
+      close: closeMenu,
+      toggle: () => {
+        setMenuOpen((open) => !open);
+        if (window.innerWidth < 1024) setDetailsOpen(false);
+      },
+    },
+    details: {
+      open: detailsOpen,
+      close: closeDetails,
+      toggle: () => {
+        setDetailsOpen((open) => !open);
+        setMenuOpen(false);
+      },
+    },
+  };
 }
 export function useWorkspace() {
   const { id } = useParams();
@@ -110,7 +149,7 @@ export function useWorkspace() {
   const [archivesOpen, setArchivesOpen] = useState(false);
   const archivedConversations = useConversations(selectedId, revision, true, archivesOpen);
   useEffect(() => setArchivesOpen(false), [selectedId]);
-  const drawer = useDrawer();
+  const { drawer, details, narrow } = usePanels();
   const action = useAction();
   const selected = catalog.agents.find((agent) => agent.id === selectedId);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
@@ -137,6 +176,8 @@ export function useWorkspace() {
     record,
     action,
     drawer,
+    details,
+    narrow,
     start,
     refresh,
     onMetadata,

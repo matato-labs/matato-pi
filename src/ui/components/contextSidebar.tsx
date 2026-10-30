@@ -4,6 +4,23 @@ import type { WorkspaceState } from '../hooks/useWorkspace.js';
 import { Feedback } from './common.js';
 import { agentInitials, Automations } from './navigation.js';
 
+function AgentProfile({ agent }: { agent: WorkspaceState['selected'] }) {
+  return (
+    <section className="agentProfile" aria-label="Agent profile">
+      <span className="profileAvatar" aria-hidden="true">
+        {agent ? agentInitials(agent) : <MessageSquare size={28} />}
+      </span>
+      <h3>{agent?.name || 'Unassigned conversations'}</h3>
+      <p className="muted">
+        {agent ? (agent.archived_at ? 'Archived agent' : 'Personal agent') : 'Using project defaults'}
+      </p>
+      <Link className="textButton" to={agent ? `/agents/${agent.id}/edit` : '/settings'}>
+        <Settings size={14} aria-hidden="true" /> {agent ? 'Edit agent' : 'Edit defaults'}
+      </Link>
+    </section>
+  );
+}
+
 export function ContextSidebar({ state }: { state: WorkspaceState }) {
   const agent = state.selected;
   return (
@@ -19,18 +36,7 @@ export function ContextSidebar({ state }: { state: WorkspaceState }) {
         </button>
       </header>
       <div className="contextContent">
-        <section className="agentProfile" aria-label="Agent profile">
-          <span className="profileAvatar" aria-hidden="true">
-            {agent ? agentInitials(agent) : <MessageSquare size={28} />}
-          </span>
-          <h3>{agent?.name || 'Unassigned conversations'}</h3>
-          <p className="muted">
-            {agent ? (agent.archived_at ? 'Archived agent' : 'Personal agent') : 'Using project defaults'}
-          </p>
-          <Link className="textButton" to={agent ? `/agents/${agent.id}/edit` : '/settings'}>
-            <Settings size={14} aria-hidden="true" /> {agent ? 'Edit agent' : 'Edit defaults'}
-          </Link>
-        </section>
+        <AgentProfile agent={agent} />
         <Feedback error={state.catalog.error} />
         {state.catalog.error && (
           <button type="button" className="textButton" onClick={state.refresh}>

@@ -245,28 +245,37 @@ function Pagination({ conversations }: { conversations: WorkspaceState['conversa
   const { result, page, setPage, archived } = conversations;
   if (!result) return null;
   if (page === 1 && result.total <= result.page_size) return null;
+  const scope = archived ? 'archived-conversations' : 'conversations';
+  const suffix = archived ? ' archived' : '';
   return (
     <nav className="pagination" aria-label={archived ? 'Archived session pages' : 'Conversation pages'}>
       <button
-        id={archived ? 'previous-archived-conversations' : 'previous-conversations'}
+        id={`previous-${scope}`}
         className="button ghost small"
         type="button"
         disabled={page === 1}
         onClick={() => setPage((value) => value - 1)}
       >
-        {archived ? 'Previous archived' : 'Previous'}
+        Previous{suffix}
       </button>
       <span>{page}</span>
       <button
-        id={archived ? 'more-archived-conversations' : 'more-conversations'}
+        id={`more-${scope}`}
         className="button ghost small"
         type="button"
         disabled={page * result.page_size >= result.total}
         onClick={() => setPage((value) => value + 1)}
       >
-        {archived ? 'Next archived' : 'Next'}
+        Next{suffix}
       </button>
     </nav>
+  );
+}
+function EmptyConversations({ archived, search }: { archived: boolean; search: string }) {
+  return (
+    <p id={archived ? 'archived-conversations-empty' : 'conversations-empty'} className="muted emptyList">
+      {archived ? 'No archived sessions yet.' : `No sessions ${search ? 'match your search.' : 'yet.'}`}
+    </p>
   );
 }
 function ConversationList({ state, archived = false }: { state: WorkspaceState; archived?: boolean }) {
@@ -282,11 +291,7 @@ function ConversationList({ state, archived = false }: { state: WorkspaceState; 
       )}
       <div id={archived ? 'archived-conversations' : 'conversations'}>
         {!result && !error && <Loading label="Loading sessions…" />}
-        {result?.sessions.length === 0 && (
-          <p id={archived ? 'archived-conversations-empty' : 'conversations-empty'} className="muted emptyList">
-            {archived ? 'No archived sessions yet.' : `No sessions ${search ? 'match your search.' : 'yet.'}`}
-          </p>
-        )}
+        {result?.sessions.length === 0 && <EmptyConversations archived={archived} search={search} />}
         {result?.sessions.map((session) => (
           <SessionRow key={session.id} session={session} state={state} />
         ))}

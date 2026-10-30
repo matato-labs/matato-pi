@@ -46,6 +46,17 @@ function RenameConversation({ state, cancel }: { state: WorkspaceState; cancel: 
     </form>
   );
 }
+function ChatHeading({ current, agentName }: { current: WorkspaceState['record']; agentName?: string }) {
+  return (
+    <div className="chatHeading">
+      <h1>{current?.name || agentName || 'Pi Bot'}</h1>
+      <p>
+        {agentName || 'Unassigned'}
+        {current ? ` · ${current.status.replaceAll('_', ' ')}` : ' · New conversation'}
+      </p>
+    </div>
+  );
+}
 function ChatHeader({ state }: { state: WorkspaceState }) {
   const [renaming, setRenaming] = useState(false);
   useEffect(() => {
@@ -72,13 +83,7 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
         <RenameConversation state={state} cancel={() => setRenaming(false)} />
       ) : (
         <>
-          <div className="chatHeading">
-            <h1>{current?.name || state.selected?.name || 'Pi Bot'}</h1>
-            <p>
-              {state.selected?.name || 'Unassigned'}
-              {current ? ` · ${current.status.replaceAll('_', ' ')}` : ' · New conversation'}
-            </p>
-          </div>
+          <ChatHeading current={current} agentName={state.selected?.name} />
           {current && (
             <button
               className="iconButton"
@@ -127,13 +132,9 @@ function NewConversation({ state }: { state: WorkspaceState }) {
     </div>
   );
 }
-export function Workspace() {
-  const state = useWorkspace();
-  const panel = state.drawer.open ? 'session-sidebar' : state.details.open ? 'context-sidebar' : null;
-  usePanelFocus(state.narrow ? panel : null);
+function SidebarBackdrops({ state }: { state: WorkspaceState }) {
   return (
-    <div className={`workspace ${state.details.open ? 'withContext' : ''}`}>
-      <SessionSidebar state={state} />
+    <>
       {state.drawer.open && (
         <button
           type="button"
@@ -151,6 +152,17 @@ export function Workspace() {
           onClick={state.details.close}
         />
       )}
+    </>
+  );
+}
+export function Workspace() {
+  const state = useWorkspace();
+  const panel = state.drawer.open ? 'session-sidebar' : state.details.open ? 'context-sidebar' : null;
+  usePanelFocus(state.narrow ? panel : null);
+  return (
+    <div className={`workspace ${state.details.open ? 'withContext' : ''}`}>
+      <SessionSidebar state={state} />
+      <SidebarBackdrops state={state} />
       <main className="conversationMain" aria-hidden={state.narrow && !!panel ? true : undefined}>
         <ChatHeader state={state} />
         {state.id ? (

@@ -78,5 +78,9 @@
   "config": {
     "forge": "./forge.config.cjs"
   },
+  "allowScripts": {
+    "better-sqlite3": true,
+    "esbuild": true
+  },
   "productName": "Pi Bot"
 }

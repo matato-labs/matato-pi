@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
@@ -14,7 +14,11 @@ async function application(overrides: Pick<ApplicationOptions, 'providers' | 'en
   cleanup.push(async () => {
     rmSync(directory, { recursive: true, force: true });
   });
+  const uiDirectory = join(directory, 'ui');
+  mkdirSync(uiDirectory);
+  writeFileSync(join(uiDirectory, 'index.html'), '<div id="root"></div>');
   const options = {
+    uiDirectory,
     dataDirectory: directory,
     sessionDirectory: join(directory, 'sessions'),
     port: 0,

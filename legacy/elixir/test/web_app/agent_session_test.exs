@@ -452,7 +452,7 @@ defmodule WebApp.Sessions.AgentTest do
   defp restore_mix_env({:ok, value}), do: System.put_env("MIX_ENV", value)
   defp restore_mix_env(:error), do: System.delete_env("MIX_ENV")
 
-  test "quarantines a child after an invalid protocol record", context do
+  test "stops a child after an invalid protocol record", context do
     id = "test-#{System.unique_integer([:positive])}"
 
     pid =

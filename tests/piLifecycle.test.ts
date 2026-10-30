@@ -28,7 +28,7 @@ test('correlates out-of-order responses and isolates one timeout without retryin
   }
 });
 
-test('protocol failure rejects pending callers and quarantines process; missing executable fails cleanly', async () => {
+test('protocol failure rejects pending callers and stops child; missing executable fails cleanly', async () => {
   let exit = '';
   const child = new PiProcess({
     executable: process.execPath,

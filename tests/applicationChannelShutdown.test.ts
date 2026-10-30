@@ -1,10 +1,9 @@
-import { existsSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { startApplication } from '../src/server/bootstrap.js';
 import { channelApplication, assertNextOwner } from './applicationChannelShutdownFixture.js';
 import { deferred } from './channelsFixture.js';
 
-it('two failed provider stops retain app ownership, SQLite and quarantine until a confirmed explicit retry', async () => {
+it('two failed provider stops retain app ownership and SQLite until a confirmed explicit retry', async () => {
   let fail = true;
   let live = false;
   const stop = vi.fn(async () => {
@@ -18,7 +17,7 @@ it('two failed provider stops retain app ownership, SQLite and quarantine until 
       return stop;
     },
   };
-  const { app, options, marker } = await channelApplication(provider, () => {
+  const { app, options } = await channelApplication(provider, () => {
     fail = false;
   });
   await app.services.channels.saveIntegration('telegram', 'fixture', ['7']);
@@ -27,7 +26,6 @@ it('two failed provider stops retain app ownership, SQLite and quarantine until 
     expect(stop).toHaveBeenCalledTimes(attempt);
     expect(live).toBe(true);
     expect(app.services.database.sqlite.open).toBe(true);
-    expect(existsSync(marker)).toBe(true);
     await expect(startApplication(options)).rejects.toThrow('Lock file is already being held');
     expect(() => app.services.channels.start()).toThrow('stop_unconfirmed');
   }
@@ -35,7 +33,6 @@ it('two failed provider stops retain app ownership, SQLite and quarantine until 
   await app.close();
   expect(stop).toHaveBeenCalledTimes(3);
   expect(live).toBe(false);
-  expect(existsSync(marker)).toBe(false);
   await assertNextOwner(options);
 });
 
@@ -43,7 +40,7 @@ it('HTTP disconnect and application close share the pending stop even after the 
   const gate = deferred<void>();
   const stop = vi.fn(() => gate.promise);
   const provider = { verify: async () => ({ id: '123' }), start: async () => stop };
-  const { app, options, marker } = await channelApplication(provider, () => gate.resolve());
+  const { app, options } = await channelApplication(provider, () => gate.resolve());
   const connection = await app.services.channels.saveIntegration('telegram', 'fixture', ['7']);
   const request = expect(
     fetch(`${app.url}/api/ui/connections/${connection.id}/disconnect`, { method: 'POST' }),
@@ -57,7 +54,6 @@ it('HTTP disconnect and application close share the pending stop even after the 
     await request;
     expect(closed).toBe(false);
     expect(app.services.database.sqlite.open).toBe(true);
-    expect(existsSync(marker)).toBe(true);
     expect(stop).toHaveBeenCalledOnce();
     await expect(startApplication(options)).rejects.toThrow('Lock file is already being held');
   } finally {
@@ -65,7 +61,6 @@ it('HTTP disconnect and application close share the pending stop even after the 
     await closing;
   }
   expect(stop).toHaveBeenCalledOnce();
-  expect(existsSync(marker)).toBe(false);
 });
 
 it('HTTP provider start that resolves after shutdown is still owned, stopped and drained before SQLite closes', async () => {
@@ -75,7 +70,7 @@ it('HTTP provider start that resolves after shutdown is still owned, stopped and
     await gate.promise;
     return stop;
   });
-  const { app, options, marker } = await channelApplication({ verify: async () => ({ id: '123' }), start }, () =>
+  const { app, options } = await channelApplication({ verify: async () => ({ id: '123' }), start }, () =>
     gate.resolve(),
   );
   stop.mockImplementation(async () => {
@@ -97,14 +92,12 @@ it('HTTP provider start that resolves after shutdown is still owned, stopped and
     await request;
     expect(closed).toBe(false);
     expect(app.services.database.sqlite.open).toBe(true);
-    expect(existsSync(marker)).toBe(true);
     await expect(startApplication(options)).rejects.toThrow('Lock file is already being held');
   } finally {
     gate.resolve();
     await closing;
   }
   expect(stop).toHaveBeenCalledOnce();
-  expect(existsSync(marker)).toBe(false);
   await assertNextOwner(options);
 });
 
@@ -112,7 +105,7 @@ it('non-HTTP verification is drained and cannot launch a new provider after shut
   const gate = deferred<{ id: string }>();
   const verify = vi.fn(() => gate.promise);
   const start = vi.fn(async () => async () => {});
-  const { app, marker } = await channelApplication({ verify, start }, () => gate.resolve({ id: '123' }));
+  const { app, options } = await channelApplication({ verify, start }, () => gate.resolve({ id: '123' }));
   const saving = expect(app.services.channels.saveIntegration('telegram', 'fixture', ['7'])).rejects.toThrow(
     'connection_closed',
   );
@@ -122,7 +115,8 @@ it('non-HTTP verification is drained and cannot launch a new provider after shut
     closed = true;
   });
   try {
-    await expect.poll(() => existsSync(marker)).toBe(true);
+    await expect(fetch(`${app.url}/api/ui/agents`)).rejects.toThrow();
+    await expect(startApplication(options)).rejects.toThrow('Lock file is already being held');
     expect(app.services.database.sqlite.open).toBe(true);
     expect(closed).toBe(false);
   } finally {
@@ -144,7 +138,7 @@ it('a late start with rejected stop remains retryable instead of disappearing fr
     await gate.promise;
     return stop;
   });
-  const { app, marker } = await channelApplication({ verify: async () => ({ id: '123' }), start }, () => {
+  const { app } = await channelApplication({ verify: async () => ({ id: '123' }), start }, () => {
     fail = false;
     gate.resolve();
   });
@@ -157,9 +151,9 @@ it('a late start with rejected stop remains retryable instead of disappearing fr
   expect(stop).toHaveBeenCalledOnce();
   await expect(app.close()).rejects.toThrow('background worker did not stop');
   expect(stop).toHaveBeenCalledTimes(2);
-  expect(existsSync(marker)).toBe(true);
+  expect(app.services.database.sqlite.open).toBe(true);
   fail = false;
   await app.close();
   expect(stop).toHaveBeenCalledTimes(3);
-  expect(existsSync(marker)).toBe(false);
+  expect(app.services.database.sqlite.open).toBe(false);
 });

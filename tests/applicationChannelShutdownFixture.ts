@@ -30,7 +30,7 @@ export async function channelApplication(provider: ChannelProvider, restore = ()
     restore();
     await app.close();
   });
-  return { app, options, marker: join(directory, 'shutdownQuarantine.json') };
+  return { app, options };
 }
 export async function assertNextOwner(options: Parameters<typeof startApplication>[0]) {
   const next = await startApplication(options);

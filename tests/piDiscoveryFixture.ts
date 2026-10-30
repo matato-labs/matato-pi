@@ -59,7 +59,6 @@ export async function discoveryApplication(
     options,
     control,
     state,
-    marker: join(directory, 'shutdownQuarantine.json'),
     alive: () => kill(state().pid, 0),
     requests: () => (existsSync(requests) ? readFileSync(requests, 'utf8').trim().split('\n') : []),
     async nextOwner() {

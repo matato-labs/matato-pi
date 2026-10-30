@@ -85,7 +85,7 @@ it('server handles cleanup rejection without unhandled errors or forced exit and
   expect(backend.close).toHaveBeenCalledOnce();
   expect(exit).not.toHaveBeenCalled();
   expect(process.exitCode).toBe(1);
-  expect(errors.mock.calls[0]?.join(' ')).toContain('quarantine');
+  expect(errors.mock.calls[0]?.join(' ')).toContain('Shutdown unconfirmed');
   expect(errors.mock.calls[0]?.join(' ')).not.toContain('Sensitive');
   terminate('SIGTERM');
   await expect.poll(() => process.exitCode).toBe(0);

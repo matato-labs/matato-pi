@@ -21,7 +21,7 @@ function optionsFixture() {
     telemetryEndpoint: '',
     encryptionKey: Buffer.alloc(32, 7).toString('base64'),
   };
-  return { options, directory, marker: join(directory, 'shutdownQuarantine.json') };
+  return { options, directory };
 }
 async function heldStartup() {
   const fixture = optionsFixture();
@@ -65,18 +65,17 @@ async function heldStartup() {
 }
 
 it('cancellation during acquisition never initializes SQLite or workers and releases the acquired lease', async () => {
-  const { options, directory, marker } = optionsFixture();
+  const { options, directory } = optionsFixture();
   const owner = createApplication(options);
   const starting = expect(owner.start()).rejects.toThrow('aborted');
   await owner.close();
   await starting;
   expect(existsSync(join(directory, 'pi-bot.sqlite3'))).toBe(false);
   expect(existsSync(`${directory}.lock`)).toBe(false);
-  expect(existsSync(marker)).toBe(false);
 });
 
 it('quit during held provider startup stops Pi admission immediately and does not start subsequent providers', async () => {
-  const { owner, failed, release, control, providerControl, options, marker } = await heldStartup();
+  const { owner, failed, release, control, providerControl, options } = await heldStartup();
   let completed = false;
   const closing = owner.close().then(() => {
     completed = true;
@@ -85,7 +84,6 @@ it('quit during held provider startup stops Pi admission immediately and does no
     await expect.poll(() => control.stops).toBe(1);
     expect(control.live.size).toBe(0);
     expect(completed).toBe(false);
-    expect(existsSync(marker)).toBe(true);
     await expect(startApplication(options)).rejects.toThrow('Lock file is already being held');
   } finally {
     release();
@@ -94,14 +92,13 @@ it('quit during held provider startup stops Pi admission immediately and does no
   }
   expect(providerControl.starts).toBe(1);
   expect(providerControl.stops).toBe(1);
-  expect(existsSync(marker)).toBe(false);
   const next = await startApplication({ ...options, startWorkers: false });
   cleanup.push(next.close);
   expect(next.services.database.sqlite.open).toBe(true);
 });
 
-it('failed pending-startup cleanup preserves quarantine and ownership, and its early owner can explicitly retry', async () => {
-  const { owner, failed, release, control, providerControl, options, marker, session } = await heldStartup();
+it('failed pending-startup cleanup preserves ownership, and its early owner can explicitly retry', async () => {
+  const { owner, failed, release, control, providerControl, options, session } = await heldStartup();
   control.failStop = true;
   const rejected = expect(owner.close()).rejects.toThrow('shutdown was not confirmed');
   await expect.poll(() => control.stops).toBe(1);
@@ -109,14 +106,12 @@ it('failed pending-startup cleanup preserves quarantine and ownership, and its e
   await rejected;
   await failed;
   expect(control.live.has(session.id)).toBe(true);
-  expect(existsSync(marker)).toBe(true);
   expect(providerControl.starts).toBe(1);
   await expect(startApplication(options)).rejects.toThrow('Lock file is already being held');
   control.failStop = false;
   await owner.close();
   expect(control.stops).toBe(2);
   expect(control.live.size).toBe(0);
-  expect(existsSync(marker)).toBe(false);
   const next = await startApplication({ ...options, startWorkers: false });
   cleanup.push(next.close);
   expect(next.services.sessions.get(session.id)).not.toBeNull();

@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { startApplication } from '../src/server/bootstrap.js';
 import { discoveryApplication } from './piDiscoveryFixture.js';
@@ -29,14 +28,12 @@ it.skipIf(process.platform === 'win32').each([
       expect(fixture.control.attempts).toBe(attempt + 1);
       expect(fixture.alive()).toBe(true);
       expect(fixture.app.services.database.sqlite.open).toBe(true);
-      expect(existsSync(fixture.marker)).toBe(true);
       await expect(startApplication(fixture.options)).rejects.toThrow('Lock file is already being held');
     }
     fixture.control.denied = false;
     await fixture.app.close();
     expect(() => fixture.alive()).toThrow();
     expect(fixture.app.services.database.sqlite.open).toBe(false);
-    expect(existsSync(fixture.marker)).toBe(false);
     expect((await fixture.nextOwner()).services.database.sqlite.open).toBe(true);
   },
 );
@@ -58,12 +55,10 @@ it.skipIf(process.platform === 'win32')(
     expect(fixture.control.attempts).toBe(1);
     expect(fixture.alive()).toBe(true);
     expect(fixture.app.services.database.sqlite.open).toBe(true);
-    expect(existsSync(fixture.marker)).toBe(true);
     await expect(fixture.pi.discoverModels()).rejects.toThrow('discovery is closed');
     fixture.control.denied = false;
     await fixture.app.close();
     expect(() => fixture.alive()).toThrow();
-    expect(existsSync(fixture.marker)).toBe(false);
   },
 );
 
@@ -77,7 +72,6 @@ it.skipIf(process.platform === 'win32')(
     await fixture.app.close();
     await request;
     expect(() => fixture.alive()).toThrow();
-    expect(existsSync(fixture.marker)).toBe(false);
     expect((await fixture.nextOwner()).services.database.sqlite.open).toBe(true);
   },
 );
@@ -95,6 +89,5 @@ it.skipIf(process.platform === 'win32').each(['success', 'error', 'silent', 'mal
       expect(fixture.requests()).toHaveLength(attempt);
     }
     await fixture.app.close();
-    expect(existsSync(fixture.marker)).toBe(false);
   },
 );

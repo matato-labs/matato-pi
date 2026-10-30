@@ -3,7 +3,7 @@ import staticFiles from '@fastify/static';
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { applicationPaths } from './paths.js';
-import { acquireApplicationLease } from './shutdownLease.js';
+import lockfile from 'proper-lockfile';
 import { createBridge, protectLocalServer } from './security.js';
 import { createOperations } from './operations.js';
 import { createRuntime, type RuntimeOptions } from './runtime.js';
@@ -98,7 +98,7 @@ async function bootApplication(
 ) {
   cancellation.signal.throwIfAborted();
   const paths = applicationPaths(options);
-  const lease = await acquireApplicationLease(paths.data);
+  const release = await lockfile.lock(paths.data, { stale: 120_000, update: 10_000, retries: 0 });
   let operations: ReturnType<typeof createOperations> | undefined;
   let app: FastifyInstance | undefined;
   let fenceIngress = () => {};
@@ -108,17 +108,13 @@ async function bootApplication(
   let keepAlive: ReturnType<typeof setInterval> | undefined;
   async function shutdown() {
     cancellation.abort();
-    // A failed marker write must not let ordinary Node exit silently drop the lease.
+    // Keep ownership alive until cleanup succeeds.
     keepAlive ??= setInterval(() => {}, 60_000);
     fenceIngress();
     const ingressClosed = app?.close() ?? Promise.resolve();
-    try {
-      if (runtime) lease.quarantine();
-    } finally {
-      await (runtime?.close(ingressClosed) ?? ingressClosed);
-    }
+    await (runtime?.close(ingressClosed) ?? ingressClosed);
     await operations?.close();
-    await lease.release();
+    await release();
     clearInterval(keepAlive);
   }
   const close = () =>

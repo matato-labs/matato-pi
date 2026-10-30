@@ -13,7 +13,7 @@ async function shutdown() {
   } catch {
     process.exitCode = 1;
     console.error(
-      'Shutdown unconfirmed; ingress closed. Do not restart or reuse the data directory; check its shutdown quarantine. Signal again to retry cleanup; see docs/desktopRunbook.md.',
+      'Shutdown unconfirmed; ingress closed. Do not restart or reuse the data directory while a worker may still be running. Signal again to retry cleanup; see docs/desktopRunbook.md.',
     );
   } finally {
     closing = false;

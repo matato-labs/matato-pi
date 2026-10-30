@@ -82,7 +82,7 @@ if (!app.requestSingleInstanceLock()) {
         closing = false;
         dialog.showErrorBox(
           'Shutdown not confirmed',
-          'Pi Bot has not quit: a worker may still be running. API access is closed. Do not restart or reuse the data directory; check its shutdown quarantine. Choose Quit again to retry cleanup. If it still fails, follow docs/desktopRunbook.md before restarting.',
+          'Pi Bot has not quit: a worker may still be running. API access is closed. Do not restart or reuse the data directory while a worker may still be running. Choose Quit again to retry cleanup. If it still fails, follow docs/desktopRunbook.md before restarting.',
         );
       },
     );
@@ -114,7 +114,7 @@ if (!app.requestSingleInstanceLock()) {
       console.error('Desktop startup failed; see docs/desktopRunbook.md.');
       dialog.showErrorBox(
         'Pi Bot could not start',
-        'Startup failed. Choose Quit to retry any pending cleanup. If the data directory is quarantined, follow docs/desktopRunbook.md before restarting. No quarantine is cleared automatically.',
+        'Startup failed. Choose Quit to retry any pending cleanup. Follow docs/desktopRunbook.md before restarting.',
       );
       if (backend) app.quit();
     });

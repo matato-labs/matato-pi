@@ -118,7 +118,7 @@ test('rate limiting one destination also delays other destinations on that conne
   await Promise.resolve();
   short.release({ state: 'rateLimited', retryAfterMs: 5_000 });
   await scan;
-  expect(setup.repository.getConnection(1)?.next_attempt_at).toBe('2026-07-17 00:01:00.000000');
+  expect(setup.repository.getConnection(1)?.next_attempt_at).toBe('2026-07-17T00:01:00.000Z');
   await setup.worker.tick();
   expect(setup.send).toHaveBeenCalledTimes(2);
 });

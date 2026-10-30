@@ -1,4 +1,4 @@
-name: Legacy contracts
+name: Archived Elixir
 
 on:
   pull_request:
@@ -6,20 +6,12 @@ on:
     paths:
       - legacy/elixir/**
       - pi-package/**
-      - src/**
-      - tests/**
-      - package.json
-      - package-lock.json
       - .github/workflows/elixir.yml
   push:
     branches: [main]
     paths:
       - legacy/elixir/**
       - pi-package/**
-      - src/**
-      - tests/**
-      - package.json
-      - package-lock.json
       - .github/workflows/elixir.yml
 
 permissions:
@@ -31,7 +23,7 @@ concurrency:
 
 jobs:
   check:
-    name: Archived baseline and differential contracts
+    name: Archived Elixir checks
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -65,13 +57,3 @@ jobs:
             --output "$RUSTLER_PRECOMPILED_GLOBAL_CACHE_PATH/$artifact"
       - name: Compile, lint, check formatting, and test the archived baseline
         run: mix precommit --max-cases 1
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-      - name: Install replacement test dependencies
-        working-directory: ${{ github.workspace }}
-        run: npm ci
-      - name: Compare legacy and replacement HTTP contracts
-        working-directory: ${{ github.workspace }}
-        run: PR10_LEGACY_PARITY=1 npm exec vitest -- run tests/legacyContractParity.test.ts

@@ -1,17 +1,15 @@
 import Database from 'better-sqlite3';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { migrateDatabase } from '../scripts/migrateDatabase.js';
-import { openDatabase, sqlTimestamp } from '../src/storage/database.js';
+import { openDatabase, schemaSql, sqlTimestamp } from '../src/storage/database.js';
 import { storageFixture, temporaryDirectory } from './storageFixtures.js';
 
-const baseline = readFileSync(new URL('./storageSchema.sql', import.meta.url), 'utf8');
 const normalize = (sql: string) => sql.replaceAll('"', '').replace(/\s+/g, '').toLowerCase();
 const snapshot = (sqlite: Database.Database) =>
   sqlite
     .prepare<[], { name: string; sql: string }>(
-      "SELECT name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT IN ('schema_migrations','sqlite_sequence') ORDER BY name",
+      "SELECT name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name != 'sqlite_sequence' ORDER BY name",
     )
     .all()
     .map(({ name, sql }) => ({ name, sql: normalize(sql) }));
@@ -20,20 +18,31 @@ afterEach(() => vi.unstubAllEnvs());
 
 test('fresh database matches the application schema, indexes and constraints', () => {
   const app = storageFixture();
-  const reference = new Database(':memory:');
-  try {
-    reference.exec(baseline);
-    expect(snapshot(app.sqlite)).toEqual(snapshot(reference));
-    expect(app.sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
-    expect(app.sqlite.prepare('SELECT * FROM settings').all()).toEqual([]);
-    expect(() =>
-      app.sqlite.exec(
-        'INSERT INTO settings (id,inserted_at,updated_at) VALUES (2,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)',
-      ),
-    ).toThrow(/settings_singleton/);
-  } finally {
-    reference.close();
-  }
+  expect(
+    app.sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'sqlite_sequence' ORDER BY name")
+      .all(),
+  ).toEqual(
+    [
+      'agents',
+      'automations',
+      'bot_messages',
+      'channel_bindings',
+      'channel_connections',
+      'channel_deliveries',
+      'channel_events',
+      'configuration',
+      'remote_sessions',
+      'secrets',
+      'session_turns',
+      'settings',
+    ].map((name) => ({ name })),
+  );
+  expect(app.sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  expect(app.sqlite.prepare('SELECT * FROM settings').all()).toEqual([]);
+  expect(() =>
+    app.sqlite.exec('INSERT INTO settings (id,inserted_at,updated_at) VALUES (2,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)'),
+  ).toThrow(/settings_singleton/);
 });
 
 test('migrate creates a database in the configured directory and preserves data on repeat runs', () => {
@@ -58,17 +67,15 @@ test('migrate creates a database in the configured directory and preserves data 
   }
 });
 
-test('legacy automation schemas are rejected without importing or modifying data', () => {
-  const path = join(temporaryDirectory(), 'legacy.sqlite3');
+test('unrecognized databases are rejected without modifying data', () => {
+  const path = join(temporaryDirectory(), 'unrecognized.sqlite3');
   const original = new Database(path);
-  original.exec(
-    "CREATE TABLE automations (use_skill INTEGER, user_prompt TEXT); INSERT INTO automations VALUES (1,'keep')",
-  );
+  original.exec("CREATE TABLE notes (body TEXT); INSERT INTO notes VALUES ('keep')");
   original.close();
-  expect(() => openDatabase(path)).toThrow(/Elixir database import is unsupported/);
+  expect(() => openDatabase(path)).toThrow(/Unsupported database tables/);
   const unchanged = new Database(path);
   try {
-    expect(unchanged.prepare('SELECT * FROM automations').all()).toEqual([{ use_skill: 1, user_prompt: 'keep' }]);
+    expect(unchanged.prepare('SELECT * FROM notes').all()).toEqual([{ body: 'keep' }]);
   } finally {
     unchanged.close();
   }
@@ -77,14 +84,13 @@ test('legacy automation schemas are rejected without importing or modifying data
 test('fails closed on schema drift and never replaces existing tables', () => {
   const path = join(temporaryDirectory(), 'drift.sqlite3');
   const altered = new Database(path);
-  altered.exec(baseline);
+  altered.exec(schemaSql);
   altered.exec('DROP INDEX session_turns_admitted');
   altered.close();
   expect(() => openDatabase(path)).toThrow(/indexes: session_turns/);
 });
 
-test('SQL timestamps preserve expected precision', () => {
+test('stored timestamps use ISO UTC with millisecond precision', () => {
   const date = new Date('2026-10-29T08:09:10.123Z');
-  expect(sqlTimestamp(date)).toBe('2026-10-29 08:09:10.123000');
-  expect(sqlTimestamp(date, false)).toBe('2026-10-29 08:09:10');
+  expect(sqlTimestamp(date)).toBe('2026-10-29T08:09:10.123Z');
 });

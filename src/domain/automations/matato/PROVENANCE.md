@@ -11,6 +11,6 @@ Adaptations:
 - ESM imports point to a local minimal input type; each job carries its database record.
 - Watcher loader is required/injected and its diagnostic source defaults to `database:automations`. There is no JSON configuration fallback.
 - The surrounding runtime injects Croner's configured timezone, validates all schedules (including disabled records), loads database rows, and runs durable sessions. No hooks, skill execution, print mode or daily sessions are used.
-- Croner 11.0.0 avoids 10.0.1's past-due autumn-fold timers. `quantumSchedule.ts` composes its public APIs to preserve the former Quantum policy: day-of-month AND weekday, skipped nonexistent times, and skipped ambiguous times on both sides of a fold. The Matato scheduler/watcher sources are unchanged.
+- The runtime uses Croner 11 native syntax, day-of-month/day-of-week OR matching and native DST behavior directly, without compatibility normalization or custom gap/fold filtering. The Matato scheduler/watcher sources are unchanged.
 
 License status: the supplied upstream checkout contains no LICENSE/COPYING file and package.json declares no license. No third-party license is invented or implied here. The repository owner must confirm permission before redistribution of these vendored modules. This provenance notice must be retained.

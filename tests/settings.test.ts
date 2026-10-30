@@ -77,20 +77,56 @@ test('ciphertext fails closed after renaming, corruption or changing/removing en
   expect(() => settings.fetchSecret('service.first')).toThrow('unavailable');
 });
 
-test('decodes actual Plug.Crypto 2.2.1 XChaCha and legacy AES-GCM byte envelopes', () => {
+test.each(['', 'secret ✓\n🔐', 'x'.repeat(16_384)])('roundtrips versioned AES-256-GCM secrets (case %#)', (value) => {
+  const encryption = createEncryption(Buffer.alloc(32, 7));
+  expect(encryption.configured()).toBe(true);
+  const encrypted = Buffer.from(encryption.encrypt('service.token', value)).toString();
+  const repeated = Buffer.from(encryption.encrypt('service.token', value)).toString();
+  expect(encrypted).toMatch(/^v1\.[A-Za-z0-9_-]+$/);
+  const bytes = Buffer.from(encrypted.slice(3), 'base64url');
+  expect(bytes.length).toBe(28 + Buffer.byteLength(value));
+  expect(bytes.subarray(0, 12)).not.toEqual(Buffer.from(repeated.slice(3), 'base64url').subarray(0, 12));
+  expect(encryption.decrypt('service.token', Buffer.from(encrypted))).toBe(value);
+});
+
+test.each([0, 12, 28])('rejects tampering with nonce, tag or ciphertext at byte %i', (offset) => {
+  const encryption = createEncryption(Buffer.alloc(32, 7));
+  const token = Buffer.from(encryption.encrypt('service.token', 'secret ✓')).toString();
+  const bytes = Buffer.from(token.slice(3), 'base64url');
+  bytes[offset] ^= 1;
+  expect(() => encryption.decrypt('service.token', Buffer.from(`v1.${bytes.toString('base64url')}`))).toThrow(
+    new DomainError('unavailable'),
+  );
+});
+
+test.each(['', 'v2.AAAA', 'v1.', 'v1.A', 'v1.AAAA', 'v1.!!!!', `v1.${'A'.repeat(38)}=`, `v1.${'A'.repeat(37)}B`])(
+  'rejects malformed or unsupported envelopes: %s',
+  (token) => {
+    expect(() => createEncryption(Buffer.alloc(32, 7)).decrypt('service.token', Buffer.from(token))).toThrow(
+      new DomainError('unavailable'),
+    );
+  },
+);
+
+test('rejects old XChaCha and wrapped AES-GCM envelopes without fallback', () => {
   const encryption = createEncryption(Buffer.alloc(32, 7));
   // Generated and verified with baseline Plug.Crypto using a 32-byte key of repeated 0x07.
   const xcp = 'XCP.Z0mlekFh8xZnvnfzuOOg2JZ0W5qyCSp2i3XIi2iLrbC0EHD8vDRomY-iGQh4U6bGgZJkRpy52zhE';
   const aes =
     'QTEyOEdDTQ.PZY_L9es3bNx7bJzt32jg5zZpFB54FcNATo4B-OM4MQKCgoKCgoKCgoKCgo.CQkJCQkJCQkJCQkJ.Mrm-q0_d2AUNllDeKfcJKwNcJ9Pi.k1k6y2RfDcrjchQRLhVTvg';
-  expect(encryption.decrypt('service.token', Buffer.from(xcp))).toBe('Elixir secret ✓');
-  expect(encryption.decrypt('service.token', Buffer.from(aes))).toBe('Elixir AES secret ✓');
-  expect(() => encryption.decrypt('service.other', Buffer.from(aes))).toThrow('unavailable');
+  for (const token of [xcp, aes]) {
+    expect(() => encryption.decrypt('service.token', Buffer.from(token))).toThrow(new DomainError('unavailable'));
+  }
 });
 
 test('validates encryption keys without leaking malformed key material', () => {
   const key = Buffer.alloc(32, 7);
   expect(decodeEncryptionKey(key.toString('base64'))).toEqual(key);
+  for (const size of [0, 16, 24, 31, 33]) {
+    expect(() => createEncryption(Buffer.alloc(size))).toThrow(
+      'PI_BOT_SECRETS_KEY must be a base64-encoded 32-byte key',
+    );
+  }
   for (const value of [
     '',
     'not base64!',

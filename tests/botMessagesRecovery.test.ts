@@ -117,7 +117,7 @@ it('preserves live execution and captured output across worker-only restart', as
   expect(c.sessions.submitted).toHaveLength(1);
 });
 
-it('fails interrupted legacy work and completed-child continuation without replay', async () => {
+it('fails interrupted work without a durable turn and completed-child continuation without replay', async () => {
   const c = fixture();
   const root = c.row();
   const interrupted = c.row({ parentId: root.id, sessionId: null, recipientId: 2 });
@@ -145,33 +145,37 @@ it('recovers terminal cancelled and uncertain execution as explicit failures', a
   expect(c.sessions.submitted).toHaveLength(1);
 });
 
-it('recovers legacy settled recipients conservatively even with previously captured output', async () => {
-  const c = fixture();
-  const destination = c.sessions.createForAgent(2);
-  c.sessions.contexts.get(destination)!.status = 'settled';
-  const root = c.row();
-  const message = c.row({
-    parentId: root.id,
-    recipientId: 2,
-    sessionId: destination,
-    result: 'prior output',
-    started: true,
-  });
-  await c.service.recover();
-  expect(c.repo.get(message.id)!.result).toContain('completion was not observed');
-  expect(c.repo.get(message.id)!.status).toBe('failed');
-  expect(c.sessions.submitted).toEqual([]);
-});
+it.each(['working', 'settled', 'interrupted'])(
+  'fails work without a durable turn regardless of peer status %s',
+  async (status) => {
+    const c = fixture();
+    const destination = c.sessions.createForAgent(2);
+    c.sessions.contexts.get(destination)!.status = status;
+    const root = c.row();
+    const message = c.row({
+      parentId: root.id,
+      recipientId: 2,
+      sessionId: destination,
+      result: 'prior output',
+      started: true,
+    });
+    await c.service.recover();
+    expect(c.repo.get(message.id)!.result).toBe('Recipient interrupted; automatic replay is disabled');
+    expect(c.repo.get(message.id)!.status).toBe('failed');
+    expect(c.sessions.submitted).toEqual([]);
+  },
+);
 
-it('observes legacy events, rejects stale generations, and never reads conversation history', async () => {
+it('observes current events and rejects stale generations while completing from the durable turn', async () => {
   const c = fixture();
-  const destination = c.sessions.createForAgent(2);
+  const sent = await c.send('held', { reply: 'none' });
+  await c.service.tick();
+  const key = `bot-message:${sent.messageId}`;
+  c.sessions.startTurn(key);
+  await c.service.tick();
+  const message = c.repo.get(sent.messageId)!;
+  const destination = message.sessionId!;
   const peer = c.sessions.contexts.get(destination)!;
-  peer.status = 'working';
-  const root = c.row();
-  const message = c.row({ parentId: root.id, recipientId: 2, sessionId: destination });
-  await c.service.recover();
-  expect(c.repo.get(message.id)!.started).toBe(true);
   await c.service.onSessionEvent(destination, 'oldRuntime', {
     type: 'message_end',
     message: { role: 'assistant', content: 'stale' },
@@ -181,12 +185,59 @@ it('observes legacy events, rejects stale generations, and never reads conversat
     type: 'message_end',
     message: { role: 'assistant', content: 'current', stopReason: 'stop' },
   });
-  peer.status = 'settled';
+  const result = { role: 'assistant' as const, content: 'durable', stopReason: 'stop' };
+  c.sessions.finish(key, result);
   await c.service.onSessionEvent(destination, peer.generation, { type: 'agent_settled' });
   expect(c.repo.get(message.id)).toMatchObject({
     status: 'completed',
-    result: JSON.stringify({ role: 'assistant', content: 'current', stopReason: 'stop' }),
+    result: JSON.stringify(result),
   });
+});
+
+it('does not complete work from events without a durable turn', async () => {
+  const c = fixture();
+  const destination = c.sessions.createForAgent(2);
+  const peer = c.sessions.contexts.get(destination)!;
+  const root = c.row();
+  const message = c.row({ parentId: root.id, recipientId: 2, sessionId: destination });
+  await c.service.onSessionEvent(destination, peer.generation, { type: 'agent_start' });
+  await c.service.onSessionEvent(destination, peer.generation, {
+    type: 'message_end',
+    message: { role: 'assistant', content: 'not a durable completion', stopReason: 'stop' },
+  });
+  await c.service.onSessionEvent(destination, peer.generation, { type: 'agent_settled' });
+  expect(c.repo.get(message.id)!.status).toBe('running');
+  await c.service.tick();
+  expect(c.repo.get(message.id)).toMatchObject({
+    status: 'failed',
+    result: 'Recipient interrupted; automatic replay is disabled',
+  });
+  expect(c.sessions.submitted).toEqual([]);
+});
+
+it('preserves outstanding children when a crash leaves their parent without a durable turn', async () => {
+  const c = fixture();
+  const root = c.row();
+  const parent = c.row({ parentId: root.id, sessionId: null, recipientId: 2 });
+  const child = c.row({ parentId: parent.id, status: 'queued', sessionId: null, deliveryStatus: 'pending' });
+  await c.service.recover();
+  expect(c.repo.get(parent.id)!.status).toBe('waiting');
+  expect(c.repo.get(child.id)!.status).toBe('queued');
+  expect(c.sessions.submitted).toEqual([]);
+});
+
+it('stores ISO timestamps and captures newer durable turn progress', async () => {
+  const c = fixture();
+  const sent = await c.send('held', { reply: 'none' });
+  expect(c.repo.get(sent.messageId)!.insertedAt).toBe('2026-01-01T00:00:00.000Z');
+  await c.service.tick();
+  const key = `bot-message:${sent.messageId}`;
+  c.sessions.startTurn(key);
+  const turn = c.sessions.turnBySource(key)!;
+  c.advance(1000);
+  turn.updatedAt = c.dependencies.now().toISOString();
+  await c.service.tick();
+  expect(c.repo.get(sent.messageId)!.updatedAt).toBe('2026-01-01T00:00:01.000Z');
 });
 
 it('refreshes activity only for the current generation and fails genuinely stalled trees', async () => {

@@ -7,7 +7,7 @@ import { createBotMessagesRepository } from '../src/storage/botMessagesRepositor
 import { createBotMessages } from '../src/domain/botMessages/index.js';
 import { fixture, SessionFixture } from './botMessagesFixture.js';
 
-it('uses legacy snake_case columns and transactionally rolls back partially admitted trees', () => {
+it('uses snake_case columns and transactionally rolls back partially admitted trees', () => {
   const c = fixture();
   const root = c.row();
   const message = c.row({

@@ -92,7 +92,7 @@ export type SubmitResult = { turn: BotTurn } | { disposition: 'handled' };
 export interface BotSessionsPort {
   get(id: string): Awaitable<BotSession | null>;
   list(): Awaitable<Array<BotSession>>;
-  // Legacy agent list: nonarchived, pinned/activity ordering, default limit 50.
+  // Nonarchived agent sessions, pinned/activity ordering, default limit 50.
   listForAgent(agentId: number): Awaitable<Array<BotSession>>;
   createForAgent(agentId: number): Awaitable<string>;
   open(id: string): Awaitable<void>;
@@ -109,7 +109,6 @@ export interface BotSessionsPort {
   turnBySource(key: string): Awaitable<BotTurn | null>;
   // Only failed turns with response.success === false may be reset to queued.
   retryRejectedTurn(id: string): Awaitable<void>;
-  stop(id: string): Awaitable<void>;
 }
 
 export type BotSessionEvent =

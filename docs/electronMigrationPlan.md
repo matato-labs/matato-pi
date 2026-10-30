@@ -1,4 +1,6 @@
-# Electron + web migration plan
+# Historical Electron + web migration plan
+
+> This records the original migration plan, not current requirements. The active app is independent: fresh application schema, Node AES-GCM secrets, ISO UTC timestamps and native Croner scheduling. Import, backwards compatibility and archived HTTP comparison requirements below are obsolete. See `desktopRunbook.md` for current setup.
 
 Scope update: database adoption and Elixir data import are no longer supported. Start from a fresh data directory using `npm run db:migrate`. Retention/import requirements below describe the original plan, not the current setup workflow.
 

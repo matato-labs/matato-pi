@@ -83,7 +83,6 @@ export function botSessions(sessions: Sessions): BotSessionsPort {
     retryRejectedTurn: (id) => {
       sessions.retryTurn(id);
     },
-    stop: sessions.stop,
   };
 }
 

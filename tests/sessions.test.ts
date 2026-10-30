@@ -57,15 +57,15 @@ test('list scopes, searches, paginates and orders pins while metadata preserves 
   const { sessions, repository } = fixture();
   const first = await sessions.createGeneral({ start: false, name: 'One' });
   const second = await sessions.createGeneral({ start: false, name: 'Two' });
-  repository.update(first.id, { last_activity_at: '2026-01-01T00:00:00Z' });
-  repository.update(second.id, { last_activity_at: '2026-02-01T00:00:00Z' });
+  repository.update(first.id, { last_activity_at: '2026-01-01T00:00:00.001Z' });
+  repository.update(second.id, { last_activity_at: '2026-01-01T00:00:00.009Z' });
   expect(sessions.list({ agentId: null }).map((item) => item.id)).toEqual([second.id, first.id]);
   sessions.pin(first.id);
   expect(sessions.list({ limit: 1 })[0]?.id).toBe(first.id);
   expect(sessions.list({ search: ' TWO ', limit: 1 })[0]?.id).toBe(second.id);
   sessions.archive(first.id);
   expect(sessions.list({ archived: true })[0]?.id).toBe(first.id);
-  expect(sessions.rename(first.id, 'Renamed').last_activity_at).toBe('2026-01-01T00:00:00.000000Z');
+  expect(sessions.rename(first.id, 'Renamed').last_activity_at).toBe('2026-01-01T00:00:00.001Z');
 });
 
 test('missing mapped history is never replaced; referenced deletion does not stop active runtime', async () => {

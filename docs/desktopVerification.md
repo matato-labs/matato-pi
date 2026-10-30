@@ -1,4 +1,6 @@
-# PR10 verification evidence
+# Historical PR10 verification evidence
+
+> This is a historical record, not current requirements or verification. The active app no longer keeps schema, encryption, timestamp, cron or HTTP parity with the archived application. Old compatibility tests and fixtures have been removed. See `desktopRunbook.md` and `AGENTS.md` for current behavior.
 
 ## Verdict and scope
 

@@ -8,10 +8,6 @@ import type {
 } from './types.js';
 import { busy, live, reject } from './validation.js';
 
-export function epoch(timestamp: string): number {
-  return Date.parse(timestamp.endsWith('Z') ? timestamp : `${timestamp.replace(' ', 'T')}Z`);
-}
-
 function truncateResult(result: string): string {
   const segments: Array<string> = [];
   for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(result)) {
@@ -37,7 +33,7 @@ export class BotLedger {
   }
 
   timestamp(): string {
-    return this.now().toISOString().replace('T', ' ').replace('Z', '000');
+    return this.now().toISOString();
   }
 
   update(message: BotMessage, changes: MessageChanges): BotMessage {

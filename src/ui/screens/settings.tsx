@@ -115,8 +115,7 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
   );
 }
 export function secretUpdatedAt(value: string): string {
-  const timestamp = /[zZ]|[+-]\d{2}:\d{2}$/.test(value) ? value : `${value.replace(' ', 'T')}Z`;
-  return `${new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(new Date(timestamp))} UTC`;
+  return `${new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(new Date(value))} UTC`;
 }
 function SecretStorageNotice({ configured }: { configured?: boolean }) {
   if (configured !== false) return null;

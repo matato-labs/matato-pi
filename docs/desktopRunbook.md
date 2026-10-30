@@ -1,6 +1,6 @@
 # Desktop and web
 
-The active application is TypeScript. Electron and the private web server use the same services, SQLite database format, React UI and Pi tool contracts. Phoenix is archived in `legacy/elixir/` for reference and rollback; it is not a runtime dependency.
+The application is TypeScript. Electron and the private web server use the same services, SQLite database format, React UI and Pi tool contracts.
 
 ## Develop and run
 
@@ -40,22 +40,22 @@ The marker protects interrupted/failed shutdown once written, not arbitrary cras
 
 ## Configuration
 
-| Variable | Purpose |
-| --- | --- |
-| `PI_BOT_CONFIG` | Data directory containing `pi-bot.sqlite3`, `channelMedia/`, and rotating `logs/web-app.log`. Both web and desktop default to `~/.config/pi-bot`. Electron's browser-profile directory is separate. Use a fresh directory; Elixir data import is unsupported. |
-| `PI_CODING_AGENT_SESSION_DIR` | Allowed Pi transcript root; defaults to `~/.pi/agent/sessions`. Independent of the database directory. |
-| `PI_BOT_SECRETS_KEY` | Existing base64-encoded 32-byte encryption key. Without it, encrypted credential operations are unavailable. Encryption and channel/server credentials are removed from Pi child environments; model-provider credentials remain available to Pi. |
-| `WEB_APP_TIME_ZONE` | Automation time zone; default `Europe/Berlin`. |
-| `PORT` | Web listener port; default 4000. Electron chooses an ephemeral loopback port. |
-| `PI_BOT_EXECUTABLE` | Optional Pi executable path; defaults to `pi`. Tests point this at a fixture executable, never a live model. |
-| `PI_BOT_PACKAGE_ROOT` | Optional override for the bundled Pi extension package directory. |
-| `OTEL_ENDPOINT` | OTLP HTTP collector base URL for logs/traces; empty disables export. Production defaults to `http://localhost:4318`; development defaults off. |
+| Variable                      | Purpose                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PI_BOT_CONFIG`               | Data directory containing `pi-bot.sqlite3`, `channelMedia/`, and rotating `logs/web-app.log`. Both web and desktop default to `~/.config/pi-bot`. Electron's browser-profile directory is separate. Use a fresh directory for installation; incompatible schemas are rejected.                                               |
+| `PI_CODING_AGENT_SESSION_DIR` | Allowed Pi transcript root; defaults to `~/.pi/agent/sessions`. Independent of the database directory.                                                                                                                                                                                                                       |
+| `PI_BOT_SECRETS_KEY`          | Base64-encoded 32-byte encryption key for Node AES-256-GCM v1 secret envelopes; no older decryption formats are supported. Without it, encrypted credential operations are unavailable. Encryption and channel/server credentials are removed from Pi child environments; model-provider credentials remain available to Pi. |
+| `WEB_APP_TIME_ZONE`           | Automation time zone; default `Europe/Berlin`.                                                                                                                                                                                                                                                                               |
+| `PORT`                        | Web listener port; default 4000. Electron chooses an ephemeral loopback port.                                                                                                                                                                                                                                                |
+| `PI_BOT_EXECUTABLE`           | Optional Pi executable path; defaults to `pi`. Tests point this at a fixture executable, never a live model.                                                                                                                                                                                                                 |
+| `PI_BOT_PACKAGE_ROOT`         | Optional override for the bundled Pi extension package directory.                                                                                                                                                                                                                                                            |
+| `OTEL_ENDPOINT`               | OTLP HTTP collector base URL for logs/traces; empty disables export. Production defaults to `http://localhost:4318`; development defaults off.                                                                                                                                                                               |
 
 There is deliberately **no user login/access management**. HTTP and WebSockets bind to loopback and reject foreign Hosts/Origins. Do not expose the port publicly; remote use needs a separately authenticated private ingress. Loopback is not per-user authorization: other local processes/users able to reach the listener are trusted, so an untrusted shared host is unsuitable. Process-lifetime bridge credentials still protect Pi's internal tools and source-session ownership. Provider sender restrictions and generation/epoch fencing remain enforced.
 
 ## Create the application database
 
-Elixir data import is unsupported. Start with a fresh data directory; do not point the new app at the old Phoenix database.
+Start with a fresh data directory. Existing incompatible schemas require a fresh install in a separate directory; keep the original data and backups untouched. There is no data import or upgrade path.
 
 ```sh
 npm run db:migrate
@@ -65,13 +65,13 @@ PI_BOT_CONFIG=/absolute/new/data npm run db:migrate
 
 No source or destination arguments are required. The command creates `pi-bot.sqlite3` in `PI_BOT_CONFIG` (default `~/.config/pi-bot`) using the same schema setup as app startup. Repeating it validates the existing application database without clearing its data. Stop the backend before running it.
 
-Currently the only migration is initial schema creation; incompatible schemas fail instead of being rebuilt or imported. `db:generate` generates SQL for reviewed future schema changes; generated files are not automatically applied by this command. Keep the old Phoenix data and backups separate.
+Despite its name, `db:migrate` performs initial schema creation and generic schema validation only; it is not a migration framework. Incompatible schemas fail without modification and are never automatically wiped, rebuilt or imported. Login/access-management tables are not part of the application schema. Stored and public timestamps use standard ISO UTC strings. `db:generate` generates SQL for review; generated files are not automatically applied by this command.
 
 ## Processes and workflows
 
 - Agents retain profile settings/instructions and archived history. General, agent, external, bot and channel sessions share the durable session runtime.
 - Automations remain agent-owned, with immutable ownership and one persistent session per job. Deleting a job leaves its conversation and does not cancel active work. Matato's scheduler/watcher cores use the database loader and durable execution—not a second JSON configuration or print-mode Pi process.
-- The Croner adapter preserves the former Quantum scheduling policy: day-of-month **AND** weekday, skipped nonexistent local times, and skipped ambiguous times on both sides of a DST fold. Legacy expressions are normalized for execution without rewriting the stored schedule. The actual Matato scheduler/watcher still owns scheduling and overlap control.
+- Schedules use direct Croner native syntax, day-of-month/day-of-week **OR** matching and Croner's native DST behavior in the configured timezone. There is no compatibility normalization or custom gap/fold filtering. The actual Matato scheduler/watcher owns scheduling and overlap control.
 - Ordinary incoming channel conversations receive durable assistant replies. Scheduled automation output is **not** automatically forwarded: use `messageSend` with an explicitly discovered destination.
 - Uncertain Pi admissions and provider sends are not automatically replayed. Inspect diagnostics and durable receipts before retrying; uncertainty means a side effect may already have happened.
 - Channel tokens are encrypted. Rotation/revocation fences old workers and routes. Disconnecting/restarting does not remove completed transcript attachments.
@@ -90,13 +90,4 @@ atlas check -f .
 
 The native suite launches the **packaged** app and exercises isolation, shared desktop/web storage, persisted settings/history, intermediate fixture streaming, rejected draft recovery, inline dialogs, durable queue cancellation/restoration, narrow-layout focus and the follow-bottom boundary. Browser smoke checks use the local Brave runner. Provider tests use mocked HTTP/Gateway transports and isolated databases, not live credentials.
 
-The optional archived comparison requires Elixir and its dependencies; neither is required to run the replacement:
-
-```sh
-(cd legacy/elixir && MIX_ENV=test mix deps.get --check-locked && MIX_ENV=test mix precommit --max-cases 1)
-PR10_LEGACY_PARITY=1 npm exec vitest -- run tests/legacyContractParity.test.ts
-```
-
-Serializing the archived suite isolates its global fixtures without disabling its own concurrency tests. The HTTP comparison covers its recorded requests, not every positive caller/provider context. See [parityChecklist.md](parityChecklist.md) for the preserved baseline inventory and [desktopVerification.md](desktopVerification.md) for evidence and remaining limits.
-
-Diagnostics report actual synchronous SQLite execution/preparation timing, counts, failures and maximum duration. They do not invent Ecto pool queue/decode/idle measurements; startup and private transaction-control statements are excluded, and an `exec` batch counts once. Pi stderr is redacted before bounded retention; oversized lines are omitted rather than risking partial-credential disclosure.
+Diagnostics report actual synchronous SQLite execution/preparation timing, counts, failures and maximum duration. Startup and private transaction-control statements are excluded, and an `exec` batch counts once. Pi stderr is redacted before bounded retention; oversized lines are omitted rather than risking partial-credential disclosure.

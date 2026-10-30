@@ -1,12 +1,9 @@
-import type { AssistantReply, BotMessage, BotSessionEvent, BotTurn, MessageChanges } from './types.js';
-import { BotLedger, epoch } from './ledger.js';
+import type { BotMessage, BotSessionEvent, BotTurn, MessageChanges } from './types.js';
+import { BotLedger } from './ledger.js';
 import { BotMessagingError, BotTurnRejectedError, busy, live, reject, terminal } from './validation.js';
 
 function laterTurn(turn: BotTurn, previous: BotTurn): boolean {
-  // Undo timestamp serialization only; preserve SQLite text precision and BINARY ID ordering.
-  const insertedAt = turn.insertedAt.replace('T', ' ').replace(/Z$/, '');
-  const previousAt = previous.insertedAt.replace('T', ' ').replace(/Z$/, '');
-  return insertedAt === previousAt ? turn.id > previous.id : insertedAt > previousAt;
+  return turn.insertedAt === previous.insertedAt ? turn.id > previous.id : turn.insertedAt > previous.insertedAt;
 }
 
 export class BotExecution {
@@ -47,7 +44,7 @@ export class BotExecution {
     if (turn.sourceKind === 'bot_result' && turn.response?.success === false) return;
     if (['completed', 'failed'].includes(turn.status) && turn.result !== null) {
       const next = this.ledger.update(message, { started: true, result: JSON.stringify(turn.result) });
-      // Bot receipts retain the legacy stopReason mapping, independent of turn-ledger status.
+      // Receipt success follows the Pi stop reason, independent of turn-ledger status.
       await this.complete(next, ['error', 'aborted'].includes(turn.result.stopReason ?? ''));
       return;
     }
@@ -63,7 +60,7 @@ export class BotExecution {
     if (turn.result !== null && JSON.stringify(turn.result) !== message.result)
       changes.result = JSON.stringify(turn.result);
     if (turn.status === 'running' && !message.started) changes.started = true;
-    if (epoch(turn.updatedAt) > epoch(message.updatedAt)) changes.updatedAt = turn.updatedAt;
+    if (turn.updatedAt > message.updatedAt) changes.updatedAt = turn.updatedAt;
     if (Object.keys(changes).length) this.ledger.repo.update(message.id, changes);
   }
 
@@ -72,10 +69,7 @@ export class BotExecution {
       const turn = await this.executionTurn(message);
       if (turn && terminal.has(turn.status)) return await this.finishTurn(message, turn);
       if (turn) return this.captureTurn(message, turn);
-      const peer = message.sessionId ? await this.ledger.sessions.peerContext(message.sessionId) : null;
-      if (!peer || ['failed', 'interrupted', 'stopped'].includes(peer.status)) {
-        this.ledger.settle(message, 'failed', 'Recipient execution failed or interrupted');
-      }
+      this.recoverInterrupted(message);
     } catch {
       this.ledger.settle(message, 'failed', 'Recipient runtime disappeared');
     }
@@ -86,8 +80,8 @@ export class BotExecution {
       if (message.status === 'running') await this.inspectRunning(message);
       message = this.ledger.repo.get(message.id)!;
       if (!live.includes(message.status)) continue;
-      const latest = Math.max(...this.ledger.tree(message).map((row) => epoch(row.updatedAt)));
-      if (this.ledger.now().getTime() - epoch(message.insertedAt) >= 86400000 && message.status === 'queued') {
+      const latest = Math.max(...this.ledger.tree(message).map((row) => Date.parse(row.updatedAt)));
+      if (this.ledger.now().getTime() - Date.parse(message.insertedAt) >= 86400000 && message.status === 'queued') {
         this.ledger.settle(message, 'failed', 'Queue TTL expired');
       } else if (this.ledger.now().getTime() - latest >= 240000) {
         this.ledger.settle(message, 'failed', 'Tree stalled without progress for four minutes');
@@ -221,22 +215,7 @@ export class BotExecution {
     const turn = await this.executionTurn(message);
     if (turn && terminal.has(turn.status)) return this.finishTurn(message, turn);
     if (turn) return;
-    await this.recoverLegacy(message);
-  }
-
-  async recoverLegacy(message: BotMessage): Promise<void> {
-    const peer = message.sessionId ? await this.ledger.sessions.peerContext(message.sessionId) : null;
-    if (peer && busy.has(peer.status)) this.ledger.update(message, { started: true });
-    else if (peer?.status === 'settled') {
-      this.ledger.settle(
-        message,
-        'failed',
-        'Recipient settled while worker was unavailable; completion was not observed',
-      );
-    } else {
-      if (peer && message.sessionId) await this.ledger.sessions.stop(message.sessionId);
-      this.recoverInterrupted(message);
-    }
+    this.recoverInterrupted(message);
   }
 
   async recoverOne(message: BotMessage): Promise<void> {
@@ -256,10 +235,6 @@ export class BotExecution {
   async settled(message: BotMessage): Promise<void> {
     const turn = await this.executionTurn(message);
     if (turn && terminal.has(turn.status)) await this.finishTurn(message, turn);
-    else if (!turn) {
-      const reply = message.result === null ? null : (JSON.parse(message.result) as AssistantReply);
-      await this.complete(message, ['error', 'aborted'].includes(reply?.stopReason ?? ''));
-    }
   }
 
   async event(message: BotMessage, event: BotSessionEvent): Promise<void> {

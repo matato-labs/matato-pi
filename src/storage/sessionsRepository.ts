@@ -17,34 +17,9 @@ type TurnRow = Omit<Turn, 'input' | 'result' | 'response'> & {
   response: string | null;
 };
 const admitted: Array<TurnStatus> = ['dispatching', 'running', 'waiting', 'uncertain'];
-const iso = (value: string): string => (value.includes('T') ? value : `${value.replace(' ', 'T')}Z`);
-const nullableIso = (value: string | null): string | null => (value === null ? null : iso(value));
-function sqlTime(value: string, microseconds = true): string {
-  const text = value.replace('T', ' ').replace(/Z$/, '');
-  if (!microseconds) return text.slice(0, 19);
-  const [whole, fraction = ''] = text.split('.');
-  return `${whole}.${fraction.padEnd(6, '0').slice(0, 6)}`;
-}
-function sessionValues(session: Session) {
-  return {
-    ...session,
-    created_at: sqlTime(session.created_at, false),
-    updated_at: sqlTime(session.updated_at, false),
-    pinned_at: session.pinned_at && sqlTime(session.pinned_at),
-    archived_at: session.archived_at && sqlTime(session.archived_at),
-    last_activity_at: session.last_activity_at && sqlTime(session.last_activity_at),
-  };
-}
 function sessionRecord(row: SessionRow): Session {
   const { inserted_at: created, ...fields } = row;
-  return {
-    ...fields,
-    created_at: iso(created),
-    updated_at: iso(row.updated_at),
-    pinned_at: nullableIso(row.pinned_at),
-    archived_at: nullableIso(row.archived_at),
-    last_activity_at: nullableIso(row.last_activity_at),
-  };
+  return { ...fields, created_at: created };
 }
 function turnRecord(row: TurnRow): Turn {
   return {
@@ -52,9 +27,6 @@ function turnRecord(row: TurnRow): Turn {
     input: JSON.parse(row.input) as Turn['input'],
     result: row.result ? (JSON.parse(row.result) as Turn['result']) : null,
     response: row.response ? (JSON.parse(row.response) as Turn['response']) : null,
-    started_at: nullableIso(row.started_at),
-    inserted_at: iso(row.inserted_at),
-    updated_at: iso(row.updated_at),
   };
 }
 
@@ -84,7 +56,7 @@ function createSessionRecords(sqlite: Database.Database) {
     sqlite
       .prepare(`INSERT INTO remote_sessions (id,name,session_file,pi_session_id,agent_id,source,status,pinned_at,archived_at,last_activity_at,inserted_at,updated_at)
       VALUES (@id,@name,@session_file,@pi_session_id,@agent_id,@source,@status,@pinned_at,@archived_at,@last_activity_at,@created_at,@updated_at)`)
-      .run(sessionValues(session));
+      .run(session);
     return get(session.id)!;
   };
   const update = (id: string, patch: SessionPatch): Session => {
@@ -95,7 +67,7 @@ function createSessionRecords(sqlite: Database.Database) {
       .prepare(
         `UPDATE remote_sessions SET name=@name,session_file=@session_file,pi_session_id=@pi_session_id,agent_id=@agent_id,source=@source,status=@status,pinned_at=@pinned_at,archived_at=@archived_at,last_activity_at=@last_activity_at,updated_at=@updated_at WHERE id=@id`,
       )
-      .run(sessionValues(value));
+      .run(value);
     return get(id)!;
   };
   return {
@@ -161,7 +133,7 @@ function createSessionRecords(sqlite: Database.Database) {
         .prepare(
           "UPDATE remote_sessions SET status='interrupted', updated_at=? WHERE status IN ('starting','working','waiting_for_input','retrying','compacting')",
         )
-        .run(sqlTime(new Date().toISOString(), false));
+        .run(new Date().toISOString());
     },
   };
 }
@@ -189,8 +161,6 @@ export function createSessionsRepository(sqlite: Database.Database): SessionsRep
           .run({
             ...turn,
             input: JSON.stringify(turn.input),
-            inserted_at: sqlTime(turn.inserted_at),
-            updated_at: sqlTime(turn.updated_at),
           });
         const existing = bySource(turn.source_key)!;
         if (
@@ -226,7 +196,7 @@ export function createSessionsRepository(sqlite: Database.Database): SessionsRep
           if (busy) return null;
           sqlite
             .prepare("UPDATE session_turns SET status='dispatching', updated_at=? WHERE id=? AND status='queued'")
-            .run(sqlTime(new Date().toISOString()), id);
+            .run(new Date().toISOString(), id);
           return getTurn(id);
         });
       } catch (error) {
@@ -247,8 +217,6 @@ export function createSessionsRepository(sqlite: Database.Database): SessionsRep
             ...next,
             result: next.result === null ? null : JSON.stringify(next.result),
             response: next.response === null ? null : JSON.stringify(next.response),
-            started_at: next.started_at && sqlTime(next.started_at),
-            updated_at: sqlTime(next.updated_at),
           });
         return getTurn(id);
       });

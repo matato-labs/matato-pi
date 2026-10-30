@@ -86,6 +86,8 @@ The required `browser-testing/scripts/runBrowser.ts` runner launched its own Pho
 
 ## P0: database adoption, security and destructive operations
 
+> Historical checklist only: adoption, old format compatibility and cross-runtime parity are no longer requirements. Compatibility fixtures/tests have been removed. The active app uses a fresh independent schema; see `desktopRunbook.md` for current behavior.
+
 Scope update: Elixir adoption requirements DB01/DB06/DB07/DB08 below are historical, not supported workflows. The app now starts with a fresh database; `db:migrate` initializes/validates only the new app schema. Adoption tests have been removed.
 
 Baseline: both `priv/repo/migrations/*.exs`, `freshSchema_test.exs`, `secrets_test.exs`, `sessions/registration_test.exs`, `sessions/transcript_test.exs`, `bridge_test.exs`, channel credential/media suites.

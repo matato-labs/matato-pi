@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import type { ThinkingLevel } from '../domain/settings/index.js';
 import { blob, check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
-// Text timestamps and JSON preserve Ecto's on-disk representation; adapters decode domain payloads.
+// Timestamps use ISO UTC strings; adapters decode JSON domain payloads.
 const timestamps = () => ({ inserted_at: text('inserted_at').notNull(), updated_at: text('updated_at').notNull() });
 const id = () => integer('id').primaryKey({ autoIncrement: true });
 
@@ -26,31 +26,6 @@ export const secrets = sqliteTable('secrets', {
   ciphertext: blob('ciphertext', { mode: 'buffer' }).notNull(),
   ...timestamps(),
 });
-export const administrators = sqliteTable('administrators', {
-  id: integer('id').primaryKey(),
-  email: text('email').notNull(),
-  password_hash: blob('password_hash', { mode: 'buffer' }).notNull(),
-  password_salt: blob('password_salt', { mode: 'buffer' }).notNull(),
-  ...timestamps(),
-});
-export const accountTokens = sqliteTable(
-  'account_tokens',
-  {
-    id: id(),
-    administrator_id: integer('administrator_id')
-      .notNull()
-      .references(() => administrators.id, { onDelete: 'cascade' }),
-    token_hash: blob('token_hash', { mode: 'buffer' }).notNull(),
-    kind: text('kind').notNull(),
-    name: text('name'),
-    expires_at: text('expires_at'),
-    inserted_at: text('inserted_at').notNull(),
-  },
-  (table) => [
-    uniqueIndex('account_tokens_token_hash_index').on(table.token_hash),
-    index('account_tokens_administrator_id_index').on(table.administrator_id),
-  ],
-);
 export const agents = sqliteTable(
   'agents',
   {

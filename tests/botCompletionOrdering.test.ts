@@ -80,7 +80,7 @@ async function completionFixture(order: readonly [TurnOrder, TurnOrder]) {
     response: null,
     error: null,
     started_at: null,
-    inserted_at: '2025-12-31T23:59:59.999000Z',
+    inserted_at: '2025-12-31T23:59:59.999Z',
     updated_at: timestamp,
   });
   c.repository.changeTurn(initial.id, { status: 'completed', result: answer('Waiting for children') }, ['queued']);
@@ -92,7 +92,7 @@ async function completionFixture(order: readonly [TurnOrder, TurnOrder]) {
   };
   try {
     await messages.tick();
-    // Seed exact persisted microseconds, which a JavaScript Date cannot represent.
+    // Set the persisted order independently of submission order.
     for (const turn of order) {
       c.database.sqlite.prepare('UPDATE session_turns SET inserted_at=? WHERE id=?').run(turn.insertedAt, turn.id);
     }
@@ -107,22 +107,15 @@ const cases = [
   {
     name: 'equal timestamps with BINARY IDs opposite to child and locale order',
     order: [
-      { id: 'aContinuation', insertedAt: '2026-01-01 00:00:00.000100' },
-      { id: 'ZContinuation', insertedAt: '2026-01-01 00:00:00.000100' },
+      { id: 'aContinuation', insertedAt: '2026-01-01T00:00:00.000Z' },
+      { id: 'ZContinuation', insertedAt: '2026-01-01T00:00:00.000Z' },
     ],
   },
   {
-    name: 'different microseconds inside one millisecond, overriding ID order',
+    name: 'different milliseconds overriding ID order',
     order: [
-      { id: 'ZContinuation', insertedAt: '2026-01-01 00:00:00.000900' },
-      { id: 'aContinuation', insertedAt: '2026-01-01 00:00:00.000100' },
-    ],
-  },
-  {
-    name: 'stored timestamp prefixes without normalizing their fractional precision',
-    order: [
-      { id: 'ZContinuation', insertedAt: '2026-01-01 00:00:00.000100' },
-      { id: 'aContinuation', insertedAt: '2026-01-01 00:00:00.0001' },
+      { id: 'ZContinuation', insertedAt: '2026-01-01T00:00:00.009Z' },
+      { id: 'aContinuation', insertedAt: '2026-01-01T00:00:00.001Z' },
     ],
   },
 ] as const;

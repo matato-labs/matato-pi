@@ -22,7 +22,7 @@ export function createAutomationsRepository({ db }: AppDatabase): AutomationsRep
       unique(() =>
         db.transaction(
           (transaction) => {
-            const now = sqlTimestamp(new Date(), false);
+            const now = sqlTimestamp();
             const sessionId = randomBytes(9).toString('base64url');
             transaction
               .insert(remoteSessions)
@@ -54,7 +54,7 @@ export function createAutomationsRepository({ db }: AppDatabase): AutomationsRep
         if (record.agent_id !== agentId) throw new ValidationError({ agent_id: ['cannot be changed'] });
         return db
           .update(automations)
-          .set({ ...mutable, updated_at: sqlTimestamp(new Date(), false) })
+          .set({ ...mutable, updated_at: sqlTimestamp() })
           .where(eq(automations.id, id))
           .returning()
           .get();

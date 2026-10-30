@@ -70,7 +70,7 @@ await Promise.all([sessions.close(), pi.close()]);
 
 ## Contracts
 
-- Records retain snake_case API names; the SQLite adapter reads historical Ecto timestamps and writes Ecto-compatible SQL timestamps. Public timestamps are ISO strings.
+- Records retain snake_case API names. Stored and public timestamps use standard ISO UTC strings.
 - Input limits: 100 KB UTF-8 text, four PNG/JPEG/GIF/WebP base64 images totaling 14 MB encoded. Empty text is valid with images.
 - Admission is an immediate SQLite transaction plus the existing unique partial index. Only `agent_settled` completes a run; acknowledgement and `agent_end` do not. Full assistant output is persisted before capped fanout/hooks.
 - Startup recovery marks lost admitted turns uncertain, preserving their reservation. Cancellation is the explicit way to release it. Stop failure leaves it reserved. Deletion retains metadata, turns, and transcript ownership until process-tree termination is confirmed; failed deletion retains the record. An automation-reference preflight protects active work, and the final SQL foreign-key guard also rejects references added during shutdown.

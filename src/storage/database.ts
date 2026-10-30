@@ -3,15 +3,11 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import * as schema from './schema.js';
 import { observeQueries, type QueryObserver } from './queryMetrics.js';
 
-// This DDL is the final output of both Ecto migrations, including the retained auth tables.
+// Initial application schema, shared by startup and db:migrate.
 export const schemaSql = `
 CREATE TABLE settings (id INTEGER CONSTRAINT settings_singleton CHECK (id = 1) PRIMARY KEY, model TEXT, thinking_level TEXT DEFAULT 'off' NOT NULL, inserted_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE configuration (key TEXT PRIMARY KEY, value TEXT NOT NULL, inserted_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE secrets (key TEXT PRIMARY KEY, ciphertext BLOB NOT NULL, inserted_at TEXT NOT NULL, updated_at TEXT NOT NULL);
-CREATE TABLE administrators (id INTEGER PRIMARY KEY, email TEXT NOT NULL, password_hash BLOB NOT NULL, password_salt BLOB NOT NULL, inserted_at TEXT NOT NULL, updated_at TEXT NOT NULL);
-CREATE TABLE account_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, administrator_id INTEGER NOT NULL CONSTRAINT account_tokens_administrator_id_fkey REFERENCES administrators(id) ON DELETE CASCADE, token_hash BLOB NOT NULL, kind TEXT NOT NULL, name TEXT, expires_at TEXT, inserted_at TEXT NOT NULL);
-CREATE UNIQUE INDEX account_tokens_token_hash_index ON account_tokens(token_hash);
-CREATE INDEX account_tokens_administrator_id_index ON account_tokens(administrator_id);
 CREATE TABLE agents (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, avatar_ref TEXT, instructions TEXT DEFAULT '' NOT NULL, model TEXT, thinking_level TEXT, archived_at TEXT, inserted_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE UNIQUE INDEX agents_name_index ON agents(name);
 CREATE INDEX agents_archived_at_name_id_index ON agents(archived_at,name,id);
@@ -111,6 +107,15 @@ export function validateDatabase(sqlite: Database.Database): void {
         "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name != 'sqlite_sequence'",
       )
       .all();
+    const actualTables = sqlite
+      .prepare<[], { name: string }>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'sqlite_sequence'",
+      )
+      .all()
+      .map(({ name }) => name)
+      .sort();
+    if (JSON.stringify(actualTables) !== JSON.stringify(tables.map(({ name }) => name).sort()))
+      throw new Error('Unsupported database tables. Use a fresh data directory or restore a compatible backup.');
     for (const table of tables) validateTable(sqlite, reference, table);
     if (sqlite.prepare<[], { table: string }>('PRAGMA foreign_key_check').all().length)
       throw new Error('Database contains foreign key violations; restore a valid backup');
@@ -128,13 +133,10 @@ export function openDatabase(path: string, options: { onQuery?: QueryObserver } 
     sqlite.pragma('busy_timeout = 5000');
     const tables = sqlite
       .prepare<[], { name: string }>(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('schema_migrations','sqlite_sequence')",
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'sqlite_sequence'",
       )
       .all();
     if (tables.length === 0) sqlite.transaction(() => sqlite.exec(schemaSql))();
-    if (columns(sqlite, 'automations').some((column) => column.name === 'use_skill')) {
-      throw new Error('Elixir database import is unsupported. Set PI_BOT_CONFIG to a fresh data directory.');
-    }
     validateDatabase(sqlite);
     sqlite.pragma('journal_mode = WAL');
     if (options.onQuery) observeQueries(sqlite, options.onQuery);
@@ -146,7 +148,6 @@ export function openDatabase(path: string, options: { onQuery?: QueryObserver } 
 }
 
 export type AppDatabase = ReturnType<typeof openDatabase>;
-export function sqlTimestamp(date = new Date(), microseconds = true): string {
-  const iso = date.toISOString();
-  return microseconds ? iso.replace('T', ' ').replace('Z', '000') : iso.slice(0, 19).replace('T', ' ');
+export function sqlTimestamp(date = new Date()): string {
+  return date.toISOString();
 }

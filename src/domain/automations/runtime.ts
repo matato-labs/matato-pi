@@ -2,16 +2,11 @@ import { Cron } from 'croner';
 import type { Automation } from './types.js';
 import { createScheduler, type ScheduleFactory } from './matato/scheduler.js';
 import { createWatcher } from './matato/watcher.js';
-import { createQuantumSchedule } from './quantumSchedule.js';
-import { normalizeQuantumPattern, quantumCronOptions } from './quantumPattern.js';
 
 export function validSchedule(schedule: string): boolean {
   try {
-    const normalized = normalizeQuantumPattern(schedule);
-    for (const pattern of [normalized.pattern, ...normalized.matchGroups.flat().map((matcher) => matcher.pattern)]) {
-      const job = new Cron(pattern, { ...quantumCronOptions });
-      job.stop();
-    }
+    const job = new Cron(schedule, { paused: true, mode: '5-or-6-parts' });
+    job.stop();
     return true;
   } catch {
     return false;
@@ -35,12 +30,14 @@ export function createAutomationRuntime(options: AutomationRuntimeOptions) {
   const scheduler = createScheduler({
     run: ({ record }) => options.run(record),
     onError: options.onError,
-    createSchedule: options.createSchedule ?? ((pattern, run) => createQuantumSchedule(pattern, run, timezone)),
+    createSchedule:
+      options.createSchedule ??
+      ((pattern, run) => new Cron(pattern, { paused: true, mode: '5-or-6-parts', timezone }, run)),
   });
   const watcher = createWatcher({
     load: async () => {
       const records = await options.load();
-      // The legacy API validates disabled schedules too, unlike the standalone worker loader.
+      // Validate disabled schedules too so enabling a job cannot introduce invalid cron.
       for (const record of records)
         if (!validSchedule(record.schedule))
           throw new Error(`Invalid schedule for ${record.job_name}: ${record.schedule}`);

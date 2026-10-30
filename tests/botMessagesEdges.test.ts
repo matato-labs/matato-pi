@@ -20,7 +20,6 @@ it("honors the session port's archived/pinned own-thread selection before opened
       submitTurn: (id, input, source) => c.sessions.submitTurn(id, input, source),
       turnBySource: (key) => c.sessions.turnBySource(key),
       retryRejectedTurn: (id) => c.sessions.retryRejectedTurn(id),
-      stop: (id) => c.sessions.stop(id),
     },
   });
   const ids = (await service.listThreads('source')).threads.map((thread) => thread.id);
@@ -63,7 +62,7 @@ it('does not wait for one-way children and rejects archived participants at comp
   });
 });
 
-it('preserves legacy receipt stopReason mapping and grapheme-safe result truncation', async () => {
+it('preserves receipt stopReason mapping and grapheme-safe result truncation', async () => {
   const c = fixture();
   const sent = await c.send('limited', { reply: 'none' });
   await c.service.tick();

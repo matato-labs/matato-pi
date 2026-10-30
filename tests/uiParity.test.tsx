@@ -12,6 +12,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 function mount(path: string) {
   return render(
@@ -84,7 +85,8 @@ it('does not reconnect an integration that save already connected', async () => 
   expect(api.connect).not.toHaveBeenCalled();
 });
 
-it('shows UTC secret timestamps for both legacy naive UTC and explicit ISO values', () => {
-  expect(secretUpdatedAt('2026-06-16 12:00:00.000000')).toBe('16 Jun 2026, 12:00 UTC');
+it('shows ISO secret timestamps in UTC regardless of the local timezone', () => {
+  vi.stubEnv('TZ', 'America/New_York');
+  expect(secretUpdatedAt('2026-06-16T12:00:00.123Z')).toBe('16 Jun 2026, 12:00 UTC');
   expect(secretUpdatedAt('2026-06-16T14:00:00+02:00')).toBe('16 Jun 2026, 12:00 UTC');
 });

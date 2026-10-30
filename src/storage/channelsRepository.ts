@@ -1,4 +1,4 @@
-import type { AppDatabase } from './database.js';
+import { sqlTimestamp, type AppDatabase } from './database.js';
 import type {
   Binding,
   ChannelEvent,
@@ -35,7 +35,6 @@ const jsonFields = new Set([
   'destination',
   'parts',
 ]);
-const timestamp = () => new Date().toISOString().replace('T', ' ').replace('Z', '000');
 
 function sqlValue(key: string, item: JsonValue): SqlValue {
   if (jsonFields.has(key)) return item === null ? null : JSON.stringify(item);
@@ -86,7 +85,7 @@ export function createChannelsRepository(database: Pick<AppDatabase, 'sqlite'>):
           .map(decode);
       },
       insert(value: NewRecord<T>): T {
-        const now = timestamp();
+        const now = sqlTimestamp();
         const encoded = checked({ ...value, inserted_at: now, updated_at: now });
         const keys = Object.keys(encoded);
         const result = sqlite
@@ -95,7 +94,7 @@ export function createChannelsRepository(database: Pick<AppDatabase, 'sqlite'>):
         return required(Number(result.lastInsertRowid));
       },
       update(id: number, value: Partial<NewRecord<T>>): T {
-        const encoded = checked({ ...value, updated_at: timestamp() });
+        const encoded = checked({ ...value, updated_at: sqlTimestamp() });
         sqlite
           .prepare(
             `UPDATE ${name} SET ${Object.keys(encoded)

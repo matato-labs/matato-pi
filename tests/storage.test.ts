@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import { migrateDatabase } from '../scripts/migrateDatabase.js';
 import { openDatabase, sqlTimestamp } from '../src/storage/database.js';
 import { storageFixture, temporaryDirectory } from './storageFixtures.js';
 
@@ -50,13 +50,20 @@ test('migrate creates a database in the configured directory and preserves data 
   const root = temporaryDirectory();
   vi.stubEnv('PI_BOT_CONFIG', join(root, 'data'));
   vi.stubEnv('PI_CODING_AGENT_SESSION_DIR', join(root, 'sessions'));
-  const path = migrateDatabase();
-  expect(path).toBe(join(root, 'data', 'pi-bot.sqlite3'));
+  execFileSync('npm', ['run', 'db:migrate'], { env: process.env });
+  const path = join(root, 'data', 'pi-bot.sqlite3');
+  const migrated = new Database(path, { readonly: true });
+  try {
+    expect(migrated.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(1);
+    expect(migrated.prepare('SELECT * FROM configuration').all()).toEqual([]);
+  } finally {
+    migrated.close();
+  }
   const app = openDatabase(path);
   const expected = snapshot(app.sqlite);
   app.sqlite.exec("INSERT INTO configuration VALUES ('keep','value',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
   app.close();
-  expect(migrateDatabase()).toBe(path);
+  execFileSync('npm', ['run', 'db:migrate'], { env: process.env });
   const reopened = openDatabase(path);
   try {
     expect(snapshot(reopened.sqlite)).toEqual(expected);

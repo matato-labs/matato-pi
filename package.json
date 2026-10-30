@@ -22,7 +22,7 @@
     "architecture": "depcruise --config dependencyCruiser.cjs src",
     "test": "vitest run",
     "test:electron": "playwright test --config playwright.config.ts",
-    "db:migrate": "tsx scripts/migrateDatabase.ts",
+    "db:migrate": "drizzle-kit migrate",
     "db:generate": "drizzle-kit generate",
     "rebuild:node": "npm rebuild better-sqlite3"
   },

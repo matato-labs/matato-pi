@@ -1,0 +1,169 @@
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { ArrowLeft, Check, Copy } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ApiError, type Model } from '../api.js';
+
+export function useAction() {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [fields, setFields] = useState<Record<string, Array<string>>>({});
+  const run = async (action: () => Promise<void>, success = '') => {
+    if (pending) return false;
+    setPending(true);
+    setError('');
+    setNotice('');
+    setFields({});
+    try {
+      await action();
+      setNotice(success);
+      return true;
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Request failed. Please try again.');
+      if (reason instanceof ApiError) setFields(reason.fields);
+      return false;
+    } finally {
+      setPending(false);
+    }
+  };
+  return { pending, error, notice, fields, run, setError };
+}
+
+export function useResource<T>(loader: () => Promise<T>) {
+  const [value, setValue] = useState<T | null>(null);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const reload = useCallback(() => setRevision((value) => value + 1), []);
+  useEffect(() => {
+    let cancelled = false;
+    setError('');
+    loader()
+      .then((value) => {
+        if (!cancelled) setValue(value);
+      })
+      .catch((error: Error) => {
+        if (!cancelled) setError(error.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loader, revision]);
+  return { value, error, reload };
+}
+export function Feedback({ error, notice }: { error?: string; notice?: string }) {
+  return (
+    <>
+      {error && (
+        <p className="feedback error" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className="feedback success" role="status">
+          {notice}
+        </p>
+      )}
+    </>
+  );
+}
+export function Loading({ label = 'Loading…' }: { label?: string }) {
+  return (
+    <div className="loading" role="status">
+      <span>{label}</span>
+      <div />
+      <div />
+    </div>
+  );
+}
+export function Page({ title, id, children }: { title: string; id: string; children: ReactNode }) {
+  return (
+    <main id={id} className="page">
+      <div className="pageInner">
+        <Link className="backLink" to="/">
+          <ArrowLeft size={16} aria-hidden="true" /> Conversations
+        </Link>
+        <h1>{title}</h1>
+        {children}
+      </div>
+    </main>
+  );
+}
+export function Field({
+  label,
+  children,
+  hint,
+  errors,
+}: {
+  label: string;
+  children: ReactNode;
+  hint?: string;
+  errors?: Array<string>;
+}) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      {children}
+      {hint && <small>{hint}</small>}
+      {errors?.map((message) => (
+        <small className="errorText" key={message}>
+          {message}
+        </small>
+      ))}
+    </label>
+  );
+}
+export function ModelOptions({
+  models,
+  current,
+  defaultLabel = 'Pi default',
+}: {
+  models: Array<Model>;
+  current: string;
+  defaultLabel?: string;
+}) {
+  return (
+    <>
+      <option value="">{defaultLabel}</option>
+      {current && !models.some((model) => `${model.provider}/${model.id}` === current) && (
+        <option value={current}>{current}</option>
+      )}
+      {models.map((model) => (
+        <option key={`${model.provider}/${model.id}`} value={`${model.provider}/${model.id}`}>
+          {model.name || model.id} ({model.provider})
+        </option>
+      ))}
+    </>
+  );
+}
+export async function copyText(text: string): Promise<void> {
+  if (!navigator.clipboard) throw new Error('Clipboard unavailable');
+  await navigator.clipboard.writeText(text);
+}
+export function CopyButton({ text, label = 'Copy message' }: { text: string; label?: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  useEffect(() => {
+    if (state === 'idle') return;
+    const timer = setTimeout(() => setState('idle'), 2500);
+    return () => clearTimeout(timer);
+  }, [state]);
+  return (
+    <span className="copyControl">
+      <button
+        type="button"
+        className="iconButton"
+        aria-label={label}
+        title={label}
+        onClick={() => {
+          copyText(text)
+            .then(() => setState('copied'))
+            .catch(() => setState('failed'));
+        }}
+      >
+        {state === 'copied' ? <Check size={15} /> : <Copy size={15} />}
+      </button>
+      <span role="status">
+        {state === 'copied' ? 'Copied' : state === 'failed' ? 'Could not copy. Select and copy the text.' : ''}
+      </span>
+    </span>
+  );
+}

@@ -1,0 +1,223 @@
+.page {
+  min-height: 100dvh;
+  padding: 2rem 2.5rem;
+}
+.pageInner {
+  max-width: 64rem;
+  margin: 0 auto;
+}
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.backLink:hover {
+  color: var(--color-base-content);
+}
+.page h1 {
+  margin: 1.25rem 0 2.5rem;
+}
+.pageActions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 1.5rem;
+}
+.settingsGrid {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: 2.5rem;
+}
+.settingsGrid > * {
+  min-width: 0;
+}
+.settingsNav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  border-right: 1px solid var(--line);
+  padding-right: 1.25rem;
+  align-self: start;
+  position: sticky;
+  top: 2rem;
+}
+.settingsNav a {
+  display: block;
+  padding: 0.55rem 0.75rem;
+  color: var(--muted);
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.settingsNav a:hover {
+  background: oklch(92% 0.008 55 / 0.05);
+  color: var(--color-base-content);
+}
+.settingsNav [aria-current='page'] {
+  background: oklch(92% 0.008 55 / 0.1);
+  color: var(--color-base-content);
+  font-weight: 600;
+}
+.settingsNav small {
+  display: block;
+}
+.formStack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.field > span {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.field small {
+  line-height: 1.6;
+}
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+.pushRight {
+  margin-left: auto;
+}
+.advancedSettings {
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+.advancedSettings summary {
+  color: var(--muted);
+  padding: 0.25rem 0;
+}
+.advancedSettings .formStack {
+  padding-top: 1.25rem;
+}
+.recordList {
+  margin: 1.5rem 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.recordList > p {
+  padding: 1.5rem 0;
+}
+.secretRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 0;
+}
+.secretRow + .secretRow {
+  border-top: 1px solid var(--line);
+}
+.secretRow > div {
+  min-width: 0;
+}
+.integrationHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+.integrationHeader h2,
+.integrationHeader h3 {
+  margin: 0;
+}
+.integrationHeader [role='status'] {
+  font-size: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.statusDot {
+  height: 0.4rem;
+  width: 0.4rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+.revokeConnection {
+  margin-top: 1.5rem;
+}
+.checkboxLabel {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.diagnosticFacts {
+  border-top: 1px solid var(--line);
+  margin: 1.5rem 0;
+  font-variant-numeric: tabular-nums;
+}
+.diagnosticFacts > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.diagnosticFacts dt {
+  color: var(--muted);
+}
+.diagnosticFacts dd {
+  margin: 0;
+}
+.tableScroll {
+  overflow-x: auto;
+}
+.tableScroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+}
+.tableScroll th,
+.tableScroll td {
+  padding: 0.65rem;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.tableScroll th {
+  color: var(--muted);
+  font-weight: 600;
+}
+.logList {
+  max-height: 30rem;
+  overflow: auto;
+  background: var(--color-base-200);
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.7rem;
+}
+.logRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.7rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.logRow time {
+  color: var(--muted);
+}
+.logRow p {
+  width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

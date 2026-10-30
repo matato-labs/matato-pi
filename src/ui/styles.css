@@ -1,0 +1,7 @@
+@import 'tailwindcss' source(none);
+@import './shell.css';
+@import './conversation.css';
+@import './settings.css';
+@import './context.css';
+@import './responsive.css';
+@source "./**/*.{ts,tsx}";

@@ -6,7 +6,7 @@ description: Manage pi-bot scheduled jobs using automationList, automationGet, a
 # Pi-bot automations
 
 Use the automation tools, not files, SQL, a new worker, or another scheduler.
-The tools use the running server's authenticated HTTP API and scheduler. Phoenix supplies a process-lifetime bridge credential in `PI_BOT_BRIDGE_TOKEN` for each child process. The tools connect to `http://localhost:$PORT`, with `PORT` defaulting to 4000. The credential is required; there is no unauthenticated fallback. Never request, print, or pass credentials as tool/model input. If bridge context is missing, report the configuration error rather than bypassing authentication.
+The tools use the running server's authenticated HTTP API and scheduler. Pi Bot supplies a process-lifetime bridge credential in `PI_BOT_BRIDGE_TOKEN` for each child process. The tools connect to `http://localhost:$PORT`, with `PORT` defaulting to 4000. The credential is required; there is no unauthenticated fallback. Never request, print, or pass credentials as tool/model input. If bridge context is missing, report the configuration error rather than bypassing authentication.
 
 - List/get jobs to identify the exact job before updating or deleting. Preserve unrelated jobs and fields. These tools see ALL jobs; agent association is not an authorization boundary. Only mutate jobs requested by the user.
 - New jobs are **enabled by default**. Pass `enabled: false` only if the user asks for disabled/draft jobs. Warn that enabled jobs can run on the next scheduled tick.

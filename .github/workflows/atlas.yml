@@ -3,38 +3,10 @@ name: Atlas
 on:
   pull_request:
     branches: [main]
-    paths:
-      - lib/**
-      - test/**
-      - config/**
-      - priv/**
-      - assets/**
-      - pi-package/**
-      - mix.exs
-      - mix.lock
-      - .formatter.exs
-      - .credo.exs
-      - atlas.json
-      - .atlasignore
-      - .gitignore
-      - .github/workflows/atlas.yml
+    paths-ignore: [legacy/**]
   push:
     branches: [main]
-    paths:
-      - lib/**
-      - test/**
-      - config/**
-      - priv/**
-      - assets/**
-      - pi-package/**
-      - mix.exs
-      - mix.lock
-      - .formatter.exs
-      - .credo.exs
-      - atlas.json
-      - .atlasignore
-      - .gitignore
-      - .github/workflows/atlas.yml
+    paths-ignore: [legacy/**]
 
 permissions:
   contents: read
@@ -64,9 +36,10 @@ jobs:
           workspaces: atlas/atlas-rust
       - name: Build Atlas
         run: cargo build --manifest-path atlas/atlas-rust/Cargo.toml --release --locked --bin atlas
-      - name: Check the entire repository
+      - name: Analyze and check the active project
         shell: bash
         run: |
           set -o pipefail
+          atlas/atlas-rust/target/release/atlas report -f repository
           atlas/atlas-rust/target/release/atlas check --folder repository --format json | tee "$RUNNER_TEMP/atlasReport.json"
           jq -e '.findings == []' "$RUNNER_TEMP/atlasReport.json"

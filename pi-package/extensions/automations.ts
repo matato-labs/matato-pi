@@ -45,7 +45,7 @@ function association() {
 async function request(method: string, path: string, signal?: AbortSignal, body?: string) {
   const token = process.env.PI_BOT_BRIDGE_TOKEN;
   if (!token?.trim())
-    throw new Error("PI_BOT_BRIDGE_TOKEN is required; run with Phoenix bridge context.");
+    throw new Error("PI_BOT_BRIDGE_TOKEN is required; run with Pi Bot bridge context.");
   const url = new URL(`/api/automations${path}`, "http://localhost");
   url.port = process.env.PORT || "4000";
   const failure = () =>

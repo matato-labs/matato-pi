@@ -1,0 +1,123 @@
+import { expect, test } from 'vitest';
+import { join, resolve } from 'node:path';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { PiProcess, createPi } from '../src/pi/index.js';
+import { sessionFixture } from './sessionsFixture.js';
+
+test('correlates out-of-order responses and isolates one timeout without retrying', async () => {
+  const process = new PiProcess({
+    executable: globalThis.process.execPath,
+    args: [resolve('tests/piRpcFixture.mjs')],
+    cwd: globalThis.process.cwd(),
+    environment: {},
+    timeoutMs: 100,
+    shutdownGraceMs: 10,
+    onEvent: () => {},
+    onExit: () => {},
+  });
+  try {
+    const models = process.request({ type: 'get_available_models' });
+    const state = process.request({ type: 'get_state' });
+    expect((await state).data?.sessionId).toBe('second');
+    expect((await models).data?.models?.[0]?.id).toBe('first');
+    await expect(process.request({ type: 'get_messages' })).rejects.toThrow('uncertain');
+    expect((await process.request({ type: 'abort' })).success).toBe(true);
+  } finally {
+    await process.stop();
+  }
+});
+
+test('protocol failure rejects pending callers and stops child; missing executable fails cleanly', async () => {
+  let exit = '';
+  const child = new PiProcess({
+    executable: process.execPath,
+    args: [resolve('tests/piRpcFixture.mjs')],
+    cwd: process.cwd(),
+    environment: {},
+    timeoutMs: 300,
+    shutdownGraceMs: 10,
+    onEvent: () => {},
+    onExit: (error) => {
+      exit = error;
+    },
+  });
+  await expect(child.request({ type: 'get_commands' })).rejects.toThrow('malformed JSON');
+  await child.stop();
+  expect(exit).toContain('malformed JSON');
+  await expect(child.request({ type: 'abort' })).rejects.toThrow('malformed JSON');
+  const missing = new PiProcess({
+    executable: '/missing/pi',
+    args: [],
+    cwd: process.cwd(),
+    environment: {},
+    onEvent: () => {},
+    onExit: () => {},
+  });
+  await expect(missing.request({ type: 'get_state' })).rejects.toThrow('Could not start Pi');
+  await missing.stop();
+});
+
+test('failed startup removes only its newly created metadata and exclusive header', async () => {
+  const fixture = sessionFixture({ pi: createPi({ executable: '/missing/pi', workingDirectory: process.cwd() }) });
+  try {
+    await expect(fixture.sessions.createGeneral()).rejects.toThrow('Could not start Pi');
+    expect(fixture.sessions.list()).toEqual([]);
+    expect(readdirSync(join(fixture.root, 'history'))).toEqual([]);
+  } finally {
+    await fixture.close();
+  }
+});
+
+test('bridge issues one process credential, advances generation at each turn and revokes on stop', async () => {
+  const scopes = new Map<string, { token: string; generation: string }>();
+  const bridge = {
+    issue: (id: string, _agentId: number | null, generation: string) => {
+      scopes.set(id, { token: 'scoped', generation });
+      return 'scoped';
+    },
+    revoke: (id: string) => {
+      scopes.delete(id);
+    },
+    updateGeneration: (id: string, generation: string) => {
+      scopes.get(id)!.generation = generation;
+    },
+  };
+  const root = mkdtempSync(join(tmpdir(), 'piEnv'));
+  const pi = createPi({
+    executable: process.execPath,
+    executableArgs: [resolve('tests/piFixture.mjs')],
+    workingDirectory: process.cwd(),
+    packageRoot: '/fixture/package',
+    environment: { ...process.env, PORT: '9999', SECRET_KEY_BASE: 'parentSecret', FIXTURE_ENV: join(root, 'env.json') },
+    bridge,
+    baseUrl: () => 'http://127.0.0.1:4567',
+    shutdownGraceMs: 10,
+  });
+  const fixture = sessionFixture({ pi });
+  try {
+    const session = await fixture.sessions.createGeneral();
+    const initial = scopes.get(session.id)!.generation;
+    const capture = JSON.parse(readFileSync(join(root, 'env.json'), 'utf8')) as {
+      environment: Record<string, string>;
+      arguments: Array<string>;
+    };
+    expect(capture.environment.PORT).toBe('4567');
+    expect(capture.environment.API_TOKEN).toBe('scoped');
+    expect(capture.environment.PI_BOT_BRIDGE_TOKEN).toBe('scoped');
+    expect(capture.environment.PI_BOT_SESSION_ID).toBe(session.id);
+    expect(capture.environment.SECRET_KEY_BASE).toBeUndefined();
+    expect(capture.environment.PI_BOT_AGENT_ID).toBeUndefined();
+    expect(capture.arguments).toContain('/fixture/package');
+    expect(capture.arguments).toContain('--approve');
+    const turn = fixture.sessions.submitTurn(session.id, 'generation', 'test', { message: 'done' });
+    await fixture.sessions.waitTurn(turn.id);
+    expect(scopes.get(session.id)?.generation).not.toBe(initial);
+    expect(scopes.get(session.id)?.generation).toBe(fixture.sessions.peerContext(session.id).generation);
+    await fixture.sessions.stop(session.id);
+    expect(scopes.has(session.id)).toBe(false);
+  } finally {
+    await fixture.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

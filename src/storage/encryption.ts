@@ -1,0 +1,51 @@
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { DomainError, type EncryptionPort } from '../domain/settings/index.js';
+
+export function decodeEncryptionKey(encoded: string): Buffer {
+  if (!/^(?:[A-Za-z0-9+/]{4}){10}[A-Za-z0-9+/]{3}=$/.test(encoded))
+    throw new Error('PI_BOT_SECRETS_KEY must be a base64-encoded 32-byte key');
+  const key = Buffer.from(encoded, 'base64');
+  if (key.length !== 32 || key.toString('base64') !== encoded)
+    throw new Error('PI_BOT_SECRETS_KEY must be a base64-encoded 32-byte key');
+  return key;
+}
+
+function decodePart(part: string): Buffer {
+  if (!/^[A-Za-z0-9_-]*$/.test(part) || part.length % 4 === 1) throw new Error('Invalid encrypted envelope');
+  const value = Buffer.from(part, 'base64url');
+  if (value.toString('base64url') !== part) throw new Error('Invalid encrypted envelope');
+  return value;
+}
+
+export function createEncryption(key: Uint8Array | null): EncryptionPort {
+  const secret = key === null ? null : Buffer.from(key);
+  if (secret !== null && secret.length !== 32)
+    throw new Error('PI_BOT_SECRETS_KEY must be a base64-encoded 32-byte key');
+  return {
+    configured: () => secret !== null,
+    encrypt(name, value) {
+      if (!secret) throw new DomainError('not_configured');
+      const nonce = randomBytes(12);
+      const cipher = createCipheriv('aes-256-gcm', secret, nonce, { authTagLength: 16 });
+      cipher.setAAD(Buffer.from(JSON.stringify(['pi-bot-secret', name])));
+      const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+      // v1: base64url(nonce[12] || tag[16] || ciphertext).
+      return Buffer.from(`v1.${Buffer.concat([nonce, cipher.getAuthTag(), ciphertext]).toString('base64url')}`);
+    },
+    decrypt(name, encrypted) {
+      try {
+        if (!secret) throw new DomainError('unavailable');
+        const token = Buffer.from(encrypted).toString('utf8');
+        if (!token.startsWith('v1.')) throw new Error('Invalid encrypted envelope');
+        const bytes = decodePart(token.slice(3));
+        if (bytes.length < 28) throw new Error('Invalid encrypted envelope');
+        const decipher = createDecipheriv('aes-256-gcm', secret, bytes.subarray(0, 12), { authTagLength: 16 });
+        decipher.setAAD(Buffer.from(JSON.stringify(['pi-bot-secret', name])));
+        decipher.setAuthTag(bytes.subarray(12, 28));
+        return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString('utf8');
+      } catch {
+        throw new DomainError('unavailable');
+      }
+    },
+  };
+}

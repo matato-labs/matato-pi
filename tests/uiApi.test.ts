@@ -1,0 +1,47 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { api } from '../src/ui/api.js';
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('encodes filters and session/secret paths rather than interpolating unsafe characters', async () => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'));
+  vi.stubGlobal('fetch', fetcher);
+  await api.sessions({ agentId: 2, search: 'a & b', archived: true, page: 3 });
+  expect(fetcher.mock.calls[0]?.[0]).toBe('/api/ui/sessions?agent_id=2&search=a+%26+b&archived=true&page=3');
+  fetcher.mockResolvedValue(new Response(null, { status: 204 }));
+  await api.deleteSecret('a/b');
+  expect(fetcher.mock.calls[1]?.[0]).toBe('/api/ui/secrets/a%2Fb');
+});
+
+it('preserves automation payload/envelopes and uses existing REST paths', async () => {
+  const input = {
+    job_name: 'Daily',
+    agent_id: 2,
+    enabled: false,
+    schedule: '0 9 * * *',
+    user_prompt: 'Review',
+    can_overlap: false,
+  };
+  const automation = { ...input, id: 4, session_id: 'persistent' };
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ automation })));
+  vi.stubGlobal('fetch', fetcher);
+  expect(await api.saveAutomation(input)).toEqual({ automation });
+  expect(fetcher).toHaveBeenCalledWith(
+    '/api/automations',
+    expect.objectContaining({ method: 'POST', body: JSON.stringify(input) }),
+  );
+});
+
+it('surfaces field validation and non-JSON server failures without discarding drafts', async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(JSON.stringify({ errors: { name: ['already exists'] } }), { status: 422 }));
+  vi.stubGlobal('fetch', fetcher);
+  await expect(api.saveSettings({ model: null, thinking_level: 'off' })).rejects.toMatchObject({
+    message: 'name: already exists',
+    status: 422,
+    fields: { name: ['already exists'] },
+  });
+  fetcher.mockResolvedValue(new Response('Bad gateway', { status: 502 }));
+  await expect(api.openSession('chat')).rejects.toThrow('Request failed (502). Please try again.');
+});

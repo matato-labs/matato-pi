@@ -32,6 +32,20 @@ function context() {
   process.env.PI_BOT_BRIDGE_TOKEN = "privateToken";
 }
 
+async function assertBoundedPreview(text: string): Promise<void> {
+  const match = text.match(
+    /^([\s\S]*)\n\[Truncated at 16000 bytes\. Read redacted response: (.+)\.\]$/,
+  );
+  assert(match);
+  const [, preview, path] = match;
+  try {
+    assert.equal(Buffer.byteLength(preview), 16_000);
+    assert((await readFile(path, "utf8")).startsWith(preview));
+  } finally {
+    await rm(dirname(path), { recursive: true });
+  }
+}
+
 test("scoped tools use exact loopback endpoints and host identity, never a destination", async () => {
   context();
   const calls: Array<{ url: string; options: RequestInit }> = [];
@@ -182,8 +196,7 @@ test("successful output is bounded and redacts host connection context", async (
   globalThis.fetch = async () => new Response("privateToken privateSession " + "x".repeat(20_000));
   const result = await channelStatusTool.execute("status", {});
   assert.match(result.content[0].text, /\[redacted\] \[redacted\]/);
-  assert.match(result.content[0].text, /Truncated at 16000 bytes/);
-  assert(result.content[0].text.length < 16_100);
+  await assertBoundedPreview(result.content[0].text);
 });
 
 const destination = { connection_id: 17, channel_key: "42", thread_key: "99", guild_key: "7" };
@@ -406,8 +419,7 @@ test("truncation and stream boundaries never expose partial bridge credentials",
     );
   const result = await messageDestinationsTool.execute("discover", {});
   assert.doesNotMatch(result.content[0].text, /private|Token|Session/);
-  assert.match(result.content[0].text, /Truncated at 16000 bytes/);
-  assert(result.content[0].text.length < 16_100);
+  await assertBoundedPreview(result.content[0].text);
 });
 
 test("every host-supported action validates and reaches the scoped API unchanged", async () => {
@@ -584,6 +596,5 @@ test("standalone discovery responses remain bounded and redact credentials", asy
   globalThis.fetch = async () => new Response("privateToken " + "x".repeat(20_000));
   const result = await messageDestinationsTool.execute("discover", {});
   assert.match(result.content[0].text, /^\[redacted\]/);
-  assert.match(result.content[0].text, /Truncated at 16000 bytes/);
-  assert(result.content[0].text.length < 16_100);
+  await assertBoundedPreview(result.content[0].text);
 });

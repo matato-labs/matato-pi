@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Brain, ChevronDown, Terminal, Wrench } from 'lucide-react';
@@ -288,7 +288,8 @@ export function Transcript({ view, children }: { view: SessionView; children?: R
   const ref = useRef<HTMLElement>(null);
   const follow = useRef(true);
   const items = transcriptItems(view);
-  useEffect(() => {
+  // Follow before queued scroll events observe the newly committed layout.
+  useLayoutEffect(() => {
     if (follow.current && ref.current) ref.current.scrollTop = ref.current.scrollHeight;
   }, [view]);
   return (

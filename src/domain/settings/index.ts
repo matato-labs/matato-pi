@@ -20,15 +20,17 @@ export type Settings = {
   id: number;
   model: string | null;
   thinking_level: ThinkingLevel;
+  timezone: string;
   inserted_at: string;
   updated_at: string;
 };
-export type SettingsInput = { model?: string | null; thinking_level?: string | null };
+export type AgentOverridesInput = { model?: string | null; thinking_level?: string | null };
+export type SettingsInput = AgentOverridesInput & { timezone?: string | null };
 export type ResolvedSettings = { model: string | null; thinking_level: ThinkingLevel };
 export type SecretMetadata = { key: string; updated_at: string };
 export type SettingsRepository = {
   get(): Settings;
-  update(attributes: ResolvedSettings): Settings;
+  update(attributes: ResolvedSettings & { timezone: string }): Settings;
   listSecrets(): Array<SecretMetadata>;
   putSecret(key: string, ciphertext: Uint8Array): void;
   fetchSecret(key: string): Uint8Array | null;
@@ -42,7 +44,7 @@ export type EncryptionPort = {
 
 const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' });
 export const textLength = (text: string): number => [...segmenter.segment(text)].length;
-export function validateOverrides(attributes: SettingsInput, errors: ValidationErrors): void {
+export function validateOverrides(attributes: AgentOverridesInput, errors: ValidationErrors): void {
   if (attributes.model && textLength(attributes.model) > 240)
     errors.model = ['should be at most %{count} character(s)'];
   if (
@@ -50,6 +52,21 @@ export function validateOverrides(attributes: SettingsInput, errors: ValidationE
     !thinkingLevels.some((level) => level === attributes.thinking_level)
   )
     errors.thinking_level = ['is invalid'];
+}
+
+function validateTimezone(
+  value: string | null | undefined,
+  current: string,
+  errors: ValidationErrors,
+): string {
+  const timezone = value === undefined ? current : (value?.trim() ?? '');
+  try {
+    if (!timezone || /^[+-]/.test(timezone)) throw new RangeError('Invalid timezone');
+    new Intl.DateTimeFormat('en', { timeZone: timezone }).format();
+  } catch {
+    errors.timezone = ['must be a valid IANA timezone'];
+  }
+  return timezone;
 }
 
 export function createSettingsService({
@@ -71,11 +88,16 @@ export function createSettingsService({
             : attributes.thinking_level,
       };
       const errors: ValidationErrors = {};
+      const timezone = validateTimezone(attributes.timezone, current.timezone, errors);
       validateOverrides(next, errors);
       if (!next.thinking_level?.trim()) errors.thinking_level = ["can't be blank"];
       if (Object.keys(errors).length || next.thinking_level == null)
         throw new ValidationError(errors);
-      return repository.update({ ...next, thinking_level: next.thinking_level as ThinkingLevel });
+      return repository.update({
+        ...next,
+        thinking_level: next.thinking_level as ThinkingLevel,
+        timezone,
+      });
     },
     resolve(
       overrides: { model?: string | null; thinking_level?: ThinkingLevel | null } = {},

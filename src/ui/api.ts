@@ -52,6 +52,7 @@ export interface Agent extends AgentInput {
 export interface Configuration {
   model: string | null;
   thinking_level: ThinkingLevel;
+  timezone: string;
 }
 export interface SessionRecord {
   id: string;

@@ -116,15 +116,19 @@ export function registerAgents(app: FastifyInstance, services: ApiServices): voi
 export function registerSettings(app: FastifyInstance, services: ApiServices): void {
   const service = services.settings;
   app.get('/api/ui/settings', async () => {
-    const { model, thinking_level } = service.get();
+    const { model, thinking_level, timezone } = service.get();
     return {
-      configuration: { model, thinking_level },
+      configuration: { model, thinking_level, timezone },
       secrets_configured: service.secretsConfigured(),
     };
   });
   app.patch<{ Body: SettingsInput }>(
     '/api/ui/settings',
-    { schema: { body: object({ model: nullableText, thinking_level: nullableText }) } },
+    {
+      schema: {
+        body: object({ model: nullableText, thinking_level: nullableText, timezone: nullableText }),
+      },
+    },
     async (request, reply) => {
       service.update(request.body);
       return reply.code(204).send();

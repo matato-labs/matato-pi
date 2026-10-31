@@ -120,6 +120,20 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
           ))}
         </select>
       </Field>
+      <Field label="Timezone" errors={action.fields.timezone}>
+        <input
+          id="configuration-timezone"
+          value={value.timezone}
+          aria-invalid={!!action.fields.timezone}
+          aria-describedby="configuration-timezone-help"
+          required
+          onChange={(event) => setValue({ ...value, timezone: event.target.value })}
+        />
+      </Field>
+      <p id="configuration-timezone-help" className="muted">
+        IANA timezone, for example Europe/Berlin or America/New_York. Applies to all automation
+        schedules within 5 seconds.
+      </p>
       <div className="formActions">
         <button id="save-project-settings" className="button primary" disabled={action.pending}>
           {action.pending ? 'Saving…' : 'Save defaults'}

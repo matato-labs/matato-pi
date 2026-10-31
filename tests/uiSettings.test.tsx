@@ -9,7 +9,7 @@ import { agent, mockWorkspace } from './uiFixtures.js';
 beforeEach(() => {
   mockWorkspace();
   vi.spyOn(api, 'settings').mockResolvedValue({
-    configuration: { model: 'saved/model', thinking_level: 'off' },
+    configuration: { model: 'saved/model', thinking_level: 'off', timezone: 'Europe/Berlin' },
     secrets_configured: true,
   });
   vi.spyOn(api, 'saveSettings').mockResolvedValue();
@@ -46,7 +46,11 @@ it('retains an unavailable saved model and discards unsaved defaults across sect
   });
   fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
   await waitFor(() =>
-    expect(api.saveSettings).toHaveBeenCalledWith({ model: 'saved/model', thinking_level: 'high' }),
+    expect(api.saveSettings).toHaveBeenCalledWith({
+      model: 'saved/model',
+      thinking_level: 'high',
+      timezone: 'Europe/Berlin',
+    }),
   );
   await screen.findByText('Project defaults saved');
   fireEvent.change(screen.getByRole('combobox', { name: 'Model' }), { target: { value: '' } });
@@ -56,6 +60,30 @@ it('retains an unavailable saved model and discards unsaved defaults across sect
   expect(
     ((await screen.findByRole('combobox', { name: 'Model' })) as HTMLSelectElement).value,
   ).toBe('saved/model');
+});
+
+it('saves the labelled timezone and exposes server validation without losing the input', async () => {
+  vi.mocked(api.saveSettings).mockRejectedValueOnce(
+    new ApiError('timezone: must be a valid IANA timezone', 422, {
+      timezone: ['must be a valid IANA timezone'],
+    }),
+  );
+  mount('/settings');
+  const timezone = await screen.findByRole('textbox', { name: 'Timezone' });
+  expect((timezone as HTMLInputElement).value).toBe('Europe/Berlin');
+  fireEvent.change(timezone, { target: { value: 'Invalid/Timezone' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+  await screen.findByText('must be a valid IANA timezone');
+  expect(timezone.getAttribute('aria-invalid')).toBe('true');
+  expect((timezone as HTMLInputElement).value).toBe('Invalid/Timezone');
+  fireEvent.change(timezone, { target: { value: 'America/New_York' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+  await screen.findByText('Project defaults saved');
+  expect(api.saveSettings).toHaveBeenLastCalledWith({
+    model: 'saved/model',
+    thinking_level: 'off',
+    timezone: 'America/New_York',
+  });
 });
 
 it('lists secret metadata in UTC without an entry form and confirms deletion', async () => {

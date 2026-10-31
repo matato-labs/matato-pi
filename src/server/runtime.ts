@@ -100,14 +100,10 @@ function reserveBotResult(
 export function createRuntime(options: RuntimeOptions) {
   const key = options.encryptionKey ?? process.env.PI_BOT_SECRETS_KEY;
   const encryption = createEncryption(key ? decodeEncryptionKey(key) : null);
-  new Intl.DateTimeFormat('en', {
-    timeZone: process.env.WEB_APP_TIME_ZONE ?? 'Europe/Berlin',
-  }).format();
   const pi =
     options.pi ??
     createPi({
       workingDirectory: options.paths.data,
-      executable: process.env.PI_BOT_EXECUTABLE,
       packageRoot: options.paths.tools,
       bridge: options.bridge,
       baseUrl: options.baseUrl,
@@ -160,6 +156,7 @@ function wireRuntime(
     sessions,
   });
   const scheduler = createAutomationRuntime({
+    timezone: () => settings.get().timezone,
     load: automations.list,
     run: automations.run,
     onError: (message) => onError(new Error(message)),

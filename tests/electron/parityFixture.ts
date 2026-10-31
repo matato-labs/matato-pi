@@ -8,7 +8,8 @@ import {
 import Database from 'better-sqlite3';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
+import { desktopEnvironment } from './desktopEnvironment.js';
 import type { Snapshot } from '../../src/ui/api.js';
 
 type Desktop = {
@@ -23,23 +24,7 @@ async function launch(directory: string, launcher: Electron) {
   const executablePath = process.env.PI_BOT_ELECTRON_PATH;
   if (!executablePath)
     throw new Error('Set PI_BOT_ELECTRON_PATH to the packaged native executable');
-  const env: Record<string, string> = {
-    ...Object.fromEntries(
-      Object.entries(process.env).filter(
-        (entry): entry is [string, string] => entry[1] !== undefined,
-      ),
-    ),
-    HOME: directory,
-    XDG_CONFIG_HOME: join(directory, 'config'),
-    XDG_CACHE_HOME: join(directory, 'cache'),
-    PORT: '0',
-    PI_BOT_CONFIG: directory,
-    PI_CODING_AGENT_SESSION_DIR: join(directory, 'sessions'),
-    PI_BOT_EXECUTABLE: resolve('tests/fixtures/piRpc.mjs'),
-    PI_BOT_SECRETS_KEY: '',
-    OTEL_ENDPOINT: '',
-  };
-  delete env.ELECTRON_RUN_AS_NODE;
+  const env = await desktopEnvironment(directory);
   const app = await launcher.launch({ executablePath, args: [], env });
   try {
     const page = await app.firstWindow();
@@ -106,10 +91,13 @@ export async function snapshot(page: Page): Promise<Snapshot> {
   return response.json() as Promise<Snapshot>;
 }
 export function savedTurns(desktop: Desktop): Array<SavedTurn> {
-  const database = new Database(join(desktop.directory, 'pi-bot.sqlite3'), {
-    readonly: true,
-    fileMustExist: true,
-  });
+  const database = new Database(
+    join(desktop.directory, '.config', 'pi-bot-dev', 'pi-bot.sqlite3'),
+    {
+      readonly: true,
+      fileMustExist: true,
+    },
+  );
   try {
     return database
       .prepare<[], SavedTurn>(

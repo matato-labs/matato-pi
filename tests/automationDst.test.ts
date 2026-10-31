@@ -58,10 +58,10 @@ test('a delayed native callback still executes', async () => {
 
 test.each([
   { timezone: undefined, environment: undefined, expected: '2026-01-01T01:30:00.000Z' },
-  { timezone: undefined, environment: 'America/New_York', expected: '2026-01-01T07:30:00.000Z' },
+  { timezone: undefined, environment: 'America/New_York', expected: '2026-01-01T01:30:00.000Z' },
   { timezone: 'UTC', environment: 'America/New_York', expected: '2026-01-01T02:30:00.000Z' },
 ])(
-  'timezone precedence: option $timezone, environment $environment',
+  'timezone option $timezone ignores legacy environment $environment',
   async ({ timezone, environment, expected }) => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));

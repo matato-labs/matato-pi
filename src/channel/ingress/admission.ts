@@ -1,20 +1,24 @@
 import { randomBytes } from 'node:crypto';
+
+import { AdmissionCommands } from './admissionCommands.js';
+
 import { ChannelError } from '../types.js';
-import { channelResultText } from './admissionResult.js';
+
+import { AdmissionObservation } from './admissionObservation.js';
+
 import { orphanSession, sameConversation } from './admissionRouting.js';
-import {
-  channelCommand,
-  channelHelp,
-  hasChannelAttachments,
-  isControlCommand,
-} from './admissionProtocol.js';
+
+import { channelCommand, hasChannelAttachments, isControlCommand } from './admissionProtocol.js';
+
 import type { AdmissionDependencies, ChannelCommand } from './admissionProtocol.js';
+
 export { channelCommands, channelCommand, isControlCommand } from './admissionProtocol.js';
 export type {
   AdmissionDependencies,
   AdmissionReactionPhase,
   ChannelCommand,
 } from './admissionProtocol.js';
+
 import type {
   Binding,
   ChannelEvent,
@@ -30,9 +34,13 @@ interface Job {
   control: boolean;
   active: boolean;
   done: Promise<void>;
+
+  /** Releases the job wait and fences any late admission effects. */
   interrupt(): void;
 }
+
 const admissionStates = ['pending', 'preparing', 'admitting'];
+
 const source = (event: ChannelEvent) => `channel:${event.id}`;
 
 class AdmissionWorker {
@@ -47,6 +55,10 @@ class AdmissionWorker {
   private readonly repo: ChannelsRepository;
   private readonly sessions: ChannelSessions;
 
+  /**
+   * Creates bounded admission and observation pools for durable channel events.
+   * @param dependencies - Storage, sessions, route checks and output services.
+   */
   constructor(private readonly dependencies: AdmissionDependencies) {
     this.repo = dependencies.repository;
     this.sessions = dependencies.sessions;
@@ -55,6 +67,7 @@ class AdmissionWorker {
   private initialize() {
     if (this.initialized) return;
     this.initialized = true;
+
     for (const event of this.repo.listEvents()) {
       if (event.state === 'admitting' || orphanSession(this.repo, event))
         this.recovery.add(event.id);
@@ -63,18 +76,22 @@ class AdmissionWorker {
 
   private route(event: ChannelEvent): Binding | undefined {
     const connection = this.repo.getConnection(event.connection_id);
+
     if (
       !connection?.enabled ||
       connection.state !== 'connected' ||
       connection.epoch !== event.connection_epoch
     )
       return;
+
     return this.binding(event);
   }
 
   private binding(event: ChannelEvent): Binding | undefined {
     if (event.binding_id === null) return;
+
     const binding = this.repo.getBinding(event.binding_id);
+
     if (
       !binding ||
       binding.connection_id !== event.connection_id ||
@@ -82,22 +99,27 @@ class AdmissionWorker {
       binding.epoch !== event.binding_epoch
     )
       return;
+
     return binding;
   }
 
   private required(job: Job, states: Array<string>): ChannelEvent {
     const event = this.repo.getEvent(job.eventId);
+
     if (!job.active || !event || !states.includes(event.state))
       throw new ChannelError('admission_interrupted');
+
     return event;
   }
 
   private live(job: Job, states: Array<string>): ChannelEvent {
     const event = this.required(job, states);
+
     if (!this.route(event)) {
       this.repo.updateEvent(event.id, { state: 'cancelled', error: 'stale or revoked route' });
       throw new ChannelError('admission_interrupted');
     }
+
     return event;
   }
 
@@ -105,17 +127,22 @@ class AdmissionWorker {
     const before = this.live(job, states);
     const authorized = await this.dependencies.authorize(before);
     const event = this.live(job, states);
+
     if (!authorized) {
       this.repo.updateEvent(event.id, { state: 'cancelled', error: 'stale or revoked route' });
       throw new ChannelError('admission_interrupted');
     }
+
     return event;
   }
 
   private async cleanup(id: number) {
     const event = this.repo.getEvent(id);
+
     if (!event) return;
+
     const sessionId = event.admission_session_id;
+
     // Retired bindings retain history, too. Only unattached startup sessions are disposable.
     if (sessionId && orphanSession(this.repo, event)) {
       try {
@@ -124,6 +151,7 @@ class AdmissionWorker {
         /* Persisted session ID permits a later cleanup retry. */
       }
     }
+
     try {
       await this.dependencies.media?.cleanup?.(id);
     } catch {
@@ -134,7 +162,9 @@ class AdmissionWorker {
   private interrupt(job: Job) {
     if (!job.active) return;
     job.active = false;
+
     const event = this.repo.getEvent(job.eventId);
+
     if (event?.state === 'admitting')
       this.repo.updateEvent(event.id, {
         state: 'uncertain',
@@ -169,13 +199,16 @@ class AdmissionWorker {
         release();
       },
     };
+
     pool.set(event.id, job);
+
     const timer = setTimeout(job.interrupt, 40_000);
     const running = operation(job)
       .catch((error) => {
         this.failed(job, error instanceof ChannelError ? error.code : 'admission_failed');
       })
       .finally(() => this.cleanup(event.id));
+
     job.done = Promise.race([running, interrupted]).finally(() => {
       clearTimeout(timer);
       job.active = false;
@@ -186,6 +219,7 @@ class AdmissionWorker {
 
   private async effect<T>(job: Job, operation: () => Promise<T>): Promise<T> {
     this.live(job, ['admitting']);
+
     const result = operation();
     const entry = {
       bindingId: job.bindingId,
@@ -194,7 +228,9 @@ class AdmissionWorker {
         () => {},
       ),
     };
+
     this.effects.set(job.eventId, entry);
+
     try {
       return await result;
     } finally {
@@ -215,6 +251,7 @@ class AdmissionWorker {
   private link(job: Job, turn: ChannelTurn) {
     const event = this.live(job, ['admitting', 'uncertain']);
     const binding = this.binding(event);
+
     if (binding && !binding.session_id && event.admission_session_id) {
       this.repo.updateBinding(binding.id, { session_id: event.admission_session_id });
     }
@@ -228,12 +265,16 @@ class AdmissionWorker {
 
   private async reconcile(job: Job) {
     let event = this.required(job, ['admitting', 'uncertain']);
+
     if (channelCommand(event.payload.text) && this.commandDelivery(event)) {
       this.repo.updateEvent(event.id, { state: 'completed', error: null });
+
       return;
     }
     event = await this.current(job, ['admitting', 'uncertain']);
+
     const turn = await this.sessions.turnBySource(source(event));
+
     await this.current(job, ['admitting', 'uncertain']);
     event = this.live(job, ['admitting', 'uncertain']);
     if (turn) this.link(job, turn);
@@ -249,15 +290,19 @@ class AdmissionWorker {
       .listDeliveries()
       .filter((item) => item.binding_id === event.binding_id && item.purpose === 'conversation')
       .sort((a, b) => b.id - a.id)[0];
+
     if (!delivery) return !event.payload.conversation_start;
     if (delivery.state === 'cancelled') {
       this.repo.updateEvent(event.id, { state: 'cancelled', error: 'Thread creation cancelled' });
+
       return false;
     }
     if (delivery.state === 'rejected' || delivery.state === 'failed') {
       this.repo.updateEvent(event.id, { state: 'failed', error: 'Thread creation failed' });
+
       return false;
     }
+
     return (
       delivery.state === 'sent' ||
       (delivery.parts.length > 0 && delivery.parts.every((part) => part.state === 'sent'))
@@ -286,6 +331,7 @@ class AdmissionWorker {
       });
       this.jobs.get(earlier.id)?.interrupt();
     }
+
     // Promises cannot kill runtime calls. A stop must await bound open/submit before acknowledging;
     // its own deadline fails closed if the effect never settles.
     await Promise.all(
@@ -297,89 +343,28 @@ class AdmissionWorker {
     );
   }
 
-  private async reply(job: Job, binding: Binding, text: string) {
-    const event = this.required(job, ['admitting']);
-    if (!this.route({ ...event, binding_id: binding.id, binding_epoch: binding.epoch }))
-      throw new ChannelError('stale_binding_epoch');
-    await this.dependencies.enqueue(
-      {
-        key: `command:${job.eventId}`,
-        purpose: 'information',
-        expected_binding_epoch: binding.epoch,
-      },
-      binding.id,
-      text,
-    );
-    if (job.active && this.repo.getEvent(job.eventId)?.state === 'admitting')
-      this.repo.updateEvent(job.eventId, { state: 'completed', error: null });
-  }
-
-  private async stopRuntime(job: Job, binding: Binding) {
-    this.live(job, ['admitting']);
-    if (!binding.session_id) return;
-    await this.sessions.stop(binding.session_id);
-    await this.current(job, ['admitting']);
-    const context = await this.sessions.peerContext(binding.session_id);
-    await this.current(job, ['admitting']);
-    if (context !== null) throw new ChannelError('runtime_stop_not_confirmed');
-  }
-
   private async command(job: Job, name: ChannelCommand) {
-    await this.current(job, ['admitting']);
-    let event = this.live(job, ['admitting']);
-    let binding = this.route(event)!;
-    if (this.commandDelivery(event)) {
-      this.repo.updateEvent(event.id, { state: 'completed', error: null });
-      return;
-    }
-    if (event.payload.text.trim().split(/\s+/).length !== 1) {
-      await this.reply(job, binding, 'This command does not accept arguments.');
-      return;
-    }
-    if (name === '/help') {
-      await this.reply(job, binding, channelHelp);
-      return;
-    }
-    if (name === '/status') {
-      await this.reply(
-        job,
-        binding,
-        `Route ${binding.id}: ${binding.state}; generation ${binding.epoch}.`,
-      );
-      return;
-    }
-    if (name !== '/stop' && this.repo.getConnection(event.connection_id)?.agent_id !== null) {
-      await this.reply(
-        job,
-        binding,
-        'This bot uses one shared conversation. History is preserved. Use /stop to stop its work.',
-      );
-      return;
-    }
-    await this.cancelEarlier(event);
-    event = await this.current(job, ['admitting']);
-    binding = this.route(event)!;
-    await this.stopRuntime(job, binding);
-    if (name === '/stop') {
-      await this.reply(
-        job,
-        binding,
-        "Stopped this conversation's runtime and queued turns. History is preserved.",
-      );
-      return;
-    }
-    this.live(job, ['admitting']);
-    const replacement = this.dependencies.resetBinding(binding.id, binding.epoch);
-    await this.reply(
-      job,
-      replacement,
-      'Started a fresh conversation binding. Previous history is preserved.',
+    await new AdmissionCommands(this.dependencies).run(
+      {
+        current: () => this.current(job, ['admitting']),
+        live: () => this.live(job, ['admitting']),
+        required: () => this.required(job, ['admitting']),
+        route: (event) => this.route(event),
+        cancelEarlier: (event) => this.cancelEarlier(event),
+        complete: () => {
+          if (job.active && this.repo.getEvent(job.eventId)?.state === 'admitting')
+            this.repo.updateEvent(job.eventId, { state: 'completed', error: null });
+        },
+      },
+      name,
     );
   }
 
   private async mediaFailure(job: Job) {
     await this.current(job, ['media_failed']);
+
     const event = this.live(job, ['media_failed']);
+
     await this.dependencies.enqueue(
       {
         key: `media-error:${event.id}`,
@@ -402,15 +387,20 @@ class AdmissionWorker {
         state: 'media_failed',
         error: 'Attachment processing unavailable; no agent turn was started.',
       });
+
       return false;
     }
     await this.dependencies.media.prepare(event.id);
     if (!job.active) return false;
+
     const prepared = this.repo.getEvent(event.id);
+
     if (prepared?.state === 'media_failed') {
       await this.mediaFailure(job);
+
       return false;
     }
+
     return prepared?.state === 'pending' && prepared.prepared_input !== null;
   }
 
@@ -419,22 +409,29 @@ class AdmissionWorker {
     if (event.payload.kind === 'interaction' && (name === '/help' || name === '/status'))
       return true;
     this.repo.updateEvent(event.id, { state: 'rejected', error: 'unsupported event kind' });
+
     return false;
   }
 
   private async admit(job: Job) {
     await this.current(job, ['pending', 'media_failed']);
+
     let event = this.live(job, ['pending', 'media_failed']);
+
     if (!this.conversationReady(event)) return;
     if (event.state === 'media_failed') {
       await this.mediaFailure(job);
+
       return;
     }
+
     const name = channelCommand(event.payload.text);
+
     if (!this.supported(event, name)) return;
     if (name) {
       this.repo.updateEvent(event.id, { state: 'admitting' });
       await this.command(job, name);
+
       return;
     }
     if (!(await this.prepare(job, event))) return;
@@ -442,6 +439,7 @@ class AdmissionWorker {
     event = this.live(job, ['pending']);
     if (!event.prepared_input && !event.payload.text.trim()) {
       this.repo.updateEvent(event.id, { state: 'rejected', error: 'unsupported non-text message' });
+
       return;
     }
     await this.startSession(job, event);
@@ -449,8 +447,10 @@ class AdmissionWorker {
 
   private async startSession(job: Job, event: ChannelEvent) {
     event = this.live(job, ['pending']);
+
     let binding = this.route(event)!;
     let sessionId = binding.session_id ?? randomBytes(9).toString('base64url');
+
     this.repo.updateEvent(event.id, { state: 'admitting', admission_session_id: sessionId });
     if (!binding.session_id) {
       const connection = this.repo.getConnection(event.connection_id)!;
@@ -460,6 +460,7 @@ class AdmissionWorker {
         agent_id: connection.agent_id,
         source: 'channel',
       });
+
       // Even a late alternate ID must be durable before readiness or orphan cleanup.
       if (this.repo.getEvent(event.id))
         this.repo.updateEvent(event.id, { admission_session_id: id });
@@ -490,6 +491,7 @@ class AdmissionWorker {
           },
         ),
       );
+
       await this.current(job, ['admitting']);
       this.link(job, turn);
     } catch {
@@ -502,64 +504,22 @@ class AdmissionWorker {
     }
   }
 
-  private async reactions(job: Job, event: ChannelEvent, turn: ChannelTurn) {
-    if (!turn.started_at) return;
-    event = this.live(job, ['running', 'uncertain']);
-    await this.dependencies.reaction(event, 'start');
-    await this.current(job, ['running', 'uncertain']);
-    event = this.live(job, ['running', 'uncertain']);
-    if (turn.status === 'completed') await this.dependencies.reaction(event, 'success');
-    else if (turn.status === 'failed' || turn.status === 'cancelled')
-      await this.dependencies.reaction(event, 'failure');
-  }
-
   private async observe(job: Job) {
-    let event = await this.current(job, ['running', 'uncertain']);
-    if (!event.turn_id) {
-      await this.reconcile(job);
-      return;
-    }
-    const turn = await this.sessions.getTurn(event.turn_id);
-    event = await this.current(job, ['running', 'uncertain']);
-    if (!turn) return;
-    await this.reactions(job, event, turn);
-    await this.current(job, ['running', 'uncertain']);
-    event = this.live(job, ['running', 'uncertain']);
-    if (turn.status === 'completed') {
-      await this.complete(job, event, turn);
-      return;
-    }
-    if (['failed', 'cancelled', 'uncertain'].includes(turn.status)) {
-      this.repo.updateEvent(event.id, { state: turn.status, error: turn.error ?? null });
-    }
-  }
-
-  private async complete(job: Job, event: ChannelEvent, turn: ChannelTurn) {
-    try {
-      const text = channelResultText(turn.result);
-      await this.dependencies.enqueue(
-        { key: `turn:${turn.id}`, purpose: 'reply', expected_binding_epoch: event.binding_epoch! },
-        event.binding_id!,
-        text,
-      );
-      await this.current(job, ['running', 'uncertain']);
-      const current = this.live(job, ['running', 'uncertain']);
-      this.repo.updateEvent(current.id, { state: 'completed', error: null });
-    } catch (error) {
-      const current = this.repo.getEvent(event.id);
-      if (!job.active || !current || !['running', 'uncertain'].includes(current.state)) return;
-      this.repo.updateEvent(event.id, {
-        state: 'failed',
-        error: error instanceof ChannelError ? error.code : 'reply_enqueue_failed',
-      });
-    }
+    await new AdmissionObservation(this.dependencies).observe({
+      current: () => this.current(job, ['running', 'uncertain']),
+      live: () => this.live(job, ['running', 'uncertain']),
+      reconcile: () => this.reconcile(job),
+      active: () => job.active,
+    });
   }
 
   private scheduleRecovery() {
     for (const id of this.recovery) {
       if (this.jobs.size >= 4) break;
       if (this.jobs.has(id)) continue;
+
       const event = this.repo.getEvent(id);
+
       if (!event) {
         this.recovery.delete(id);
         continue;
@@ -572,18 +532,22 @@ class AdmissionWorker {
 
   private available(event: ChannelEvent): boolean {
     if (this.jobs.has(event.id) || this.observations.has(event.id)) return false;
+
     const control = isControlCommand(event.payload.text);
+
     if (
       [...this.jobs.values()].some(
         (job) => sameConversation(this.repo, event, job.bindingId) && (!control || job.control),
       )
     )
       return false;
+
     return control || !this.earlierAdmission(event);
   }
 
   private ordered(states: Array<string>, cursor: number): Array<ChannelEvent> {
     const events = this.repo.listEvents(states).sort((a, b) => a.id - b.id);
+
     return [
       ...events.filter((event) => event.id > cursor),
       ...events.filter((event) => event.id <= cursor),
@@ -592,12 +556,14 @@ class AdmissionWorker {
 
   private schedulePending() {
     const events = this.ordered(['pending', 'media_failed'], this.admissionCursor);
+
     // Reserve controls first, so a batch of unopened messages cannot hide an already queued stop.
     events.sort(
       (a, b) =>
         Number(isControlCommand(b.payload.text)) - Number(isControlCommand(a.payload.text)) ||
         (isControlCommand(a.payload.text) ? a.id - b.id : 0),
     );
+
     for (const event of events) {
       if (this.jobs.size >= 4) break;
       if (!this.available(event)) continue;
@@ -606,11 +572,16 @@ class AdmissionWorker {
     }
   }
 
+  /**
+   * Schedules bounded recovery, admission and turn-observation jobs.
+   * @returns Resolves after jobs are scheduled, not after they finish.
+   */
   async tick(): Promise<void> {
     if (this.stopped) return;
     this.initialize();
     this.scheduleRecovery();
     this.schedulePending();
+
     for (const event of this.ordered(['running', 'uncertain'], this.observationCursor)) {
       if (this.observations.size >= 4) break;
       if (this.jobs.has(event.id) || this.observations.has(event.id)) continue;
@@ -619,6 +590,10 @@ class AdmissionWorker {
     }
   }
 
+  /**
+   * Reopens stopped admission and reconciles interrupted source-key submissions.
+   * @returns Resolves after recovery jobs settle.
+   */
   async recover(): Promise<void> {
     if (this.stopped) {
       await Promise.all(
@@ -629,6 +604,7 @@ class AdmissionWorker {
       this.recovery.clear();
     }
     this.initialize();
+
     while (this.recovery.size > 0 && !this.stopped) {
       this.scheduleRecovery();
       await Promise.all([...this.jobs.values()].map((job) => job.done));
@@ -643,39 +619,79 @@ class AdmissionWorker {
     );
   }
 
+  /**
+   * Scans and waits for work until no further durable progress is observed.
+   * @returns Resolves when current work is idle or the owner stops.
+   */
   async flush(): Promise<void> {
     let idleScans = 0;
+
     while (!this.stopped) {
       const before = this.progress();
+
       await this.tick();
       await Promise.all(
         [...this.jobs.values(), ...this.observations.values()].map((job) => job.done),
       );
       idleScans = before === this.progress() ? idleScans + 1 : 0;
+
       const pending = this.repo.listEvents([
         'pending',
         'media_failed',
         'running',
         'uncertain',
       ]).length;
+
       if (idleScans >= Math.max(1, Math.ceil(pending / 4))) return;
     }
   }
 
+  /**
+   * Interrupts owned jobs without replaying ambiguous session submissions.
+   * @returns Resolves after current job waits are released.
+   */
   async stop(): Promise<void> {
     this.stopped = true;
+
     const active = [...this.jobs.values(), ...this.observations.values()];
+
     for (const job of active) job.interrupt();
+
     await Promise.all(active.map((job) => job.done));
   }
 }
 
+/**
+ * Creates one bounded admission owner for persisted channel events.
+ * @param dependencies - Repository, sessions, route authorization and output services.
+ * @returns Explicit scan, recovery, drain and shutdown API.
+ */
 export function createAdmissionWorker(dependencies: AdmissionDependencies) {
   const worker = new AdmissionWorker(dependencies);
+
   return {
+    /**
+     * Schedules bounded admission and observation jobs.
+     * @returns Resolves after scheduling.
+     */
     tick: () => worker.tick(),
+
+    /**
+     * Reconciles interrupted admission without replaying submissions.
+     * @returns Resolves after recovery jobs settle.
+     */
     recover: () => worker.recover(),
+
+    /**
+     * Interrupts owned jobs and fences new work.
+     * @returns Resolves after job waits are released.
+     */
     stop: () => worker.stop(),
+
+    /**
+     * Waits for scans to stop making durable progress.
+     * @returns Resolves when current work is idle.
+     */
     flush: () => worker.flush(),
   };
 }

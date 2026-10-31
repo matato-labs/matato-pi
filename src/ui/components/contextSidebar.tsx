@@ -1,7 +1,11 @@
 import { MessageSquare, Settings, X } from 'lucide-react';
+
 import { Link } from 'react-router-dom';
+
 import type { WorkspaceState } from '../hooks/useWorkspace.js';
+
 import { Feedback } from './common.js';
+
 import { agentInitials, Automations } from './navigation.js';
 
 function AgentProfile({ agent }: { agent: WorkspaceState['selected'] }) {
@@ -27,8 +31,14 @@ function AgentProfile({ agent }: { agent: WorkspaceState['selected'] }) {
   );
 }
 
+/**
+ * Render the selected agent's profile, instructions, and automation navigation.
+ * @param props - Workspace selection, details panel state, and catalog feedback.
+ * @returns The agent-details sidebar.
+ */
 export function ContextSidebar({ state }: { state: WorkspaceState }) {
   const agent = state.selected;
+
   return (
     <aside
       id="context-sidebar"

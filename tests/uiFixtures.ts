@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+
 import {
   api,
   type Agent,
@@ -24,6 +25,11 @@ export const session: SessionRecord = {
   pinned_at: null,
   archived_at: null,
 };
+/**
+ * Builds a stopped conversation view with a prompt and reply.
+ * @param value - Fields that replace the default view.
+ * @returns The conversation view.
+ */
 export const sessionView = (value: Partial<SessionView> = {}): SessionView => ({
   status: 'stopped',
   messages: [
@@ -33,6 +39,8 @@ export const sessionView = (value: Partial<SessionView> = {}): SessionView => ({
   queue: { steering: [], followUp: [] },
   ...value,
 });
+
+/** Records UI socket instances and delivers explicit snapshot events. */
 export class TestSocket {
   static instances: Array<TestSocket> = [];
   onopen: (() => void) | null = null;
@@ -40,16 +48,37 @@ export class TestSocket {
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
   closed = false;
+
+  /**
+   * Registers a socket without opening a network connection.
+   * @param url - Socket endpoint requested by the UI.
+   */
   constructor(public url: string) {
     TestSocket.instances.push(this);
   }
+
+  /**
+   * Marks the socket as closed without dispatching callbacks.
+   * @returns Nothing.
+   */
   close() {
     this.closed = true;
   }
+
+  /**
+   * Delivers a snapshot event to the registered message callback.
+   * @param event - Snapshot event to serialize.
+   * @returns Nothing.
+   */
   emit(event: SnapshotEvent) {
     this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(event) }));
   }
 }
+
+/**
+ * Installs deterministic workspace API mocks and the test socket implementation.
+ * @returns Nothing; mocks remain active until the test restores them.
+ */
 export function mockWorkspace() {
   vi.stubGlobal('WebSocket', TestSocket);
   TestSocket.instances = [];
@@ -80,7 +109,9 @@ export function mockWorkspace() {
       },
     ],
   });
+
   const otherSession = { ...session, id: 'other', agent_id: 2, name: 'Other conversation' };
+
   vi.spyOn(api, 'sessions').mockImplementation(async ({ agentId }) => ({
     sessions: [agentId === 2 ? otherSession : session],
     total: 1,

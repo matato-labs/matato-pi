@@ -1,10 +1,19 @@
 import { Route, Routes, Link } from 'react-router-dom';
+
 import { AgentsScreen } from './screens/agents.js';
+
 import { ChannelsScreen } from './screens/channels.js';
+
 import { DiagnosticsScreen } from './screens/diagnostics.js';
+
 import { SettingsScreen } from './screens/settings.js';
+
 import { Workspace } from './screens/workspace.js';
 
+/**
+ * Route desktop and web navigation to the shared workspace and settings screens.
+ * @returns Application routes, including the not-found fallback.
+ */
 export function App() {
   return (
     <Routes>

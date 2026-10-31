@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
+
 import { buildDelivery } from '../src/channel/outbox.js';
 import { channelEvent, channelsFixture } from './channelsFixture.js';
 
 let fixture: ReturnType<typeof channelsFixture>;
+
 beforeEach(() => {
   fixture = channelsFixture();
 });
+
 afterEach(async () => {
   await fixture.close();
 });
@@ -17,13 +20,16 @@ it('resumes an adopted multipart reply at its unsent part without replaying its 
     connection.epoch,
     channelEvent(),
   );
+
   fixture.repository.updateEvent(event.id, { state: 'completed' });
+
   const binding = fixture.repository.getBinding(event.binding_id!)!;
   const seed = buildDelivery({ key: 'turn:legacy', purpose: 'reply' }, connection, binding, [
     'send',
     { text: 'x'.repeat(2001) },
   ]);
   const stamp = new Date().toISOString();
+
   seed.current_part = 1;
   seed.parts[0] = {
     ...seed.parts[0],
@@ -32,9 +38,12 @@ it('resumes an adopted multipart reply at its unsent part without replaying its 
     message_key: 'oldReceipt',
     history: [{ state: 'sent', error: null, inserted_at: stamp, updated_at: stamp }],
   };
+
   const delivery = fixture.repository.insertDelivery(seed);
+
   await fixture.channels.recover();
   await fixture.channels.tick();
+
   expect(fixture.send).toHaveBeenCalledTimes(1);
   expect(fixture.send.mock.calls[0][0].part.position).toBe(1);
   expect(fixture.repository.getDelivery(delivery.id)).toMatchObject({
@@ -54,22 +63,28 @@ it('never replays an adopted reply whose provider attempt was interrupted', asyn
     connection.epoch,
     channelEvent(),
   );
+
   fixture.repository.updateEvent(event.id, { state: 'completed' });
+
   const binding = fixture.repository.getBinding(event.binding_id!)!;
   const seed = buildDelivery({ key: 'turn:interrupted', purpose: 'reply' }, connection, binding, [
     'send',
     { text: 'Uncertain reply' },
   ]);
   const stamp = new Date().toISOString();
+
   seed.parts[0] = {
     ...seed.parts[0],
     state: 'sending',
     attempts: 1,
     history: [{ state: 'sending', error: null, inserted_at: stamp, updated_at: stamp }],
   };
+
   const delivery = fixture.repository.insertDelivery(seed);
+
   await fixture.channels.recover();
   await fixture.channels.tick();
+
   expect(fixture.repository.getDelivery(delivery.id)).toMatchObject({
     state: 'uncertain',
     parts: [{ state: 'uncertain', attempts: 1 }],
@@ -84,8 +99,11 @@ it('reconciles a persisted turn reply after event-completion interruption withou
     connection.epoch,
     channelEvent(),
   );
+
   await fixture.channels.flush();
+
   const running = fixture.repository.getEvent(event.id)!;
+
   fixture.turns.set(running.turn_id!, {
     id: running.turn_id!,
     status: 'completed',
@@ -95,6 +113,7 @@ it('reconciles a persisted turn reply after event-completion interruption withou
   fixture.repository.updateEvent(event.id, { state: 'running' });
   await fixture.channels.recover();
   await fixture.channels.flush();
+
   expect(
     fixture.repository.listDeliveries().filter((delivery) => delivery.purpose === 'reply'),
   ).toHaveLength(1);

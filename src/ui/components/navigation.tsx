@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+
 import {
   Check,
   Clock3,
@@ -12,14 +13,25 @@ import {
   Users,
   X,
 } from 'lucide-react';
+
 import { Link } from 'react-router-dom';
+
 import { api, type Agent, type SessionRecord } from '../api.js';
+
 import type { WorkspaceState } from '../hooks/useWorkspace.js';
+
 import { Feedback, Loading, useAction } from './common.js';
 
+/**
+ * Use an explicit avatar label or derive up to two initials from the agent name.
+ * @param agent - Agent name and optional avatar override.
+ * @returns The uppercase avatar label.
+ */
 export function agentInitials(agent: Pick<Agent, 'name' | 'avatar_ref'>): string {
   if (agent.avatar_ref) return agent.avatar_ref.toUpperCase();
+
   const words = agent.name.trim().split(/\s+/);
+
   return (
     words.length === 1
       ? words[0]!.slice(0, 2)
@@ -29,6 +41,12 @@ export function agentInitials(agent: Pick<Agent, 'name' | 'avatar_ref'>): string
           .join('')
   ).toUpperCase();
 }
+
+/**
+ * Render agent selection links and the create-agent action.
+ * @param props - Workspace catalog and current selection.
+ * @returns The horizontally scrollable agent navigation.
+ */
 export function AgentRail({ state }: { state: WorkspaceState }) {
   return (
     <nav id="agent-rail" className="agentRail" aria-label="Agents">
@@ -57,6 +75,7 @@ export function AgentRail({ state }: { state: WorkspaceState }) {
     </nav>
   );
 }
+
 function RowActions({
   label,
   children,
@@ -67,28 +86,34 @@ function RowActions({
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     if (!open) return;
+
     const outside = (event: PointerEvent) => {
       if (event.target instanceof Node && !menu.current?.contains(event.target)) setOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+
       event.stopPropagation();
       setOpen(false);
       trigger.current?.focus();
     };
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', escape, true);
+
     return () => {
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('keydown', escape, true);
     };
   }, [open]);
+
   const close = () => {
     setOpen(false);
     trigger.current?.focus();
   };
+
   return (
     <div
       className="sessionMenu"
@@ -111,6 +136,7 @@ function RowActions({
     </div>
   );
 }
+
 function InlineDelete({
   id,
   label,
@@ -124,6 +150,7 @@ function InlineDelete({
 }) {
   const [confirm, setConfirm] = useState(false);
   const action = useAction();
+
   if (!confirm)
     return (
       <button
@@ -136,6 +163,7 @@ function InlineDelete({
         <Trash2 size={13} /> Delete
       </button>
     );
+
   return (
     <div className="deleteConfirmation">
       <span>{prompt}</span>
@@ -161,6 +189,7 @@ function InlineDelete({
     </div>
   );
 }
+
 function SessionRow({ session, state }: { session: SessionRecord; state: WorkspaceState }) {
   return (
     <div
@@ -195,9 +224,12 @@ function SessionRow({ session, state }: { session: SessionRecord; state: Workspa
     </div>
   );
 }
+
 function ConversationList({ state }: { state: WorkspaceState }) {
   const { result, error, search } = state.conversations;
+
   if (!state.selectedId) return null;
+
   return (
     <>
       <Feedback error={error} />
@@ -218,11 +250,19 @@ function ConversationList({ state }: { state: WorkspaceState }) {
     </>
   );
 }
+
+/**
+ * List the selected agent's scheduled conversations and deletion controls.
+ * @param props - Workspace selection, catalog, and refresh callback.
+ * @returns Automation navigation, or null when no agent is selected.
+ */
 export function Automations({ state }: { state: WorkspaceState }) {
   if (!state.selectedId) return null;
+
   const owned = state.catalog.automations.filter(
     (automation) => automation.agent_id === state.selectedId,
   );
+
   return (
     <section className="automationNavigation">
       <h2>Automations</h2>
@@ -277,6 +317,7 @@ export function Automations({ state }: { state: WorkspaceState }) {
     </section>
   );
 }
+
 function SidebarSearch({ state }: { state: WorkspaceState }) {
   return (
     <div className="sidebarHeader">
@@ -302,6 +343,12 @@ function SidebarSearch({ state }: { state: WorkspaceState }) {
     </div>
   );
 }
+
+/**
+ * Render agent navigation, conversation search, and project settings access.
+ * @param props - Workspace state including the mobile drawer controls.
+ * @returns The session sidebar.
+ */
 export function SessionSidebar({ state }: { state: WorkspaceState }) {
   return (
     <aside

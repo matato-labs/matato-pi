@@ -7,6 +7,11 @@ export class DatabaseMetrics {
   private preparationMs = 0;
   private maximumMs = 0;
 
+  /**
+   * Accumulate one measured database operation without retaining SQL or parameters.
+   * @param measurement - Preparation or execution timing and failure status.
+   * @returns Nothing.
+   */
   record = (measurement: QueryMeasurement): void => {
     if (measurement.failed) this.failures++;
     if (measurement.operation === 'prepare') {
@@ -18,6 +23,10 @@ export class DatabaseMetrics {
     this.maximumMs = Math.max(this.maximumMs, measurement.elapsedMs);
   };
 
+  /**
+   * Read aggregate preparation, execution, and failure metrics.
+   * @returns Fresh dashboard metric records, with timings in milliseconds.
+   */
   values() {
     return [
       { name: 'DB executions', value: this.executions },

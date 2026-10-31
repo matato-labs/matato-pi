@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+
 import { createAgentsService } from '../src/domain/agents/index.js';
 import { ValidationError } from '../src/domain/settings/index.js';
 import { createAgentsRepository } from '../src/storage/agentsRepository.js';
@@ -20,6 +21,7 @@ test('agent lifecycle normalizes fields, broadcasts, retains identity and curren
   });
   const sessions = createSessionsRepository(fixture.sqlite);
   const session = sessions.forAgent(initial.id)!;
+
   expect(session).toMatchObject({
     agent_id: initial.id,
     name: 'Agent',
@@ -36,11 +38,14 @@ test('agent lifecycle normalizes fields, broadcasts, retains identity and curren
     archived_at: null,
     instructions: '  Keep spacing\n',
   });
+
   service.update(initial.id, { model: ' exact/model ' });
+
   const archived = service.archive(initial.id);
   const updated = service.update(initial.id, {
     instructions: 'Saved from stale form',
   });
+
   expect(updated).toMatchObject({
     archived_at: archived.archived_at,
     model: 'exact/model',
@@ -56,9 +61,11 @@ test('agent lifecycle normalizes fields, broadcasts, retains identity and curren
 
 test('bot creation rolls back the bot if its session cannot be persisted', () => {
   const { agents, sqlite } = storageFixture();
+
   sqlite.exec(
     "CREATE TRIGGER rejectSession BEFORE INSERT ON remote_sessions BEGIN SELECT RAISE(ABORT, 'session rejected'); END",
   );
+
   expect(() => agents.create({ name: 'Rejected' })).toThrow('session rejected');
   expect(agents.list()).toEqual([]);
   expect(sqlite.prepare('SELECT * FROM remote_sessions').all()).toEqual([]);
@@ -68,7 +75,9 @@ test('case-sensitive name uniqueness includes archived profiles and failed edits
   const { agents } = storageFixture();
   const existing = agents.create({ name: 'Duplicate' });
   const other = agents.create({ name: 'duplicate' });
+
   agents.archive(existing.id);
+
   expect(() => agents.create({ name: ' Duplicate ' })).toThrow(ValidationError);
   expect(() => agents.update(other.id, { name: 'Duplicate', instructions: 'lost change' })).toThrow(
     ValidationError,
@@ -89,6 +98,7 @@ test.each([
   { name: 'valid', instructions: 'é'.repeat(32_769) },
 ])('rejects invalid profile %# without persistence', (input) => {
   const { agents } = storageFixture();
+
   expect(() => agents.create(input)).toThrow(ValidationError);
   expect(agents.list()).toEqual([]);
 });
@@ -100,9 +110,11 @@ test('supports all thinking levels, unicode initials and exact instruction byte 
     avatar_ref: 'É42',
     instructions: 'é'.repeat(32_768),
   });
+
   for (const level of ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']) {
     expect(agents.update(profile.id, { thinking_level: level }).thinking_level).toBe(level);
   }
+
   expect(agents.update(profile.id, { instructions: null }).instructions).toBe('');
   expect(agents.get(profile.id)?.avatar_ref).toBe('É42');
 });

@@ -1,7 +1,9 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import { vi } from 'vitest';
+
 import { createChannels } from '../src/channel/index.js';
 import type {
   ChannelProvider,
@@ -25,7 +27,9 @@ function sessionFixture() {
   const activeTurns = new Map<string, ChannelSourceTurn>();
   const create = vi.fn<ChannelSessions['create']>(async (input) => {
     const id = input.agent_id === null ? input.id : `bot${input.agent_id}`;
+
     sessionAgents.set(id, input.agent_id);
+
     return id;
   });
   const open = vi.fn<ChannelSessions['open']>(async (id) => {
@@ -37,11 +41,15 @@ function sessionFixture() {
   });
   const submitTurn = vi.fn<ChannelSessions['submitTurn']>(async (id, input, source) => {
     const existing = sources.get(source.key);
+
     if (existing) return existing;
+
     const turn: ChannelTurn = { id: `turn${turns.size + 1}`, status: 'queued' };
+
     turns.set(turn.id, turn);
     sources.set(source.key, turn);
     activeTurns.set(id, { id: turn.id, source_kind: source.kind, source_key: source.key });
+
     return turn;
   });
   const sessions: ChannelSessions = {
@@ -59,17 +67,11 @@ function sessionFixture() {
       contexts.delete(id);
     },
   };
+
   return { sessions, contexts, activeTurns, turns, sources, create, open, submitTurn };
 }
 
-export function channelsFixture(
-  options: Pick<ChannelsDependencies, 'createMedia' | 'provisionBot'> = {},
-) {
-  const root = mkdtempSync(join(tmpdir(), 'channelsTest'));
-  const database = openDatabase(join(root, 'channels.sqlite'));
-  const repository = createChannelsRepository(database);
-  const secrets = new Map<string, string>();
-  const session = sessionFixture();
+function providerFixture() {
   const verify = vi.fn<ChannelProvider['verify']>(async () => ({ id: '123' }));
   const send = vi.fn<NonNullable<ChannelProvider['send']>>(async () => ({
     state: 'sent',
@@ -87,6 +89,24 @@ export function channelsFixture(
     }),
   );
   const provider: ChannelProvider = { verify, send, start, answerInteraction, ensureConversation };
+
+  return { provider, verify, send, start, stopAdapter, answerInteraction, ensureConversation };
+}
+
+/**
+ * Creates persistent channel state with mock sessions and providers.
+ * @param options - Media and bot provisioning overrides.
+ * @returns The channel service, test controls, and explicit cleanup.
+ */
+export function channelsFixture(
+  options: Pick<ChannelsDependencies, 'createMedia' | 'provisionBot'> = {},
+) {
+  const root = mkdtempSync(join(tmpdir(), 'channelsTest'));
+  const database = openDatabase(join(root, 'channels.sqlite'));
+  const repository = createChannelsRepository(database);
+  const secrets = new Map<string, string>();
+  const session = sessionFixture();
+  const adapter = providerFixture();
   const provisionBot = vi.fn(
     (kind: Provider) =>
       createAgentsRepository(database).create({
@@ -109,10 +129,12 @@ export function channelsFixture(
         secrets.set(key, value);
       },
     },
-    providers: { discord: provider, telegram: provider },
+    providers: { discord: adapter.provider, telegram: adapter.provider },
   });
+
   async function online(kind: Provider = 'telegram') {
     secrets.set('channel.token', 'privateCredential');
+
     const configured = channels.configureConnection({
       provider: kind,
       label: 'Test',
@@ -122,13 +144,16 @@ export function channelsFixture(
       agent_id: provisionBot(kind),
       allowed_sender_ids: ['7', '8'],
     });
+
     return channels.connect(configured.id);
   }
+
   async function close() {
     await channels.stop();
     database.close();
     rmSync(root, { recursive: true, force: true });
   }
+
   return {
     root,
     database,
@@ -137,17 +162,18 @@ export function channelsFixture(
     secrets,
     ...session,
     provisionBot,
-    provider,
-    verify,
-    send,
-    start,
-    stopAdapter,
-    answerInteraction,
-    ensureConversation,
+    ...adapter,
     online,
     close,
   };
 }
+
+/**
+ * Builds a normalized message event.
+ * @param key - Event and external message identity.
+ * @param patch - Fields that replace the defaults.
+ * @returns The normalized event.
+ */
 export function channelEvent(key = 'one', patch: Partial<NormalizedEvent> = {}): NormalizedEvent {
   return {
     event_key: key,
@@ -162,10 +188,16 @@ export function channelEvent(key = 'one', patch: Partial<NormalizedEvent> = {}):
     ...patch,
   };
 }
+
+/**
+ * Creates a promise that the test resolves explicitly.
+ * @returns The promise and its resolver.
+ */
 export function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
     resolve = done;
   });
+
   return { promise, resolve };
 }

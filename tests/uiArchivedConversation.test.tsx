@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
 import { api } from '../src/ui/api.js';
 import { Conversation } from '../src/ui/screens/conversation.js';
 import { mockWorkspace, session, sessionView } from './uiFixtures.js';
 
 beforeEach(mockWorkspace);
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -23,8 +25,10 @@ test('archived history retains dialog and stop controls for already admitted wor
   });
   render(<Conversation id="chat" readOnly onMetadata={() => {}} />);
   await screen.findByText('This agent is archived. Conversation history is read-only.');
+
   expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
   await waitFor(() =>
     expect(api.respond).toHaveBeenCalledWith('chat', {
@@ -38,5 +42,6 @@ test('archived history retains dialog and stop controls for already admitted wor
   );
   fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
   await waitFor(() => expect(api.stopSession).toHaveBeenCalledWith('chat'));
+
   expect(api.command).not.toHaveBeenCalled();
 });

@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+
 import type { Binding, Connection, Delivery, DeliveryPart } from '../src/channel/types.js';
 import { createDeliveryWorker } from '../src/channel/delivery/index.js';
 import type {
@@ -9,6 +10,11 @@ import type {
 
 export const timestamp = '2026-07-17T00:00:00.000Z';
 
+/**
+ * Builds a connected Discord connection.
+ * @param changes - Fields that replace the defaults.
+ * @returns The connection record.
+ */
 export function connection(changes: Partial<Connection> = {}): Connection {
   return {
     id: 1,
@@ -34,6 +40,11 @@ export function connection(changes: Partial<Connection> = {}): Connection {
   };
 }
 
+/**
+ * Builds an active channel binding.
+ * @param changes - Fields that replace the defaults.
+ * @returns The binding record.
+ */
 export function binding(changes: Partial<Binding> = {}): Binding {
   return {
     id: 1,
@@ -51,6 +62,11 @@ export function binding(changes: Partial<Binding> = {}): Binding {
   };
 }
 
+/**
+ * Builds a pending delivery part.
+ * @param changes - Fields that replace the defaults.
+ * @returns The delivery part.
+ */
 export function part(changes: Partial<DeliveryPart> = {}): DeliveryPart {
   return {
     position: 0,
@@ -66,6 +82,11 @@ export function part(changes: Partial<DeliveryPart> = {}): DeliveryPart {
   };
 }
 
+/**
+ * Builds a pending explicit delivery.
+ * @param changes - Fields that replace the defaults.
+ * @returns The delivery record.
+ */
 export function delivery(changes: Partial<Delivery> = {}): Delivery {
   return {
     id: 1,
@@ -87,6 +108,11 @@ export function delivery(changes: Partial<Delivery> = {}): Delivery {
   };
 }
 
+/**
+ * Creates a delivery worker with an isolated in-memory repository.
+ * @param options - Initial deliveries, connections, and bindings.
+ * @returns The worker, repository, clock, and provider mocks.
+ */
 export function fixture(
   options: {
     deliveries?: Array<Delivery>;
@@ -102,10 +128,12 @@ export function fixture(
   const repository: DeliveryRepository = {
     transaction(operation) {
       const before = structuredClone(records);
+
       try {
         return operation();
       } catch (error) {
         records = before;
+
         throw error;
       }
     },
@@ -116,17 +144,25 @@ export function fixture(
     getDelivery: (id) => structuredClone(records.deliveries.get(id)),
     updateDelivery(id, changes) {
       const current = records.deliveries.get(id);
+
       if (!current) throw new Error('missing_delivery');
+
       const saved = { ...current, ...structuredClone(changes) };
+
       records.deliveries.set(id, saved);
+
       return structuredClone(saved);
     },
     getConnection: (id) => structuredClone(records.connections.get(id)),
     updateConnection(id, changes) {
       const current = records.connections.get(id);
+
       if (!current) throw new Error('missing_connection');
+
       const saved = { ...current, ...structuredClone(changes) };
+
       records.connections.set(id, saved);
+
       return structuredClone(saved);
     },
     getBinding: (id) => structuredClone(records.bindings.get(id)),
@@ -144,6 +180,7 @@ export function fixture(
   const authorize = vi.fn<DeliveryWorkerDependencies['authorize']>().mockReturnValue('authorized');
   const onError = vi.fn<NonNullable<DeliveryWorkerDependencies['onError']>>();
   const dependencies = { repository, send, authorize, onError, now: () => new Date(clock.time) };
+
   return {
     repository,
     send,
@@ -155,10 +192,15 @@ export function fixture(
   };
 }
 
+/**
+ * Creates a provider result that the test releases explicitly.
+ * @returns The result promise and its completion callback.
+ */
 export function heldSend() {
   let release: (outcome: DeliveryOutcome) => void = () => {};
   const result = new Promise<DeliveryOutcome>((resolve) => {
     release = resolve;
   });
+
   return { result, release };
 }

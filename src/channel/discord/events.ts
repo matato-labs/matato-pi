@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+
 import type { JsonObject, JsonValue, NormalizedEvent } from '../types.js';
 
 export interface DiscordUser {
@@ -6,6 +7,7 @@ export interface DiscordUser {
   bot?: boolean;
   username?: string;
 }
+
 export interface DiscordAttachment {
   id: string;
   url?: string;
@@ -13,6 +15,7 @@ export interface DiscordAttachment {
   size?: number;
   content_type?: string;
 }
+
 export interface DiscordMessage {
   id: string;
   channel_id: string;
@@ -23,6 +26,7 @@ export interface DiscordMessage {
   mentions?: Array<DiscordUser>;
   attachments?: Array<DiscordAttachment>;
 }
+
 export interface DiscordInteraction {
   id: string;
   channel_id: string;
@@ -37,6 +41,7 @@ export interface DiscordInteraction {
     options?: Array<{ name: string; value?: JsonValue }>;
   };
 }
+
 export interface DiscordReaction {
   channel_id: string;
   guild_id?: string;
@@ -44,10 +49,12 @@ export interface DiscordReaction {
   user_id: string;
   emoji: { name?: string | null; id?: string | null };
 }
+
 export type DiscordEvent =
   | { name: 'MESSAGE_CREATE' | 'MESSAGE_UPDATE'; data: DiscordMessage }
   | { name: 'INTERACTION_CREATE'; data: DiscordInteraction }
   | { name: 'MESSAGE_REACTION_ADD' | 'MESSAGE_REACTION_REMOVE'; data: DiscordReaction };
+
 interface Attributes {
   actor: string;
   id: string;
@@ -58,6 +65,7 @@ interface Attributes {
 
 function messageAttributes(message: DiscordMessage, kind: 'message' | 'edit'): Attributes | null {
   if (message.author?.bot || message.webhook_id != null) return null;
+
   return {
     actor: message.author?.id ?? '',
     id: message.id,
@@ -82,8 +90,10 @@ function messageAttributes(message: DiscordMessage, kind: 'message' | 'edit'): A
 function interactionAttributes(interaction: DiscordInteraction): Attributes {
   const command = interaction.data;
   let text = (interaction.type === 2 ? '/' : '') + (command?.name ?? command?.custom_id ?? '');
+
   for (const option of command?.options ?? [])
     text += ` ${option.name}:${JSON.stringify(option.value ?? null)}`;
+
   return {
     actor: (interaction.user ?? interaction.member?.user)?.id ?? '',
     id: interaction.id,
@@ -117,15 +127,24 @@ function attributes(event: DiscordEvent): Attributes | null {
   }
 }
 
+/**
+ * Converts a supported gateway dispatch into a credential-free channel payload.
+ * @param event - Message, interaction or reaction dispatch.
+ * @param sequence - Gateway sequence identity used to distinguish updates and reactions.
+ * @returns Normalized event, or null for bots, webhooks or missing provider identities.
+ */
 export function normalizeDiscord(event: DiscordEvent, sequence = ''): NormalizedEvent | null {
   const values = attributes(event);
+
   if (!values || !event.data.channel_id || !values.actor || !values.id) return null;
+
   const key =
     event.name === 'MESSAGE_CREATE' || event.name === 'INTERACTION_CREATE'
       ? values.id
       : createHash('sha256')
           .update(JSON.stringify([event.name, values, sequence]))
           .digest('base64url');
+
   return {
     event_key: `discord:${event.name}:${key}`,
     kind: values.kind,

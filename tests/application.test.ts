@@ -1,24 +1,32 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+
 import { afterEach, expect, it } from 'vitest';
+
 import { startApplication, type ApplicationOptions } from '../src/server/bootstrap.js';
 import { createPi } from '../src/pi/index.js';
 
 const cleanup: Array<() => Promise<void>> = [];
+
 afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
 });
+
 async function application(
   overrides: Pick<ApplicationOptions, 'providers' | 'encryptionKey'> = {},
 ) {
   const directory = mkdtempSync(join(tmpdir(), 'piApplication'));
+
   cleanup.push(async () => {
     rmSync(directory, { recursive: true, force: true });
   });
+
   const uiDirectory = join(directory, 'ui');
+
   mkdirSync(uiDirectory);
   writeFileSync(join(uiDirectory, 'index.html'), '<div id="root"></div>');
+
   const options = {
     uiDirectory,
     dataDirectory: directory,
@@ -34,13 +42,16 @@ async function application(
     ...overrides,
   };
   const app = await startApplication(options);
+
   cleanup.push(app.close);
   app.services.sessions.start();
+
   return { ...app, options };
 }
 
 it('serves the private UI and prevents a second owner of the same database', async () => {
   const app = await application();
+
   expect((await fetch(app.url)).status).toBe(200);
   expect((await fetch(`${app.url}/settings/channels`)).status).toBe(200);
   await expect(startApplication(app.options)).rejects.toThrow('Lock file is already being held');
@@ -48,14 +59,21 @@ it('serves the private UI and prevents a second owner of the same database', asy
     (await fetch(`${app.url}/api/ui/agents`, { headers: { Origin: 'https://foreign.example' } }))
       .status,
   ).toBe(403);
+
   await app.close();
+
   const reopened = await startApplication(app.options);
+
   cleanup.push(reopened.close);
+
   const response = await fetch(`${reopened.url}/api/ui/diagnostics`);
+
   expect(response.status).toBe(200);
+
   const diagnostics = (await response.json()) as {
     metrics: Array<{ name: string; value: number }>;
   };
+
   expect(
     diagnostics.metrics.find((metric) => metric.name === 'DB executions')?.value,
   ).toBeGreaterThan(0);
@@ -76,10 +94,15 @@ it('runs automations through real RPC using one durable session, preserving hist
     user_prompt: 'durable fixture',
     can_overlap: false,
   });
+
   await automations.run(automation.id);
+
   const firstFile = sessions.get(automation.session_id)?.session_file;
+
   expect(firstFile).toBeTruthy();
+
   await automations.run(automation.id);
+
   expect(sessions.get(automation.session_id)?.session_file).toBe(firstFile);
   expect(
     sessions
@@ -89,9 +112,13 @@ it('runs automations through real RPC using one durable session, preserving hist
   await expect(sessions.delete(automation.session_id)).rejects.toThrow(
     'Bot sessions cannot be deleted',
   );
+
   automations.delete(automation.id);
+
   expect(sessions.get(automation.session_id)).not.toBeNull();
+
   await sessions.stop(automation.session_id);
+
   expect(
     sessions
       .snapshot(automation.session_id)
@@ -104,18 +131,24 @@ it('delivers bot messages into the recipient conversation through the integrated
   const source = services.agents.create({ name: 'Source' });
   const recipient = services.agents.create({ name: 'Recipient' });
   const session = await services.sessions.createForAgent(source.id);
+
   await services.botMessages.start();
   services.sessions.submitTurn(session.id, 'peer:source', 'web', {
     message: 'Hold for peer fixture',
   });
+
   await expect.poll(() => services.sessions.peerContext(session.id).status).toBe('working');
+
   const result = await services.botMessages.sendMessage(session.id, {
     bot_ids: [String(recipient.id)],
     message: 'Peer fixture',
     reply: 'none',
   });
+
   expect(result.messages).toHaveLength(1);
+
   const messageId = result.messages[0]!.messageId;
+
   await expect
     .poll(
       async () =>
@@ -126,7 +159,9 @@ it('delivers bot messages into the recipient conversation through the integrated
       },
     )
     .toBe('completed');
+
   const status = await services.botMessages.messageStatus(session.id, { id: messageId });
+
   expect(status.messages[0]).toMatchObject({ outcome: 'completed', botId: String(recipient.id) });
   expect(status.messages[0]?.result).toContain('Peer fixture');
   expect(status.messages[0]?.result).toContain('"role":"assistant"');
@@ -139,6 +174,7 @@ it('ordinary channel conversations produce one durable assistant reply through t
     verify: async () => ({ id: '100' }),
     send: async ({ delivery, part }: import('../src/channel/index.js').ProviderDeliveryRequest) => {
       if (delivery.purpose === 'reply') sent.push(part.text);
+
       return { state: 'sent' as const, messageKey: `message${sent.length}` };
     },
   };
@@ -152,6 +188,7 @@ it('ordinary channel conversations produce one durable assistant reply through t
     ['42'],
     '99',
   );
+
   await services.channels.receiveEvent(connection.id, connection.epoch, {
     event_key: 'event1',
     kind: 'message',
@@ -160,17 +197,21 @@ it('ordinary channel conversations produce one durable assistant reply through t
     external_message_key: '11',
     text: 'Channel parity',
   });
+
   await expect
     .poll(
       async () => {
         await services.channels.tick();
+
         return sent.length;
       },
       { timeout: 5000 },
     )
     .toBe(1);
   expect(sent[0]).toContain('Channel parity');
+
   await services.channels.tick();
+
   expect(sent).toHaveLength(1);
 });
 
@@ -181,6 +222,7 @@ it('delivers delegated final answers to the originating Discord thread after ano
     send: async ({ delivery, part }: import('../src/channel/index.js').ProviderDeliveryRequest) => {
       if (delivery.purpose === 'reply')
         sent.push({ text: part.text, thread: String(delivery.destination.thread_key ?? '') });
+
       return { state: 'sent' as const, messageKey: `reply${sent.length}` };
     },
   };
@@ -192,6 +234,7 @@ it('delivers delegated final answers to the originating Discord thread after ano
   const connection = await channels.saveIntegration('discord', 'fixture-token', ['42'], '99');
   const helper = agents.create({ name: 'Channel helper' });
   const session = sessions.list({ agentId: connection.agent_id! })[0]!;
+
   await botMessages.start();
   await channels.receiveEvent(connection.id, connection.epoch, {
     event_key: 'delegated',
@@ -202,16 +245,20 @@ it('delivers delegated final answers to the originating Discord thread after ano
     thread_key: '201',
     text: 'Hold for peer fixture',
   });
+
   await expect
     .poll(async () => {
       await channels.flush();
+
       return sessions.get(session.id)?.status;
     })
     .toBe('working');
+
   const result = await botMessages.sendMessage(session.id, {
     bot_ids: [String(helper.id)],
     message: 'Final delegated answer',
   });
+
   await channels.receiveEvent(connection.id, connection.epoch, {
     event_key: 'different-thread',
     kind: 'message',
@@ -222,6 +269,7 @@ it('delivers delegated final answers to the originating Discord thread after ano
     text: 'Other thread',
   });
   await channels.flush();
+
   await expect
     .poll(
       () => sessions.turns(session.id).find((turn) => turn.source_kind === 'bot_result')?.status,
@@ -232,11 +280,14 @@ it('delivers delegated final answers to the originating Discord thread after ano
     (await botMessages.messageStatus(session.id, { id: result.messages[0]!.messageId })).messages[0]
       ?.outcome,
   ).toBe('completed');
+
   await sessions.command(session.id, { type: 'abort' });
+
   await expect
     .poll(
       async () => {
         await channels.flush();
+
         return sent.length;
       },
       { timeout: 5000 },
@@ -248,7 +299,9 @@ it('delivers delegated final answers to the originating Discord thread after ano
   expect(sent.find((reply) => reply.text === 'Fixture reply: Other thread')).toMatchObject({
     thread: '202',
   });
+
   await channels.flush();
+
   expect(sent).toHaveLength(2);
 });
 
@@ -258,6 +311,7 @@ it('never sends a running turn into a replacement channel target', async () => {
     verify: async () => ({ id: '100' }),
     send: async ({ delivery }: import('../src/channel/index.js').ProviderDeliveryRequest) => {
       if (delivery.purpose === 'reply') sent.push(String(delivery.destination.channel_key));
+
       return { state: 'sent' as const, messageKey: 'fixture' };
     },
   };
@@ -271,9 +325,13 @@ it('never sends a running turn into a replacement channel target', async () => {
   const first = sessions.submitTurn(session.id, 'replacement-target', 'web', {
     message: 'Request input parity fixture',
   });
+
   await expect.poll(() => sessions.snapshot(session.id).view.dialog?.method).toBe('input');
+
   await channels.saveIntegration('telegram', '', ['42'], '101');
+
   const dialog = sessions.snapshot(session.id).view.dialog!;
+
   await sessions.respond(session.id, {
     type: 'extension_ui_response',
     id: dialog.id,
@@ -281,12 +339,16 @@ it('never sends a running turn into a replacement channel target', async () => {
   });
   await sessions.waitTurn(first.id);
   await channels.flush();
+
   expect(sent).toEqual([]);
+
   const fresh = sessions.submitTurn(session.id, 'new-target', 'web', {
     message: 'New target message',
   });
+
   await sessions.waitTurn(fresh.id);
   await channels.flush();
+
   expect(sent).toEqual(['101']);
 });
 
@@ -304,20 +366,25 @@ it('serializes UI messages and multiple automations in the same bot conversation
       enabled: false,
     }),
   );
+
   expect(jobs.map((job) => job.session_id)).toEqual([session.id, session.id]);
+
   const first = await fetch(`${app.url}/api/ui/sessions/${session.id}/command`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ type: 'prompt', message: 'Request input parity fixture' }),
   });
+
   expect(first.status).toBe(204);
   await expect.poll(() => sessions.snapshot(session.id).view.dialog?.method).toBe('input');
+
   const runs = Promise.all(jobs.map((job) => automations.run(job.id)));
   const second = await fetch(`${app.url}/api/ui/sessions/${session.id}/command`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ type: 'prompt', message: 'UI follow-up' }),
   });
+
   expect(second.status).toBe(204);
   expect(
     sessions
@@ -325,24 +392,33 @@ it('serializes UI messages and multiple automations in the same bot conversation
       .map((turn) => turn.status)
       .sort(),
   ).toEqual(['queued', 'queued', 'queued', 'waiting']);
+
   const dialog = sessions.snapshot(session.id).view.dialog!;
+
   await sessions.respond(session.id, {
     type: 'extension_ui_response',
     id: dialog.id,
     value: 'Continue',
   });
   await runs;
+
   await expect
     .poll(() => sessions.turns(session.id).filter((turn) => turn.status === 'completed').length)
     .toBe(4);
   expect(sessions.list()).toHaveLength(1);
+
   const messages = sessions
     .snapshot(session.id)
     .view.messages.filter((message) => message.role === 'assistant');
+
   expect(messages).toHaveLength(4);
+
   await app.close();
+
   const restarted = await startApplication(app.options);
+
   cleanup.push(restarted.close);
+
   expect(restarted.services.sessions.list()[0]!.id).toBe(session.id);
   expect(
     restarted.services.sessions
@@ -362,6 +438,7 @@ it('binds channel bot UI and automation output to the target and Discord replies
           channel: String(delivery.destination.channel_key),
           thread: String(delivery.destination.thread_key ?? ''),
         });
+
       return { state: 'sent' as const, messageKey: `reply${sent.length}` };
     },
   };
@@ -372,13 +449,17 @@ it('binds channel bot UI and automation output to the target and Discord replies
   const { channels, sessions, automations } = app.services;
   const connection = await channels.saveIntegration('discord', 'fixture-token', ['42'], '99');
   const session = sessions.list({ agentId: connection.agent_id! })[0]!;
+
   expect(app.services.agents.get(connection.agent_id)).not.toBeNull();
+
   const ui = await fetch(`${app.url}/api/ui/sessions/${session.id}/command`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ type: 'prompt', message: 'From UI' }),
   });
+
   expect(ui.status).toBe(204);
+
   const job = automations.create({
     agent_id: connection.agent_id!,
     job_name: 'Channel job',
@@ -386,7 +467,9 @@ it('binds channel bot UI and automation output to the target and Discord replies
     user_prompt: 'From automation',
     enabled: false,
   });
+
   await automations.run(job.id);
+
   for (const thread of ['201', '202']) {
     await channels.receiveEvent(connection.id, connection.epoch, {
       event_key: `thread${thread}`,
@@ -399,10 +482,12 @@ it('binds channel bot UI and automation output to the target and Discord replies
       text: `From thread ${thread}`,
     });
   }
+
   await expect
     .poll(
       async () => {
         await channels.flush();
+
         return sent.length;
       },
       { timeout: 5000 },
@@ -418,9 +503,13 @@ it('binds channel bot UI and automation output to the target and Discord replies
   );
   expect(sessions.list()).toHaveLength(1);
   expect(channels.listBindings().every((binding) => binding.session_id === session.id)).toBe(true);
+
   await channels.flush();
+
   expect(sent).toHaveLength(4);
+
   const resaved = await channels.saveIntegration('discord', '', ['42'], '99');
+
   expect(resaved.agent_id).toBe(connection.agent_id);
   expect(sessions.list()).toHaveLength(1);
 });

@@ -1,4 +1,7 @@
 import { channelTime, channelTimestamp } from './time.js';
+
+import { beginAttempt } from './delivery/state.js';
+
 import type {
   ChannelsRepository,
   Connection,
@@ -15,18 +18,38 @@ function conversationOutcome(result: ProviderResult, part: DeliveryPart): Provid
     (!Number.isFinite(result.retryAfterMs) || result.retryAfterMs < 0)
   )
     return { state: 'uncertain', error: 'invalid_retry_after' };
+
   return result;
 }
 
 interface ConversationDependencies {
   repository: ChannelsRepository;
+
+  /**
+   * Checks a conversation delivery's pinned route and credentials.
+   * @param delivery - Conversation request to authorize.
+   * @returns Current connection, or null if revoked.
+   */
   authorize(delivery: Delivery): Promise<Connection | null>;
+
+  /**
+   * Creates or reconciles the exact requested provider thread.
+   * @param connection - Authorized connection snapshot.
+   * @param delivery - Pinned conversation request.
+   * @param part - Claimed thread-creation part.
+   * @param signal - Request cancellation signal.
+   * @returns Verified thread receipt or safe failure outcome.
+   */
   ensure(
     connection: Connection,
     delivery: Delivery,
     part: DeliveryPart,
     signal: AbortSignal,
   ): Promise<ProviderResult>;
+  /**
+   * Supplies thread-attempt timestamps and cooldown comparisons.
+   * @returns Current time.
+   */
   now?: () => Date;
 }
 
@@ -39,25 +62,21 @@ async function runConversation(
   const { repository: repo } = dependencies;
   const now = dependencies.now ?? (() => new Date());
   const part = delivery.parts[0];
+
   if (!part) {
     repo.updateDelivery(delivery.id, { state: 'rejected', error: 'invalid_thread_request' });
+
     return;
   }
-  const stamp = now().toISOString();
-  const sending = {
-    ...part,
-    state: 'sending',
-    attempts: part.attempts + 1,
-    updated_at: stamp,
-    history: [
-      ...part.history,
-      { state: 'sending', error: null, inserted_at: stamp, updated_at: stamp },
-    ],
-  };
+
+  const sending = beginAttempt(part, now().toISOString());
+
   repo.updateDelivery(delivery.id, { parts: [sending] });
+
   let timer: ReturnType<typeof setTimeout> | undefined;
   const interrupted = new Promise<ProviderResult>((resolve) => {
     const finish = () => resolve({ state: 'uncertain', error: 'thread_request_interrupted' });
+
     abort.signal.addEventListener('abort', finish, { once: true });
     timer = setTimeout(() => {
       abort.abort();
@@ -65,6 +84,7 @@ async function runConversation(
     }, 16_000);
   });
   let result: ProviderResult;
+
   try {
     result = conversationOutcome(
       await Promise.race([
@@ -78,8 +98,11 @@ async function runConversation(
   } finally {
     clearTimeout(timer);
   }
+
   const current = repo.getDelivery(delivery.id);
+
   if (!current || current.parts[0]?.state !== 'sending') return;
+
   const finished = now().toISOString();
   const state = result.state === 'rateLimited' ? 'pending' : result.state;
   const history = sending.history.map((attempt, index) =>
@@ -92,6 +115,7 @@ async function runConversation(
         }
       : attempt,
   );
+
   repo.transaction(() => {
     repo.updateDelivery(delivery.id, {
       state,
@@ -107,12 +131,15 @@ async function runConversation(
         },
       ],
     });
+
     const latest = repo.getConnection(connection.id);
+
     if (latest && result.state === 'rateLimited') {
       const deadline = Math.max(
         channelTime(latest.next_attempt_at ?? '') || 0,
         now().getTime() + Math.max(result.retryAfterMs, 1),
       );
+
       repo.updateConnection(connection.id, {
         next_attempt_at: channelTimestamp(new Date(deadline)),
       });
@@ -120,34 +147,50 @@ async function runConversation(
   });
 }
 
+function recoverConversations(repo: ChannelsRepository, now: () => Date) {
+  for (const delivery of repo.listDeliveries()) {
+    if (
+      delivery.purpose !== 'conversation' ||
+      !delivery.parts.some((part) => ['sending', 'uncertain'].includes(part.state))
+    )
+      continue;
+
+    const stamp = now().toISOString();
+
+    repo.updateDelivery(delivery.id, {
+      state: 'pending',
+      parts: delivery.parts.map((part) => ({
+        ...part,
+        state: ['sending', 'uncertain'].includes(part.state) ? 'pending' : part.state,
+        history: part.history.map((attempt) =>
+          attempt.state === 'sending'
+            ? { ...attempt, state: 'uncertain', updated_at: stamp }
+            : attempt,
+        ),
+      })),
+    });
+  }
+}
+
+/**
+ * Creates a bounded owner for exact-thread creation and reconciliation.
+ * @param dependencies - Repository, route authorization, provider transport and clock.
+ * @returns Recovery, scan, revocation and shutdown API.
+ */
 export function createConversationWorker(dependencies: ConversationDependencies) {
   const { repository: repo } = dependencies;
   const now = dependencies.now ?? (() => new Date());
   const active = new Map<number, { abort: AbortController; work: Promise<void> }>();
   let closed = false;
+
+  /**
+   * Reopens the worker and makes interrupted thread requests eligible for reconciliation.
+   */
   function recover() {
     closed = false;
-    for (const delivery of repo.listDeliveries()) {
-      if (
-        delivery.purpose !== 'conversation' ||
-        !delivery.parts.some((part) => ['sending', 'uncertain'].includes(part.state))
-      )
-        continue;
-      const stamp = now().toISOString();
-      repo.updateDelivery(delivery.id, {
-        state: 'pending',
-        parts: delivery.parts.map((part) => ({
-          ...part,
-          state: ['sending', 'uncertain'].includes(part.state) ? 'pending' : part.state,
-          history: part.history.map((attempt) =>
-            attempt.state === 'sending'
-              ? { ...attempt, state: 'uncertain', updated_at: stamp }
-              : attempt,
-          ),
-        })),
-      });
-    }
+    recoverConversations(repo, now);
   }
+
   function available(delivery: Delivery) {
     return (
       !closed &&
@@ -156,35 +199,63 @@ export function createConversationWorker(dependencies: ConversationDependencies)
       delivery.parts[0]?.state !== 'sending'
     );
   }
+
   async function dispatch(delivery: Delivery) {
     if (delivery.purpose !== 'conversation' || !available(delivery)) return;
+
     const connection = await dependencies.authorize(delivery);
+
     if (!connection) {
       repo.updateDelivery(delivery.id, { state: 'cancelled', error: 'stale or revoked route' });
+
       return;
     }
     if (!available(delivery)) return;
     if (connection.next_attempt_at && channelTime(connection.next_attempt_at) > now().getTime())
       return;
+
     const abort = new AbortController();
     const work = runConversation(dependencies, delivery, connection, abort).finally(() => {
       active.delete(delivery.id);
     });
+
     active.set(delivery.id, { abort, work });
   }
+
+  /**
+   * Dispatches eligible thread requests and waits for current attempts.
+   * @returns Resolves after the current attempt pool finishes.
+   * @throws {Error} If authorization or persistence fails.
+   */
   async function tick() {
     if (closed) return;
+
     for (const delivery of repo.listDeliveries(['pending'])) await dispatch(delivery);
+
     await Promise.all([...active.values()].map((job) => job.work));
   }
+
+  /**
+   * Aborts active thread requests for a revoked connection.
+   * @param connectionId - Connection whose requests lost authority.
+   */
   function revoke(connectionId: number) {
     for (const [id, job] of active)
       if (repo.getDelivery(id)?.connection_id === connectionId) job.abort.abort();
   }
+
+  /**
+   * Fences dispatch, aborts requests and waits for recorded outcomes.
+   * @returns Resolves after current attempts settle.
+   * @throws {Error} If outcome persistence fails.
+   */
   async function stop() {
     closed = true;
+
     for (const job of active.values()) job.abort.abort();
+
     await Promise.all([...active.values()].map((job) => job.work));
   }
+
   return { recover, tick, revoke, stop };
 }

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+
 import { App } from '../src/ui/App.js';
 import { ApiError, api, type Connection } from '../src/ui/api.js';
 import { agent, mockWorkspace } from './uiFixtures.js';
@@ -24,11 +25,13 @@ beforeEach(() => {
   vi.spyOn(api, 'connections').mockResolvedValue({ connections: [] });
   vi.spyOn(api, 'connect').mockResolvedValue();
 });
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
 function mount(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -39,8 +42,11 @@ function mount(path: string) {
 
 it('retains an unavailable saved model and discards unsaved defaults across sections', async () => {
   mount('/settings');
+
   const model = await screen.findByRole('combobox', { name: 'Model' });
+
   expect((model as HTMLSelectElement).value).toBe('saved/model');
+
   fireEvent.change(await screen.findByRole('combobox', { name: 'Thinking level' }), {
     target: { value: 'high' },
   });
@@ -57,6 +63,7 @@ it('retains an unavailable saved model and discards unsaved defaults across sect
   fireEvent.click(screen.getByRole('link', { name: 'Secrets' }));
   await screen.findByText('service.apiKey');
   fireEvent.click(screen.getByRole('link', { name: 'Settings' }));
+
   expect(
     ((await screen.findByRole('combobox', { name: 'Model' })) as HTMLSelectElement).value,
   ).toBe('saved/model');
@@ -69,16 +76,22 @@ it('saves the labelled timezone and exposes server validation without losing the
     }),
   );
   mount('/settings');
+
   const timezone = await screen.findByRole('textbox', { name: 'Timezone' });
+
   expect((timezone as HTMLInputElement).value).toBe('Europe/Berlin');
+
   fireEvent.change(timezone, { target: { value: 'Invalid/Timezone' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
   await screen.findByText('must be a valid IANA timezone');
+
   expect(timezone.getAttribute('aria-invalid')).toBe('true');
   expect((timezone as HTMLInputElement).value).toBe('Invalid/Timezone');
+
   fireEvent.change(timezone, { target: { value: 'America/New_York' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
   await screen.findByText('Project defaults saved');
+
   expect(api.saveSettings).toHaveBeenLastCalledWith({
     model: 'saved/model',
     thinking_level: 'off',
@@ -88,14 +101,20 @@ it('saves the labelled timezone and exposes server validation without losing the
 
 it('lists secret metadata in UTC without an entry form and confirms deletion', async () => {
   mount('/settings?section=secrets');
+
   const deletion = await screen.findByRole('button', { name: 'Delete service.apiKey' });
+
   expect(screen.getByText(/16 Jun 2026, 12:00 UTC/)).toBeTruthy();
   expect(document.querySelector('#settings-secrets form')).toBeNull();
+
   fireEvent.click(deletion);
+
   expect(api.deleteSecret).not.toHaveBeenCalled();
+
   vi.mocked(api.secrets).mockResolvedValue({ configured: true, secrets: [] });
   fireEvent.click(screen.getByRole('button', { name: /^Delete$/ }));
   await screen.findByText('No secrets saved yet.');
+
   expect(api.putSecret).not.toHaveBeenCalled();
 });
 
@@ -110,6 +129,7 @@ it('keeps validation failures visible without navigating away from an agent form
   });
   fireEvent.click(screen.getByRole('button', { name: 'Save agent' }));
   await screen.findByText('name: has already been taken');
+
   expect(document.getElementById('agent-name')?.getAttribute('aria-invalid')).toBe('true');
   expect(screen.getByText('has already been taken')).toBeTruthy();
   expect((screen.getByLabelText('Instructions') as HTMLTextAreaElement).value).toBe(
@@ -132,6 +152,7 @@ it('opens the agent’s canonical conversation immediately after saving', async 
   fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Support Agent' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save agent' }));
   await screen.findByRole('textbox', { name: 'Message' });
+
   expect(api.createSession).toHaveBeenCalledExactlyOnceWith(agent.id);
   expect(api.snapshot).toHaveBeenCalledWith('chat', expect.any(AbortSignal));
   expect(screen.queryByRole('button', { name: 'New conversation' })).toBeNull();
@@ -145,6 +166,7 @@ it('retries conversation lookup without creating the saved agent again', async (
   await screen.findByText('Conversation unavailable');
   fireEvent.click(screen.getByRole('button', { name: 'Retry conversation' }));
   await screen.findByRole('textbox', { name: 'Message' });
+
   expect(api.saveAgent).toHaveBeenCalledTimes(1);
   expect(vi.mocked(api.createSession).mock.calls).toEqual([[agent.id], [agent.id]]);
 });
@@ -161,14 +183,18 @@ it.each(['telegram', 'discord'] as const)(
       allowed_destination_ids: [destination],
       credentials_configured: true,
     };
+
     vi.mocked(api.connections).mockResolvedValue({ connections: [connection] });
     vi.spyOn(api, 'saveConnection').mockResolvedValue({ connection });
     mount(`/settings/channels?integration=${provider}`);
+
     const input = await screen.findByLabelText(
       provider === 'discord' ? 'Target channel ID' : 'Target chat ID',
     );
+
     expect((input as HTMLInputElement).value).toBe(destination);
     expect((input as HTMLInputElement).required).toBe(true);
+
     fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
     await waitFor(() =>
       expect(api.saveConnection).toHaveBeenCalledExactlyOnceWith(
@@ -176,6 +202,7 @@ it.each(['telegram', 'discord'] as const)(
         3,
       ),
     );
+
     expect(api.saveAgent).not.toHaveBeenCalled();
     expect(api.connect).not.toHaveBeenCalled();
   },
@@ -184,12 +211,15 @@ it.each(['telegram', 'discord'] as const)(
 it('requires a target destination and rejects a blank destination without saving', async () => {
   vi.spyOn(api, 'saveConnection').mockRejectedValue(new Error('Should not be called'));
   mount('/settings/channels?integration=discord');
+
   const target = await screen.findByLabelText('Target channel ID');
+
   fireEvent.change(screen.getByLabelText(/Bot token/), { target: { value: 'private-token' } });
   fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '123' } });
   fireEvent.change(target, { target: { value: '   ' } });
   fireEvent.submit(document.getElementById('channel-connection-form')!);
   await screen.findByText('Enter a target channel ID.');
+
   expect(api.saveConnection).not.toHaveBeenCalled();
 });
 
@@ -201,6 +231,7 @@ it('deduplicates exact channel senders and never echoes credentials after a fail
     allowed_destination_ids: ['-1234'],
     state: 'disconnected',
   };
+
   vi.spyOn(api, 'saveConnection').mockResolvedValue({ connection });
   vi.mocked(api.connect).mockRejectedValue(new Error('Provider unavailable. Try again.'));
   mount('/settings/channels');
@@ -211,6 +242,7 @@ it('deduplicates exact channel senders and never echoes credentials after a fail
   fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '123, 456\n123' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
   await screen.findByText('Provider unavailable. Try again.');
+
   expect(api.saveConnection).toHaveBeenCalledWith(
     {
       provider: 'telegram',
@@ -221,7 +253,9 @@ it('deduplicates exact channel senders and never echoes credentials after a fail
     undefined,
   );
   expect((screen.getByLabelText(/Bot token/) as HTMLInputElement).value).toBe('');
+
   fireEvent.click(screen.getByRole('link', { name: 'Discord' }));
+
   expect(((await screen.findByLabelText(/Allow list/)) as HTMLTextAreaElement).value).toBe('');
 });
 
@@ -235,6 +269,7 @@ it('rejects wildcard and empty channel allow lists without sending tokens', asyn
   fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '*' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
   await screen.findByText('Enter at least one exact user ID. Wildcards are not allowed.');
+
   expect(api.saveConnection).not.toHaveBeenCalled();
   expect((screen.getByLabelText(/Bot token/) as HTMLInputElement).value).toBe('');
 });

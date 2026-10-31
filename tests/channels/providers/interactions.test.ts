@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+
 import { DiscordHttp } from '../../../src/channel/discord/http.js';
 import type { DiscordFetch } from '../../../src/channel/discord/http.js';
 import { DiscordInteractions } from '../../../src/channel/discord/interactions.js';
@@ -6,6 +7,7 @@ import { connection, savedEvent, sink } from './fixtures.js';
 
 const base = 1_700_000_000_000;
 const signal = new AbortController().signal;
+
 function payload(name = 'status', time = base + 1) {
   return {
     id: String(BigInt(time - 1_420_070_400_000) << 22n),
@@ -23,15 +25,19 @@ describe('Discord interaction deadlines and one-shot ACKs', () => {
     const order: Array<string> = [];
     const fetch = vi.fn<DiscordFetch>(async () => {
       order.push('ack');
+
       return new Response(null, { status: 204 });
     });
     const interactions = new DiscordInteractions(new DiscordHttp(fetch), () => now);
     const receiver = sink();
+
     receiver.receive = vi.fn(async (event) => {
       order.push('receive');
+
       return savedEvent(event);
     });
     now++;
+
     expect(await interactions.handle(connection(), payload(), receiver, signal)).toBe('answered');
     expect(order).toEqual(['ack', 'receive']);
     expect(receiver.receive).toHaveBeenCalledWith(
@@ -57,7 +63,9 @@ describe('Discord interaction deadlines and one-shot ACKs', () => {
     const fetch = vi.fn<DiscordFetch>().mockResolvedValue(new Response(null, { status: 503 }));
     const interactions = new DiscordInteractions(new DiscordHttp(fetch), () => now);
     const receiver = sink();
+
     now++;
+
     expect(await interactions.handle(connection(), payload(), receiver, signal)).toBe('uncertain');
     expect(await interactions.handle(connection(), payload(), receiver, signal)).toBe('duplicate');
     expect(await interactions.handle(connection(), payload('status', base), receiver, signal)).toBe(
@@ -71,7 +79,9 @@ describe('Discord interaction deadlines and one-shot ACKs', () => {
         signal,
       ),
     ).toBe('forbidden');
+
     now += 3001;
+
     expect(await interactions.handle(connection(), payload(), receiver, signal)).toBe('expired');
     expect(receiver.receive).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -84,11 +94,15 @@ describe('Discord interaction deadlines and one-shot ACKs', () => {
       .mockImplementation(async () => new Response(null, { status: 204 }));
     const interactions = new DiscordInteractions(new DiscordHttp(fetch), () => now);
     const receiver = sink();
+
     now++;
+
     expect(await interactions.handle(connection(), payload('unsupported'), receiver, signal)).toBe(
       'unsupported',
     );
+
     now++;
+
     expect(
       await interactions.handle(
         connection(),

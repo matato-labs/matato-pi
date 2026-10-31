@@ -1,4 +1,5 @@
 export type ChildEnvironment = Record<string, string | undefined>;
+
 const forbidden = new Set([
   'MIX_ENV',
   'SECRET_KEY_BASE',
@@ -16,6 +17,13 @@ const forbidden = new Set([
   'PORT',
   'ELECTRON_RUN_AS_NODE',
 ]);
+
+/**
+ * Remove application credentials and restore only explicitly supplied bridge variables.
+ * @param parent - Environment inherited by the application.
+ * @param bridge - Allowed bridge variables for this child.
+ * @returns A new environment without application-only credentials.
+ */
 export function safeChildEnvironment(
   parent: ChildEnvironment,
   bridge: ChildEnvironment = {},
@@ -37,8 +45,15 @@ export function safeChildEnvironment(
     if (bridge[key] !== undefined) env[key] = bridge[key];
   return env;
 }
+
 type Redaction = { start: number; end: number };
 
+/**
+ * Mask environment secrets and bearer tokens without exposing overlapping suffixes.
+ * @param text - Untrusted diagnostic text.
+ * @param environment - Environment containing known secret values.
+ * @returns Diagnostic text with detected credentials replaced by redaction markers.
+ */
 export function redactDiagnostics(text: string, environment: ChildEnvironment): string {
   const values = Object.entries(environment)
     .filter(([key, value]) => value && /TOKEN|SECRET|PASSWORD|API_KEY/i.test(key))

@@ -1,12 +1,21 @@
 import { chmod, copyFile, mkdir } from 'node:fs/promises';
 import { delimiter, join, resolve } from 'node:path';
 
+/**
+ * Installs a fake Pi executable and isolates desktop environment paths.
+ * @param directory - Temporary desktop home directory.
+ * @returns Environment variables for launching the desktop process.
+ */
 export async function desktopEnvironment(directory: string): Promise<Record<string, string>> {
   const bin = join(directory, 'bin');
+
   await mkdir(bin, { recursive: true });
+
   const executable = join(bin, 'pi');
+
   await copyFile(resolve('tests/fixtures/piRpc.mjs'), executable);
   await chmod(executable, 0o700);
+
   const env: Record<string, string> = {
     ...Object.fromEntries(
       Object.entries(process.env).filter(
@@ -28,6 +37,8 @@ export async function desktopEnvironment(directory: string): Promise<Record<stri
     PI_BOT_SECRETS_KEY: '',
     OTEL_ENDPOINT: '',
   };
+
   delete env.ELECTRON_RUN_AS_NODE;
+
   return env;
 }

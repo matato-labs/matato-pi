@@ -1,6 +1,8 @@
 import { app, BrowserWindow, Menu, shell, dialog } from 'electron';
+
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
 import { createApplication } from '../server/bootstrap.js';
 
 const application = createApplication({ port: Number(process.env.PORT ?? 3000) });
@@ -8,6 +10,7 @@ let backend: Awaited<ReturnType<typeof application.start>> | undefined;
 let quitting = false;
 let closing = false;
 let shutdownRequested = false;
+
 const directory = dirname(fileURLToPath(import.meta.url));
 
 function openExternal(value: string) {
@@ -21,6 +24,7 @@ function openExternal(value: string) {
 
 async function openWindow() {
   if (!backend || shutdownRequested) return;
+
   const window = new BrowserWindow({
     width: 1280,
     height: 860,
@@ -38,6 +42,7 @@ async function openWindow() {
       allowRunningInsecureContent: false,
     },
   });
+
   const origin = backend.url;
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
     callback(false),
@@ -46,11 +51,13 @@ async function openWindow() {
   window.webContents.on('will-attach-webview', (event) => event.preventDefault());
   window.webContents.on('will-navigate', (event, destination) => {
     if (new URL(destination).origin === origin) return;
+
     event.preventDefault();
     openExternal(destination);
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
     openExternal(url);
+
     return { action: 'deny' };
   });
   window.once('ready-to-show', () => window.show());
@@ -66,9 +73,11 @@ if (!app.requestSingleInstanceLock()) {
       void openWindow();
       return;
     }
+
     if (window.isMinimized()) window.restore();
     window.focus();
   });
+
   app.on('before-quit', (event) => {
     if (quitting) return;
     event.preventDefault();
@@ -89,12 +98,15 @@ if (!app.requestSingleInstanceLock()) {
       },
     );
   });
+
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void openWindow();
   });
+
   void app
     .whenReady()
     .then(async () => {

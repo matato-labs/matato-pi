@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createServer } from "node:http";
 import { once } from "node:events";
+
 import { Value } from "typebox/value";
+
 import {
   createTool,
   deleteTool,
@@ -12,12 +14,15 @@ import {
 } from "../extensions/automations.ts";
 
 type Call = { method: string; path: string; body: string };
+
 const calls: Array<Call> = [];
 let status = 200;
 let response = '{"automation":{"id":7}}';
 const server = createServer(async (req, res) => {
   const chunks: Array<Buffer> = [];
+
   for await (const chunk of req) chunks.push(Buffer.from(chunk));
+
   calls.push({ method: req.method!, path: req.url!, body: Buffer.concat(chunks).toString() });
   res.writeHead(status, {
     "Content-Type": "application/json",
@@ -32,10 +37,13 @@ const originalPort = process.env.PORT;
 const token = "test-bridge-secret";
 let bridgeUrl: string;
 let fetchAttempts = 0;
+
 before(async () => {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
+
   const address = server.address();
+
   assert(address && typeof address !== "string");
   bridgeUrl = `http://127.0.0.1:${address.port}`;
   process.env.PORT = String(address.port);
@@ -46,30 +54,37 @@ before(async () => {
     assert(input instanceof URL);
     assert.equal(input.hostname, "localhost");
     assert.equal(input.port, process.env.PORT || "4000");
+
     const headers = new Headers(init?.headers);
+
     assert.equal(headers.get("Authorization"), `Bearer ${token}`);
     assert.equal(headers.get("Accept"), "application/json");
     assert.equal(headers.get("Content-Type"), init?.body ? "application/json" : null);
     assert.equal(init?.redirect, "error");
+
     return originalFetch(new URL(`${input.pathname}${input.search}`, bridgeUrl), init);
   };
 });
 after(async () => {
   globalThis.fetch = originalFetch;
+
   if (originalId === undefined) delete process.env.PI_BOT_AGENT_ID;
   else process.env.PI_BOT_AGENT_ID = originalId;
   if (originalToken === undefined) delete process.env.PI_BOT_BRIDGE_TOKEN;
   else process.env.PI_BOT_BRIDGE_TOKEN = originalToken;
   if (originalPort === undefined) delete process.env.PORT;
   else process.env.PORT = originalPort;
+
   server.close();
   await once(server, "close");
 });
+
 const attributes = { job_name: "review", schedule: "0 9 * * *", user_prompt: "Review work" };
 
 test("sending instructions and explicit destination survive automation prompt storage", async () => {
   const user_prompt =
     'Summarize work, then call messageSend with destination {"connection_id":17,"channel_key":"42","thread_key":"99","guild_key":"7"} and the summary as text.';
+
   await createTool.execute("schedule", { ...attributes, user_prompt });
   assert.deepEqual(JSON.parse(calls.at(-1)!.body), {
     enabled: true,
@@ -97,7 +112,9 @@ test("unavailable or invalid current agent fails without sending a mutation", as
   for (const id of [undefined, "", " ", "0", "-2", "01", "1.5", "12oops", "9007199254740992"]) {
     if (id === undefined) delete process.env.PI_BOT_AGENT_ID;
     else process.env.PI_BOT_AGENT_ID = id;
+
     const count = fetchAttempts;
+
     await assert.rejects(createTool.execute("a", attributes), /valid PI_BOT_AGENT_ID is required/);
     assert.equal(fetchAttempts, count);
   }
@@ -122,7 +139,9 @@ test("read and delete use existing API paths; delete handles empty 204", async (
   await getTool.execute("b", { id: 7 });
   assert.deepEqual(calls.at(-1), { method: "GET", path: "/api/automations/7", body: "" });
   status = 204;
+
   const result = await deleteTool.execute("c", { id: 7 });
+
   assert.deepEqual(calls.at(-1), { method: "DELETE", path: "/api/automations/7", body: "" });
   assert.deepEqual(result.content, [{ type: "text", text: "Automation deleted." }]);
   status = 200;
@@ -132,33 +151,40 @@ test("HTTP validation and missing-job errors are visible, never retried", async 
   for (const code of [422, 404, 500]) {
     status = code;
     response = '{"errors":{"schedule":["is invalid"]}}';
+
     const count = calls.length;
+
     await assert.rejects(
       updateTool.execute("a", { id: 7, schedule: "bad" }),
       new RegExp(`HTTP ${code}.*schedule`),
     );
     assert.equal(calls.length, count + 1);
   }
+
   status = 200;
 });
 
 test("missing bridge credentials never send a request", async () => {
   const count = fetchAttempts;
+
   try {
     for (const value of [undefined, "", "   "]) {
       if (value === undefined) delete process.env.PI_BOT_BRIDGE_TOKEN;
       else process.env.PI_BOT_BRIDGE_TOKEN = value;
+
       await assert.rejects(listTool.execute("a", {}), /PI_BOT_BRIDGE_TOKEN is required/);
       await assert.rejects(createTool.execute("b", attributes), /PI_BOT_BRIDGE_TOKEN is required/);
     }
   } finally {
     process.env.PI_BOT_BRIDGE_TOKEN = token;
   }
+
   assert.equal(fetchAttempts, count);
 });
 
 test("the API defaults to localhost port 4000", async () => {
   const port = process.env.PORT;
+
   try {
     delete process.env.PORT;
     await listTool.execute("a", {});
@@ -175,7 +201,9 @@ test("response errors redact reflected credentials while preserving validation d
       message: "Automation API HTTP 401: Unauthorized Bearer [REDACTED]; repeated [REDACTED]",
     });
     status = 200;
+
     const result = await listTool.execute("b", {});
+
     assert.equal(result.content[0].text.includes(token), false);
   } finally {
     status = 200;
@@ -185,6 +213,7 @@ test("response errors redact reflected credentials while preserving validation d
 
 test("transport and response-read failures do not expose credentials", async () => {
   const fetch = globalThis.fetch;
+
   try {
     globalThis.fetch = async () => {
       throw new Error(`${bridgeUrl} ${token}`);
@@ -214,7 +243,9 @@ test("redirects are rejected without retrying or disclosing the token", async ()
   try {
     status = 302;
     response = token;
+
     const count = calls.length;
+
     await assert.rejects(listTool.execute("a", {}), {
       message:
         "Automation API GET failed (connection, timeout or cancellation). Mutations are not retried; check the job before retrying.",
@@ -236,13 +267,17 @@ test("TypeBox schemas accept only job fields and positive IDs, without targeting
     Value.Check(createTool.parameters, { ...attributes, enabled: false, can_overlap: true }),
     true,
   );
+
   for (const field of ["job_name", "schedule", "user_prompt"]) {
     const missing = { ...attributes };
+
     Reflect.deleteProperty(missing, field);
     assert.equal(Value.Check(createTool.parameters, missing), false);
   }
+
   assert.equal(Value.Check(updateTool.parameters, { id: 0 }), false);
   assert.equal(Value.Check(updateTool.parameters, { id: 7 }), true);
+
   for (const removed of [
     { target: "current" },
     { target: "standalone" },

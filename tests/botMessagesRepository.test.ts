@@ -1,7 +1,9 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import { expect, it } from 'vitest';
+
 import { openDatabase } from '../src/storage/database.js';
 import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.js';
 import { createBotMessages } from '../src/domain/botMessages/index.js';
@@ -32,6 +34,7 @@ it('uses snake_case columns and transactionally rolls back partially admitted tr
       'SELECT parent_id,source_session_id,recipient_id,started,delivery_status FROM bot_messages WHERE id=?',
     )
     .get(message.id);
+
   expect(raw).toEqual({
     parent_id: root.id,
     source_session_id: 'source',
@@ -57,6 +60,7 @@ it('uses snake_case columns and transactionally rolls back partially admitted tr
     c.repo.transaction(() => {
       c.row({ parentId: root.id });
       c.repo.update(message.id, { status: 'failed', result: 'rollback' });
+
       throw new Error('Rejected batch');
     }),
   ).toThrow('Rejected batch');
@@ -86,19 +90,26 @@ it('reopens a file-backed ledger and resumes pending delivery without replaying 
   });
   const first = openDatabase(path);
   const repository = createBotMessagesRepository(first);
+
   c.repo.list().forEach((row) => repository.insert(row));
   first.close();
+
   const reopened = openDatabase(path);
   const recovered = createBotMessagesRepository(reopened);
   const sessions = new SessionFixture(c.dependencies.now);
   const service = createBotMessages({ ...c.dependencies, repository: recovered, sessions });
+
   try {
     expect(recovered.get(pending.id)).toEqual(pending);
+
     await service.start();
+
     expect(recovered.get(pending.id)!.deliveryStatus).toBe('consumed');
     expect(recovered.get(uncertain.id)!.deliveryStatus).toBe('uncertain');
     expect(sessions.submitted.map((call) => call.key)).toEqual([`bot-result:${pending.id}`]);
+
     await service.tick();
+
     expect(sessions.submitted).toHaveLength(1);
   } finally {
     await service.stop();

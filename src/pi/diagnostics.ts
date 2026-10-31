@@ -9,8 +9,17 @@ export class PiDiagnostics {
   private tail = '';
   private bearerPending = false;
 
+  /**
+   * Create a bounded diagnostic tail that masks credentials from the child environment.
+   * @param environment - Child variables whose secret values must be redacted.
+   */
   constructor(private readonly environment: ChildEnvironment) {}
 
+  /**
+   * Buffer stderr bytes and retain only complete, redacted lines.
+   * @param chunk - Next stderr bytes, including partial lines.
+   * @returns Nothing.
+   */
   push(chunk: Buffer): void {
     let offset = 0;
     while (offset < chunk.length) {
@@ -22,6 +31,10 @@ export class PiDiagnostics {
     }
   }
 
+  /**
+   * Flush the final partial line and read the retained diagnostic tail.
+   * @returns Trimmed, redacted diagnostics within the byte budget.
+   */
   finish(): string {
     if (this.pending.length || this.overflow) this.flush();
     return this.tail.trim();

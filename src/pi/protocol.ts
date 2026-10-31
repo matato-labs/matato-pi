@@ -1,4 +1,5 @@
 import type { JsonObject, JsonValue, PiEvent, RpcResponse } from '../domain/sessions/index.js';
+
 const simpleEvents = new Set([
   'agent_start',
   'agent_end',
@@ -14,20 +15,24 @@ const simpleEvents = new Set([
   'summarization_retry_finished',
   'session_info_changed',
 ]);
+
 function object(value: JsonValue | undefined): JsonObject {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('Pi emitted an invalid protocol object');
   return value;
 }
+
 function text(value: JsonValue | undefined): void {
   if (typeof value !== 'string') throw new Error('Pi emitted an invalid protocol object');
 }
+
 function response(value: JsonObject): RpcResponse {
   if (typeof value.success !== 'boolean') throw new Error('Pi emitted an invalid response');
   if (value.id !== undefined) text(value.id);
   if (value.data !== undefined && value.data !== null) object(value.data);
   return value as RpcResponse;
 }
+
 function queue(value: JsonObject): void {
   for (const field of ['steering', 'followUp']) {
     const list = value[field];
@@ -36,8 +41,11 @@ function queue(value: JsonObject): void {
       throw new Error('Pi emitted an invalid queue');
   }
 }
+
 const message = (value: JsonObject) => text(object(value.message).role);
+
 const tool = (value: JsonObject) => text(value.toolCallId);
+
 const validators: Record<string, (value: JsonObject) => void> = {
   message_start: message,
   message_end: message,
@@ -56,6 +64,7 @@ const validators: Record<string, (value: JsonObject) => void> = {
   },
   queue_update: queue,
 };
+
 function decode(line: string): JsonObject {
   let value: JsonValue;
   try {
@@ -68,7 +77,12 @@ function decode(line: string): JsonObject {
   text(value.type);
   return value;
 }
-/** Validate the untrusted wire envelope once; domain ports carry typed records. */
+/**
+ * Validate an untrusted wire envelope before it enters typed domain ports.
+ * @param line - One JSON protocol record without its line delimiter.
+ * @returns A validated event or response, or null for an unsupported event type.
+ * @throws If JSON, the envelope, or a supported event payload is invalid.
+ */
 export function parseRecord(line: string): PiEvent | RpcResponse | null {
   const value = decode(line);
   const type = value.type as string;

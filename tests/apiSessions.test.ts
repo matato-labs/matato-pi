@@ -1,13 +1,17 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+
 import { expect, test, vi } from 'vitest';
+
 import type { Session } from '../src/domain/sessions/index.js';
 import { apiFixture } from './apiFixture.js';
 
 test('legacy creation and external registration cannot create botless sessions', async () => {
   const { app, services, root } = await apiFixture();
   const file = join(root, 'history', 'registered.jsonl');
+
   writeFileSync(file, '{}');
+
   for (const payload of [
     {},
     { path: '/tmp' },
@@ -15,6 +19,7 @@ test('legacy creation and external registration cannot create botless sessions',
     { session_file: file, name: 'Terminal' },
   ]) {
     const response = await app.inject({ method: 'POST', url: '/api/sessions', payload });
+
     expect(response.statusCode).toBe(422);
     expect(response.json()).toEqual({
       error: 'Sessions belong to bots. Create a bot to start a conversation.',
@@ -25,6 +30,7 @@ test('legacy creation and external registration cannot create botless sessions',
       (await app.inject({ method: 'POST', url: '/api/ui/sessions', payload })).statusCode,
     ).toBe(422);
   }
+
   expect(services.sessions.list()).toEqual([]);
 });
 
@@ -37,17 +43,21 @@ test('bot creation provisions one conversation and repeated opens reuse it witho
   });
   const agentId = created.json<{ agent: { id: number } }>().agent.id;
   const canonical = services.sessions.list()[0]!;
+
   expect(canonical.agent_id).toBe(agentId);
+
   const open = vi.spyOn(services.sessions, 'open');
   const responses = await Promise.all(
     Array.from({ length: 5 }, () =>
       app.inject({ method: 'POST', url: '/api/ui/sessions', payload: { agent_id: agentId } }),
     ),
   );
+
   for (const response of responses) {
     expect(response.statusCode).toBe(200);
     expect(response.json<{ session: Session }>().session.id).toBe(canonical.id);
   }
+
   expect(open).not.toHaveBeenCalled();
   expect(services.sessions.list()).toHaveLength(1);
 });
@@ -58,6 +68,7 @@ test('UI sessions read snapshots, rename, queue messages, and preserve the perma
   const session = await services.sessions.createForAgent(agent.id, { start: false });
   const open = vi.spyOn(services.sessions, 'open');
   const snapshot = await app.inject(`/api/ui/sessions/${session.id}/snapshot`);
+
   expect(snapshot.statusCode).toBe(200);
   expect(snapshot.json()).toMatchObject({
     sequence: 0,
@@ -65,17 +76,23 @@ test('UI sessions read snapshots, rename, queue messages, and preserve the perma
     view: { messages: [] },
   });
   expect(open).not.toHaveBeenCalled();
+
   const renamed = await app.inject({
     method: 'PATCH',
     url: `/api/ui/sessions/${session.id}`,
     payload: { name: 'Research' },
   });
+
   expect(renamed.json<{ session: Session }>().session.name).toBe('Research');
+
   const page = await app.inject(
     `/api/ui/sessions?agent_id=${agent.id}&search=Research&archived=false&page=1`,
   );
+
   expect(page.json()).toMatchObject({ total: 1, page: 1, page_size: 50 });
+
   const raw = vi.spyOn(services.sessions, 'command');
+
   for (const [type, message] of [
     ['prompt', 'Hello'],
     ['follow_up', 'More'],
@@ -86,8 +103,10 @@ test('UI sessions read snapshots, rename, queue messages, and preserve the perma
       url: `/api/ui/sessions/${session.id}/command`,
       payload: { type, message },
     });
+
     expect(response.statusCode).toBe(204);
   }
+
   expect(
     repository
       .turns(session.id)
@@ -114,20 +133,26 @@ test.each([false, true])(
     const { app, services, repository } = await apiFixture();
     const agent = services.agents.create({ name: 'Archived history' });
     const session = services.sessions.list({ agentId: agent.id })[0]!;
+
     if (live) await services.sessions.open(session.id);
+
     services.agents.archive(agent.id);
+
     const response = await app.inject({
       method: 'POST',
       url: '/api/ui/sessions',
       payload: { agent_id: agent.id },
     });
+
     expect(response.statusCode).toBe(200);
     expect(response.json<{ session: Session }>().session.id).toBe(session.id);
+
     const rejected = await app.inject({
       method: 'POST',
       url: `/api/ui/sessions/${session.id}/command`,
       payload: { type: 'prompt', message: 'Must not run' },
     });
+
     expect(rejected.statusCode).toBe(422);
     expect(repository.turns(session.id)).toEqual([]);
   },
@@ -142,6 +167,7 @@ test('UI command validation retains safe envelopes', async () => {
     url: `/api/ui/sessions/${session.id}/command`,
     payload: { type: 'prompt', message: 42 },
   });
+
   expect(malformed.statusCode).toBe(422);
   expect(
     (

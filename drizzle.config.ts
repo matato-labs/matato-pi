@@ -1,4 +1,5 @@
 import { defineConfig } from 'drizzle-kit';
+
 import { applicationPaths } from './src/server/paths.js';
 
 export default defineConfig({

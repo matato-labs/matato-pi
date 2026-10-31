@@ -1,11 +1,16 @@
 export const text = { type: 'string' } as const;
+
 export const nullableText = { type: ['string', 'null'] } as const;
+
 export const integer = { type: 'integer' } as const;
+
 export const boolean = { type: 'boolean' } as const;
+
 export const thinking = {
   type: 'string',
   enum: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
 };
+
 export type Schema = {
   type?: string | ReadonlyArray<string>;
   properties?: Record<string, Schema>;
@@ -23,6 +28,14 @@ export type Schema = {
   anyOf?: Array<Schema>;
   pattern?: string;
 };
+
+/**
+ * Build an object schema with explicit property and required-field rules.
+ * @param properties - Schemas for recognized properties.
+ * @param required - Required property names; defaults to none.
+ * @param additionalProperties - Whether unlisted properties are allowed; defaults to false.
+ * @returns An object schema for Fastify's API validator.
+ */
 export function object(
   properties: Record<string, Schema>,
   required: Array<string> = [],
@@ -30,7 +43,9 @@ export function object(
 ) {
   return { type: 'object', properties, required, additionalProperties };
 }
+
 export const idParams = object({ id: { type: 'string', minLength: 1 } }, ['id']);
+
 export const agentBody = object({
   name: nullableText,
   instructions: nullableText,
@@ -38,12 +53,15 @@ export const agentBody = object({
   model: nullableText,
   thinking_level: nullableText,
 });
+
 const castInteger = {
   anyOf: [{ type: ['integer', 'null'] }, { type: 'string', pattern: '^[+-]?[0-9]+$|^$' }],
 };
+
 const castBoolean = {
   anyOf: [{ type: ['boolean', 'null'] }, { type: 'string', enum: ['true', 'false', '1', '0'] }],
 };
+
 export const automationBody = object(
   {
     agent_id: castInteger,
@@ -57,6 +75,7 @@ export const automationBody = object(
   [],
   true,
 );
+
 export const commandBody = {
   oneOf: [
     object({ type: { enum: ['prompt', 'steer', 'follow_up'] }, message: text }, [
@@ -72,6 +91,7 @@ export const commandBody = {
     object({ type: { const: 'set_thinking_level' }, level: thinking }, ['type', 'level']),
   ],
 };
+
 export const responseBody = {
   oneOf: ['value', 'confirmed', 'cancelled'].map((field) =>
     object(
@@ -84,6 +104,7 @@ export const responseBody = {
     ),
   ),
 };
+
 export const connectionBody = object(
   {
     provider: { enum: ['discord', 'telegram'] },
@@ -93,6 +114,7 @@ export const connectionBody = object(
   },
   ['provider', 'allowed_sender_ids', 'target_channel_id'],
 );
+
 export const destinationBody = object(
   {
     connection_id: { type: 'integer', minimum: 1 },
@@ -102,6 +124,7 @@ export const destinationBody = object(
   },
   ['connection_id', 'channel_key'],
 );
+
 export const sendBody = object(
   {
     destination: destinationBody,
@@ -110,6 +133,7 @@ export const sendBody = object(
   },
   ['destination', 'text', 'request_key'],
 );
+
 const actionFields: Record<string, Array<string>> = {
   send: ['text'],
   list_guilds: [],
@@ -129,6 +153,7 @@ const actionFields: Record<string, Array<string>> = {
   add_role: ['member_id', 'role_id'],
   remove_role: ['member_id', 'role_id'],
 };
+
 export const actionBody = {
   oneOf: Object.entries(actionFields).map(([action, fields]) =>
     object(
@@ -148,6 +173,7 @@ export const actionBody = {
     ),
   ),
 };
+
 export const botBody = object(
   {
     bot_ids: { type: 'array', items: text },

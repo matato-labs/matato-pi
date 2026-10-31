@@ -1,8 +1,17 @@
 import type { FastifyInstance } from 'fastify';
 
+/**
+ * Track admitted handlers so server shutdown waits for their actual completion.
+ * @param app - Server whose routes and close lifecycle must be tracked.
+ * @returns An idempotent fence that rejects new work with HTTP 503 and returns nothing.
+ */
 export function trackHttpHandlers(app: FastifyInstance) {
   let closing = false;
   const active = new Set<Promise<void>>();
+  /**
+   * Stop admitting requests while existing handlers finish.
+   * @returns Nothing.
+   */
   const fence = () => {
     closing = true;
   };

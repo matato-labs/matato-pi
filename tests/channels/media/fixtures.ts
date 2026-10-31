@@ -1,7 +1,9 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import { afterEach } from 'vitest';
+
 import { createMediaStore } from '../../../src/channel/ingress/mediaStore.ts';
 import { createMediaWorker } from '../../../src/channel/ingress/mediaWorker.ts';
 import type {
@@ -15,23 +17,41 @@ import type {
 } from '../../../src/channel/ingress/mediaTypes.ts';
 
 const roots: Array<string> = [];
+
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
+
+/**
+ * Creates a media directory that is removed after the test.
+ * @returns The temporary directory path.
+ */
 export function temporaryRoot(): string {
   const root = mkdtempSync(join(tmpdir(), 'channelsMedia'));
+
   roots.push(root);
+
   return root;
 }
 
+/**
+ * Creates a promise that the test resolves explicitly.
+ * @returns The promise and its resolver.
+ */
 export function deferred<T>() {
   let resolve: (value: T) => void = () => {};
   const promise = new Promise<T>((done) => {
     resolve = done;
   });
+
   return { promise, resolve };
 }
 
+/**
+ * Builds a Discord attachment descriptor.
+ * @param changes - Fields that replace the defaults.
+ * @returns The attachment descriptor.
+ */
 export function attachment(changes: Partial<MediaAttachment> = {}): MediaAttachment {
   return {
     provider: 'discord',
@@ -43,6 +63,11 @@ export function attachment(changes: Partial<MediaAttachment> = {}): MediaAttachm
   };
 }
 
+/**
+ * Builds a pending media event with one attachment.
+ * @param changes - Fields that replace the defaults.
+ * @returns The media event.
+ */
 export function mediaEvent(changes: Partial<MediaEvent> = {}): MediaEvent {
   return {
     id: 1,
@@ -64,24 +89,57 @@ export function mediaEvent(changes: Partial<MediaEvent> = {}): MediaEvent {
   };
 }
 
+/** Stores cloned media events for isolated worker tests. */
 export class MemoryMediaRepository implements MediaRepository {
   events = new Map<number, MediaEvent>();
+
+  /**
+   * Reads an isolated copy of an event.
+   * @param id - Event identifier.
+   * @returns The cloned event, or null when absent.
+   */
   getEvent(id: number): MediaEvent | null {
     return structuredClone(this.events.get(id) ?? null);
   }
+
+  /**
+   * Reads isolated copies of all stored events.
+   * @returns The cloned events.
+   */
   listMediaEvents(): Array<MediaEvent> {
     return [...this.events.values()].map((event) => structuredClone(event));
   }
+
+  /**
+   * Applies cloned changes to an existing event.
+   * @param id - Event identifier.
+   * @param changes - Fields to update.
+   * @returns Nothing.
+   */
   updateEvent(id: number, changes: MediaEventChanges): void {
     const event = this.events.get(id);
+
     if (!event) throw new Error('missing event');
+
     this.events.set(id, { ...event, ...structuredClone(changes) });
   }
+
+  /**
+   * Runs an operation without persistence or rollback simulation.
+   * @param operation - Work to run synchronously.
+   * @returns The operation result.
+   */
   transaction<T>(operation: () => T): T {
     return operation();
   }
 }
 
+/**
+ * Builds a single-chunk media response.
+ * @param data - Download body.
+ * @param status - HTTP status code.
+ * @returns The streaming response.
+ */
 export function response(data: Uint8Array | string, status = 200): MediaResponse {
   return {
     status,
@@ -92,19 +150,27 @@ export function response(data: Uint8Array | string, status = 200): MediaResponse
   };
 }
 
+/**
+ * Creates a media worker with temporary storage and controlled authority.
+ * @param download - Transport implementation for attachment downloads.
+ * @returns The worker, dependencies, and event controls.
+ */
 export function fixture(
   download: MediaTransport['download'] = async () => response('private file'),
 ) {
   const root = temporaryRoot();
   const files = createMediaStore(root);
   const repository = new MemoryMediaRepository();
+
   repository.events.set(1, mediaEvent());
+
   let authorized = true;
   let connection: MediaConnection = { id: 1, provider: 'discord', epoch: 1 };
   const transport: MediaTransport = {
     download,
     getTelegramFile: async (id, fileId) => {
       void id;
+
       return { file_id: fileId, file_path: 'docs/server.pdf', file_size: 10 };
     },
   };
@@ -115,6 +181,7 @@ export function fixture(
     authority: { authorize: () => (authorized ? connection : null) },
   };
   const worker = createMediaWorker(dependencies);
+
   return {
     root,
     files,
@@ -131,6 +198,7 @@ export function fixture(
     },
     attach(items: Array<MediaAttachment>) {
       const event = repository.getEvent(1)!;
+
       repository.events.set(1, {
         ...event,
         payload: { ...event.payload, metadata: { attachments: items } },

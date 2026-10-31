@@ -8,39 +8,110 @@ import type {
 } from '../types.js';
 
 export const channelCommands = ['/help', '/status', '/stop', '/new', '/reset'] as const;
+
 export const channelHelp =
   'Send text or an attachment. Images go to Pi; other supported files are provided as local paths. ' +
   '/status shows this route; /stop stops this bot’s work. /new and /reset preserve its shared history. ' +
   'Native actions need explicit operator configuration.';
+
 export type ChannelCommand = (typeof channelCommands)[number];
+
 export type AdmissionReactionPhase = 'start' | 'success' | 'failure';
+
 export interface AdmissionDependencies {
   repository: ChannelsRepository;
   sessions: ChannelSessions;
-  // Check current credentials/epochs, not the allowlists already decided at ingress.
+
+  /**
+   * Rechecks credentials and route generations already admitted by ingress.
+   * @param event - Persisted event with pinned authority.
+   * @returns Whether current authority permits admission.
+   */
   authorize(event: ChannelEvent): Promise<boolean>;
+
+  /**
+   * Persists an idempotent command response or completed turn reply.
+   * @param source - Stable source key, purpose and expected binding generation.
+   * @param bindingId - Destination binding ID.
+   * @param text - Plain response text.
+   * @returns Existing or newly queued delivery.
+   * @throws {ChannelError} If the binding is stale or the payload is invalid.
+   */
   enqueue(
     source: { key: string; purpose: string; expected_binding_epoch?: number },
     bindingId: number,
     text: string,
   ): Promise<Delivery>;
+
+  /**
+   * Replaces an active binding without deleting its history.
+   * @param id - Binding to retire.
+   * @param epoch - Required current generation.
+   * @returns New active binding.
+   * @throws {ChannelError} If missing or stale.
+   */
   resetBinding(id: number, epoch: number): Binding;
-  // Persist idempotently by event ID + phase, including across worker restarts.
+
+  /**
+   * Persists lifecycle reactions idempotently by event ID and phase.
+   * @param event - Source message.
+   * @param phase - Turn lifecycle phase.
+   * @returns Resolves after reaction reservation.
+   */
   reaction(event: ChannelEvent, phase: AdmissionReactionPhase): Promise<void>;
-  // Own preparation state/artifacts; resolve after reservation or completion. Never revive cancelled events.
-  media?: { prepare(id: number): Promise<void>; cleanup?(id: number): void | Promise<void> };
+
+  media?: {
+    /**
+     * Reserves attachment preparation without reviving cancelled events.
+     * @param id - Event ID.
+     * @returns Resolves after reservation or preparation completion.
+     */
+    prepare(id: number): Promise<void>;
+
+    /**
+     * Reclaims incomplete attachment candidates for an event.
+     * @param id - Event ID.
+     * @returns Optional promise for cleanup completion.
+     */
+    cleanup?(id: number): void | Promise<void>;
+  };
+
+  /**
+   * Supplies the optional admission clock.
+   * @returns Current time.
+   */
   now?: () => Date;
 }
 
+/**
+ * Checks direct or metadata attachment lists without downloading media.
+ * @param event - Normalized persisted event.
+ * @returns Whether at least one attachment is present.
+ */
 export function hasChannelAttachments(event: ChannelEvent): boolean {
   const metadata = event.payload.metadata as { attachments?: Array<JsonObject> } | undefined;
+
   return (event.payload.attachments ?? metadata?.attachments ?? []).length > 0;
 }
+
+/**
+ * Recognizes an exact supported command in the first text token.
+ * @param text - Incoming message text.
+ * @returns Supported command, or null for ordinary text.
+ */
 export function channelCommand(text: string): ChannelCommand | null {
   const first = text.trim().split(/\s+/, 1)[0];
+
   return channelCommands.find((command) => command === first) ?? null;
 }
+
+/**
+ * Checks whether a command may interrupt earlier conversation admission.
+ * @param text - Incoming message text.
+ * @returns Whether the first token is /stop, /new or /reset.
+ */
 export function isControlCommand(text: string): boolean {
   const command = channelCommand(text);
+
   return command === '/stop' || command === '/new' || command === '/reset';
 }

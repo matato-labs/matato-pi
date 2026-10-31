@@ -1,9 +1,12 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import staticFiles from '@fastify/static';
+
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { applicationPaths } from './paths.js';
+
 import lockfile from 'proper-lockfile';
+
+import { applicationPaths } from './paths.js';
 import { createBridge, protectLocalServer } from './security.js';
 import { createOperations } from './operations.js';
 import { createRuntime, type RuntimeOptions } from './runtime.js';
@@ -69,16 +72,33 @@ function diagnostics(
   };
 }
 
+/**
+ * Create a cancellable application owner without acquiring resources yet.
+ * @param options - Listener, storage, worker, encryption, and telemetry settings.
+ * @returns Startup and retryable shutdown operations sharing one resource owner.
+ */
 export function createApplication(options: ApplicationOptions = {}) {
   const cancellation = new AbortController();
   let ownerClose: (() => Promise<void>) | undefined;
   let starting: ReturnType<typeof bootApplication> | undefined;
+
   return {
+    /**
+     * Acquire the data lock and start the local server once.
+     * @returns The shared startup promise with URL, services, server, and close operation.
+     * @throws Rejects on cancellation, lock conflict, setup failure, or worker startup failure.
+     */
     start() {
       return (starting ??= bootApplication(options, cancellation, (close) => {
         ownerClose = close;
       }));
     },
+
+    /**
+     * Cancel startup and close owned resources after ingress is fenced.
+     * @returns Completion of shutdown, or nothing when startup never acquired ownership.
+     * @throws Rejects when cleanup fails; ownership is retained for a retry.
+     */
     async close() {
       cancellation.abort();
       // Acquisition may still be pending; cancellation prevents it from starting any services.
@@ -88,6 +108,12 @@ export function createApplication(options: ApplicationOptions = {}) {
   };
 }
 
+/**
+ * Create an application owner and begin startup immediately.
+ * @param options - Listener, directories, workers, encryption, and telemetry settings.
+ * @returns The running backend and its close operation.
+ * @throws Rejects on cancellation, lock conflict, setup failure, or worker startup failure.
+ */
 export function startApplication(options: ApplicationOptions = {}) {
   return createApplication(options).start();
 }
@@ -107,6 +133,7 @@ async function bootApplication(
   let runtime: ReturnType<typeof createRuntime> | undefined;
   let closing: Promise<void> | undefined;
   let keepAlive: ReturnType<typeof setInterval> | undefined;
+
   async function shutdown() {
     cancellation.abort();
     // Keep ownership alive until cleanup succeeds.
@@ -118,12 +145,19 @@ async function bootApplication(
     await release();
     clearInterval(keepAlive);
   }
+  /**
+   * Fence ingress and release owned resources only after worker termination is confirmed.
+   * @returns Shared cleanup completion; failed cleanup can be retried.
+   * @throws Rejects on unconfirmed worker termination or resource cleanup failure.
+   */
   const close = () =>
     (closing ??= shutdown().catch((error) => {
       closing = undefined;
       throw error;
     }));
+
   own(close);
+
   try {
     cancellation.signal.throwIfAborted();
     const logging = createOperations(paths.data, options.telemetryEndpoint);
@@ -146,6 +180,7 @@ async function bootApplication(
       encryptionKey: options.encryptionKey,
     });
     const services = runtime;
+
     protectLocalServer(app);
     app.addHook('onResponse', async (request, reply) => {
       logging.request(
@@ -154,6 +189,7 @@ async function bootApplication(
         reply.elapsedTime,
       );
     });
+
     await registerApi(app, {
       ...services,
       diagnostics: {
@@ -169,6 +205,7 @@ async function bootApplication(
     if (options.startWorkers !== false) await runtime.start(cancellation.signal);
     cancellation.signal.throwIfAborted();
     logging.log('info', `Pi Bot started at ${url}`);
+
     return { url, close, services, server: app };
   } catch (error) {
     await close();

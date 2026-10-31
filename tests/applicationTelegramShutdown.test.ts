@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+
 import { createTelegramProvider, type TelegramFetch } from '../src/channel/telegram/index.js';
 import { startApplication } from '../src/server/bootstrap.js';
 import { channelApplication, assertNextOwner } from './applicationChannelShutdownFixture.js';
@@ -14,10 +15,13 @@ it('real Telegram poller held in ACK is retained through HTTP disconnect and app
     if (url.endsWith('/answerCallbackQuery')) {
       entered.resolve();
       await ack.promise;
+
       return Response.json({ ok: true, result: true });
     }
     if (!url.endsWith('/getUpdates')) throw new Error('Unexpected fixture request');
+
     options.signal!.addEventListener('abort', () => cancelled.resolve(), { once: true });
+
     return Response.json({
       ok: true,
       result: [
@@ -36,15 +40,18 @@ it('real Telegram poller held in ACK is retained through HTTP disconnect and app
   const provider = createTelegramProvider({ fetch: transport });
   const cursorUpdates: Array<string> = [];
   const start = provider.start.bind(provider);
+
   vi.spyOn(provider, 'start').mockImplementation((connection, token, sink) =>
     start(connection, token, {
       ...sink,
       updateCursor: (cursor) => {
         cursorUpdates.push(cursor);
+
         return sink.updateCursor(cursor);
       },
     }),
   );
+
   const { app, options } = await channelApplication(provider, () => ack.resolve());
   const connection = await app.services.channels.saveIntegration(
     'telegram',
@@ -52,20 +59,28 @@ it('real Telegram poller held in ACK is retained through HTTP disconnect and app
     ['7'],
     '-9',
   );
+
   await entered.promise;
+
   const admittedCursor = app.services.channels.status(connection.id)?.cursor;
+
   expect(admittedCursor).toBe('101');
+
   const request = expect(
     fetch(`${app.url}/api/ui/connections/${connection.id}/disconnect`, { method: 'POST' }),
   ).rejects.toThrow();
+
   await expect.poll(() => app.services.channels.status(connection.id)?.state).toBe('disconnected');
+
   let closed = false;
   const closing = app.close().then(() => {
     closed = true;
   });
+
   try {
     await cancelled.promise;
     await request;
+
     expect(closed).toBe(false);
     expect(app.services.database.sqlite.open).toBe(true);
     await expect(startApplication(options)).rejects.toThrow('Lock file is already being held');
@@ -73,12 +88,14 @@ it('real Telegram poller held in ACK is retained through HTTP disconnect and app
     ack.resolve();
     await closing;
   }
+
   const next = await assertNextOwner(options);
   const receipt = next.services.database.sqlite
     .prepare<[], { interaction_ack_state: string }>(
       'SELECT interaction_ack_state FROM channel_events',
     )
     .get();
+
   expect(receipt?.interaction_ack_state).toBe('answered');
   expect(cursorUpdates).toEqual([]);
   expect(transport.mock.calls.filter(([url]) => url.endsWith('/getUpdates'))).toHaveLength(1);

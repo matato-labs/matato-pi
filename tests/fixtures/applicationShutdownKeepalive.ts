@@ -1,9 +1,12 @@
 import { join } from 'node:path';
+
 import { startApplication } from '../../src/server/bootstrap.js';
 import { controlledShutdownPi } from '../applicationShutdownFixture.js';
 
 const directory = process.argv[2];
+
 if (!directory) throw new Error('Fixture data directory required');
+
 const { pi, control } = controlledShutdownPi();
 const backend = await startApplication({
   dataDirectory: directory,
@@ -14,6 +17,7 @@ const backend = await startApplication({
   telemetryEndpoint: '',
   pi,
 });
+
 await backend.services.sessions.createForAgent(
   backend.services.agents.create({ name: 'Keepalive fixture' }).id,
 );

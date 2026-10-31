@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+
 import { createDiscordProvider, normalizeDiscord } from '../../../src/channel/discord/index.js';
 import type { DiscordFetch } from '../../../src/channel/discord/index.js';
 import { connection, delivery, json, part } from './fixtures.js';
@@ -12,7 +13,9 @@ function provider(fetch: DiscordFetch) {
     findThread: () => undefined,
   });
 }
+
 const signal = new AbortController().signal;
+
 function input(operation = 'send', payload = {}) {
   return {
     connection: connection(),
@@ -22,6 +25,7 @@ function input(operation = 'send', payload = {}) {
     signal,
   };
 }
+
 function message(channel = '20', guild = '10') {
   return normalizeDiscord({
     name: 'MESSAGE_CREATE',
@@ -43,6 +47,7 @@ describe('Discord REST and routing', () => {
       .mockResolvedValueOnce(json({ id: '99', bot: true, username: 'bot' }))
       .mockRejectedValueOnce(new Error('secret'));
     const adapter = provider(fetch);
+
     expect(await adapter.verify('secret')).toEqual({ id: '99', name: 'bot' });
     expect(fetch.mock.calls[0]?.[0]).toBe('https://discord.com/api/v10/users/@me');
     await expect(adapter.verify('secret')).rejects.toThrow('identity_verification_failed');
@@ -55,6 +60,7 @@ describe('Discord REST and routing', () => {
       .mockResolvedValueOnce(json({ retry_after: 1.25 }, 429))
       .mockResolvedValueOnce(new Response('secret', { status: 503 }));
     const adapter = provider(fetch);
+
     expect(await adapter.send(input())).toEqual({ state: 'sent', messageKey: '900' });
     expect(fetch.mock.calls[0]?.[0]).toBe('https://discord.com/api/v10/channels/30/messages');
     expect(JSON.parse(String(fetch.mock.calls[0]?.[1].body))).toEqual({
@@ -73,6 +79,7 @@ describe('Discord REST and routing', () => {
   it('escapes reaction routes and rejects native actions, bad destinations and oversized messages', async () => {
     const fetch = vi.fn<DiscordFetch>().mockResolvedValue(new Response(null, { status: 204 }));
     const adapter = provider(fetch);
+
     expect(
       await adapter.send(input('reaction_add', { emoji: 'name:444', external_message_key: '333' })),
     ).toEqual({
@@ -106,6 +113,7 @@ describe('Discord conversation routing', () => {
       ...input('create_thread', { external_message_key: '30', name: 'Conversation' }),
       delivery: delivery('create_thread', { channel_key: '20', guild_key: '10', thread_key: '' }),
     };
+
     expect(await provider(fetch).ensureConversation(request)).toEqual({
       state: 'sent',
       messageKey: '30',
@@ -117,9 +125,11 @@ describe('Discord conversation routing', () => {
       ['POST', '/api/v10/channels/20/messages/30/threads'],
       ['GET', '/api/v10/channels/30'],
     ]);
+
     fetch
       .mockClear()
       .mockResolvedValueOnce(json({ id: '30', parent_id: '666', guild_id: '10', type: 11 }));
+
     expect(await provider(fetch).ensureConversation(request)).toMatchObject({
       state: 'uncertain',
       error: 'invalid_thread_receipt',
@@ -136,6 +146,7 @@ describe('Discord conversation routing', () => {
       ...input('create_thread', { external_message_key: '30', name: 'Conversation' }),
       delivery: delivery('create_thread', { channel_key: '20', guild_key: '10' }),
     };
+
     expect(await adapter.ensureConversation(request)).toMatchObject({ state: 'sent' });
     expect(
       await adapter.ensureConversation({ ...request, delivery: delivery('create_thread') }),
@@ -158,6 +169,7 @@ describe('Discord conversation routing', () => {
       findThread: (_id, guild, thread) =>
         guild === '10' && thread === '60' ? { channel_key: '20', thread_key: '60' } : undefined,
     });
+
     expect(await adapter.prepare(connection(), 'token', message())).toMatchObject({
       channel_key: '20',
       thread_key: '30',
@@ -206,16 +218,24 @@ describe('Discord uploads and event validation', () => {
       artifact: { id: 'admitted', filename: '../../evil' },
       text: 'animation',
     });
+
     expect(await adapter.send(request)).toMatchObject({ state: 'sent' });
+
     const form = fetch.mock.calls[0]?.[1].body as FormData;
+
     expect(JSON.parse(String(form.get('payload_json')))).toMatchObject({
       attachments: [{ id: 0, filename: 'admitted.gif' }],
     });
+
     const file = form.get('files[0]') as File;
+
     expect(await file.text()).toBe('GIF89a-fixture');
     expect(file.name).toBe('admitted.gif');
+
     const abort = new AbortController();
+
     abort.abort();
+
     expect(await adapter.send({ ...input(), signal: abort.signal })).toMatchObject({
       state: 'uncertain',
     });
@@ -229,6 +249,7 @@ describe('Discord uploads and event validation', () => {
       .mockResolvedValueOnce(json({ id: 'not-a-snowflake' }))
       .mockResolvedValueOnce(new Response('private detail', { status: 403 }));
     const adapter = provider(fetch);
+
     expect(await adapter.send(input())).toMatchObject({ state: 'uncertain' });
     expect(await adapter.send(input())).toMatchObject({ error: 'invalid_provider_receipt' });
     expect(await adapter.send(input())).toEqual({
@@ -242,6 +263,7 @@ describe('Discord uploads and event validation', () => {
       name: 'MESSAGE_CREATE' as const,
       data: { id: '30', channel_id: '20', author: { id: '7' }, content: 'hello' },
     };
+
     expect(normalizeDiscord(event, 's:1')?.event_key).toBe(
       normalizeDiscord(event, 'new:3')?.event_key,
     );
@@ -249,6 +271,7 @@ describe('Discord uploads and event validation', () => {
       normalizeDiscord({ ...event, data: { ...event.data, author: { id: '7', bot: true } } }),
     ).toBeNull();
     expect(normalizeDiscord({ ...event, data: { ...event.data, webhook_id: '4' } })).toBeNull();
+
     const interaction = normalizeDiscord({
       name: 'INTERACTION_CREATE',
       data: {
@@ -260,6 +283,7 @@ describe('Discord uploads and event validation', () => {
         data: { name: 'ask', options: [{ name: 'message', value: 'hi' }] },
       },
     });
+
     expect(interaction).toMatchObject({ actor_key: '3', text: '/ask message:"hi"' });
     expect(JSON.stringify(interaction)).not.toContain('private');
   });

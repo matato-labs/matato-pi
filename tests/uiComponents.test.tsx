@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+
 import { AgentDialog, Composer } from '../src/ui/components/composer.js';
 import { Transcript } from '../src/ui/components/transcript.js';
 import { CopyButton } from '../src/ui/components/common.js';
@@ -20,7 +21,9 @@ it('reports clipboard unavailability without throwing or claiming success', asyn
 
 it('renders safe Markdown, code copy and persistent work/tool disclosures', async () => {
   const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue();
+
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
   const view = sessionView({
     messages: [
       { role: 'user', content: 'Inspect code' },
@@ -54,19 +57,27 @@ it('renders safe Markdown, code copy and persistent work/tool disclosures', asyn
     },
   });
   const { container, rerender } = render(<Transcript view={view} />);
+
   expect(screen.getByRole('heading', { name: 'Done' })).toBeTruthy();
   expect(container.querySelector('script')).toBeNull();
   expect(screen.getByText('bad').getAttribute('href')).not.toContain('javascript:');
+
   fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('const value = 1\n'));
+
   const work = container.querySelector<HTMLDetailsElement>('#work-message-0')!;
+
   work.open = true;
+
   const tool = container.querySelector<HTMLDetailsElement>('#message-1-1')!;
+
   tool.open = true;
   rerender(<Transcript view={{ ...view, last_run_duration: 1200 }} />);
+
   expect(work.open).toBe(true);
   expect(tool.open).toBe(true);
   expect(tool.textContent).toContain('pwd\n\n/repo');
+
   fireEvent.click(screen.getAllByRole('button', { name: 'Copy message' })[0]!);
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('Inspect code'));
 });
@@ -75,6 +86,7 @@ it.each(['select', 'confirm'] as const)(
   'responds and cancels %s dialogs with the exact RPC payload',
   (method) => {
     const respond = vi.fn();
+
     render(
       <AgentDialog
         dialog={{ id: 'request', method, title: 'Permission', options: ['Allow once'] }}
@@ -82,14 +94,19 @@ it.each(['select', 'confirm'] as const)(
         respond={respond}
       />,
     );
+
     const answer = method === 'select' ? 'Allow once' : 'Confirm';
+
     fireEvent.click(screen.getByRole('button', { name: answer }));
+
     expect(respond).toHaveBeenLastCalledWith(
       method === 'select'
         ? { type: 'extension_ui_response', id: 'request', value: 'Allow once' }
         : { type: 'extension_ui_response', id: 'request', confirmed: true },
     );
+
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
     expect(respond).toHaveBeenLastCalledWith(
       method === 'select'
         ? { type: 'extension_ui_response', id: 'request', cancelled: true }
@@ -102,6 +119,7 @@ it('routes model changes without losing slashes in model IDs and distinguishes s
   const setModel = vi.fn();
   const stop = vi.fn();
   const abort = vi.fn();
+
   render(
     <Composer
       view={sessionView({ status: 'working', model: { provider: 'local', id: 'old' } })}
@@ -120,10 +138,15 @@ it('routes model changes without losing slashes in model IDs and distinguishes s
   fireEvent.change(screen.getByRole('combobox', { name: 'Model' }), {
     target: { value: 'local/namespace/model' },
   });
+
   expect(setModel).toHaveBeenCalledWith('local/namespace/model');
+
   fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+
   expect(stop).toHaveBeenCalledOnce();
   expect(abort).not.toHaveBeenCalled();
+
   fireEvent.click(screen.getByRole('button', { name: 'Abort and restore queue' }));
+
   expect(abort).toHaveBeenCalledOnce();
 });

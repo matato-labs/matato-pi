@@ -1,5 +1,6 @@
 import type { ToolDefinition, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+
 const id = Type.Integer({ minimum: 1 });
 const idSchema = Type.Object({ id }, { additionalProperties: false });
 const listSchema = Type.Object({}, { additionalProperties: false });
@@ -36,18 +37,24 @@ const updateSchema = Type.Object(
 
 function association() {
   const raw = process.env.PI_BOT_AGENT_ID;
+
   if (!raw || !/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
     throw new Error("A valid PI_BOT_AGENT_ID is required; run in a pi-bot agent conversation.");
   }
+
   return { agent_id: Number(raw) };
 }
 
 async function request(method: string, path: string, signal?: AbortSignal, body?: string) {
   const token = process.env.PI_BOT_BRIDGE_TOKEN;
+
   if (!token?.trim())
     throw new Error("PI_BOT_BRIDGE_TOKEN is required; run with Pi Bot bridge context.");
+
   const url = new URL(`/api/automations${path}`, "http://localhost");
+
   url.port = process.env.PORT || "4000";
+
   const failure = () =>
     new Error(
       `Automation API ${method} failed (connection, timeout or cancellation). Mutations are not retried; check the job before retrying.`,
@@ -70,8 +77,10 @@ async function request(method: string, path: string, signal?: AbortSignal, body?
       throw failure();
     })
   ).replaceAll(token, "[REDACTED]");
+
   if (!response.ok)
     throw new Error(`Automation API HTTP ${response.status}: ${text.slice(0, 16_000)}`);
+
   return {
     content: [{ type: "text" as const, text: text || "Automation deleted." }],
     details: undefined,
@@ -120,6 +129,7 @@ export const updateTool = {
   parameters: updateSchema,
   async execute(_toolCallId, params, signal?: AbortSignal) {
     const { id, ...attributes } = params;
+
     return request("PATCH", `/${id}`, signal, JSON.stringify(attributes));
   },
 } satisfies ToolDefinition<typeof updateSchema>;
@@ -134,6 +144,11 @@ export const deleteTool = {
     request("DELETE", `/${params.id}`, signal),
 } satisfies ToolDefinition<typeof idSchema>;
 
+/**
+ * Registers the host automation tools with Pi.
+ * @param pi - Extension API supplied by the Pi runtime.
+ * @returns Nothing.
+ */
 export default function (pi: ExtensionAPI) {
   pi.registerTool(listTool);
   pi.registerTool(getTool);

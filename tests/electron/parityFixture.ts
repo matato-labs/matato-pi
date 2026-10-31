@@ -6,9 +6,11 @@ import {
   type Page,
 } from '@playwright/test';
 import Database from 'better-sqlite3';
+
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import { desktopEnvironment } from './desktopEnvironment.js';
 import type { Snapshot } from '../../src/ui/api.js';
 
@@ -22,16 +24,22 @@ type SavedTurn = { message: string; status: string; error: string | null };
 
 async function launch(directory: string, launcher: Electron) {
   const executablePath = process.env.PI_BOT_ELECTRON_PATH;
+
   if (!executablePath)
     throw new Error('Set PI_BOT_ELECTRON_PATH to the packaged native executable');
+
   const env = await desktopEnvironment(directory);
   const app = await launcher.launch({ executablePath, args: [], env });
+
   try {
     const page = await app.firstWindow();
+
     await page.waitForURL(/^http:\/\/127\.0\.0\.1:/);
+
     return { app, page };
   } catch (error) {
     await app.close();
+
     throw error;
   }
 }
@@ -40,8 +48,10 @@ export const test = base.extend<{ desktop: Desktop }>({
   desktop: async ({ playwright }, use) => {
     const directory = await mkdtemp(join(tmpdir(), 'piParity'));
     let running: Awaited<ReturnType<typeof launch>> | undefined;
+
     try {
       running = await launch(directory, playwright._electron);
+
       const desktop: Desktop = {
         ...running,
         directory,
@@ -53,6 +63,7 @@ export const test = base.extend<{ desktop: Desktop }>({
           desktop.page = running.page;
         },
       };
+
       await use(desktop);
     } finally {
       await running?.app.close();
@@ -60,8 +71,14 @@ export const test = base.extend<{ desktop: Desktop }>({
     }
   },
 });
+
 export { expect };
 
+/**
+ * Opens or creates the parity conversation and resumes it.
+ * @param page - Desktop window page.
+ * @returns A promise that resolves after the conversation controls are verified.
+ */
 export async function openConversation(page: Page) {
   if (!new URL(page.url()).pathname.startsWith('/sessions/')) {
     await page
@@ -71,25 +88,50 @@ export async function openConversation(page: Page) {
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Parity Agent');
     await page.getByRole('button', { name: 'Save agent', exact: true }).click();
   }
+
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
+
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
+
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'New conversation', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'New session', exact: true })).toHaveCount(0);
   await expect(page.locator('#connection-status')).toHaveCount(0);
 }
+
+/**
+ * Submits a prompt and verifies that the composer clears.
+ * @param page - Desktop window page.
+ * @param message - Prompt text.
+ * @returns A promise that resolves after submission.
+ */
 export async function sendPrompt(page: Page, message: string) {
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill(message);
   await page.getByRole('button', { name: 'Send', exact: true }).click();
+
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('');
 }
+
+/**
+ * Reads the current conversation snapshot through the UI API.
+ * @param page - Desktop window page.
+ * @returns The conversation snapshot.
+ */
 export async function snapshot(page: Page): Promise<Snapshot> {
   const response = await page.request.get(
     new URL(`/api/ui${new URL(page.url()).pathname}/snapshot`, page.url()).href,
   );
+
   expect(response.ok()).toBe(true);
+
   return response.json() as Promise<Snapshot>;
 }
+
+/**
+ * Reads persisted turns without changing the desktop database.
+ * @param desktop - Desktop fixture with its isolated data directory.
+ * @returns Saved turns in insertion order.
+ */
 export function savedTurns(desktop: Desktop): Array<SavedTurn> {
   const database = new Database(
     join(desktop.directory, '.config', 'pi-bot-dev', 'pi-bot.sqlite3'),
@@ -98,6 +140,7 @@ export function savedTurns(desktop: Desktop): Array<SavedTurn> {
       fileMustExist: true,
     },
   );
+
   try {
     return database
       .prepare<[], SavedTurn>(
@@ -108,8 +151,16 @@ export function savedTurns(desktop: Desktop): Array<SavedTurn> {
     database.close();
   }
 }
+
+/**
+ * Verifies that an element is visible, reachable, and not horizontally clipped.
+ * @param page - Desktop window page.
+ * @param selector - Element selector.
+ * @returns A promise that resolves when all layout checks pass.
+ */
 export async function expectUnclipped(page: Page, selector: string) {
   const element = page.locator(selector);
+
   await expect(element).toBeVisible();
   await expect
     .poll(
@@ -117,6 +168,7 @@ export async function expectUnclipped(page: Page, selector: string) {
         element.evaluate((node) => {
           const rect = node.getBoundingClientRect();
           const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+
           return {
             withinViewport:
               rect.left >= 0 &&
@@ -131,11 +183,24 @@ export async function expectUnclipped(page: Page, selector: string) {
     )
     .toEqual({ withinViewport: true, reachable: true, clipped: false });
 }
+
+/**
+ * Measures the transcript distance from its bottom edge.
+ * @param page - Desktop window page.
+ * @returns The remaining scroll distance in pixels.
+ */
 export async function scrollGap(page: Page) {
   return page
     .locator('#transcript')
     .evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight);
 }
+
+/**
+ * Scrolls the transcript to a specified distance above its bottom.
+ * @param page - Desktop window page.
+ * @param gap - Target distance from the bottom in pixels.
+ * @returns The resulting scroll position after the scroll event.
+ */
 export async function scrollFromBottom(page: Page, gap: number) {
   return page.locator('#transcript').evaluate(
     (node, distance) =>

@@ -47,7 +47,17 @@ import type { applicationPaths } from './paths.js';
 export interface RuntimeOptions {
   paths: ReturnType<typeof applicationPaths>;
   bridge: Bridge;
+  /**
+   * Read bridge readiness.
+   * @returns The listening URL, or an empty string before startup.
+   */
   baseUrl(): string;
+
+  /**
+   * Report an asynchronous runtime or worker failure.
+   * @param error - Failure to record.
+   * @returns Nothing.
+   */
   onError(error: Error): void;
   onQuery?: QueryObserver;
   pi?: PiPort;
@@ -97,6 +107,12 @@ function reserveBotResult(
   channels?.reserveContinuation(`bot-result:${messageId}`, source);
 }
 
+/**
+ * Open storage and wire the domain services without starting background workers.
+ * @param options - Paths, bridge, logging, encryption, and optional runtime/provider ports.
+ * @returns Domain services, database, scheduler, and ordered worker lifecycle operations.
+ * @throws If encryption setup, database migration, or service construction fails.
+ */
 export function createRuntime(options: RuntimeOptions) {
   const key = options.encryptionKey ?? process.env.PI_BOT_SECRETS_KEY;
   const encryption = createEncryption(key ? decodeEncryptionKey(key) : null);
@@ -109,6 +125,7 @@ export function createRuntime(options: RuntimeOptions) {
       baseUrl: options.baseUrl,
     });
   const database = openDatabase(options.paths.database, { onQuery: options.onQuery });
+
   try {
     return wireRuntime(options, database, encryption, pi);
   } catch (error) {
@@ -168,6 +185,7 @@ function wireRuntime(
     onMessageQueued: (message, turn) => reserveBotResult(channels, sessions, message.id, turn.id),
     onWorkerError: onError,
   });
+
   const channelRepository = createChannelsRepository(database);
   const providers = options.providers ?? {
     discord: new DiscordProvider({
@@ -196,6 +214,7 @@ function wireRuntime(
     createMedia: (ports) => createChannelMedia({ ...ports, root: paths.media }),
   });
   channels = channelService;
+
   const services = {
     agents,
     settings,
@@ -205,20 +224,51 @@ function wireRuntime(
     channels: channelService,
     bridge,
   };
-  let closed = false;
+
   return {
     ...services,
     database,
     scheduler,
+    ...runtimeLifecycle(services, { database, scheduler, pi, channelOutputs }),
+  };
+}
+
+function runtimeLifecycle(
+  services: { sessions: Sessions; botMessages: BotMessages; channels: Channels; bridge: Bridge },
+  resources: {
+    database: AppDatabase;
+    scheduler: ReturnType<typeof createAutomationRuntime>;
+    pi: PiPort;
+    channelOutputs: Set<Promise<void>>;
+  },
+) {
+  const { sessions, botMessages, channels, bridge } = services;
+  const { database, scheduler, pi, channelOutputs } = resources;
+  let closed = false;
+
+  return {
+    /**
+     * Start session recovery, bot messages, channel providers, and the scheduler in order.
+     * @param signal - Startup cancellation signal, checked between worker starts.
+     * @returns Completion of worker startup.
+     * @throws Rejects on cancellation or worker startup failure.
+     */
     async start(signal: AbortSignal) {
       signal.throwIfAborted();
       sessions.start();
       await botMessages.start();
       signal.throwIfAborted();
-      await channelService.start();
+      await channels.start();
       signal.throwIfAborted();
       await scheduler.start();
     },
+
+    /**
+     * Stop workers and ingress before releasing bridge credentials and database storage.
+     * @param ingressClosed - Completion of all admitted HTTP handlers.
+     * @returns Completion of cleanup; successful repeated calls do nothing.
+     * @throws Rejects if any worker or ingress fails to stop, retaining database ownership.
+     */
     async close(ingressClosed: Promise<void>) {
       if (closed) return;
       scheduler.stop();
@@ -226,11 +276,12 @@ function wireRuntime(
       const workers = await Promise.allSettled([
         sessionsClosed,
         pi.close(),
-        channelService.stop(),
+        channels.stop(),
         botMessages.stop(),
         ingressClosed,
       ]);
       await sessionsClosed;
+
       if (workers.some((result) => result.status === 'rejected'))
         throw new Error('A background worker did not stop cleanly');
       await Promise.all(channelOutputs);

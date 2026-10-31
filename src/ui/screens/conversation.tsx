@@ -1,7 +1,11 @@
 import { api, type SessionRecord, type SessionView } from '../api.js';
+
 import { AgentDialog, Composer } from '../components/composer.js';
+
 import { Feedback, Loading } from '../components/common.js';
+
 import { activeStatus, Transcript } from '../components/transcript.js';
+
 import { useConversation, withCurrentModel } from '../hooks/useConversation.js';
 
 function SessionNotices({
@@ -54,6 +58,7 @@ function SessionNotices({
     </>
   );
 }
+
 function ConversationFeedback({ state }: { state: ReturnType<typeof useConversation> }) {
   return (
     <div id="session-error" className="conversationFeedback">
@@ -69,6 +74,7 @@ function ConversationFeedback({ state }: { state: ReturnType<typeof useConversat
     </div>
   );
 }
+
 function ConversationComposer({
   state,
   name,
@@ -77,7 +83,9 @@ function ConversationComposer({
   name?: string;
 }) {
   const { view, catalog, draft, action } = state;
+
   if (!view) return null;
+
   return (
     <Composer
       view={view}
@@ -95,6 +103,7 @@ function ConversationComposer({
     />
   );
 }
+
 function ArchivedConversationControls({ state }: { state: ReturnType<typeof useConversation> }) {
   return (
     <div className="feedback warning">
@@ -132,6 +141,11 @@ function ConversationLoading({
   );
 }
 
+/**
+ * Render a live conversation with extension dialogs and archive-aware controls.
+ * @param props - Session ID, agent label, read-only state, and metadata callback.
+ * @returns Loading feedback or the transcript and conversation controls.
+ */
 export function Conversation({
   id,
   name,
@@ -145,7 +159,9 @@ export function Conversation({
 }) {
   const state = useConversation(id, onMetadata);
   const { session, view, action } = state;
+
   if (!view) return <ConversationLoading session={session} />;
+
   return (
     <>
       {session.connection !== 'live' && (

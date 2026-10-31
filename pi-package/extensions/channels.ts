@@ -1,7 +1,9 @@
 import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
+
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 
@@ -152,6 +154,7 @@ function connection(requiresSession: boolean) {
   const token = process.env.PI_BOT_BRIDGE_TOKEN;
   const session = process.env.PI_BOT_SESSION_ID;
   const port = process.env.PORT ?? "4000";
+
   if (
     !token?.trim() ||
     (requiresSession && !session) ||
@@ -163,6 +166,7 @@ function connection(requiresSession: boolean) {
       `Channels require host bridge credentials, a valid port${requiresSession ? " and session context" : ""}. No request sent.`,
     );
   }
+
   return { token, session, port };
 }
 
@@ -171,41 +175,57 @@ function redact(text: string, secret: string, truncated: boolean) {
     // Truncation can leave only the start of a credential at the response boundary.
     for (let length = secret.length - 1; length > 0; length--) {
       if (!text.endsWith(secret.slice(0, length))) continue;
+
       text = text.slice(0, -length) + "[redacted]";
+
       break;
     }
   }
+
   return text.replaceAll(secret, "[redacted]");
 }
 
 async function responseText(response: Response, secrets: Array<string>) {
   const reader = response.body?.getReader();
+
   if (!reader) return "No response content.";
+
   const decoder = new TextDecoder();
   let text = "";
   let remaining = 2_000_000;
+
   try {
     while (remaining > 0) {
       const { done, value } = await reader.read();
+
       if (done) break;
+
       text += decoder.decode(value.subarray(0, remaining), { stream: true });
       remaining -= value.byteLength;
     }
+
     text += decoder.decode();
   } finally {
     await reader.cancel();
   }
+
   for (const secret of secrets) text = redact(text, secret, remaining <= 0);
+
   return responsePreview(text, remaining <= 0);
 }
 
 async function responsePreview(text: string, capped: boolean) {
   const bytes = new TextEncoder().encode(text);
+
   if (bytes.byteLength <= 16_000 && !capped) return text || "No response content.";
+
   const directory = await mkdtemp(join(tmpdir(), "pi-channel-"));
   const path = join(directory, "response.txt");
+
   await writeFile(path, text, { mode: 0o600 });
+
   const notice = capped ? " Response capped at 2000000 bytes; the file may be incomplete." : "";
+
   return `${new TextDecoder().decode(bytes.subarray(0, 16_000))}\n[Truncated at 16000 bytes. Read redacted response: ${path}.${notice}]`;
 }
 
@@ -234,6 +254,7 @@ async function request(
       : "";
   let response: Response;
   let text: string;
+
   try {
     signal?.throwIfAborted();
     response = await fetch(`http://127.0.0.1:${port}/api/internal/${path}`, {
@@ -247,9 +268,11 @@ async function request(
   } catch {
     throw new Error(`Channel API failed. No retry was made.${ambiguous}`);
   }
+
   if (!response.ok) {
     throw new Error(`Channel API HTTP ${response.status}: ${text}. No retry was made.${ambiguous}`);
   }
+
   return {
     content: [
       {
@@ -284,6 +307,7 @@ export const channelActionTool = {
     if (!Value.Check(actionVariants, params)) {
       throw new Error("Invalid channel action parameters. No request sent.");
     }
+
     return request("POST", "channel-actions", {
       signal,
       body: JSON.stringify({ ...params, request_key: id }),
@@ -309,6 +333,7 @@ export const messageSendTool = {
   parameters: sendSchema,
   execute: async (id, params, signal?: AbortSignal) => {
     if (!id || id.length > 200) throw new Error("Invalid host tool-call ID. No request sent.");
+
     return request("POST", "message-send", {
       signal,
       body: JSON.stringify({ ...params, request_key: id }),
@@ -327,6 +352,11 @@ export const messageStatusTool = {
     request("GET", `message-status?id=${params.id}`, { signal, requiresSession: false }),
 } satisfies ToolDefinition<typeof receiptSchema>;
 
+/**
+ * Registers channel inspection, actions, and explicit delivery tools with Pi.
+ * @param pi - Tool registration API supplied by the Pi runtime.
+ * @returns Nothing.
+ */
 export default function (pi: Pick<ExtensionAPI, "registerTool">) {
   pi.registerTool(channelStatusTool);
   pi.registerTool(channelActionTool);

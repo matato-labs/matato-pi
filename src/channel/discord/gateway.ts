@@ -1,29 +1,57 @@
 import type { Connection, ProviderSink } from '../types.js';
+
 import type { DiscordInteractions } from './interactions.js';
+
 import { GatewaySession, gatewayUrl } from './gatewaySocket.js';
+
 import type { DiscordSocket, ResumeState } from './gatewaySocket.js';
 
 export { discordIntents } from './gatewaySocket.js';
 export type { DiscordSocket } from './gatewaySocket.js';
+
 export interface DiscordGatewayOptions {
+  /**
+   * Opens a gateway WebSocket.
+   * @param url - Validated secure Discord gateway URL.
+   * @returns Socket transport.
+   */
   socket: (url: string) => DiscordSocket;
+
+  /**
+   * Supplies reconnect and heartbeat jitter.
+   * @returns Random fraction from zero inclusive to one exclusive.
+   */
   random?: () => number;
+
+  /**
+   * Supplies the gateway clock.
+   * @returns Current Unix time in milliseconds.
+   */
   now?: () => number;
+
+  /**
+   * Reports terminal gateway failures without raw provider data.
+   * @param code - Sanitized failure code.
+   */
   onError?: (code: string) => void;
 }
 
 function resumeState(cursor: string | null): ResumeState | null {
   if (!cursor) return null;
+
   try {
     const value = JSON.parse(cursor) as ResumeState;
+
     if (!value.sessionId || !Number.isSafeInteger(value.sequence) || value.sequence < 0)
       return null;
     gatewayUrl(value.resumeUrl);
+
     return value;
   } catch {
     return null;
   }
 }
+
 function pause(delay: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     const done = () => {
@@ -32,17 +60,30 @@ function pause(delay: number, signal: AbortSignal): Promise<void> {
       resolve();
     };
     const timer = setTimeout(done, delay);
+
     signal.addEventListener('abort', done, { once: true });
     if (signal.aborted) done();
   });
 }
 
 export class DiscordGateway {
+  /**
+   * Creates a bounded reconnect loop with immediate interaction acknowledgment.
+   * @param options - Socket factory, jitter, clock and diagnostics.
+   * @param interactions - Interaction acknowledgment owner.
+   */
   constructor(
     private readonly options: DiscordGatewayOptions,
     private readonly interactions: DiscordInteractions,
   ) {}
 
+  /**
+   * Runs the gateway until aborted, revoked or reconnect capacity is exhausted.
+   * @param connection - Verified connection snapshot and optional resume cursor.
+   * @param token - Bot credential pinned to the connection.
+   * @param sink - Durable ingress and lifecycle callbacks.
+   * @returns Async stop callback that waits for admitted work to finish.
+   */
   async start(
     connection: Connection,
     token: string,
@@ -52,6 +93,7 @@ export class DiscordGateway {
     const running = this.run({ connection, token, sink, signal: abort.signal }).catch(() => {
       if (!abort.signal.aborted) this.fail(sink, 'gateway_failure');
     });
+
     return async () => {
       abort.abort();
       await running;
@@ -72,8 +114,10 @@ export class DiscordGateway {
     const random = this.options.random ?? Math.random;
     let resume = resumeState(input.connection.cursor);
     let failures = 0;
+
     while (!input.signal.aborted && (await input.sink.current())) {
       if (input.signal.aborted) return;
+
       const result = await new GatewaySession({
         ...input,
         resume,
@@ -82,15 +126,18 @@ export class DiscordGateway {
         socket: this.options.socket,
         interactions: this.interactions,
       }).run();
+
       resume = result.resume;
       if (input.signal.aborted) return;
       if (result.fatal) {
         this.fail(input.sink, result.fatal);
+
         return;
       }
       failures = result.stable ? 0 : failures + 1;
       if (failures >= 8) {
         this.fail(input.sink, 'gateway_reconnect_exhausted');
+
         return;
       }
       await pause(

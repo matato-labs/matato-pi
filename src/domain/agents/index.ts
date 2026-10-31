@@ -18,6 +18,7 @@ export type Agent = {
   inserted_at: string;
   updated_at: string;
 };
+
 export type AgentInput = {
   name?: string | null;
   avatar_ref?: string | null;
@@ -25,24 +26,58 @@ export type AgentInput = {
   model?: string | null;
   thinking_level?: string | null;
 };
+
 export type AgentAttributes = Pick<
   Agent,
   'name' | 'avatar_ref' | 'instructions' | 'model' | 'thinking_level'
 >;
+
 export type AgentsRepository = {
+  /**
+   * List agents, optionally including archived agents.
+   * @param includeArchived - Whether to include archived agents.
+   * @returns The matching agents.
+   */
   list(includeArchived: boolean): Array<Agent>;
+
+  /**
+   * Find an agent by its database ID.
+   * @param id - The agent ID.
+   * @returns The agent, or null when absent.
+   */
   get(id: number): Agent | null;
+
+  /**
+   * Persist a new agent with validated attributes.
+   * @param attributes - The validated agent attributes.
+   * @returns The created agent.
+   */
   create(attributes: AgentAttributes): Agent;
+
+  /**
+   * Replace editable attributes of an existing agent.
+   * @param id - The agent ID.
+   * @param attributes - The validated replacement attributes.
+   * @returns The updated agent.
+   */
   update(id: number, attributes: AgentAttributes): Agent;
+
+  /**
+   * Archive an agent without deleting its history.
+   * @param id - The agent ID.
+   * @returns The archived agent.
+   */
   archive(id: number): Agent;
 };
 
 const normalizeText = (value: string | null | undefined, fallback: string | null): string | null =>
   value === undefined ? fallback : value?.trim() || null;
+
 const normalizeThinking = (
   value: string | null | undefined,
   fallback: string | null,
 ): string | null => (value === undefined ? fallback : value?.trim() ? value : null);
+
 function normalizedAttributes(input: AgentInput, current?: Agent) {
   return {
     name: normalizeText(input.name, current?.name ?? '') ?? '',
@@ -53,56 +88,120 @@ function normalizedAttributes(input: AgentInput, current?: Agent) {
     thinking_level: normalizeThinking(input.thinking_level, current?.thinking_level ?? null),
   };
 }
+
 function attributes(input: AgentInput, current?: Agent): AgentAttributes {
   const normalized = normalizedAttributes(input, current);
   const errors: ValidationErrors = {};
+
   if (!normalized.name) errors.name = ["can't be blank"];
+
   if (textLength(normalized.name) > 120) errors.name = ['should be at most %{count} character(s)'];
+
   if (
     normalized.avatar_ref &&
     (textLength(normalized.avatar_ref) > 3 || !/^[\p{L}\p{N}]+$/u.test(normalized.avatar_ref))
   )
     errors.avatar_ref = ['use up to three letters or numbers for avatar initials'];
+
   if (new TextEncoder().encode(normalized.instructions).byteLength > 65_536)
     errors.instructions = ['should be at most %{count} byte(s)'];
+
   validateOverrides(normalized, errors);
   if (Object.keys(errors).length) throw new ValidationError(errors);
+
   return { ...normalized, thinking_level: normalized.thinking_level as ThinkingLevel | null };
 }
 
+/**
+ * Create the agent validation and persistence API.
+ * @param options - The repository and optional change notification callback.
+ * @returns The agent service.
+ */
 export function createAgentsService({
   repository,
   onChanged = () => {},
 }: {
   repository: AgentsRepository;
+
+  /**
+   * Notify consumers after a successful change.
+   */
   onChanged?: () => void;
 }) {
   const requireAgent = (id: number): Agent => {
     const agent = repository.get(id);
+
     if (!agent) throw new DomainError('not_found', 'Agent not found');
+
     return agent;
   };
   const changed = (agent: Agent): Agent => {
     onChanged();
+
     return agent;
   };
+
   return {
+    /**
+     * List active agents unless archived agents are requested.
+     * @param options - The optional archived-agent filter.
+     * @returns The matching agents.
+     */
     list: ({ includeArchived = false }: { includeArchived?: boolean } = {}): Array<Agent> =>
       repository.list(includeArchived),
+
+    /**
+     * Look up an agent when an ID is available.
+     * @param id - The agent ID, or null to skip lookup.
+     * @returns The agent, or null when absent.
+     */
     get: (id: number | null): Agent | null => (id === null ? null : repository.get(id)),
+
+    /**
+     * Validate and save a new agent, then notify listeners.
+     * @param input - The proposed agent attributes.
+     * @returns The created agent.
+     * @throws ValidationError if the attributes are invalid.
+     */
     create: (input: AgentInput): Agent => changed(repository.create(attributes(input))),
+
+    /**
+     * Validate and update an agent, then notify listeners.
+     * @param id - The agent ID.
+     * @param input - The attributes to change.
+     * @returns The updated agent.
+     * @throws DomainError if absent; ValidationError if attributes are invalid.
+     */
     update: (id: number, input: AgentInput): Agent =>
       changed(repository.update(id, attributes(input, requireAgent(id)))),
+
+    /**
+     * Archive an existing agent and notify listeners.
+     * @param id - The agent ID.
+     * @returns The archived agent.
+     * @throws DomainError if the agent does not exist.
+     */
     archive(id: number): Agent {
       requireAgent(id);
+
       return changed(repository.archive(id));
     },
+
+    /**
+     * Require an existing, nonarchived agent.
+     * @param id - The agent ID.
+     * @returns The active agent.
+     * @throws DomainError if the agent is missing or archived.
+     */
     requireActive(id: number): Agent {
       const agent = repository.get(id);
+
       if (!agent || agent.archived_at)
         throw new DomainError('archived', 'Agent is archived or missing');
+
       return agent;
     },
   };
 }
+
 export type AgentsService = ReturnType<typeof createAgentsService>;

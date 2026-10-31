@@ -1,27 +1,56 @@
 import { PiProcess } from './process.js';
 import { safeChildEnvironment, type ChildEnvironment } from './environment.js';
+
 import type { Model, PiPort, PiRuntime, RuntimeStart } from '../domain/sessions/index.js';
+
 export { PiProcess } from './process.js';
 export { JsonlFramer } from './framer.js';
 export { safeChildEnvironment, redactDiagnostics } from './environment.js';
 export type { ChildEnvironment } from './environment.js';
 
 export type BridgePort = {
+  /**
+   * Replace a session's bridge credential.
+   * @param sessionId - Session receiving access.
+   * @param agentId - Owning agent, or null for an unassigned session.
+   * @param generation - Runtime generation authorized by the credential.
+   * @returns The new bearer token.
+   */
   issue(sessionId: string, agentId: number | null, generation: string): string;
+
+  /**
+   * Remove bridge access for a session.
+   * @param sessionId - Session whose access must end.
+   * @param generation - Restrict removal to this generation when supplied.
+   * @returns Nothing.
+   */
   revoke(sessionId: string, generation?: string): void;
+
+  /**
+   * Move existing credentials to the current runtime generation.
+   * @param sessionId - Session whose credential changes.
+   * @param generation - New authorized generation.
+   * @returns Nothing.
+   */
   updateGeneration(sessionId: string, generation: string): void;
 };
+
 export type PiOptions = {
   executable?: string;
   executableArgs?: Array<string>;
   workingDirectory: string;
   packageRoot?: string;
   environment?: ChildEnvironment;
+  /**
+   * Read bridge readiness.
+   * @returns The listening URL, or an empty string before startup.
+   */
   baseUrl?: () => string;
   bridge?: BridgePort;
   commandTimeoutMs?: number;
   shutdownGraceMs?: number;
 };
+
 function argumentsFor(options: PiOptions, start: RuntimeStart): Array<string> {
   const args = [
     ...(options.executableArgs ?? []),
@@ -43,6 +72,7 @@ function argumentsFor(options: PiOptions, start: RuntimeStart): Array<string> {
   if (start.session.session_file) args.push('--session', start.session.session_file);
   return args;
 }
+
 function startRuntime(options: PiOptions, start: RuntimeStart): PiRuntime {
   let generation = start.generation;
   let revoked = false;
@@ -65,7 +95,9 @@ function startRuntime(options: PiOptions, start: RuntimeStart): PiRuntime {
       options.bridge?.revoke(start.session.id, generation);
     }
   };
+
   let child: PiProcess;
+
   try {
     child = new PiProcess({
       executable: options.executable ?? 'pi',
@@ -88,9 +120,29 @@ function startRuntime(options: PiOptions, start: RuntimeStart): PiRuntime {
     revoke();
     throw error;
   }
+
   return {
+    /**
+     * Send a correlated command to this runtime.
+     * @param command - RPC command.
+     * @returns The matching Pi response.
+     * @throws Rejects on worker failure, timeout, shutdown, or delivery failure.
+     */
     request: (command) => child.request(command),
+
+    /**
+     * Send an extension dialog response.
+     * @param response - Dialog response to deliver.
+     * @returns Completion of the write.
+     * @throws Rejects when the worker cannot accept the response.
+     */
     respond: (response) => child.respond(response),
+
+    /**
+     * Stop the runtime and revoke its bridge credential even if cleanup fails.
+     * @returns Completion of process-tree cleanup.
+     * @throws Rejects if termination cannot be confirmed.
+     */
     stop: async () => {
       try {
         await child.stop();
@@ -98,24 +150,38 @@ function startRuntime(options: PiOptions, start: RuntimeStart): PiRuntime {
         revoke();
       }
     },
+
+    /**
+     * Update the generation authorized by this runtime's bridge credential.
+     * @param next - Current runtime generation.
+     * @returns Nothing.
+     */
     setGeneration: (next) => {
       options.bridge?.updateGeneration(start.session.id, next);
       generation = next;
     },
   };
 }
+
+/**
+ * Create supervised session workers and shared model discovery.
+ * @param options - Worker executable, directories, environment, and bridge settings.
+ * @returns The Pi runtime port; workers start only when requested.
+ */
 export function createPi(options: PiOptions): PiPort {
   let discovery: PiProcess | undefined;
   let discovering: Promise<Array<Model>> | undefined;
   let cancel: (() => void) | undefined;
   let closed = false;
   let closing: Promise<void> | undefined;
+
   async function stopDiscovery() {
     const child = discovery;
     if (!child) return;
     await child.stop();
     if (discovery === child) discovery = undefined;
   }
+
   async function models(child: PiProcess) {
     const cancelled = new Promise<never>((resolve, reject) => {
       cancel = () => reject(new Error('Pi model discovery is closing'));
@@ -133,6 +199,11 @@ export function createPi(options: PiOptions): PiPort {
       await stopDiscovery();
     }
   }
+  /**
+   * Discover models with one temporary worker shared by concurrent callers.
+   * @returns Models reported by Pi after discovery worker cleanup.
+   * @throws If worker creation fails; rejects on closure, RPC failure, or cleanup failure.
+   */
   function discoverModels(): Promise<Array<Model>> {
     if (closed) return Promise.reject(new Error('Pi model discovery is closed'));
     if (discovering) return discovering;
@@ -140,6 +211,7 @@ export function createPi(options: PiOptions): PiPort {
       return Promise.reject(
         new Error('Previous Pi discovery termination is unconfirmed; close to retry cleanup'),
       );
+
     discovery = new PiProcess({
       executable: options.executable ?? 'pi',
       args: [...(options.executableArgs ?? []), '--mode', 'rpc', '--no-session'],
@@ -154,9 +226,23 @@ export function createPi(options: PiOptions): PiPort {
       discovering = undefined;
     }));
   }
+
   return {
+    /**
+     * Spawn a session worker and issue its bridge credential.
+     * @param start - Session settings and lifecycle callbacks.
+     * @returns A supervised runtime for this session.
+     * @throws If the bridge URL is not ready or worker creation fails.
+     */
     start: (start) => startRuntime(options, start),
+
     discoverModels,
+
+    /**
+     * Disable discovery, cancel its waiters, and stop its worker.
+     * @returns Completion of discovery worker cleanup; session workers remain caller-owned.
+     * @throws Rejects if discovery worker termination cannot be confirmed.
+     */
     close() {
       closed = true;
       cancel?.();

@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+
 import { apiFixture } from './apiFixture.js';
 
 test('automation methods retain the legacy envelope, ownership and persistent history', async () => {
@@ -13,8 +14,11 @@ test('automation methods retain the legacy envelope, ownership and persistent hi
     use_skill: true,
   };
   const created = await app.inject({ method: 'POST', url: '/api/automations', payload });
+
   expect(created.statusCode).toBe(201);
+
   const { automation } = created.json<{ automation: { id: number; session_id: string } }>();
+
   expect(Object.keys(created.json().automation).sort()).toEqual([
     'agent_id',
     'can_overlap',
@@ -29,25 +33,31 @@ test('automation methods retain the legacy envelope, ownership and persistent hi
     automations: [created.json().automation],
   });
   expect((await app.inject(`/api/automations/${automation.id}`)).json()).toEqual(created.json());
+
   const updated = await app.inject({
     method: 'PUT',
     url: `/api/automations/${automation.id}`,
     payload: { enabled: false, session_id: 'forged' },
   });
+
   expect(updated.json().automation).toMatchObject({
     enabled: false,
     session_id: automation.session_id,
   });
+
   const patched = await app.inject({
     method: 'PATCH',
     url: `/api/automations/${automation.id}`,
     payload: { user_prompt: 'Updated' },
   });
+
   expect(patched.json().automation.user_prompt).toBe('Updated');
+
   const blocked = await app.inject({
     method: 'DELETE',
     url: `/api/ui/sessions/${automation.session_id}`,
   });
+
   expect(blocked.statusCode).toBe(409);
   expect(
     (await app.inject({ method: 'DELETE', url: `/api/automations/${automation.id}` })).statusCode,
@@ -65,11 +75,14 @@ test('automation invalid fields preserve changeset errors and invalid IDs return
     url: '/api/automations',
     payload: { job_name: 'missing', schedule: 'invalid', user_prompt: 'Review' },
   });
+
   expect(result.statusCode).toBe(422);
   expect(result.json()).toMatchObject({
     errors: { agent_id: ["can't be blank"], schedule: ['is invalid'] },
   });
+
   const invalid = await app.inject('/api/automations/NaN');
+
   expect(invalid.statusCode).toBe(404);
   expect(invalid.json()).toEqual({ error: 'Automation not found' });
 });
@@ -81,8 +94,11 @@ test('agent and settings UI routes persist data but never expose encrypted secre
     url: '/api/ui/agents',
     payload: { name: 'Helper', instructions: 'Help' },
   });
+
   expect(created.statusCode).toBe(201);
+
   const id = created.json<{ agent: { id: number } }>().agent.id;
+
   expect(
     (
       await app.inject({
@@ -120,7 +136,9 @@ test('agent and settings UI routes persist data but never expose encrypted secre
     ).statusCode,
   ).toBe(204);
   expect(services.settings.fetchSecret('provider.key')).toBe('PRIVATE');
+
   const secrets = await app.inject('/api/ui/secrets');
+
   expect(secrets.json().secrets[0].key).toBe('provider.key');
   expect(secrets.body).not.toContain('PRIVATE');
   expect(
@@ -135,15 +153,18 @@ test('agent and settings UI routes persist data but never expose encrypted secre
 
 test('timezone API validates input and persists the saved setting', async () => {
   const { app } = await apiFixture();
+
   for (const timezone of ['Invalid/Timezone', '', null, { nested: 'UTC' }]) {
     const response = await app.inject({
       method: 'PATCH',
       url: '/api/ui/settings',
       payload: { timezone },
     });
+
     expect(response.statusCode).toBe(422);
     expect(response.json().errors.timezone).toBeTruthy();
   }
+
   expect(
     (await app.inject({ method: 'PATCH', url: '/api/ui/settings', payload: { timezone: 'UTC' } }))
       .statusCode,
@@ -158,11 +179,14 @@ test('trust boundary rejects wrong shapes and internal errors do not leak', asyn
     url: '/api/ui/agents',
     payload: { name: { nested: 'name' } },
   });
+
   expect(invalid.statusCode).toBe(422);
   expect(invalid.json()).toEqual({ errors: { name: ['is invalid'] } });
+
   vi.spyOn(services.agents, 'list').mockImplementation(() => {
     throw new Error('SQL private.token failed');
   });
+
   expect((await app.inject('/api/ui/agents')).json()).toEqual({ error: 'Operation failed' });
   expect(
     (

@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+
 import { cp, mkdir, writeFile } from 'node:fs/promises';
 
 await build({

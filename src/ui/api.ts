@@ -23,6 +23,7 @@
  * /api/automations uses the EXISTING exact snake_case payload/envelopes, never /api/ui.
  */
 export type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+
 export const thinkingLevels: Array<ThinkingLevel> = [
   'off',
   'minimal',
@@ -32,12 +33,14 @@ export const thinkingLevels: Array<ThinkingLevel> = [
   'xhigh',
   'max',
 ];
+
 export interface Model {
   provider: string;
   id: string;
   name?: string;
   thinking_levels?: Array<ThinkingLevel>;
 }
+
 export interface AgentInput {
   name: string;
   instructions: string;
@@ -45,15 +48,18 @@ export interface AgentInput {
   model: string | null;
   thinking_level: ThinkingLevel | null;
 }
+
 export interface Agent extends AgentInput {
   id: number;
   archived_at: string | null;
 }
+
 export interface Configuration {
   model: string | null;
   thinking_level: ThinkingLevel;
   timezone: string;
 }
+
 export interface SessionRecord {
   id: string;
   name: string | null;
@@ -65,12 +71,14 @@ export interface SessionRecord {
   updated_at?: string;
   automation_id?: number | null;
 }
+
 export interface SessionPage {
   sessions: Array<SessionRecord>;
   total: number;
   page: number;
   page_size: number;
 }
+
 export interface AutomationInput {
   job_name: string;
   agent_id: number;
@@ -79,15 +87,18 @@ export interface AutomationInput {
   user_prompt: string;
   can_overlap: boolean;
 }
+
 export interface Automation extends AutomationInput {
   id: number;
   session_id: string;
 }
+
 export type MessageBlock =
   | { type: 'text'; text: string }
   | { type: 'thinking'; thinking: string }
   | { type: 'toolCall'; id: string; name?: string; arguments?: string }
   | { type: 'image'; data: string; mimeType: string };
+
 export interface Message {
   role: string;
   content?: string | Array<MessageBlock>;
@@ -96,6 +107,7 @@ export interface Message {
   stopReason?: string;
   errorMessage?: string;
 }
+
 export interface Tool {
   id: string;
   name: string;
@@ -104,12 +116,14 @@ export interface Tool {
   status: 'preparing' | 'running' | 'done';
   error: boolean;
 }
+
 export interface SlashCommand {
   name: string;
   description?: string;
   source?: string;
   sourceInfo?: { path?: string; scope?: string };
 }
+
 export interface ExtensionDialog {
   id: string;
   method: 'select' | 'confirm' | 'input' | 'editor';
@@ -119,6 +133,7 @@ export interface ExtensionDialog {
   prefill?: string;
   placeholder?: string;
 }
+
 export type SessionStatus =
   | 'starting'
   | 'settled'
@@ -129,6 +144,7 @@ export type SessionStatus =
   | 'stopped'
   | 'interrupted'
   | 'failed';
+
 export interface SessionView {
   status: SessionStatus;
   messages: Array<Message>;
@@ -153,35 +169,43 @@ export interface SessionView {
   editor_text?: { id: string; text: string } | null;
   title?: string | null;
 }
+
 export interface Snapshot {
   sequence: number;
   view: SessionView;
   metadata?: SessionRecord;
 }
+
 export type SnapshotEvent =
   | (Snapshot & { type: 'snapshot' | 'change'; session_id?: string })
   | { type: 'resync'; sequence: number; session_id?: string };
+
 export type Command =
   | { type: 'prompt' | 'steer' | 'follow_up'; message: string }
   | { type: 'abort' }
   | { type: 'set_model'; provider: string; modelId: string }
   | { type: 'set_thinking_level'; level: ThinkingLevel };
+
 export type DialogResponse = { type: 'extension_ui_response'; id: string } & (
   | { confirmed: boolean }
   | { cancelled: true }
   | { value: string }
 );
+
 export interface Secret {
   key: string;
   updated_at: string;
 }
+
 export type Provider = 'telegram' | 'discord';
+
 export interface ConnectionInput {
   provider: Provider;
   bot_token?: string;
   allowed_sender_ids: Array<string>;
   target_channel_id: string;
 }
+
 export interface Connection {
   id: number;
   provider: Provider;
@@ -194,6 +218,7 @@ export interface Connection {
   last_error?: string | null;
   epoch?: number;
 }
+
 export interface Diagnostics {
   status: string;
   uptime_seconds: number;
@@ -206,11 +231,20 @@ export interface Diagnostics {
   database?: { status: string; size_bytes?: number };
   telemetry?: { enabled: boolean; status?: string };
 }
+
 interface ErrorBody {
   error?: string;
   errors?: Record<string, Array<string>>;
 }
+
 export class ApiError extends Error {
+  /**
+   * Preserve the HTTP status and field errors for form feedback.
+   * @param message - User-facing request failure.
+   * @param status - HTTP response status.
+   * @param fields - Validation messages keyed by input field.
+   * @returns An error with response details.
+   */
   constructor(
     message: string,
     public readonly status: number,
@@ -219,26 +253,37 @@ export class ApiError extends Error {
     super(message);
   }
 }
+
+/**
+ * Get a nonempty request failure message.
+ * @param error - Request failure to display.
+ * @returns The error message or a retry instruction.
+ */
 export function errorMessage(error: Error): string {
   return error.message || 'Request failed. Please try again.';
 }
+
 function responseError(text: string, status: number): ApiError {
   let detail: ErrorBody = {};
+
   try {
     detail = JSON.parse(text) as ErrorBody;
   } catch {
     /* Proxy errors need not be JSON. */
   }
+
   const fields = detail.errors ?? {};
   const message = Object.entries(fields)
     .map(([field, messages]) => `${field}: ${messages.join(', ')}`)
     .join('; ');
+
   return new ApiError(
     detail.error || message || `Request failed (${status}). Please try again.`,
     status,
     fields,
   );
 }
+
 async function request<T>(
   path: string,
   method = 'GET',
@@ -256,17 +301,47 @@ async function request<T>(
     ...(signal ? { signal } : {}),
   });
   const text = await response.text();
+
   if (!response.ok) throw responseError(text, response.status);
+
   return (text ? JSON.parse(text) : undefined) as T;
 }
+
 const base = '/api/ui';
+
 const part = (id: string | number) => encodeURIComponent(String(id));
+
 export const api = {
+  /**
+   * List agent profiles, optionally including archived agents.
+   * @param archived - Whether to include archived profiles.
+   * @returns The agent collection.
+   */
   agents: (archived = false) =>
     request<{ agents: Array<Agent> }>(`${base}/agents?include_archived=${archived}`),
+
+  /**
+   * Create or update an agent profile.
+   * @param value - Complete profile fields.
+   * @param id - Existing agent ID; omit to create.
+   * @returns The saved profile.
+   */
   saveAgent: (value: AgentInput, id?: number) =>
     request<{ agent: Agent }>(`${base}/agents${id ? `/${id}` : ''}`, id ? 'PATCH' : 'POST', value),
+
+  /**
+   * Archive an agent without deleting its history.
+   * @param id - Agent ID.
+   * @returns Completion of the archive request.
+   */
   archiveAgent: (id: number) => request<void>(`${base}/agents/${id}/archive`, 'POST'),
+
+  /**
+   * List a filtered page of conversation metadata.
+   * @param filter - Agent, search, archive, and one-based page filters.
+   * @param signal - Optional cancellation signal.
+   * @returns Conversation records and pagination totals.
+   */
   sessions: (
     filter: { agentId: number | null; search: string; archived: boolean; page: number },
     signal?: AbortSignal,
@@ -277,41 +352,169 @@ export const api = {
       undefined,
       signal,
     ),
+
+  /**
+   * Get or create the agent's canonical conversation.
+   * @param agentId - Owning agent ID.
+   * @returns The canonical conversation metadata.
+   */
   createSession: (agentId: number) =>
     request<{ session: SessionRecord }>(`${base}/sessions`, 'POST', { agent_id: agentId }),
+
+  /**
+   * Rename a conversation.
+   * @param id - Conversation ID.
+   * @param value - Name to save; null clears it.
+   * @returns Updated conversation metadata.
+   */
   updateSession: (id: string, value: Pick<SessionRecord, 'name'>) =>
     request<{ session: SessionRecord }>(`${base}/sessions/${part(id)}`, 'PATCH', value),
+
+  /**
+   * Read conversation state without opening Pi.
+   * @param id - Conversation ID.
+   * @param signal - Optional cancellation signal.
+   * @returns The semantic view, sequence, and optional metadata.
+   */
   snapshot: (id: string, signal?: AbortSignal) =>
     request<Snapshot>(`${base}/sessions/${part(id)}/snapshot`, 'GET', undefined, signal),
+
+  /**
+   * Open or resume Pi for a conversation.
+   * @param id - Conversation ID.
+   * @returns Completion of the open request.
+   */
   openSession: (id: string) => request<void>(`${base}/sessions/${part(id)}/open`, 'POST'),
+
+  /**
+   * Stop Pi while preserving conversation history.
+   * @param id - Conversation ID.
+   * @returns Completion of the stop request.
+   */
   stopSession: (id: string) => request<void>(`${base}/sessions/${part(id)}/stop`, 'POST'),
+
+  /**
+   * Submit a conversation command, opening Pi lazily when needed.
+   * @param id - Conversation ID.
+   * @param value - Prompt, cancellation, or model command.
+   * @returns Completion of command submission.
+   */
   command: (id: string, value: Command) =>
     request<void>(`${base}/sessions/${part(id)}/command`, 'POST', value),
+
+  /**
+   * Answer a pending extension dialog.
+   * @param id - Conversation ID.
+   * @param value - Dialog response with its correlation ID.
+   * @returns Completion of response submission.
+   */
   respond: (id: string, value: DialogResponse) =>
     request<void>(`${base}/sessions/${part(id)}/respond`, 'POST', value),
+
+  /**
+   * Read project defaults and secret-storage availability.
+   * @returns Configuration and the secret-storage status.
+   */
   settings: () =>
     request<{ configuration: Configuration; secrets_configured: boolean }>(`${base}/settings`),
+
+  /**
+   * Replace the project defaults.
+   * @param value - Complete default configuration.
+   * @returns Completion of the settings update.
+   */
   saveSettings: (value: Configuration) => request<void>(`${base}/settings`, 'PATCH', value),
+
+  /**
+   * List available models and session-specific thinking levels.
+   * @param sessionId - Optional live conversation to query.
+   * @returns Models and any supported thinking levels.
+   */
   models: (sessionId?: string) =>
     request<{ models: Array<Model>; thinking_levels?: Array<ThinkingLevel> }>(
       `${base}/models${sessionId ? `?session_id=${part(sessionId)}` : ''}`,
     ),
+
+  /**
+   * List secret metadata without exposing values.
+   * @returns Saved keys, update times, and storage availability.
+   */
   secrets: () => request<{ secrets: Array<Secret>; configured: boolean }>(`${base}/secrets`),
+
+  /**
+   * Store an encrypted secret.
+   * @param key - Secret key.
+   * @param value - Plaintext value sent only in the request body.
+   * @returns Completion of the secret update.
+   */
   putSecret: (key: string, value: string) =>
     request<void>(`${base}/secrets/${part(key)}`, 'PUT', { value }),
+
+  /**
+   * Permanently delete a saved secret.
+   * @param key - Secret key.
+   * @returns Completion of the deletion.
+   */
   deleteSecret: (key: string) => request<void>(`${base}/secrets/${part(key)}`, 'DELETE'),
+
+  /**
+   * List integration state without returning credentials.
+   * @returns Configured channel connections.
+   */
   connections: () => request<{ connections: Array<Connection> }>(`${base}/connections`),
+
+  /**
+   * Create or update an integration's credentials and routing.
+   * @param value - Provider, sender allow list, destination, and optional token.
+   * @param id - Existing connection ID; omit to create.
+   * @returns The saved connection without its token.
+   */
   saveConnection: (value: ConnectionInput, id?: number) =>
     request<{ connection: Connection }>(
       `${base}/connections${id ? `/${id}` : ''}`,
       id ? 'PATCH' : 'POST',
       value,
     ),
+
+  /**
+   * Connect a saved integration.
+   * @param id - Connection ID.
+   * @returns Completion of the connection request.
+   */
   connect: (id: number) => request<void>(`${base}/connections/${id}/connect`, 'POST'),
+
+  /**
+   * Disconnect an integration without revoking its credentials.
+   * @param id - Connection ID.
+   * @returns Completion of the disconnection request.
+   */
   disconnect: (id: number) => request<void>(`${base}/connections/${id}/disconnect`, 'POST'),
+
+  /**
+   * Revoke integration credentials and sending authority.
+   * @param id - Connection ID.
+   * @returns Completion of the revocation request.
+   */
   revokeConnection: (id: number) => request<void>(`${base}/connections/${id}`, 'DELETE'),
+
+  /**
+   * Read runtime health, workers, metrics, and recent logs.
+   * @returns The current diagnostics snapshot.
+   */
   diagnostics: () => request<Diagnostics>(`${base}/diagnostics`),
+
+  /**
+   * List scheduled jobs through the automation API.
+   * @returns The saved automation collection.
+   */
   automations: () => request<{ automations: Array<Automation> }>('/api/automations'),
+
+  /**
+   * Create a scheduled job or patch an existing job.
+   * @param value - Complete creation fields or mutable update fields.
+   * @param id - Existing automation ID; omit to create.
+   * @returns The saved automation.
+   */
   saveAutomation: (
     value: AutomationInput | Partial<Omit<AutomationInput, 'agent_id'>>,
     id?: number,
@@ -321,11 +524,25 @@ export const api = {
       id ? 'PATCH' : 'POST',
       value,
     ),
+
+  /**
+   * Delete a scheduled job while preserving its conversation.
+   * @param id - Automation ID.
+   * @returns Completion of the deletion.
+   */
   deleteAutomation: (id: number) => request<void>(`/api/automations/${id}`, 'DELETE'),
 };
+
+/**
+ * Build a same-origin live-update URL using the page's secure transport.
+ * @param sessionId - Optional session subscription filter.
+ * @returns The absolute WebSocket URL.
+ */
 export function eventsUrl(sessionId?: string): string {
   const url = new URL('/api/ui/events', window.location.href);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+
   if (sessionId) url.searchParams.set('session_id', sessionId);
+
   return url.href;
 }

@@ -1,12 +1,15 @@
 import { expect, test } from 'vitest';
+
 import { JsonlFramer, createPi, safeChildEnvironment, redactDiagnostics } from '../src/pi/index.js';
 import { parseRecord } from '../src/pi/protocol.js';
+
 import { resolve } from 'node:path';
 
 test('framing supports byte-split UTF8, CRLF and literal Unicode separators, bounds unfinished records', () => {
   const framer = new JsonlFramer(100);
   const bytes = Buffer.from('{"text":"😀\u2028line\u2029"}\r\n');
   const lines = [...bytes].flatMap((byte) => framer.push(Buffer.from([byte])));
+
   expect(lines).toEqual(['{"text":"😀\u2028line\u2029"}']);
   expect(() => new JsonlFramer(2).push(Buffer.from('xxx'))).toThrow('overlong');
   expect(() => parseRecord('[]')).toThrow('non-object');
@@ -34,6 +37,7 @@ test('child env removes server/channel/previous bridge secrets but retains model
     PI_BOT_SESSION_ID: 'session',
     WEB_APP_URL: 'http://127.0.0.1',
   });
+
   expect(env).toEqual({
     PATH: '/bin',
     ANTHROPIC_API_KEY: 'providerKey',
@@ -54,6 +58,7 @@ test('model discovery is prompt-free and uses RPC no-session', async () => {
     workingDirectory: process.cwd(),
     shutdownGraceMs: 10,
   });
+
   try {
     expect(await pi.discoverModels()).toEqual([{ id: 'test', provider: 'fixture' }]);
   } finally {

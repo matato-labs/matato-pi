@@ -1,6 +1,7 @@
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+
 import { createAgentsService } from '../src/domain/agents/index.js';
 import {
   createSessions,
@@ -13,9 +14,16 @@ import { createSessionsRepository } from '../src/storage/sessionsRepository.js';
 import { createTranscripts } from '../src/storage/transcripts.js';
 import { createPi } from '../src/pi/index.js';
 
+/**
+ * Creates session services with temporary storage and a fixture Pi process.
+ * @param overrides - Dependencies that replace the default test services.
+ * @returns Services, storage handles, and explicit cleanup.
+ */
 export function sessionFixture(overrides: Partial<SessionsDependencies> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'sessions'));
+
   mkdirSync(join(root, 'history'));
+
   const database = openDatabase(join(root, 'data.sqlite'));
   const repository = createSessionsRepository(database.sqlite);
   const agents = createAgentsService({
@@ -48,6 +56,7 @@ export function sessionFixture(overrides: Partial<SessionsDependencies> = {}) {
     scanIntervalMs: 10,
     ...overrides,
   });
+
   return {
     root,
     database,
@@ -61,6 +70,7 @@ export function sessionFixture(overrides: Partial<SessionsDependencies> = {}) {
         const agent = agents.create({
           name: options.name ?? `Bot ${agents.list({ includeArchived: true }).length + 1}`,
         });
+
         return sessions.createForAgent(agent.id, options);
       },
     },

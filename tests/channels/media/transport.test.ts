@@ -1,5 +1,7 @@
 import { Socket } from 'node:net';
+
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
 import {
   createMediaTransport,
   publicMediaAddress,
@@ -11,6 +13,7 @@ beforeEach(() => {
     throw new Error('network forbidden in media tests');
   });
 });
+
 afterEach(() => vi.restoreAllMocks());
 
 const discord = (signal = new AbortController().signal) =>
@@ -68,12 +71,14 @@ it('rejects a public hostname resolving to private or mixed addresses before ope
     getToken: async () => 'credential',
     resolve: async (hostname) => {
       expect(hostname).toBe('cdn.discordapp.com');
+
       return [
         { address: '8.8.8.8', family: 4 },
         { address: '127.0.0.1', family: 4 },
       ];
     },
   });
+
   await expect(transport.download(discord())).rejects.toThrow('untrusted_media_address');
 });
 
@@ -84,14 +89,18 @@ it('cancels a stalled DNS operation without opening a socket', async () => {
     getToken: async () => 'credential',
     resolve: async () => {
       entered.resolve();
+
       return pending.promise;
     },
   });
   const controller = new AbortController();
   const result = transport.download(discord(controller.signal));
+
   await entered.promise;
   controller.abort();
+
   await expect(result).rejects.toThrow('preparation_interrupted');
+
   pending.resolve([{ address: '8.8.8.8', family: 4 }]);
 });
 
@@ -102,6 +111,7 @@ it('rejects revoked credentials before DNS', async () => {
       throw new Error('must not resolve');
     },
   });
+
   await expect(transport.download(discord())).rejects.toThrow('forbidden_or_stale');
 });
 
@@ -112,6 +122,7 @@ it('refuses forged Telegram credentials and URLs before DNS', async () => {
       throw new Error('must not resolve');
     },
   });
+
   await expect(
     transport.getTelegramFile(1, 'opaque', new AbortController().signal, 1),
   ).rejects.toThrow('invalid_provider_credential');

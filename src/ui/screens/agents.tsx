@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
+
 import { Archive, Plus } from 'lucide-react';
+
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+
 import { api, thinkingLevels, type Agent, type AgentInput, type ThinkingLevel } from '../api.js';
+
 import {
   Feedback,
   Field,
@@ -13,6 +17,7 @@ import {
 } from '../components/common.js';
 
 const loadAgents = () => api.agents(true);
+
 const emptyAgent: AgentInput = {
   name: '',
   instructions: '',
@@ -20,6 +25,11 @@ const emptyAgent: AgentInput = {
   model: null,
   thinking_level: null,
 };
+
+/**
+ * Load agent profiles and show the route-selected profile editor.
+ * @returns Agent settings navigation, loading feedback, and the create or edit form.
+ */
 export function AgentsScreen() {
   const { id } = useParams();
   const location = useLocation();
@@ -27,6 +37,7 @@ export function AgentsScreen() {
   const resource = useResource(loadAgents);
   const models = useResource(api.models);
   const profile = resource.value?.agents.find((agent) => String(agent.id) === id);
+
   return (
     <Page id="agent-settings" title="Agent settings">
       <div className="pageActions">
@@ -74,13 +85,17 @@ export function AgentsScreen() {
     </Page>
   );
 }
+
 function MissingAgent() {
   const navigate = useNavigate();
+
   useEffect(() => {
     navigate('/agents', { replace: true, state: { error: 'Agent not found' } });
   }, [navigate]);
+
   return <p role="status">Agent not found</p>;
 }
+
 function AgentOverrides({
   value,
   setValue,
@@ -148,11 +163,14 @@ function AgentOverrides({
     </details>
   );
 }
+
 function ArchiveAgent({ profile, reload }: { profile: Agent; reload: () => void }) {
   const [confirm, setConfirm] = useState(false);
   const action = useAction();
   const navigate = useNavigate();
+
   if (profile.archived_at) return null;
+
   if (!confirm)
     return (
       <button
@@ -164,6 +182,7 @@ function ArchiveAgent({ profile, reload }: { profile: Agent; reload: () => void 
         <Archive size={16} /> Archive
       </button>
     );
+
   return (
     <div className="feedback warning">
       <p>Archive this agent? Conversations will be preserved.</p>
@@ -191,6 +210,7 @@ function ArchiveAgent({ profile, reload }: { profile: Agent; reload: () => void 
     </div>
   );
 }
+
 function AgentForm({
   profile,
   models,
@@ -215,6 +235,7 @@ function AgentForm({
   );
   const action = useAction();
   const navigate = useNavigate();
+
   return (
     <section aria-labelledby="agent-form-title">
       <h2 id="agent-form-title">{profile ? `Edit ${profile.name}` : 'Create an agent'}</h2>
@@ -223,14 +244,19 @@ function AgentForm({
         className="formStack"
         onSubmit={(event) => {
           event.preventDefault();
+
           if (!value.name.trim()) {
             action.setError('Name cannot be blank.');
+
             return;
           }
+
           if (new TextEncoder().encode(value.instructions).length > 65536) {
             action.setError('Instructions must be at most 65,536 bytes.');
+
             return;
           }
+
           void action.run(async () => {
             const { agent } = await api.saveAgent(
               { ...value, name: value.name.trim() },

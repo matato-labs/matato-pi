@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+
 import { startApplication } from '../src/server/bootstrap.js';
 import { channelApplication, assertNextOwner } from './applicationChannelShutdownFixture.js';
 import { deferred } from './channelsFixture.js';
@@ -8,19 +9,23 @@ it('two failed provider stops retain app ownership and SQLite until a confirmed 
   let live = false;
   const stop = vi.fn(async () => {
     if (fail) throw new Error('Fixture provider is still live');
+
     live = false;
   });
   const provider = {
     verify: async () => ({ id: '123' }),
     start: async () => {
       live = true;
+
       return stop;
     },
   };
   const { app, options } = await channelApplication(provider, () => {
     fail = false;
   });
+
   await app.services.channels.saveIntegration('telegram', 'fixture', ['7'], '99');
+
   for (let attempt = 1; attempt <= 2; attempt++) {
     await expect(app.close()).rejects.toThrow('background worker did not stop');
     expect(stop).toHaveBeenCalledTimes(attempt);
@@ -29,10 +34,13 @@ it('two failed provider stops retain app ownership and SQLite until a confirmed 
     await expect(startApplication(options)).rejects.toThrow('Lock file is already being held');
     expect(() => app.services.channels.start()).toThrow('stop_unconfirmed');
   }
+
   fail = false;
   await app.close();
+
   expect(stop).toHaveBeenCalledTimes(3);
   expect(live).toBe(false);
+
   await assertNextOwner(options);
 });
 
@@ -50,13 +58,17 @@ it('HTTP disconnect and application close share the pending stop even after the 
   const request = expect(
     fetch(`${app.url}/api/ui/connections/${connection.id}/disconnect`, { method: 'POST' }),
   ).rejects.toThrow();
+
   await expect.poll(() => stop.mock.calls.length).toBe(1);
+
   let closed = false;
   const closing = app.close().then(() => {
     closed = true;
   });
+
   try {
     await request;
+
     expect(closed).toBe(false);
     expect(app.services.database.sqlite.open).toBe(true);
     expect(stop).toHaveBeenCalledOnce();
@@ -65,6 +77,7 @@ it('HTTP disconnect and application close share the pending stop even after the 
     gate.resolve();
     await closing;
   }
+
   expect(stop).toHaveBeenCalledOnce();
 });
 
@@ -73,15 +86,18 @@ it('HTTP provider start that resolves after shutdown is still owned, stopped and
   const stop = vi.fn(async () => {});
   const start = vi.fn(async () => {
     await gate.promise;
+
     return stop;
   });
   const { app, options } = await channelApplication(
     { verify: async () => ({ id: '123' }), start },
     () => gate.resolve(),
   );
+
   stop.mockImplementation(async () => {
     expect(app.services.database.sqlite.open).toBe(true);
   });
+
   const request = expect(
     fetch(`${app.url}/api/ui/connections`, {
       method: 'POST',
@@ -94,13 +110,17 @@ it('HTTP provider start that resolves after shutdown is still owned, stopped and
       }),
     }),
   ).rejects.toThrow();
+
   await expect.poll(() => start.mock.calls.length).toBe(1);
+
   let closed = false;
   const closing = app.close().then(() => {
     closed = true;
   });
+
   try {
     await request;
+
     expect(closed).toBe(false);
     expect(app.services.database.sqlite.open).toBe(true);
     await expect(startApplication(options)).rejects.toThrow('Lock file is already being held');
@@ -108,7 +128,9 @@ it('HTTP provider start that resolves after shutdown is still owned, stopped and
     gate.resolve();
     await closing;
   }
+
   expect(stop).toHaveBeenCalledOnce();
+
   await assertNextOwner(options);
 });
 
@@ -122,11 +144,14 @@ it('non-HTTP verification is drained and cannot launch a new provider after shut
   const saving = expect(
     app.services.channels.saveIntegration('telegram', 'fixture', ['7'], '99'),
   ).rejects.toThrow('connection_closed');
+
   await expect.poll(() => verify.mock.calls.length).toBe(1);
+
   let closed = false;
   const closing = app.close().then(() => {
     closed = true;
   });
+
   try {
     await expect(fetch(`${app.url}/api/ui/agents`)).rejects.toThrow();
     await expect(startApplication(options)).rejects.toThrow('Lock file is already being held');
@@ -137,6 +162,7 @@ it('non-HTTP verification is drained and cannot launch a new provider after shut
     await saving;
     await closing;
   }
+
   expect(start).not.toHaveBeenCalled();
   expect(app.services.database.sqlite.open).toBe(false);
 });
@@ -149,6 +175,7 @@ it('a late start with rejected stop remains retryable instead of disappearing fr
   });
   const start = vi.fn(async () => {
     await gate.promise;
+
     return stop;
   });
   const { app } = await channelApplication({ verify: async () => ({ id: '123' }), start }, () => {
@@ -158,17 +185,23 @@ it('a late start with rejected stop remains retryable instead of disappearing fr
   const saving = expect(
     app.services.channels.saveIntegration('telegram', 'fixture', ['7'], '99'),
   ).rejects.toThrow();
+
   await expect.poll(() => start.mock.calls.length).toBe(1);
+
   const closing = expect(app.close()).rejects.toThrow('background worker did not stop');
+
   gate.resolve();
   await saving;
   await closing;
+
   expect(stop).toHaveBeenCalledOnce();
   await expect(app.close()).rejects.toThrow('background worker did not stop');
   expect(stop).toHaveBeenCalledTimes(2);
   expect(app.services.database.sqlite.open).toBe(true);
+
   fail = false;
   await app.close();
+
   expect(stop).toHaveBeenCalledTimes(3);
   expect(app.services.database.sqlite.open).toBe(false);
 });

@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
+
 import { RefreshCw } from 'lucide-react';
+
 import { api, type Diagnostics } from '../api.js';
+
 import { Feedback, Loading, useResource } from '../components/common.js';
+
 import { SettingsLayout } from './settings.js';
 
 function Facts({ value }: { value: Diagnostics }) {
@@ -59,6 +63,7 @@ function Facts({ value }: { value: Diagnostics }) {
     </dl>
   );
 }
+
 function Workers({ value }: { value: Diagnostics }) {
   return (
     <>
@@ -88,8 +93,10 @@ function Workers({ value }: { value: Diagnostics }) {
     </>
   );
 }
+
 function Metrics({ value }: { value: Diagnostics }) {
   if (!value.metrics?.length) return null;
+
   return (
     <>
       <h3>Metrics</h3>
@@ -106,11 +113,13 @@ function Metrics({ value }: { value: Diagnostics }) {
     </>
   );
 }
+
 function Logs({ logs }: { logs: Diagnostics['logs'] }) {
   const [filter, setFilter] = useState('');
   const shown = logs.filter((log) =>
     `${log.level} ${log.message}`.toLowerCase().includes(filter.toLowerCase()),
   );
+
   return (
     <>
       <div className="integrationHeader">
@@ -143,17 +152,27 @@ function Logs({ logs }: { logs: Diagnostics['logs'] }) {
     </>
   );
 }
+
+/**
+ * Show runtime health and logs with optional five-second background refreshes.
+ * @returns Diagnostics settings content with manual refresh and log filtering.
+ */
 export function DiagnosticsScreen() {
   const resource = useResource(api.diagnostics);
   const [live, setLive] = useState(true);
+
   useEffect(() => {
     if (!live) return;
+
     const timer = setInterval(() => {
       if (!document.hidden) resource.reload();
     }, 5000);
+
     return () => clearInterval(timer);
   }, [live, resource.reload]);
+
   const value = resource.value;
+
   return (
     <SettingsLayout section="diagnostics">
       <section id="diagnostics">

@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+
 import { apiFixture } from './apiFixture.js';
 
 test('bot validation maps schema failures to legacy human-readable errors', async () => {
@@ -22,6 +23,7 @@ test('bot validation maps schema failures to legacy human-readable errors', asyn
       error: 'Invalid boolean option',
     },
   ];
+
   for (const item of cases) {
     const response = await app.inject({
       method: 'POST',
@@ -29,6 +31,7 @@ test('bot validation maps schema failures to legacy human-readable errors', asyn
       headers,
       payload: item.payload,
     });
+
     expect(response.statusCode).toBe(422);
     expect(response.json()).toEqual({ error: item.error });
   }
@@ -51,20 +54,25 @@ test('channel action schema rejects forged routing while finite native actions s
     headers,
     payload: { action: 'send', text: 'Hello', destination: 'forged' },
   });
+
   expect(forged.json()).toEqual({ error: 'unsupported_action_or_options' });
+
   const native = await app.inject({
     method: 'POST',
     url: '/api/internal/channel-actions',
     headers,
     payload: { action: 'fetch_messages', limit: 2, before: '500' },
   });
+
   expect(native.json()).toEqual({ error: 'unsupported_action' });
+
   const unbound = await app.inject({
     method: 'POST',
     url: '/api/internal/channel-actions',
     headers,
     payload: { action: 'send', text: 'Hello' },
   });
+
   expect(unbound.json()).toEqual({ error: 'forbidden_or_stale' });
   expect((await app.inject({ url: '/api/internal/channel-status', headers })).json()).toEqual({
     error: 'unbound_session',

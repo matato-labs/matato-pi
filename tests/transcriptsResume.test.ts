@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
+
 import { appendFileSync, readFileSync } from 'node:fs';
+
 import type {
   JsonValue,
   PiPort,
@@ -11,9 +13,11 @@ import { PiProcess } from '../src/pi/process.js';
 import { sessionFixture } from './sessionsFixture.js';
 
 const fixtures: Array<ReturnType<typeof sessionFixture>> = [];
+
 afterEach(async () => {
   await Promise.all(fixtures.splice(0).map((value) => value.close()));
 });
+
 function fixture() {
   const state: RpcData = {};
   const requested = vi.fn<(command: RpcCommand) => void>();
@@ -23,6 +27,7 @@ function fixture() {
     start: (options) => ({
       request: async (command): Promise<RpcResponse> => {
         requested(command);
+
         if (command.type === 'get_state')
           return {
             type: 'response',
@@ -39,6 +44,7 @@ function fixture() {
             success: true,
             data: { messages: [{ role: 'user', content: 'live initial' }] },
           };
+
         return {
           type: 'response',
           success: true,
@@ -51,9 +57,12 @@ function fixture() {
     }),
   };
   const value = sessionFixture({ pi, autoStart: false });
+
   fixtures.push(value);
+
   return { ...value, state, requested };
 }
+
 const message = (id: string, parentId: string | null, content: string): JsonValue => ({
   type: 'message',
   id,
@@ -64,6 +73,7 @@ const message = (id: string, parentId: string | null, content: string): JsonValu
 test('a new transcript still discovers live initial messages and commands', async () => {
   const { sessions, requested } = fixture();
   const session = await sessions.create();
+
   expect(sessions.snapshot(session.id).view).toMatchObject({
     messages: [{ role: 'user', content: 'live initial' }],
     commands: [{ name: 'fixture:command' }],
@@ -81,7 +91,9 @@ test.each(['compaction', 'branch_summary'])(
   async (type) => {
     const { sessions, transcripts, state, requested } = fixture();
     const session = await sessions.create();
+
     await sessions.stop(session.id);
+
     const file = session.session_file!;
     const entries: Array<JsonValue> = [
       message('root', null, 'root'),
@@ -105,9 +117,12 @@ test.each(['compaction', 'branch_summary'])(
       },
       message('selected', 'summary', 'selected'),
     ];
+
     appendFileSync(file, entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n');
+
     const before = readFileSync(file, 'utf8');
     const offline = sessions.snapshot(session.id).view;
+
     expect(offline.model?.id).toBe('saved-model');
     expect(offline.thinking_level).toBe('low');
     expect(offline.messages.map((entry) => entry.content)).toEqual(
@@ -115,6 +130,7 @@ test.each(['compaction', 'branch_summary'])(
         (text) => [{ type: 'text', text }],
       ),
     );
+
     Object.assign(state, {
       model: { id: 'live-model', provider: 'fixture' },
       thinkingLevel: 'high',
@@ -122,8 +138,10 @@ test.each(['compaction', 'branch_summary'])(
       isStreaming: type === 'branch_summary',
     });
     requested.mockClear();
+
     const read = vi.spyOn(transcripts, 'read');
     const opened = await sessions.open(session.id);
+
     expect(read).toHaveBeenCalledTimes(1);
     expect(opened.view.messages).toEqual(offline.messages);
     expect(opened.view).toMatchObject({
@@ -139,8 +157,10 @@ test.each(['compaction', 'branch_summary'])(
       'get_commands',
     ]);
     expect(readFileSync(file, 'utf8')).toBe(before);
+
     await sessions.stop(session.id);
     appendFileSync(file, JSON.stringify(message('new-branch', 'root', 'new branch')) + '\n');
+
     expect((await sessions.open(session.id)).view.messages.map((entry) => entry.content)).toEqual([
       [{ type: 'text', text: 'root' }],
       [{ type: 'text', text: 'new branch' }],
@@ -155,11 +175,15 @@ test.each(['sessionId', 'sessionFile'] as const)(
     const { sessions, state, requested } = fixture();
     const session = await sessions.create();
     const other = await sessions.create();
+
     await sessions.stop(session.id);
+
     const file = session.session_file!;
     const before = readFileSync(file, 'utf8');
+
     state[key] = key === 'sessionId' ? 'not-the-owned-id' : other.session_file!;
     requested.mockClear();
+
     await expect(sessions.open(session.id)).rejects.toThrow(
       key === 'sessionId'
         ? 'Pi changed the session identity'
@@ -193,6 +217,7 @@ test('an individual live event above 16 MiB still fails closed before public-vie
     onFailure,
     onExit: () => {},
   });
+
   try {
     await expect(child.request({ type: 'get_state' })).rejects.toThrow('overlong protocol record');
     expect(onEvent).not.toHaveBeenCalled();

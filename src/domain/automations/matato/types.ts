@@ -9,4 +9,5 @@ export type ScheduledAutomation = {
   monitor?: boolean;
   record: Automation;
 };
+
 export type AutomationConfig = { automations: Array<ScheduledAutomation> };

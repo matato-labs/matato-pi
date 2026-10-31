@@ -2,6 +2,7 @@
 import { useLayoutEffect } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+
 import { Transcript } from '../src/ui/components/transcript.js';
 import { sessionView } from './uiFixtures.js';
 
@@ -18,6 +19,7 @@ function ScrollScene({ stage }: { stage: 'initial' | 'queued' | 'reply' }) {
         .getByRole('region', { name: 'Conversation transcript' })
         .dispatchEvent(new Event('scroll'));
   }, [stage]);
+
   return (
     <Transcript
       view={sessionView({ status: 'settled', messages: [{ role: 'assistant', content: stage }] })}
@@ -41,7 +43,9 @@ it.each([95, 96])(
         return Number(this.querySelector<HTMLElement>('#scroll-geometry')?.dataset[metric] ?? 0);
       });
     }
+
     let position = 0;
+
     vi.spyOn(HTMLElement.prototype, 'scrollTop', 'get').mockImplementation(() => position);
     vi.spyOn(HTMLElement.prototype, 'scrollTop', 'set').mockImplementation(function (
       this: HTMLElement,
@@ -49,16 +53,23 @@ it.each([95, 96])(
     ) {
       position = Math.max(0, Math.min(value, this.scrollHeight - this.clientHeight));
     });
+
     const { rerender } = await act(() => render(<ScrollScene stage="initial" />));
     const transcript = screen.getByRole('region', { name: 'Conversation transcript' });
+
     expect(transcript.scrollTop).toBe(600);
+
     const readingPosition = 600 - gap;
+
     transcript.scrollTop = readingPosition;
     fireEvent.scroll(transcript);
 
     await act(() => rerender(<ScrollScene stage="queued" />));
+
     expect(transcript.scrollTop).toBe(gap === 95 ? 700 : readingPosition);
+
     await act(() => rerender(<ScrollScene stage="reply" />));
+
     expect(transcript.scrollTop).toBe(gap === 95 ? 900 : readingPosition);
   },
 );

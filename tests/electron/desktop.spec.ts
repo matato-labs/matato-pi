@@ -92,7 +92,7 @@ test('packaged sandboxed desktop retains agent conversations across restart', as
 test('desktop and web share the default data location and reject concurrent owners', async () => {
   const home = await mkdtemp(join(tmpdir(), 'piDefaultHome'));
   const options = {
-    dataDirectory: join(home, '.config', 'pi-bot'),
+    dataDirectory: join(home, '.config', 'pi-bot-dev'),
     sessionDirectory: join(home, 'sessions'),
     port: 0,
     startWorkers: false,

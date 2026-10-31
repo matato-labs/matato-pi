@@ -82,7 +82,7 @@ export async function snapshot(page: Page): Promise<Snapshot> {
   return response.json() as Promise<Snapshot>;
 }
 export function savedTurns(desktop: Desktop): Array<SavedTurn> {
-  const database = new Database(join(desktop.directory, '.config', 'pi-bot', 'pi-bot.sqlite3'), {
+  const database = new Database(join(desktop.directory, '.config', 'pi-bot-dev', 'pi-bot.sqlite3'), {
     readonly: true,
     fileMustExist: true,
   });

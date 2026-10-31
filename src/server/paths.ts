@@ -10,8 +10,11 @@ function expand(path: string): string {
 
 export function applicationPaths(options: { dataDirectory?: string; sessionDirectory?: string; uiDirectory?: string }) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-  const data = expand(options.dataDirectory ?? join(homedir(), '.config', 'pi-bot'));
-  const sessions = expand(options.sessionDirectory ?? join(homedir(), '.pi', 'agent', 'sessions'));
+  const production = process.env.NODE_ENV === 'PROD';
+  const data = expand(options.dataDirectory ?? join(homedir(), '.config', production ? 'pi-bot' : 'pi-bot-dev'));
+  const sessions = expand(
+    options.sessionDirectory ?? (production ? join(homedir(), '.pi', 'agent', 'sessions') : join(data, 'sessions')),
+  );
   mkdirSync(data, { recursive: true, mode: 0o700 });
   mkdirSync(sessions, { recursive: true, mode: 0o700 });
   const extracted = join(root.replace(/\.asar$/, '.asar.unpacked'), 'dist', 'piPackage');

@@ -17,6 +17,7 @@ export async function desktopEnvironment(directory: string): Promise<Record<stri
     XDG_CACHE_HOME: join(directory, 'cache'),
     PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
     PORT: '0',
+    NODE_ENV: '',
     // These obsolete desktop overrides must never select storage, tools, or the executable.
     PI_BOT_CONFIG: join(directory, 'ignored-data'),
     PI_CODING_AGENT_SESSION_DIR: join(directory, 'ignored-sessions'),

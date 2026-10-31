@@ -16,13 +16,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('desktop uses default storage and bundled tools despite inherited overrides', () => {
+test('application uses default storage and bundled tools despite obsolete environment overrides', () => {
   const home = temporaryDirectory();
   vi.mocked(os.homedir).mockReturnValue(home);
   vi.stubEnv('PI_BOT_CONFIG', join(home, 'ignored-data'));
   vi.stubEnv('PI_CODING_AGENT_SESSION_DIR', join(home, 'ignored-sessions'));
   vi.stubEnv('PI_BOT_PACKAGE_ROOT', join(home, 'ignored-package'));
-  const paths = applicationPaths({ desktop: true });
+  const paths = applicationPaths({});
   expect(paths.data).toBe(join(home, '.config', 'pi-bot'));
   expect(paths.sessions).toBe(join(home, '.pi', 'agent', 'sessions'));
   expect(paths.tools).toBe(resolve(existsSync(resolve('dist/piPackage')) ? 'dist/piPackage' : 'pi-package'));
@@ -30,13 +30,12 @@ test('desktop uses default storage and bundled tools despite inherited overrides
   expect(existsSync(join(home, 'ignored-sessions'))).toBe(false);
 });
 
-test('web retains environment overrides for storage and tools', () => {
+test('internal path injection keeps tests isolated from user data', () => {
   const home = temporaryDirectory();
-  vi.stubEnv('PI_BOT_CONFIG', join(home, 'web-data'));
-  vi.stubEnv('PI_CODING_AGENT_SESSION_DIR', join(home, 'web-sessions'));
-  vi.stubEnv('PI_BOT_PACKAGE_ROOT', join(home, 'web-package'));
-  const paths = applicationPaths({});
-  expect(paths.data).toBe(join(home, 'web-data'));
-  expect(paths.sessions).toBe(join(home, 'web-sessions'));
-  expect(paths.tools).toBe(join(home, 'web-package'));
+  const paths = applicationPaths({
+    dataDirectory: join(home, 'data'),
+    sessionDirectory: join(home, 'sessions'),
+  });
+  expect(paths.data).toBe(join(home, 'data'));
+  expect(paths.sessions).toBe(join(home, 'sessions'));
 });

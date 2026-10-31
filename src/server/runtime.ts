@@ -30,7 +30,6 @@ import type { Bridge } from './security.js';
 import type { applicationPaths } from './paths.js';
 
 export interface RuntimeOptions {
-  desktop?: boolean;
   paths: ReturnType<typeof applicationPaths>;
   bridge: Bridge;
   baseUrl(): string;
@@ -80,7 +79,6 @@ export function createRuntime(options: RuntimeOptions) {
     options.pi ??
     createPi({
       workingDirectory: options.paths.data,
-      executable: options.desktop ? undefined : process.env.PI_BOT_EXECUTABLE,
       packageRoot: options.paths.tools,
       bridge: options.bridge,
       baseUrl: options.baseUrl,

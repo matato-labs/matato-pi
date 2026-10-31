@@ -178,9 +178,10 @@ test('packaged transcript replaces latest thinking and working dots with the set
   await page.screenshot({ path: test.info().outputPath('streamingPartial.png') });
 
   await expect(working).toBeVisible();
+  // The fixture delays completion by two 2.5-second timers.
   await expect(
     page.getByText('Fixture stream: first chunk + second chunk + complete', { exact: true }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 10_000 });
   await expect.poll(async () => (await snapshot(page)).view.status).toBe('settled');
   await expect(working).toHaveCount(0);
   await expect(thinking).toHaveCount(0);

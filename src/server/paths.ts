@@ -8,6 +8,12 @@ function expand(path: string): string {
   return resolve(path.startsWith('~/') ? join(homedir(), path.slice(2)) : path);
 }
 
+/**
+ * Resolve application paths and create private data and session directories.
+ * @param options - Optional data, session, and UI directory overrides.
+ * @returns Canonical data/session paths and database, media, tools, and UI locations.
+ * @throws If directories cannot be created or resolved.
+ */
 export function applicationPaths(options: {
   dataDirectory?: string;
   sessionDirectory?: string;

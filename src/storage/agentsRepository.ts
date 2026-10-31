@@ -1,10 +1,48 @@
 import { randomBytes } from 'node:crypto';
+
 import { asc, eq, isNull } from 'drizzle-orm';
+
 import type { AgentsRepository } from '../domain/agents/index.js';
 import { DomainError, ValidationError } from '../domain/settings/index.js';
+
 import { type AppDatabase, sqlTimestamp } from './database.js';
 import { agents, remoteSessions } from './schema.js';
 
+function insertAgent(db: AppDatabase['db'], attributes: Parameters<AgentsRepository['create']>[0]) {
+  return db.transaction(
+    (transaction) => {
+      const now = sqlTimestamp();
+
+      const agent = transaction
+        .insert(agents)
+        .values({ ...attributes, inserted_at: now, updated_at: now })
+        .returning()
+        .get();
+
+      transaction
+        .insert(remoteSessions)
+        .values({
+          id: randomBytes(9).toString('base64url'),
+          name: agent.name,
+          agent_id: agent.id,
+          source: 'general',
+          status: 'idle',
+          inserted_at: now,
+          updated_at: now,
+        })
+        .run();
+
+      return agent;
+    },
+    { behavior: 'immediate' },
+  );
+}
+
+/**
+ * Creates the SQLite adapter for agents and their standing sessions.
+ * @param database - Open application database.
+ * @returns Agent persistence operations.
+ */
 export function createAgentsRepository({ db }: AppDatabase): AgentsRepository {
   const unique = <T>(operation: () => T): T => {
     try {
@@ -12,10 +50,17 @@ export function createAgentsRepository({ db }: AppDatabase): AgentsRepository {
     } catch (error) {
       if (String(error).includes('UNIQUE constraint failed: agents.name'))
         throw new ValidationError({ name: ['has already been taken'] });
+
       throw error;
     }
   };
+
   return {
+    /**
+     * Lists agents in name and ID order.
+     * @param includeArchived - Whether to include archived agents.
+     * @returns Matching agent records.
+     */
     list: (includeArchived) =>
       db
         .select()
@@ -23,34 +68,30 @@ export function createAgentsRepository({ db }: AppDatabase): AgentsRepository {
         .where(includeArchived ? undefined : isNull(agents.archived_at))
         .orderBy(asc(agents.name), asc(agents.id))
         .all(),
+
+    /**
+     * Finds an agent by ID.
+     * @param id - Agent ID.
+     * @returns The agent, or null when absent.
+     */
     get: (id) => db.select().from(agents).where(eq(agents.id, id)).get() ?? null,
-    create: (attributes) =>
-      unique(() =>
-        db.transaction(
-          (transaction) => {
-            const now = sqlTimestamp();
-            const agent = transaction
-              .insert(agents)
-              .values({ ...attributes, inserted_at: now, updated_at: now })
-              .returning()
-              .get();
-            transaction
-              .insert(remoteSessions)
-              .values({
-                id: randomBytes(9).toString('base64url'),
-                name: agent.name,
-                agent_id: agent.id,
-                source: 'general',
-                status: 'idle',
-                inserted_at: now,
-                updated_at: now,
-              })
-              .run();
-            return agent;
-          },
-          { behavior: 'immediate' },
-        ),
-      ),
+
+    /**
+     * Inserts an agent and its standing session in one immediate transaction.
+     * @param attributes - Agent fields to persist.
+     * @returns The inserted agent.
+     * @throws {ValidationError} If the agent name is already taken.
+     */
+    create: (attributes) => unique(() => insertAgent(db, attributes)),
+
+    /**
+     * Updates an agent and its modification timestamp.
+     * @param id - Agent ID.
+     * @param attributes - Fields to change.
+     * @returns The updated agent.
+     * @throws {DomainError} If the agent does not exist.
+     * @throws {ValidationError} If the name is already taken.
+     */
     update: (id, attributes) =>
       unique(() => {
         const updated = db
@@ -59,18 +100,30 @@ export function createAgentsRepository({ db }: AppDatabase): AgentsRepository {
           .where(eq(agents.id, id))
           .returning()
           .get();
+
         if (!updated) throw new DomainError('not_found');
+
         return updated;
       }),
+
+    /**
+     * Marks an agent as archived without deleting its session.
+     * @param id - Agent ID.
+     * @returns The archived agent.
+     * @throws {DomainError} If the agent does not exist.
+     */
     archive(id) {
       const now = sqlTimestamp();
+
       const updated = db
         .update(agents)
         .set({ archived_at: now, updated_at: now })
         .where(eq(agents.id, id))
         .returning()
         .get();
+
       if (!updated) throw new DomainError('not_found');
+
       return updated;
     },
   };

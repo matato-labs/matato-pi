@@ -1,11 +1,24 @@
 import { useState } from 'react';
+
 import { Link, useSearchParams } from 'react-router-dom';
+
 import { api, type Connection, type Provider } from '../api.js';
+
 import { Feedback, Field, Loading, Page, useAction, useResource } from '../components/common.js';
 
+/**
+ * Parse unique sender IDs without changing their order.
+ * @param text - IDs separated by whitespace or commas.
+ * @returns Nonempty, deduplicated IDs for later allow-list validation.
+ */
 export function senderIds(text: string): Array<string> {
   return [...new Set(text.split(/[\s,]+/).filter(Boolean))];
 }
+
+/**
+ * Show Telegram or Discord integration settings selected by the query string.
+ * @returns Provider navigation, connection feedback, and the integration form.
+ */
 export function ChannelsScreen() {
   const [params] = useSearchParams();
   const provider: Provider = params.get('integration') === 'discord' ? 'discord' : 'telegram';
@@ -13,6 +26,7 @@ export function ChannelsScreen() {
   const connection = resource.value?.connections.find(
     (connection) => connection.provider === provider,
   );
+
   return (
     <Page id="channel-settings" title="Channels">
       <Link id="channels-settings-back" to="/settings" className="backLink">
@@ -53,6 +67,7 @@ export function ChannelsScreen() {
     </Page>
   );
 }
+
 function ConnectionHeading({
   provider,
   connection,
@@ -61,6 +76,7 @@ function ConnectionHeading({
   connection?: Connection;
 }) {
   const labels: Record<string, string> = { connected: 'Connected', connecting: 'Connecting…' };
+
   return (
     <>
       <header className="integrationHeader">
@@ -83,15 +99,18 @@ function ConnectionHeading({
     </>
   );
 }
+
 function RevokeConnection({ connection, reload }: { connection: Connection; reload: () => void }) {
   const [confirm, setConfirm] = useState(false);
   const action = useAction();
+
   if (connection.credentials_configured === false)
     return (
       <p role="status" className="feedback">
         Integration revoked. Enter a new bot token to reconnect.
       </p>
     );
+
   if (!confirm)
     return (
       <button
@@ -103,6 +122,7 @@ function RevokeConnection({ connection, reload }: { connection: Connection; relo
         Revoke integration
       </button>
     );
+
   return (
     <div className="revokeConnection feedback warning">
       <p>
@@ -132,6 +152,7 @@ function RevokeConnection({ connection, reload }: { connection: Connection; relo
     </div>
   );
 }
+
 function TokenField({
   provider,
   saved,
@@ -147,6 +168,7 @@ function TokenField({
     provider === 'telegram'
       ? 'Get your token from @BotFather in Telegram.'
       : 'Get your token from the Bot page in the Discord Developer Portal.';
+
   return (
     <Field label="Bot token" hint={`${help} Tokens are stored encrypted and are never displayed.`}>
       <input
@@ -162,6 +184,7 @@ function TokenField({
     </Field>
   );
 }
+
 function ConnectionActions({
   connection,
   action,
@@ -195,6 +218,7 @@ function ConnectionActions({
     </div>
   );
 }
+
 function ConnectionForm({
   provider,
   connection,
@@ -208,6 +232,7 @@ function ConnectionForm({
   const [allowList, setAllowList] = useState(connection?.allowed_sender_ids.join('\n') || '');
   const [target, setTarget] = useState(connection?.allowed_destination_ids[0] || '');
   const action = useAction();
+
   return (
     <section aria-labelledby="integration-heading">
       <ConnectionHeading provider={provider} connection={connection} />
@@ -217,17 +242,24 @@ function ConnectionForm({
         className="formStack"
         onSubmit={(event) => {
           event.preventDefault();
+
           const ids = senderIds(allowList);
+
           if (!target.trim()) {
             action.setError(`Enter a target ${provider === 'discord' ? 'channel' : 'chat'} ID.`);
+
             return;
           }
+
           const submittedToken = token;
           setToken('');
+
           if (!ids.length || ids.some((id) => id.includes('*'))) {
             action.setError('Enter at least one exact user ID. Wildcards are not allowed.');
+
             return;
           }
+
           void action.run(async () => {
             const result = await api.saveConnection(
               {
@@ -238,8 +270,10 @@ function ConnectionForm({
               },
               connection?.id,
             );
+
             try {
               if (result.connection.state !== 'connected') await api.connect(result.connection.id);
+
               setAllowList(ids.join('\n'));
             } finally {
               reload();

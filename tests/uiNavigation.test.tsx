@@ -2,17 +2,20 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+
 import { App } from '../src/ui/App.js';
 import { api, type SessionRecord } from '../src/ui/api.js';
 import { agentInitials } from '../src/ui/components/navigation.js';
 import { agent, mockWorkspace, session } from './uiFixtures.js';
 
 beforeEach(mockWorkspace);
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
 function mount(path = '/?agent=1') {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -24,15 +27,20 @@ function mount(path = '/?agent=1') {
 it('opens the first agent automatically and reuses one conversation when switching agents', async () => {
   mount('/');
   await screen.findByRole('textbox', { name: 'Message' });
+
   expect(api.createSession).toHaveBeenCalledExactlyOnceWith(1);
   expect(screen.getByRole('link', { name: 'Review' }).getAttribute('href')).toBe('/sessions/chat');
+
   fireEvent.click(screen.getByRole('link', { name: 'Other Agent' }));
   await waitFor(() => expect(api.snapshot).toHaveBeenCalledWith('other', expect.any(AbortSignal)));
+
   expect(screen.getByRole('link', { name: 'Other Agent' }).getAttribute('aria-current')).toBe(
     'page',
   );
+
   fireEvent.click(screen.getByRole('link', { name: 'Support Agent' }));
   await screen.findByRole('heading', { name: 'Review' });
+
   expect(vi.mocked(api.createSession).mock.calls).toEqual([[1], [2], [1]]);
   expect(screen.queryByRole('link', { name: 'Unassigned conversations' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'New conversation' })).toBeNull();
@@ -45,7 +53,9 @@ it('opens the first agent automatically and reuses one conversation when switchi
 it('offers Create agent in an empty app and never requests a botless session', async () => {
   vi.mocked(api.agents).mockResolvedValue({ agents: [] });
   mount('/');
+
   const links = await screen.findAllByRole('link', { name: 'Create agent' });
+
   expect(links.every((link) => link.getAttribute('href') === '/agents/new')).toBe(true);
   expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
   expect(api.createSession).not.toHaveBeenCalled();
@@ -56,14 +66,18 @@ it('reports a canonical conversation failure and retries for the same agent', as
   vi.mocked(api.createSession).mockRejectedValueOnce(new Error('Conversation unavailable'));
   mount();
   await screen.findByRole('alert');
+
   expect(screen.getByText('Conversation unavailable')).toBeTruthy();
+
   fireEvent.click(screen.getByRole('button', { name: 'Retry conversation' }));
   await screen.findByRole('textbox', { name: 'Message' });
+
   expect(vi.mocked(api.createSession).mock.calls).toEqual([[1], [1]]);
 });
 
 it('ignores a late response from the previous selected agent', async () => {
   let finish: ((value: { session: SessionRecord }) => void) | undefined;
+
   vi.mocked(api.createSession).mockImplementationOnce(
     () =>
       new Promise((resolve) => {
@@ -77,6 +91,7 @@ it('ignores a late response from the previous selected agent', async () => {
   await waitFor(() =>
     expect(screen.getByRole('heading', { name: 'Other conversation' })).toBeTruthy(),
   );
+
   expect(api.snapshot).not.toHaveBeenCalledWith('chat', expect.any(AbortSignal));
 });
 
@@ -86,6 +101,7 @@ it('keeps archived agents in the rail and opens read-only history without Pi con
   });
   mount('/');
   await screen.findByText('This agent is archived. Conversation history is read-only.');
+
   expect(screen.getByRole('link', { name: 'Support Agent' }).getAttribute('title')).toBe(
     'Support Agent (archived)',
   );
@@ -105,32 +121,46 @@ it('keeps rename and preserves its input after failure', async () => {
     .mockResolvedValue({ session: { ...session, name: 'Renamed' } });
   mount('/sessions/chat');
   fireEvent.click(await screen.findByRole('button', { name: 'Rename conversation' }));
+
   const input = screen.getByRole('textbox', { name: 'Conversation name' });
+
   fireEvent.change(input, { target: { value: 'Renamed' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
   await screen.findByText('Rename failed');
+
   expect((input as HTMLInputElement).value).toBe('Renamed');
+
   fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
   await screen.findByRole('heading', { name: 'Renamed' });
+
   expect(api.updateSession).toHaveBeenLastCalledWith('chat', { name: 'Renamed' });
   expect(api.createSession).not.toHaveBeenCalled();
 });
 
 it('dismisses automation actions with Escape, outside clicks and keyboard focus', async () => {
   mount();
+
   const trigger = await screen.findByRole('button', {
     name: 'Actions for automation Daily review',
   });
+
   fireEvent.click(trigger);
+
   expect(screen.getByRole('button', { name: 'Delete automation Daily review' })).toBeTruthy();
+
   fireEvent.keyDown(document, { key: 'Escape' });
+
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
   expect(document.activeElement).toBe(trigger);
+
   fireEvent.click(trigger);
   fireEvent.pointerDown(document.body);
+
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
   fireEvent.click(trigger);
   fireEvent.blur(trigger, { relatedTarget: screen.getByRole('searchbox', { name: 'Search' }) });
+
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
   expect(api.updateSession).not.toHaveBeenCalled();
 });
@@ -139,8 +169,11 @@ it('opens/closes the mobile drawer and retains avatar initials', async () => {
   mount();
   await screen.findByRole('textbox', { name: 'Message' });
   fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+
   expect(document.getElementById('mobile-menu-button')?.getAttribute('aria-expanded')).toBe('true');
+
   fireEvent.keyDown(document, { key: 'Escape' });
+
   expect(document.getElementById('mobile-menu-button')?.getAttribute('aria-expanded')).toBe(
     'false',
   );

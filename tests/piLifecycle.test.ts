@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
+
 import { join, resolve } from 'node:path';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+
 import { PiProcess, createPi } from '../src/pi/index.js';
 import { sessionFixture } from './sessionsFixture.js';
 
@@ -16,9 +18,11 @@ test('correlates out-of-order responses and isolates one timeout without retryin
     onEvent: () => {},
     onExit: () => {},
   });
+
   try {
     const models = process.request({ type: 'get_available_models' });
     const state = process.request({ type: 'get_state' });
+
     expect((await state).data?.sessionId).toBe('second');
     expect((await models).data?.models?.[0]?.id).toBe('first');
     await expect(process.request({ type: 'get_messages' })).rejects.toThrow('uncertain');
@@ -42,10 +46,14 @@ test('protocol failure rejects pending callers and stops child; missing executab
       exit = error;
     },
   });
+
   await expect(child.request({ type: 'get_commands' })).rejects.toThrow('malformed JSON');
+
   await child.stop();
+
   expect(exit).toContain('malformed JSON');
   await expect(child.request({ type: 'abort' })).rejects.toThrow('malformed JSON');
+
   const missing = new PiProcess({
     executable: '/missing/pi',
     args: [],
@@ -54,7 +62,9 @@ test('protocol failure rejects pending callers and stops child; missing executab
     onEvent: () => {},
     onExit: () => {},
   });
+
   await expect(missing.request({ type: 'get_state' })).rejects.toThrow('Could not start Pi');
+
   await missing.stop();
 });
 
@@ -62,6 +72,7 @@ test('failed startup preserves the canonical bot conversation and removes its ex
   const fixture = sessionFixture({
     pi: createPi({ executable: '/missing/pi', workingDirectory: process.cwd() }),
   });
+
   try {
     await expect(fixture.sessions.create()).rejects.toThrow('Could not start Pi');
     expect(fixture.sessions.list()).toMatchObject([
@@ -78,6 +89,7 @@ test('bridge issues one process credential, advances generation at each turn and
   const bridge = {
     issue: (id: string, _agentId: number | null, generation: string) => {
       scopes.set(id, { token: 'scoped', generation });
+
       return 'scoped';
     },
     revoke: (id: string) => {
@@ -104,6 +116,7 @@ test('bridge issues one process credential, advances generation at each turn and
     shutdownGraceMs: 10,
   });
   const fixture = sessionFixture({ pi });
+
   try {
     const session = await fixture.sessions.create();
     const initial = scopes.get(session.id)!.generation;
@@ -111,6 +124,7 @@ test('bridge issues one process credential, advances generation at each turn and
       environment: Record<string, string>;
       arguments: Array<string>;
     };
+
     expect(capture.environment.PORT).toBe('4567');
     expect(capture.environment.API_TOKEN).toBe('scoped');
     expect(capture.environment.PI_BOT_BRIDGE_TOKEN).toBe('scoped');
@@ -119,13 +133,18 @@ test('bridge issues one process credential, advances generation at each turn and
     expect(capture.environment.PI_BOT_AGENT_ID).toBe(String(session.agent_id));
     expect(capture.arguments).toContain('/fixture/package');
     expect(capture.arguments).toContain('--approve');
+
     const turn = fixture.sessions.submitTurn(session.id, 'generation', 'test', { message: 'done' });
+
     await fixture.sessions.waitTurn(turn.id);
+
     expect(scopes.get(session.id)?.generation).not.toBe(initial);
     expect(scopes.get(session.id)?.generation).toBe(
       fixture.sessions.peerContext(session.id).generation,
     );
+
     await fixture.sessions.stop(session.id);
+
     expect(scopes.has(session.id)).toBe(false);
   } finally {
     await fixture.close();

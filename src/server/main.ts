@@ -3,6 +3,7 @@ import { createApplication } from './bootstrap.js';
 const application = createApplication({ port: Number(process.env.PORT ?? 4000) });
 let closing = false;
 let shutdownRequested = false;
+
 async function shutdown() {
   shutdownRequested = true;
   if (closing) return;
@@ -19,12 +20,15 @@ async function shutdown() {
     closing = false;
   }
 }
+
 process.on('SIGINT', () => {
   void shutdown();
 });
+
 process.on('SIGTERM', () => {
   void shutdown();
 });
+
 void application.start().then(
   (backend) => {
     if (!shutdownRequested) console.info(`Pi Bot listening on ${backend.url}`);

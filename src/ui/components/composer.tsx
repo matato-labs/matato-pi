@@ -1,5 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+
 import { ArrowUp, Square } from 'lucide-react';
+
 import type {
   ExtensionDialog,
   DialogResponse,
@@ -8,42 +10,96 @@ import type {
   SlashCommand,
   ThinkingLevel,
 } from '../api.js';
+
 import { activeStatus } from './transcript.js';
 
+/**
+ * Restore steering and follow-up messages before the current draft.
+ * @param view - Session view containing queued messages.
+ * @param draft - Current unsent text.
+ * @returns Nonempty queue entries and draft separated by blank lines.
+ */
 export function restoreQueue(view: SessionView, draft: string): string {
   return [...(view.queue?.steering ?? []), ...(view.queue?.followUp ?? []), draft]
     .filter(Boolean)
     .join('\n\n');
 }
+
+/**
+ * Validate the UTF-8 size of a trimmed prompt before submission.
+ * @param text - Proposed prompt.
+ * @returns A size error above 100,000 bytes, otherwise null.
+ */
 export function promptError(text: string): string | null {
   return new TextEncoder().encode(text.trim()).length > 100000 ? 'Prompt exceeds 100 KB' : null;
 }
+
+/**
+ * Match a leading slash query against command metadata without case sensitivity.
+ * @param commands - Commands discovered for the session.
+ * @param draft - Current composer text.
+ * @returns Matching commands, or no commands when the draft has no slash query.
+ */
 export function matchingCommands(
   commands: Array<SlashCommand>,
   draft: string,
 ): Array<SlashCommand> {
   const query = draft.match(/^\/(\S*)/)?.[1]?.toLowerCase();
+
   if (query === undefined) return [];
+
   return commands.filter((command) =>
     `${command.name} ${command.description ?? ''} ${command.source ?? ''} ${command.sourceInfo?.scope ?? ''}`
       .toLowerCase()
       .includes(query),
   );
 }
+
 interface ComposerProps {
   view: SessionView;
   name?: string;
   draft: string;
+  /**
+   * Replace the editor text.
+   * @param text - New draft.
+   * @returns Nothing.
+   */
   setDraft: (text: string) => void;
   pending: boolean;
+  /**
+   * Submit the current draft as a prompt or queued follow-up.
+   * @returns Nothing.
+   */
   send: () => void;
+
+  /**
+   * Stop Pi while preserving conversation history.
+   * @returns Nothing.
+   */
   stop: () => void;
+
+  /**
+   * Abort the active run and restore queued text to the draft.
+   * @returns Nothing.
+   */
   abort: () => void;
   models: Array<Model>;
   levels: Array<ThinkingLevel>;
+  /**
+   * Select the session model.
+   * @param value - Provider/model ID from the model choices.
+   * @returns Nothing.
+   */
   setModel: (value: string) => void;
+
+  /**
+   * Select the session's thinking level.
+   * @param level - Level supported by the selected model.
+   * @returns Nothing.
+   */
   setThinking: (level: ThinkingLevel) => void;
 }
+
 interface PickerState {
   open: boolean;
   options: Array<SlashCommand>;
@@ -51,25 +107,37 @@ interface PickerState {
   select: (command: string) => void;
   move: (index: number) => void;
 }
+
 function pickerKey(event: KeyboardEvent<HTMLTextAreaElement>, picker: PickerState): boolean {
   if (!picker.open || !picker.options.length) return false;
+
   if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
     event.preventDefault();
+
     const step = event.key === 'ArrowDown' ? 1 : picker.options.length - 1;
     picker.move((picker.index + step) % picker.options.length);
+
     return true;
   }
+
   if (event.shiftKey || !['Enter', 'Tab'].includes(event.key)) return false;
+
   event.preventDefault();
   picker.select(picker.options[picker.index]!.name);
+
   return true;
 }
+
 function submitKey(event: KeyboardEvent<HTMLTextAreaElement>, props: ComposerProps): void {
   if (event.key !== 'Enter' || event.shiftKey) return;
+
   event.preventDefault();
+
   if (props.pending) return;
+
   props.send();
 }
+
 function useComposerKeyboard(props: ComposerProps, input: RefObject<HTMLTextAreaElement | null>) {
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
@@ -94,19 +162,25 @@ function useComposerKeyboard(props: ComposerProps, input: RefObject<HTMLTextArea
   const escape = () => {
     if (open) {
       setDismissed(props.draft);
+
       return;
     }
+
     if (activeStatus(props.view.status) && !props.pending) props.abort();
   };
   const keydown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing || pickerKey(event, picker)) return;
+
     if (event.key === 'Escape') {
       event.preventDefault();
       escape();
+
       return;
     }
+
     submitKey(event, props);
   };
+
   return {
     picker,
     keydown,
@@ -116,8 +190,10 @@ function useComposerKeyboard(props: ComposerProps, input: RefObject<HTMLTextArea
     },
   };
 }
+
 function CommandPicker({ picker }: { picker: PickerState }) {
   if (!picker.open) return null;
+
   return (
     <div
       id="slash-command-picker"
@@ -149,6 +225,7 @@ function CommandPicker({ picker }: { picker: PickerState }) {
     </div>
   );
 }
+
 function Queue({ view }: { view: SessionView }) {
   return (
     <>
@@ -181,9 +258,12 @@ function Queue({ view }: { view: SessionView }) {
     </>
   );
 }
+
 function ModelControls({ props }: { props: ComposerProps }) {
   if (['stopped', 'interrupted', 'failed'].includes(props.view.status)) return null;
+
   const modelValue = props.view.model ? `${props.view.model.provider}/${props.view.model.id}` : '';
+
   return (
     <div className="modelControls">
       {props.models.length > 0 && (
@@ -225,8 +305,10 @@ function ModelControls({ props }: { props: ComposerProps }) {
     </div>
   );
 }
+
 function ComposerToolbar({ props }: { props: ComposerProps }) {
   const offline = ['stopped', 'interrupted', 'failed'].includes(props.view.status);
+
   return (
     <div className="composerToolbar">
       <ModelControls props={props} />
@@ -255,11 +337,18 @@ function ComposerToolbar({ props }: { props: ComposerProps }) {
     </div>
   );
 }
+
+/**
+ * Render the message editor, command picker, queue, and session controls.
+ * @param props - Session state, draft, model choices, and action callbacks.
+ * @returns The conversation composer footer.
+ */
 export function Composer(props: ComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const { picker, keydown, change } = useComposerKeyboard(props, input);
   const active = activeStatus(props.view.status);
   const selected = picker.options[picker.index];
+
   return (
     <footer className="composerFooter">
       <div className="composerInner">
@@ -314,14 +403,22 @@ export function Composer(props: ComposerProps) {
     </footer>
   );
 }
+
 interface DialogProps {
   dialog: ExtensionDialog;
   pending: boolean;
+  /**
+   * Submit an extension response or cancellation.
+   * @param response - Response correlated with the pending dialog ID.
+   * @returns Nothing.
+   */
   respond: (response: DialogResponse) => void;
 }
+
 function DialogInput({ dialog, pending, respond }: DialogProps) {
   const [value, setValue] = useState(dialog.prefill || '');
   const base = { type: 'extension_ui_response' as const, id: dialog.id };
+
   return (
     <form
       id="dialog-form"
@@ -356,8 +453,15 @@ function DialogInput({ dialog, pending, respond }: DialogProps) {
     </form>
   );
 }
+
+/**
+ * Render an extension's select, confirmation, input, or editor request.
+ * @param props - Pending dialog, submission state, and response callback.
+ * @returns Controls that submit a correlated response or cancellation.
+ */
 export function AgentDialog({ dialog, pending, respond }: DialogProps) {
   const base = { type: 'extension_ui_response' as const, id: dialog.id };
+
   return (
     <section id="agent-dialog" className="agentDialog" aria-labelledby="dialog-title">
       <div className="composerInner">

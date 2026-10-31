@@ -6,6 +6,7 @@ import type {
   MessageStatus,
   ThreadMode,
 } from '../domain/botMessages/index.js';
+
 import type { AppDatabase } from './database.js';
 
 type MessageRow = {
@@ -55,6 +56,7 @@ function queryWhere(query: MessageQuery) {
     ['generation', query.generation],
     ['thread_mode', query.threadMode],
   ];
+
   for (const [column, value] of equalities) {
     if (value === undefined) continue;
     if (value === null) clauses.push(`${column} IS NULL`);
@@ -63,6 +65,7 @@ function queryWhere(query: MessageQuery) {
       values.push(value);
     }
   }
+
   for (const [column, list] of [
     ['status', query.statuses],
     ['delivery_status', query.deliveryStatuses],
@@ -71,32 +74,56 @@ function queryWhere(query: MessageQuery) {
     clauses.push(`${column} IN (${list.map(() => '?').join(',')})`);
     values.push(...list);
   }
+
   if (query.childrenOnly) clauses.push('parent_id IS NOT NULL');
+
   return { sql: clauses.length ? ` WHERE ${clauses.join(' AND ')}` : '', values };
 }
 
+/**
+ * Prepares the SQLite adapter for bot-to-bot messages.
+ * @param database - Open application database.
+ * @returns Message persistence and immediate transaction operations.
+ */
 export function createBotMessagesRepository({ sqlite }: AppDatabase): BotMessagesRepository {
   const getStatement = sqlite.prepare<[string], MessageRow>(
     'SELECT * FROM bot_messages WHERE id = ?',
   );
+
   const insertStatement = sqlite.prepare<Omit<BotMessage, 'started'> & { started: number }>(`
     INSERT INTO bot_messages (id,parent_id,source_session_id,recipient_id,session_id,generation,
       message,thread_mode,status,result,started,delivery_status,inserted_at,updated_at)
     VALUES (@id,@parentId,@sourceSessionId,@recipientId,@sessionId,@generation,
       @message,@threadMode,@status,@result,@started,@deliveryStatus,@insertedAt,@updatedAt)
   `);
+
   const updateStatement = sqlite.prepare<Omit<BotMessage, 'started'> & { started: number }>(`
     UPDATE bot_messages SET session_id=@sessionId,status=@status,result=@result,started=@started,
       delivery_status=@deliveryStatus,updated_at=@updatedAt WHERE id=@id
   `);
+
+  /**
+   * Finds a bot message by ID.
+   * @param id - Message ID.
+   * @returns The message, or null when absent.
+   */
   const get = (id: string): BotMessage | null => {
     const row = getStatement.get(id);
+
     return row ? record(row) : null;
   };
+
   return {
     get,
+
+    /**
+     * Lists matching messages in insertion timestamp and ID order.
+     * @param query - Optional message filters; omitted filters match all messages.
+     * @returns Matching messages.
+     */
     list(query = {}) {
       const { sql, values } = queryWhere(query);
+
       return sqlite
         .prepare<Array<string | number>, MessageRow>(
           `SELECT * FROM bot_messages${sql} ORDER BY inserted_at ASC, id ASC`,
@@ -104,17 +131,43 @@ export function createBotMessagesRepository({ sqlite }: AppDatabase): BotMessage
         .all(...values)
         .map(record);
     },
+
+    /**
+     * Persists a new message.
+     * @param message - Complete message record.
+     * @returns The stored message.
+     * @throws If SQLite rejects the insert, including duplicate IDs.
+     */
     insert(message) {
       insertStatement.run({ ...message, started: Number(message.started) });
+
       return get(message.id)!;
     },
+
+    /**
+     * Updates persisted execution and delivery fields of a message.
+     * @param id - Existing message ID.
+     * @param changes - Message fields to merge with the stored record.
+     * @returns The stored message after the update.
+     * @throws If the message does not exist or SQLite rejects the update.
+     */
     update(id, changes) {
       const current = get(id);
+
       if (!current) throw new Error('Bot message not found');
+
       const next = { ...current, ...changes };
       updateStatement.run({ ...next, started: Number(next.started) });
+
       return get(id)!;
     },
+
+    /**
+     * Runs synchronous work in an immediate SQLite transaction.
+     * @param operation - Work to commit together or roll back on failure.
+     * @returns The operation's result.
+     * @throws If the operation or transaction fails.
+     */
     transaction: (operation) => sqlite.transaction(operation).immediate(),
   };
 }

@@ -1,23 +1,35 @@
 import { useEffect, useState } from 'react';
+
 import { Check, Menu, MessageSquare, PanelRight, Pencil, Plus, X } from 'lucide-react';
+
 import { Link } from 'react-router-dom';
+
 import { api } from '../api.js';
+
 import { Feedback, Loading, useAction } from '../components/common.js';
+
 import { agentInitials, SessionSidebar } from '../components/navigation.js';
+
 import { ContextSidebar } from '../components/contextSidebar.js';
+
 import { useWorkspace, type WorkspaceState } from '../hooks/useWorkspace.js';
+
 import { usePanelFocus } from '../hooks/usePanelFocus.js';
+
 import { Conversation } from './conversation.js';
 
 function RenameConversation({ state, cancel }: { state: WorkspaceState; cancel: () => void }) {
   const [name, setName] = useState(state.record?.name || '');
   const action = useAction();
+
   return (
     <form
       className="renameForm"
       onSubmit={(event) => {
         event.preventDefault();
+
         if (!state.id) return;
+
         const id = state.id;
         void action.run(async () => {
           const { session } = await api.updateSession(id, { name: name.trim() || null });
@@ -47,6 +59,7 @@ function RenameConversation({ state, cancel }: { state: WorkspaceState; cancel: 
     </form>
   );
 }
+
 function ChatHeading({
   current,
   agentName,
@@ -64,12 +77,16 @@ function ChatHeading({
     </div>
   );
 }
+
 function ChatHeader({ state }: { state: WorkspaceState }) {
   const [renaming, setRenaming] = useState(false);
+
   useEffect(() => {
     setRenaming(false);
   }, [state.id]);
+
   const current = state.record?.id === state.id ? state.record : null;
+
   return (
     <header id="chat-header" className="chatHeader">
       <button
@@ -117,6 +134,7 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
     </header>
   );
 }
+
 function EmptyWorkspace({ state }: { state: WorkspaceState }) {
   return (
     <div className="newConversation">
@@ -141,6 +159,7 @@ function EmptyWorkspace({ state }: { state: WorkspaceState }) {
     </div>
   );
 }
+
 function SidebarBackdrops({ state }: { state: WorkspaceState }) {
   return (
     <>
@@ -164,6 +183,11 @@ function SidebarBackdrops({ state }: { state: WorkspaceState }) {
     </>
   );
 }
+
+/**
+ * Compose conversation navigation, the active session, and responsive agent details.
+ * @returns The workspace shell with focus handling for narrow-screen panels.
+ */
 export function Workspace() {
   const state = useWorkspace();
   const panel = state.drawer.open
@@ -171,7 +195,9 @@ export function Workspace() {
     : state.details.open
       ? 'context-sidebar'
       : null;
+
   usePanelFocus(state.narrow ? panel : null);
+
   return (
     <div className={`workspace ${state.details.open ? 'withContext' : ''}`}>
       <SessionSidebar state={state} />

@@ -1,5 +1,6 @@
 import { Cron } from 'croner';
 import { expect, onTestFinished, vi } from 'vitest';
+
 import { createAutomationRuntime, type Automation } from '../src/domain/automations/index.js';
 
 export const cronRecord: Automation = {
@@ -15,6 +16,14 @@ export const cronRecord: Automation = {
   updated_at: '',
 };
 
+/**
+ * Starts a cron runtime under a fake clock with automatic test cleanup.
+ * @param schedule - Schedule for the primary job.
+ * @param start - Initial clock time accepted by Date.
+ * @param additional - Additional jobs loaded by the runtime.
+ * @param timezone - Time zone used for schedule evaluation.
+ * @returns The runtime, execution mocks, and job controls.
+ */
 export async function cronFixture(
   schedule: string,
   start: string,
@@ -23,6 +32,7 @@ export async function cronFixture(
 ) {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(start));
+
   const resume = vi.spyOn(Cron.prototype, 'resume');
   const run = vi.fn<(job: Automation) => Promise<void>>().mockResolvedValue();
   const onError = vi.fn();
@@ -34,20 +44,28 @@ export async function cronFixture(
     timezone,
     pollMs: 3_600_000,
   });
+
   onTestFinished(() => {
     runtime.stop();
+
     expect(vi.getTimerCount()).toBe(0);
+
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
+
   const save = (next: Array<Automation>) => {
     records = next;
   };
   const cron = () => {
     const instance = resume.mock.contexts.at(-1);
+
     expect(instance).toBeInstanceOf(Cron);
+
     return instance as Cron;
   };
+
   await runtime.start();
+
   return { runtime, run, onError, save, cron };
 }

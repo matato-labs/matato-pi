@@ -60,16 +60,42 @@ export type MediaEventChanges = Partial<
 >;
 
 export interface MediaRepository {
+  /**
+   * Loads persisted attachment preparation state.
+   * @param id - Channel event ID.
+   * @returns Media event, or null if missing.
+   */
   getEvent(id: number): MediaEvent | null;
-  // Return preparing events and every event with a nonempty media_artifacts map.
+
+  /**
+   * Lists preparing events and all events with artifact ownership markers.
+   * @returns Events requiring recovery or ownership cleanup.
+   */
   listMediaEvents(): Array<MediaEvent>;
+
+  /**
+   * Persists preparation state and artifact ownership.
+   * @param id - Channel event ID.
+   * @param changes - Fields to replace.
+   * @throws {Error} If persistence fails.
+   */
   updateEvent(id: number, changes: MediaEventChanges): void;
+
+  /**
+   * Runs synchronous preparation changes atomically.
+   * @param operation - Work to commit or roll back together.
+   * @returns Operation result.
+   * @throws {Error} If the operation or transaction fails.
+   */
   transaction<T>(operation: () => T): T;
 }
 
 export interface MediaAuthority {
-  // In the repository transaction: enabled/connected connection, active owned binding,
-  // and matching connection/binding epochs. Return null for revoked/stale authority.
+  /**
+   * Checks enabled connection, active owned binding and both pinned generations in a transaction.
+   * @param event - Persisted event whose media is being prepared.
+   * @returns Current owning connection, or null for revoked or stale authority.
+   */
   authorize(event: MediaEvent): MediaConnection | null;
 }
 
@@ -89,15 +115,32 @@ export interface MediaResponse {
   body: AsyncIterable<Uint8Array>;
   contentLength?: number;
   contentEncoding?: string;
-  // Release the response/socket even when no body was consumed.
+
+  /**
+   * Releases the response and socket even when no body was consumed.
+   */
   close(): void;
 }
 
 export interface MediaTransport {
-  // Trust boundary: honor abort, never redirect/retry/decompress, pin Discord requests
-  // to the validated URL and Telegram to api.telegram.org/file/bot<TOKEN>/<filePath>.
-  // Reject private DNS/socket addresses. Never include tokens or URLs in error logs.
+  /**
+   * Downloads only a validated provider URL with public pinned DNS and socket addresses.
+   * Honors abort and refuses redirects, retries and decompression.
+   * @param request - Provider route, pinned connection generation and cancellation signal.
+   * @returns Streaming response that the caller must close.
+   * @throws {MediaError} If authority, URL, address or transport validation fails; never log tokens or URLs.
+   */
   download(request: MediaDownload): Promise<MediaResponse>;
+
+  /**
+   * Resolves Telegram file metadata using epoch-pinned credentials.
+   * @param connectionId - Owning connection ID.
+   * @param fileId - Provider file identity.
+   * @param signal - Lookup cancellation signal.
+   * @param connectionEpoch - Required connection generation.
+   * @returns Provider file identity and optional path and size for further validation.
+   * @throws {MediaError} If authorization, transport or bounded response validation fails.
+   */
   getTelegramFile(
     connectionId: number,
     fileId: string,
@@ -111,13 +154,44 @@ export interface MediaTransport {
 }
 
 export interface MediaFiles {
+  /**
+   * Writes a private exclusive file after quota checks and durable registration.
+   * @param data - Nonempty bytes within the media size limit.
+   * @param register - Persists the candidate ID before file creation.
+   * @returns Sniffed artifact descriptor with opaque storage identity.
+   * @throws {Error} If registration, path safety, quota validation or writing fails.
+   */
   admit(data: Uint8Array, register: (id: string) => void): MediaArtifact;
+
+  /**
+   * Reads a bounded regular file without following symlinks or accepting hardlinks.
+   * @param id - Opaque artifact identity.
+   * @returns File bytes and descriptor derived from those bytes.
+   * @throws {Error} If identity, ownership, file safety or reading fails.
+   */
   read(id: string): { data: Buffer; artifact: MediaArtifact };
+
+  /**
+   * Validates a stored artifact before exposing its private absolute path.
+   * @param id - Opaque artifact identity.
+   * @returns Validated local path.
+   * @throws {Error} If the artifact cannot be safely read.
+   */
   localPath(id: string): string;
+
+  /**
+   * Removes an opaque artifact without traversing a symlink; missing files are allowed.
+   * @param id - Opaque artifact identity.
+   * @throws {Error} If identity, root safety or unlinking fails.
+   */
   delete(id: string): void;
 }
 
 export class MediaError extends Error {
+  /**
+   * Creates a sanitized attachment-processing error.
+   * @param code - Stable diagnostic code without provider credentials.
+   */
   constructor(readonly code: string) {
     super(code);
     this.name = 'MediaError';

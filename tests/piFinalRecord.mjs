@@ -29,6 +29,7 @@ createInterface({ input: process.stdin }).once('line', (line) => {
     priorFailure: '[]\n{"type":"agent_settled"}',
     unmatched: JSON.stringify({ type: 'response', id: 'unmatched', success: true }),
   };
+
   process.stdout.end(
     Buffer.concat([
       Buffer.from('{"type":"agent_start"}\n'),

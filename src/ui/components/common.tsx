@@ -1,39 +1,70 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+
 import { ArrowLeft, Check, Copy } from 'lucide-react';
+
 import { Link } from 'react-router-dom';
+
 import { ApiError, type Model } from '../api.js';
 
+/**
+ * Track one form action with pending state and API validation feedback.
+ * @returns Action status, feedback setters, and a guarded action runner.
+ */
 export function useAction() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [fields, setFields] = useState<Record<string, Array<string>>>({});
+
+  /**
+   * Run an action unless another action is pending, capturing failures as feedback.
+   * @param action - Asynchronous operation to perform.
+   * @param success - Notice shown after successful completion.
+   * @returns Whether the operation completed successfully.
+   */
   const run = async (action: () => Promise<void>, success = '') => {
     if (pending) return false;
+
     setPending(true);
     setError('');
     setNotice('');
     setFields({});
+
     try {
       await action();
       setNotice(success);
+
       return true;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Request failed. Please try again.');
+
       if (reason instanceof ApiError) setFields(reason.fields);
+
       return false;
     } finally {
       setPending(false);
     }
   };
+
   return { pending, error, notice, fields, run, setError };
 }
 
+/**
+ * Load a resource on mount and reload, ignoring results after cleanup.
+ * @param loader - Stable asynchronous resource loader.
+ * @returns The last value, load error, and reload trigger.
+ */
 export function useResource<T>(loader: () => Promise<T>) {
   const [value, setValue] = useState<T | null>(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+
+  /**
+   * Request another load while retaining the last successful value.
+   * @returns Nothing.
+   */
   const reload = useCallback(() => setRevision((value) => value + 1), []);
+
   useEffect(() => {
     let cancelled = false;
     setError('');
@@ -44,12 +75,20 @@ export function useResource<T>(loader: () => Promise<T>) {
       .catch((error: Error) => {
         if (!cancelled) setError(error.message);
       });
+
     return () => {
       cancelled = true;
     };
   }, [loader, revision]);
+
   return { value, error, reload };
 }
+
+/**
+ * Announce error and success feedback with the appropriate live roles.
+ * @param props - Optional error and notice text.
+ * @returns Feedback paragraphs for nonempty messages.
+ */
 export function Feedback({ error, notice }: { error?: string; notice?: string }) {
   return (
     <>
@@ -66,6 +105,12 @@ export function Feedback({ error, notice }: { error?: string; notice?: string })
     </>
   );
 }
+
+/**
+ * Render the shared loading status and placeholder bars.
+ * @param props - Optional accessible status label.
+ * @returns The loading indicator.
+ */
 export function Loading({ label = 'Loading…' }: { label?: string }) {
   return (
     <div className="loading" role="status">
@@ -75,6 +120,12 @@ export function Loading({ label = 'Loading…' }: { label?: string }) {
     </div>
   );
 }
+
+/**
+ * Render a settings page with a return link and heading.
+ * @param props - Page title, main element ID, and page content.
+ * @returns The shared page layout.
+ */
 export function Page({ title, id, children }: { title: string; id: string; children: ReactNode }) {
   return (
     <main id={id} className="page">
@@ -88,6 +139,12 @@ export function Page({ title, id, children }: { title: string; id: string; child
     </main>
   );
 }
+
+/**
+ * Label a form control and display its hint and validation messages.
+ * @param props - Label, control content, optional hint, and field errors.
+ * @returns The labeled field.
+ */
 export function Field({
   label,
   children,
@@ -112,6 +169,12 @@ export function Field({
     </label>
   );
 }
+
+/**
+ * Render model choices while retaining an unavailable current model.
+ * @param props - Available models, current provider/model ID, and default label.
+ * @returns Select options including the default choice.
+ */
 export function ModelOptions({
   models,
   current,
@@ -135,17 +198,34 @@ export function ModelOptions({
     </>
   );
 }
+
+/**
+ * Copy text through the browser clipboard API.
+ * @param text - Text to copy.
+ * @returns Completion of the write; rejects when clipboard access fails.
+ */
 export async function copyText(text: string): Promise<void> {
   if (!navigator.clipboard) throw new Error('Clipboard unavailable');
+
   await navigator.clipboard.writeText(text);
 }
+
+/**
+ * Copy text and announce a temporary success or failure status.
+ * @param props - Text to copy and optional accessible button label.
+ * @returns The copy control and status announcement.
+ */
 export function CopyButton({ text, label = 'Copy message' }: { text: string; label?: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+
   useEffect(() => {
     if (state === 'idle') return;
+
     const timer = setTimeout(() => setState('idle'), 2500);
+
     return () => clearTimeout(timer);
   }, [state]);
+
   return (
     <span className="copyControl">
       <button

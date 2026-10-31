@@ -1,5 +1,6 @@
 import Fastify from 'fastify';
 import { onTestFinished } from 'vitest';
+
 import { createAgentsService, type AgentsService } from '../src/domain/agents/index.js';
 import { createSettingsService } from '../src/domain/settings/index.js';
 import type { PiPort } from '../src/domain/sessions/index.js';
@@ -24,6 +25,10 @@ import { registerApi, type ApiServices } from '../src/server/api/index.js';
 import { createOperations } from '../src/server/operations.js';
 import { sessionFixture } from './sessionsFixture.js';
 
+/**
+ * Starts the API with isolated storage and mock Pi transport.
+ * @returns The ready Fastify app and services with automatic test cleanup.
+ */
 export async function apiFixture() {
   let agents: AgentsService;
   const pi: PiPort = {
@@ -42,7 +47,9 @@ export async function apiFixture() {
   };
   const fixture = sessionFixture({ getAgent: (id) => sessionAgent(agents, id), pi });
   const { database, sessions } = fixture;
+
   agents = createAgentsService({ repository: createAgentsRepository(database) });
+
   const settings = createSettingsService({
     repository: createSettingsRepository(database),
     encryption: createEncryption(Buffer.alloc(32, 7)),
@@ -88,6 +95,7 @@ export async function apiFixture() {
     },
   };
   const app = Fastify();
+
   await registerApi(app, services);
   await app.ready();
   onTestFinished(async () => {
@@ -97,5 +105,6 @@ export async function apiFixture() {
     await operations.close();
     await fixture.close();
   });
+
   return { ...fixture, app, services, channelRepository, operations };
 }

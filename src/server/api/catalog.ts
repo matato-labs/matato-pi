@@ -1,23 +1,30 @@
 import type { FastifyInstance } from 'fastify';
+
 import type { AgentInput } from '../../domain/agents/index.js';
 import type { Automation, AutomationInput } from '../../domain/automations/index.js';
 import type { SettingsInput } from '../../domain/settings/index.js';
+
 import type { ApiServices } from './index.js';
 import { ApiError, numericId } from './errors.js';
 import { agentBody, automationBody, idParams, nullableText, object, text } from './schema.js';
 
 type Id = { id: string };
+
 type CastBoolean = boolean | 'true' | 'false' | '1' | '0' | null;
+
 type AutomationBody = Omit<AutomationInput, 'agent_id' | 'enabled' | 'can_overlap'> & {
   agent_id?: number | string | null;
   enabled?: CastBoolean;
   can_overlap?: CastBoolean;
 };
+
 const castBoolean = (value: CastBoolean | undefined) =>
   typeof value === 'string' ? value === 'true' || value === '1' : value;
+
 function automationInput(body: AutomationBody): AutomationInput {
   const agent = body.agent_id;
   const agentId = typeof agent === 'string' ? (agent === '' ? null : Number(agent)) : agent;
+
   return {
     ...body,
     agent_id: agentId,
@@ -25,6 +32,7 @@ function automationInput(body: AutomationBody): AutomationInput {
     can_overlap: castBoolean(body.can_overlap),
   };
 }
+
 const automation = ({
   id,
   agent_id,
@@ -44,18 +52,30 @@ const automation = ({
   user_prompt,
   can_overlap,
 });
+
+/**
+ * Register automation CRUD routes with input conversion and public response fields.
+ * @param app - Fastify scope that receives the routes.
+ * @param services - Application services used to manage automations.
+ * @returns Nothing; routes are registered on the supplied scope.
+ */
 export function registerAutomations(app: FastifyInstance, services: ApiServices): void {
   const service = services.automations;
+
   app.get('/api/automations', async () => ({ automations: service.list().map(automation) }));
+
   app.get<{ Params: Id }>(
     '/api/automations/:id',
     { schema: { params: idParams } },
     async (request) => {
       const record = service.get(numericId(request.params.id, 'Automation'));
+
       if (!record) throw new ApiError(404, 'Automation not found');
+
       return { automation: automation(record) };
     },
   );
+
   app.post<{ Body: AutomationBody }>(
     '/api/automations',
     { schema: { body: automationBody } },
@@ -64,6 +84,7 @@ export function registerAutomations(app: FastifyInstance, services: ApiServices)
         .code(201)
         .send({ automation: automation(service.create(automationInput(request.body))) }),
   );
+
   app.route<{ Params: Id; Body: AutomationBody }>({
     method: ['PUT', 'PATCH'],
     url: '/api/automations/:id',
@@ -74,17 +95,27 @@ export function registerAutomations(app: FastifyInstance, services: ApiServices)
       ),
     }),
   });
+
   app.delete<{ Params: Id }>(
     '/api/automations/:id',
     { schema: { params: idParams } },
     async (request, reply) => {
       service.delete(numericId(request.params.id, 'Automation'));
+
       return reply.code(204).send();
     },
   );
 }
+
+/**
+ * Register agent listing, creation, update, and archive routes.
+ * @param app - Fastify scope that receives the routes.
+ * @param services - Application services used to manage agents.
+ * @returns Nothing; routes are registered on the supplied scope.
+ */
 export function registerAgents(app: FastifyInstance, services: ApiServices): void {
   const service = services.agents;
+
   app.get<{ Querystring: { include_archived?: 'true' | 'false' } }>(
     '/api/ui/agents',
     { schema: { querystring: object({ include_archived: { enum: ['true', 'false'] } }) } },
@@ -92,11 +123,13 @@ export function registerAgents(app: FastifyInstance, services: ApiServices): voi
       agents: service.list({ includeArchived: request.query.include_archived === 'true' }),
     }),
   );
+
   app.post<{ Body: AgentInput }>(
     '/api/ui/agents',
     { schema: { body: agentBody } },
     async (request, reply) => reply.code(201).send({ agent: service.create(request.body) }),
   );
+
   app.patch<{ Params: Id; Body: AgentInput }>(
     '/api/ui/agents/:id',
     { schema: { params: idParams, body: agentBody } },
@@ -104,24 +137,36 @@ export function registerAgents(app: FastifyInstance, services: ApiServices): voi
       agent: service.update(numericId(request.params.id, 'Agent'), request.body),
     }),
   );
+
   app.post<{ Params: Id }>(
     '/api/ui/agents/:id/archive',
     { schema: { params: idParams } },
     async (request, reply) => {
       service.archive(numericId(request.params.id, 'Agent'));
+
       return reply.code(204).send();
     },
   );
 }
+
+/**
+ * Register settings, secret management, and diagnostics routes.
+ * @param app - Fastify scope that receives the routes.
+ * @param services - Application services; secret responses expose metadata, not values.
+ * @returns Nothing; routes are registered on the supplied scope.
+ */
 export function registerSettings(app: FastifyInstance, services: ApiServices): void {
   const service = services.settings;
+
   app.get('/api/ui/settings', async () => {
     const { model, thinking_level, timezone } = service.get();
+
     return {
       configuration: { model, thinking_level, timezone },
       secrets_configured: service.secretsConfigured(),
     };
   });
+
   app.patch<{ Body: SettingsInput }>(
     '/api/ui/settings',
     {
@@ -131,13 +176,16 @@ export function registerSettings(app: FastifyInstance, services: ApiServices): v
     },
     async (request, reply) => {
       service.update(request.body);
+
       return reply.code(204).send();
     },
   );
+
   app.get('/api/ui/secrets', async () => ({
     secrets: service.listSecrets(),
     configured: service.secretsConfigured(),
   }));
+
   app.put<{ Params: { key: string }; Body: { value: string } }>(
     '/api/ui/secrets/:key',
     {
@@ -145,16 +193,20 @@ export function registerSettings(app: FastifyInstance, services: ApiServices): v
     },
     async (request, reply) => {
       service.putSecret({ key: request.params.key, value: request.body.value });
+
       return reply.code(204).send();
     },
   );
+
   app.delete<{ Params: { key: string } }>(
     '/api/ui/secrets/:key',
     { schema: { params: object({ key: text }, ['key']) } },
     async (request, reply) => {
       service.deleteSecret(request.params.key);
+
       return reply.code(204).send();
     },
   );
+
   app.get('/api/ui/diagnostics', async () => services.diagnostics.snapshot());
 }

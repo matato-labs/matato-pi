@@ -1,5 +1,9 @@
 import type { PiPort } from '../src/domain/sessions/index.js';
 
+/**
+ * Creates a Pi port with controllable stop completion and failure.
+ * @returns The port and controls for process lifecycle assertions.
+ */
 export function controlledShutdownPi() {
   const control = {
     starts: 0,
@@ -14,6 +18,7 @@ export function controlledShutdownPi() {
     start: (options) => {
       control.starts++;
       control.live.add(options.session.id);
+
       return {
         request: async () => ({ type: 'response', success: true, data: {} }),
         respond: async () => {},
@@ -21,12 +26,15 @@ export function controlledShutdownPi() {
         stop: async () => {
           control.stops++;
           await control.stopGate;
+
           if (control.failStop) throw new Error('Fixture termination unconfirmed');
+
           control.live.delete(options.session.id);
           options.onExit('Stopped');
         },
       };
     },
   };
+
   return { pi, control };
 }

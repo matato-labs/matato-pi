@@ -54,35 +54,46 @@ const statusSchema = Type.Object(
 function connection() {
   const sessionId = process.env.PI_BOT_SESSION_ID;
   const token = process.env.PI_BOT_BRIDGE_TOKEN;
+
   if (!sessionId || !token?.trim()) {
     throw new Error(
       "Bot messages require session identity and bridge credentials from the host. No request sent.",
     );
   }
+
   const port = process.env.PORT ?? "4000";
+
   if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
     throw new Error("Bot message API failed (configuration). No request sent.");
   }
+
   return { base: new URL(`http://127.0.0.1:${port}`), sessionId, token };
 }
 
 async function responseText(response: Response) {
   const reader = response.body?.getReader();
+
   if (!reader) return "No response content.";
+
   const decoder = new TextDecoder();
   let text = "";
   let remaining = 16_000;
+
   try {
     while (remaining > 0) {
       const { done, value } = await reader.read();
+
       if (done) break;
+
       text += decoder.decode(value.subarray(0, remaining), { stream: true });
       remaining -= value.byteLength;
     }
+
     text += decoder.decode();
   } finally {
     await reader.cancel();
   }
+
   return `${text || "No response content."}${remaining <= 0 ? "\n[Response truncated at 16000 bytes.]" : ""}`;
 }
 
@@ -97,6 +108,7 @@ async function request(
     method === "POST"
       ? " Delivery may have occurred; do not resend blindly. Check bot_message_status in a later turn."
       : "";
+
   try {
     const response = await fetch(new URL(`/api/internal/${path}`, base), {
       method,
@@ -113,8 +125,10 @@ async function request(
         ...(signal ? [signal] : []),
       ]),
     });
+
     if (!response.ok) {
       await response.body?.cancel();
+
       return Promise.reject(
         new Error(`Bot message API HTTP ${response.status}. No retry was made.${delivery}`),
       );
@@ -123,6 +137,7 @@ async function request(
     const text = (await responseText(response))
       .replaceAll(token, "[redacted]")
       .replaceAll(sessionId, "[redacted]");
+
     return { content: [{ type: "text" as const, text }], details: undefined };
   } catch {
     throw new Error(
@@ -160,8 +175,10 @@ export const botMessageStatusTool = {
   parameters: statusSchema,
   execute: async (_toolCallId, params, signal?: AbortSignal) => {
     const query = new URLSearchParams();
+
     if (params.id !== undefined) query.set("id", params.id);
     if (params.wait_ms !== undefined) query.set("wait_ms", String(params.wait_ms));
+
     return request("GET", `bot-messages${query.size ? `?${query}` : ""}`, signal, {
       waitMs: params.wait_ms,
     });
@@ -177,6 +194,11 @@ export const listThreadsTool = {
   execute: async (_toolCallId, _params, signal?: AbortSignal) => request("GET", "threads", signal),
 } satisfies ToolDefinition<typeof emptySchema>;
 
+/**
+ * Registers teammate discovery, messaging, and status tools with Pi.
+ * @param pi - Extension API supplied by the Pi runtime.
+ * @returns Nothing.
+ */
 export default function (pi: ExtensionAPI) {
   pi.registerTool(listBotsTool);
   pi.registerTool(sendBotMessageTool);

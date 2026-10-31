@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
+
 import { channelEvent, channelsFixture } from './channelsFixture.js';
 
 let fixture: ReturnType<typeof channelsFixture>;
+
 beforeEach(() => {
   fixture = channelsFixture();
 });
+
 afterEach(async () => {
   await fixture.close();
 });
@@ -26,6 +29,7 @@ it('atomically deduplicates ingress and cursor, with per-sender Telegram routes'
     connection.epoch,
     channelEvent('two', { actor_key: '8' }),
   );
+
   expect(duplicate.id).toBe(first.id);
   expect(fixture.channels.status(connection.id)?.cursor).toBe('11');
   expect(second.binding_id).not.toBe(first.binding_id);
@@ -62,9 +66,12 @@ it('shares guild threads but isolates Discord DMs and rejects bot echoes', async
     connection.epoch,
     channelEvent('d', { channel_key: '40', actor_key: '8' }),
   );
+
   expect(a.binding_id).toBe(b.binding_id);
   expect(c.binding_id).not.toBe(d.binding_id);
+
   fixture.repository.updateConnection(connection.id, { allowed_sender_ids: ['123'] });
+
   await expect(
     fixture.channels.receiveEvent(
       connection.id,
@@ -76,8 +83,11 @@ it('shares guild threads but isolates Discord DMs and rejects bot echoes', async
 
 it('only advertises verified exact destinations and scopes idempotent receipts to their caller', async () => {
   const connection = await fixture.online();
+
   await fixture.channels.receiveEvent(connection.id, connection.epoch, channelEvent());
+
   const destinations = await fixture.channels.messageDestinations();
+
   expect(destinations).toEqual([
     {
       connection_id: connection.id,
@@ -88,8 +98,10 @@ it('only advertises verified exact destinations and scopes idempotent receipts t
       thread_key: '',
     },
   ]);
+
   const destination = { connection_id: connection.id, channel_key: '-9' };
   const first = await fixture.channels.sendMessage('caller', 'key', destination, 'Explicit text');
+
   expect(
     (await fixture.channels.sendMessage('caller', 'key', destination, 'Explicit text')).id,
   ).toBe(first.id);
@@ -101,7 +113,9 @@ it('only advertises verified exact destinations and scopes idempotent receipts t
   ).rejects.toThrow('forbidden_or_stale');
   expect(() => fixture.channels.messageStatus('otherCaller', first.id)).toThrow('not_found');
   expect(fixture.channels.messageStatus('caller', first.id).id).toBe(first.id);
+
   await fixture.channels.tick();
+
   expect(fixture.send).toHaveBeenCalledTimes(1);
   expect(fixture.channels.deliveryStatus(first.id)?.state).toBe('sent');
 });
@@ -113,9 +127,13 @@ it('durably replies once to completed direct channel turns alongside lifecycle r
     connection.epoch,
     channelEvent(),
   );
+
   await fixture.channels.flush();
+
   const running = fixture.repository.getEvent(event.id)!;
+
   expect(running.state).toBe('running');
+
   fixture.turns.set(running.turn_id!, {
     id: running.turn_id!,
     status: 'completed',
@@ -128,10 +146,13 @@ it('durably replies once to completed direct channel turns alongside lifecycle r
     },
   });
   await fixture.channels.flush();
+
   expect(fixture.repository.getEvent(event.id)?.state).toBe('completed');
+
   const replies = fixture.repository
     .listDeliveries()
     .filter((delivery) => delivery.purpose === 'reply');
+
   expect(replies).toHaveLength(1);
   expect(replies[0]).toMatchObject({
     source_key: `turn:${running.turn_id}`,
@@ -139,7 +160,9 @@ it('durably replies once to completed direct channel turns alongside lifecycle r
     parts: [{ text: 'Channel answer' }],
   });
   expect(JSON.stringify(fixture.repository.listDeliveries())).not.toContain('private reasoning');
+
   await fixture.channels.flush();
+
   expect(
     fixture.repository.listDeliveries().filter((delivery) => delivery.purpose === 'reply'),
   ).toHaveLength(1);
@@ -153,13 +176,16 @@ it('fences bound action tools by live generation and retires old route authority
     connection.epoch,
     channelEvent(),
   );
+
   await fixture.channels.flush();
+
   const binding = fixture.repository.getBinding(event.binding_id!)!;
   const context = {
     session_id: binding.session_id!,
     agent_id: connection.agent_id,
     generation: 'generation',
   };
+
   expect(await fixture.channels.performAction(context, { action: 'status' })).toMatchObject({
     binding_id: binding.id,
     actions: ['status', 'send'],
@@ -173,7 +199,9 @@ it('fences bound action tools by live generation and retires old route authority
   await expect(fixture.channels.performAction(context, { action: 'pin' })).rejects.toThrow(
     'unsupported_action',
   );
+
   const replacement = fixture.channels.resetBinding(binding.id, binding.epoch);
+
   expect(replacement.session_id).toBe(binding.session_id);
   expect(fixture.repository.getBinding(binding.id)?.session_id).toBe(binding.session_id);
   await expect(
@@ -188,6 +216,7 @@ it('recovers interrupted admissions by source without a second session turn', as
     connection.epoch,
     channelEvent(),
   );
+
   fixture.repository.updateBinding(event.binding_id!, { session_id: 'existing' });
   fixture.repository.updateEvent(event.id, {
     state: 'admitting',
@@ -195,6 +224,7 @@ it('recovers interrupted admissions by source without a second session turn', as
   });
   fixture.sources.set(`channel:${event.id}`, { id: 'reserved', status: 'queued' });
   await fixture.channels.recover();
+
   expect(fixture.repository.getEvent(event.id)).toMatchObject({
     turn_id: 'reserved',
     state: 'running',
@@ -207,7 +237,9 @@ it('durably reserves Telegram ACKs and never repeats an uncertain callback', asy
   const input = channelEvent('callback', { kind: 'interaction', text: '/status' });
   const event = await fixture.channels.receiveEvent(connection.id, connection.epoch, input);
   const sink = fixture.start.mock.calls[0][2];
+
   fixture.answerInteraction.mockResolvedValue('uncertain');
+
   await expect(sink.answerInteraction!('privateCallbackToken', input, 'Accepted')).rejects.toThrow(
     'interaction_uncertain',
   );

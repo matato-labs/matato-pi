@@ -1,5 +1,7 @@
 import { channelTime } from '../time.js';
+
 import type { Connection, Delivery, DeliveryPart } from '../types.js';
+
 import {
   beginAttempt,
   currentRoute,
@@ -9,12 +11,14 @@ import {
   recoverDeliveries,
   supportedDelivery,
 } from './state.js';
+
 import type {
   DeliveryOutcome,
   DeliveryRepository,
   DeliveryWorker,
   DeliveryWorkerDependencies,
 } from './types.js';
+
 export type {
   DeliveryOutcome,
   DeliveryRepository,
@@ -26,6 +30,10 @@ interface ActiveSend {
   delivery: Delivery;
   connection: Connection;
   controller: AbortController;
+  /**
+   * Interrupts transport and records an uncertain outcome.
+   * @param reason - Sanitized interruption code.
+   */
   cancel: (reason: string) => void;
   interrupted: Promise<DeliveryOutcome>;
   done: Promise<void>;
@@ -41,11 +49,19 @@ class DeliveryRunner implements DeliveryWorker {
   private stopped = false;
   private faulted = false;
 
+  /**
+   * Creates one durable send owner with bounded concurrency.
+   * @param dependencies - Repository, authority check, transport and optional clock.
+   */
   constructor(private readonly dependencies: DeliveryWorkerDependencies) {
     this.repository = dependencies.repository;
     this.now = dependencies.now ?? (() => new Date());
   }
 
+  /**
+   * Marks interrupted sends uncertain without replaying conversation work.
+   * @throws {Error} If sends are active or persistence fails.
+   */
   recover(): void {
     if (this.active.size) throw new Error('delivery_worker_busy');
     recoverDeliveries(this.repository, this.now().toISOString());
@@ -54,6 +70,7 @@ class DeliveryRunner implements DeliveryWorker {
 
   private stillAuthorized(task: ActiveSend): boolean {
     const connection = currentRoute(task.delivery, this.repository);
+
     return (
       connection?.state === 'connected' &&
       connection.credential_fingerprint === task.connection.credential_fingerprint &&
@@ -67,12 +84,15 @@ class DeliveryRunner implements DeliveryWorker {
 
   private eligible(delivery: Delivery): Connection | undefined {
     const connection = currentRoute(delivery, this.repository);
+
     if (!connection) {
       this.terminate(delivery, 'cancelled', 'stale_or_revoked_route');
+
       return undefined;
     }
     if (!supportedDelivery(delivery, connection)) {
       this.terminate(delivery, 'rejected', 'unsupported_delivery');
+
       return undefined;
     }
     if (connection.state !== 'connected') return undefined;
@@ -82,34 +102,47 @@ class DeliveryRunner implements DeliveryWorker {
     )
       return undefined;
     if (earlierDelivery(delivery, this.repository)) return undefined;
+
     return connection;
   }
 
   private claim(task: ActiveSend): { delivery: Delivery; part: DeliveryPart } | undefined {
     if (task.controller.signal.aborted || this.stopped || this.faulted) return undefined;
+
     return this.repository.transaction(() => {
       const delivery = this.repository.getDelivery(task.delivery.id);
+
       if (!delivery || delivery.state !== 'pending' || !this.eligible(delivery)) return undefined;
+
       const authority = this.dependencies.authorize(delivery);
+
       if (authority === 'deferred') return undefined;
       if (authority === 'revoked' || !this.stillAuthorized(task)) {
         this.terminate(delivery, 'cancelled', 'stale_or_revoked_route');
+
         return undefined;
       }
+
       const part = pendingPart(delivery, this.repository);
+
       if (!part) return undefined;
+
       const sending = beginAttempt(part, this.now().toISOString());
       const saved = this.repository.updateDelivery(delivery.id, {
         parts: delivery.parts.map((item) => (item.position === part.position ? sending : item)),
       });
+
       return { delivery: saved, part: sending };
     });
   }
 
   private async perform(task: ActiveSend): Promise<void> {
     const claimed = this.claim(task);
+
     if (!claimed) return;
+
     const { delivery, part } = claimed;
+
     if (this.dependencies.authorize(delivery) !== 'authorized' || !this.stillAuthorized(task)) {
       this.repository.transaction(() => {
         finishAttempt({
@@ -121,14 +154,18 @@ class DeliveryRunner implements DeliveryWorker {
         });
         this.terminate(delivery, 'cancelled', 'stale_or_revoked_route');
       });
+
       return;
     }
+
     const timeout = setTimeout(() => task.cancel('send_timeout'), 16_000);
+
     try {
       const result = await Promise.race([
         this.invoke(delivery, part, task.controller.signal),
         task.interrupted,
       ]);
+
       finishAttempt({
         repository: this.repository,
         delivery,
@@ -155,7 +192,9 @@ class DeliveryRunner implements DeliveryWorker {
 
   private reportFailure(): void {
     this.faulted = true;
+
     for (const task of this.active.values()) task.cancel('worker_failure');
+
     // Neither provider exceptions nor persistence exceptions may expose secrets.
     this.dependencies.onError?.(new Error('delivery_worker_failed'));
   }
@@ -172,11 +211,16 @@ class DeliveryRunner implements DeliveryWorker {
       controller,
       interrupted,
       done: Promise.resolve(),
+      /**
+       * Releases the send wait with uncertainty and aborts its transport.
+       * @param reason - Sanitized interruption code.
+       */
       cancel(reason) {
         interrupt({ state: 'uncertain', error: reason });
         controller.abort();
       },
     };
+
     this.active.set(delivery.id, task);
     task.done = Promise.resolve()
       .then(() => this.perform(task))
@@ -192,11 +236,15 @@ class DeliveryRunner implements DeliveryWorker {
 
   private dispatch(delivery: Delivery): void {
     if (delivery.purpose === 'conversation' || this.active.has(delivery.id)) return;
+
     const connection = this.eligible(delivery);
+
     if (!connection || this.active.size >= 8) return;
+
     const reactions = [...this.active.values()].filter(
       (task) => task.delivery.purpose === 'lifecycle',
     ).length;
+
     if (delivery.purpose === 'lifecycle' && reactions >= 2) return;
     this.launch(delivery, connection);
   }
@@ -205,6 +253,7 @@ class DeliveryRunner implements DeliveryWorker {
     if (this.stopped) return;
     if (this.faulted) throw new Error('delivery_worker_failed');
     if (!this.initialized) this.recover();
+
     for (const task of this.active.values()) {
       if (
         !this.stillAuthorized(task) ||
@@ -212,7 +261,9 @@ class DeliveryRunner implements DeliveryWorker {
       )
         task.cancel('revoked_during_send');
     }
+
     const pending = this.repository.listDeliveries(['pending']).sort((a, b) => a.id - b.id);
+
     pending.forEach((delivery) => this.dispatch(delivery));
   }
 
@@ -224,11 +275,17 @@ class DeliveryRunner implements DeliveryWorker {
       } catch {
         this.reportFailure();
       }
+
       this.schedule();
     }, 1_000);
     this.timer.unref();
   }
 
+  /**
+   * Scans eligible work and waits for the active send tasks.
+   * @returns Resolves after current tasks settle.
+   * @throws {Error} If the worker is faulted or persistence fails.
+   */
   async tick(): Promise<void> {
     try {
       this.scan();
@@ -236,40 +293,84 @@ class DeliveryRunner implements DeliveryWorker {
       this.reportFailure();
       throw new Error('delivery_worker_failed');
     }
+
     await Promise.all([...this.active.values()].map((task) => task.done));
   }
 
+  /**
+   * Starts immediate and timed scans without waiting for transport completion.
+   * @returns Resolves after the first scan.
+   * @throws {Error} If the worker is faulted or persistence fails.
+   */
   async start(): Promise<void> {
     if (this.running) return;
     this.stopped = false;
+
     try {
       this.scan();
     } catch {
       this.reportFailure();
       throw new Error('delivery_worker_failed');
     }
+
     this.running = true;
     this.schedule();
   }
 
+  /**
+   * Aborts sends and waits for their durable outcomes.
+   * @returns Resolves after owned tasks settle.
+   * @throws {Error} If a send task failed during persistence.
+   */
   async stop(): Promise<void> {
     this.stopped = true;
     this.running = false;
     if (this.timer) clearTimeout(this.timer);
+
     for (const task of this.active.values()) task.cancel('worker_stopped');
+
     const results = await Promise.allSettled([...this.active.values()].map((task) => task.done));
+
     this.initialized = false;
     if (results.some((result) => result.status === 'rejected'))
       throw new Error('delivery_worker_failed');
   }
 }
 
+/**
+ * Creates the lifecycle API for one durable delivery owner.
+ * @param dependencies - Repository, pinned authority check, transport and optional clock.
+ * @returns Worker with explicit scan, recovery and shutdown control.
+ */
 export function createDeliveryWorker(dependencies: DeliveryWorkerDependencies): DeliveryWorker {
   const runner = new DeliveryRunner(dependencies);
+
   return {
+    /**
+     * Starts immediate and timed delivery scans.
+     * @returns Resolves after the first scan.
+     * @throws {Error} If worker persistence fails.
+     */
     start: () => runner.start(),
+
+    /**
+     * Aborts sends and records their outcomes before stopping.
+     * @returns Resolves after owned tasks settle.
+     * @throws {Error} If outcome persistence fails.
+     */
     stop: () => runner.stop(),
+
+    /**
+     * Runs one scan and waits for current send tasks.
+     * @returns Resolves when current tasks finish.
+     * @throws {Error} If the worker is faulted or persistence fails.
+     */
     tick: () => runner.tick(),
+
+    /**
+     * Marks interrupted sends uncertain before scanning.
+     * @throws {Error} If sends are active or persistence fails.
+     */
     recover: () => runner.recover(),
   };
 }

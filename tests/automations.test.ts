@@ -1,4 +1,5 @@
 import { expect, onTestFinished, test, vi } from 'vitest';
+
 import {
   createAutomationsService,
   createAutomationRuntime,
@@ -33,16 +34,20 @@ function fixture() {
     schedule: '0 9 * * *',
     user_prompt: 'Review work',
   };
+
   return { ...storage, agent, service, input, runAutomation, onChanged };
 }
+
 function schedules() {
   const callbacks: Array<() => Promise<void>> = [];
   const stopped: Array<boolean> = [];
   const resumed: Array<boolean> = [];
   const createSchedule: ScheduleFactory = (_pattern, run) => {
     const index = callbacks.push(run) - 1;
+
     stopped[index] = false;
     resumed[index] = false;
+
     return {
       stop: () => {
         stopped[index] = true;
@@ -52,8 +57,10 @@ function schedules() {
       },
     };
   };
+
   return { callbacks, stopped, resumed, createSchedule };
 }
+
 const record = (overrides: Partial<Automation> = {}): Automation => ({
   id: 1,
   agent_id: 1,
@@ -71,6 +78,7 @@ const record = (overrides: Partial<Automation> = {}): Automation => ({
 test('jobs reuse the bot idle session, keep ownership immutable and retain history after deletion', () => {
   const { service, input, sqlite, onChanged, agents } = fixture();
   const job = service.create({ ...input, session_id: 'spoofed' });
+
   expect(job).toMatchObject({
     agent_id: input.agent_id,
     enabled: true,
@@ -92,7 +100,9 @@ test('jobs reuse the bot idle session, keep ownership immutable and retain histo
   expect(service.update(job.id, { job_name: 'Renamed', session_id: 'changed' }).session_id).toBe(
     job.session_id,
   );
+
   const other = agents.create({ name: 'Other' });
+
   expect(() => service.update(job.id, { agent_id: other.id })).toThrow(ValidationError);
   expect(() => service.update(job.id, { agent_id: 999 })).toThrow(
     expect.objectContaining({
@@ -116,6 +126,7 @@ test('duplicate names and invalid inputs roll back all session creation and part
   const first = service.create(input);
   const second = service.create({ ...input, job_name: 'other' });
   const sessions = sqlite.prepare('SELECT * FROM remote_sessions').all();
+
   expect(second.session_id).toBe(first.session_id);
   expect(sessions).toHaveLength(1);
   expect(() => service.create(input)).toThrow(ValidationError);
@@ -150,6 +161,7 @@ test.each([
   { can_overlap: null },
 ])('requires valid ownership and fields %#', (overrides) => {
   const { service, input, sqlite } = fixture();
+
   expect(() => service.create({ ...input, ...overrides })).toThrow(ValidationError);
   expect(service.list()).toEqual([]);
   expect(sqlite.prepare('SELECT * FROM remote_sessions').all()).toHaveLength(1);
@@ -158,12 +170,16 @@ test.each([
 test('runs through injected durable session service and keeps session identity after failure/retry/deletion', async () => {
   const { service, input, runAutomation } = fixture();
   const job = service.create(input);
+
   await service.run(job);
   runAutomation.mockRejectedValueOnce(new Error('Bot rejected prompt'));
+
   await expect(service.run(job.id)).rejects.toThrow('Bot rejected prompt');
+
   await service.run(job.id);
   service.delete(job.id);
   await service.run(job);
+
   expect(runAutomation.mock.calls).toEqual(
     Array.from({ length: 4 }, () => [job.agent_id, job.session_id, job.user_prompt]),
   );
@@ -172,8 +188,11 @@ test('runs through injected durable session service and keeps session identity a
 
 test('archived agents may own idle history but cannot execute jobs', async () => {
   const { service, input, agents, runAutomation, agent, sqlite } = fixture();
+
   agents.archive(agent.id);
+
   const job = service.create(input);
+
   await expect(service.run(job)).rejects.toThrow('Agent is archived or missing');
   expect(runAutomation).not.toHaveBeenCalled();
   expect(sqlite.prepare('SELECT status,session_file FROM remote_sessions').get()).toEqual({
@@ -184,9 +203,11 @@ test('archived agents may own idle history but cannot execute jobs', async () =>
 
 test('validates five/six-part cron and does not expose removed job execution fields', () => {
   const { service, input } = fixture();
+
   expect(validSchedule('*/5 * * * * *')).toBe(true);
   expect(validSchedule('0 9 * * *')).toBe(true);
   expect(validSchedule('0 0 9 * * * *')).toBe(false);
+
   const extra = {
     ...input,
     use_skill: true,
@@ -195,6 +216,7 @@ test('validates five/six-part cron and does not expose removed job execution fie
     thinking_level: 'low',
   };
   const job = service.create(extra);
+
   for (const key of ['use_skill', 'monitor', 'model', 'thinking_level'])
     expect(job).not.toHaveProperty(key);
 });
@@ -209,10 +231,13 @@ test('Matato watcher retains previous schedules on failed reload and retries unc
     onError: error,
     createSchedule: factory.createSchedule,
   });
+
   onTestFinished(runtime.stop);
   await runtime.poll();
+
   expect(runtime.names()).toEqual(['daily']);
   expect(factory.resumed).toEqual([true]);
+
   jobs = [
     record({ job_name: 'next' }),
     record({
@@ -224,11 +249,14 @@ test('Matato watcher retains previous schedules on failed reload and retries unc
   ];
   await runtime.poll();
   await runtime.poll();
+
   expect(error).toHaveBeenCalledTimes(1);
   expect(runtime.names()).toEqual(['daily']);
   expect(factory.stopped).toEqual([false]);
+
   jobs = [record({ job_name: 'next' }), record({ id: 2, job_name: 'disabled', enabled: false })];
   await runtime.poll();
+
   expect(runtime.names()).toEqual(['next']);
   expect(factory.stopped).toEqual([true, false]);
 });
@@ -247,19 +275,27 @@ test('Matato scheduler blocks same-job overlap across reload and deletion never 
     onError: vi.fn(),
     createSchedule: factory.createSchedule,
   });
+
   onTestFinished(runtime.stop);
   await runtime.poll();
+
   const active = factory.callbacks[0]();
+
   await factory.callbacks[0]();
   jobs = [record({ user_prompt: 'Updated' })];
   await runtime.poll();
   await factory.callbacks[1]();
+
   expect(execute).toHaveBeenCalledTimes(1);
+
   jobs = [];
   await runtime.poll();
+
   expect(runtime.names()).toEqual([]);
+
   finish();
   await active;
+
   expect(execute).toHaveBeenCalledTimes(1);
 });
 
@@ -275,19 +311,26 @@ test('overlap opt-in, scheduler failure cleanup and stopped callbacks are preser
     onError: error,
     createSchedule: factory.createSchedule,
   });
+
   await runtime.poll();
   await Promise.all([factory.callbacks[0](), factory.callbacks[0]()]);
+
   expect(execute).toHaveBeenCalledTimes(2);
   expect(error).toHaveBeenCalledTimes(2);
+
   await factory.callbacks[0]();
+
   expect(execute).toHaveBeenCalledTimes(3);
+
   runtime.stop();
   await factory.callbacks[0]();
+
   expect(execute).toHaveBeenCalledTimes(3);
 });
 
 test('watcher polling stops cleanly and never schedules overlapping loads', async () => {
   vi.useFakeTimers();
+
   let finish: (jobs: Array<Automation>) => void = () => {};
   const load = vi.fn(
     () =>
@@ -302,17 +345,23 @@ test('watcher polling stops cleanly and never schedules overlapping loads', asyn
     onError: vi.fn(),
     createSchedule: factory.createSchedule,
   });
+
   onTestFinished(() => {
     runtime.stop();
     vi.useRealTimers();
   });
+
   const started = runtime.start();
+
   await runtime.poll();
+
   expect(load).toHaveBeenCalledTimes(1);
+
   runtime.stop();
   finish([record()]);
   await started;
   await vi.advanceTimersByTimeAsync(10_000);
+
   expect(load).toHaveBeenCalledTimes(1);
   expect(factory.callbacks).toEqual([]);
 });

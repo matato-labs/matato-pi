@@ -1,6 +1,9 @@
 import { useState, type ReactNode } from 'react';
+
 import { Link, useSearchParams } from 'react-router-dom';
+
 import { api, thinkingLevels, type Configuration, type ThinkingLevel } from '../api.js';
+
 import {
   Feedback,
   Field,
@@ -11,6 +14,11 @@ import {
   useResource,
 } from '../components/common.js';
 
+/**
+ * Render project settings navigation around the active section.
+ * @param props - Active section key and section content.
+ * @returns The shared settings page with current navigation marked.
+ */
 export function SettingsLayout({ section, children }: { section: string; children: ReactNode }) {
   const links = [
     { key: 'general', label: 'Settings', path: '/settings' },
@@ -19,6 +27,7 @@ export function SettingsLayout({ section, children }: { section: string; childre
     { key: 'agents', label: 'Agents', path: '/agents' },
     { key: 'diagnostics', label: 'Diagnostics', path: '/dashboard' },
   ];
+
   return (
     <Page id={section === 'secrets' ? 'project-secrets' : 'project-settings'} title="Settings">
       <div className="settingsGrid">
@@ -39,17 +48,25 @@ export function SettingsLayout({ section, children }: { section: string; childre
     </Page>
   );
 }
+
+/**
+ * Select general defaults or secret management from the section query parameter.
+ * @returns The selected project settings section.
+ */
 export function SettingsScreen() {
   const [params] = useSearchParams();
   const section = params.get('section') === 'secrets' ? 'secrets' : 'general';
+
   return (
     <SettingsLayout section={section}>
       {section === 'secrets' ? <Secrets /> : <GeneralSettings />}
     </SettingsLayout>
   );
 }
+
 function GeneralSettings() {
   const settings = useResource(api.settings);
+
   return (
     <section id="settings-general">
       <h2>Settings</h2>
@@ -67,10 +84,12 @@ function GeneralSettings() {
     </section>
   );
 }
+
 function DefaultsForm({ initial }: { initial: Configuration }) {
   const [value, setValue] = useState(initial);
   const models = useResource(api.models);
   const action = useAction();
+
   return (
     <form
       id="project-settings-form"
@@ -142,11 +161,19 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
     </form>
   );
 }
+
+/**
+ * Format a saved secret's update time consistently in UTC.
+ * @param value - API timestamp accepted by the Date constructor.
+ * @returns An English day, month, year, and minute label ending in UTC.
+ */
 export function secretUpdatedAt(value: string): string {
   return `${new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(new Date(value))} UTC`;
 }
+
 function SecretStorageNotice({ configured }: { configured?: boolean }) {
   if (configured !== false) return null;
+
   return (
     <p id="secrets-unavailable" className="feedback warning" role="status">
       Secret storage is unavailable. Set the deployment’s PI_BOT_SECRETS_KEY to a base64-encoded
@@ -154,10 +181,12 @@ function SecretStorageNotice({ configured }: { configured?: boolean }) {
     </p>
   );
 }
+
 function Secrets() {
   const resource = useResource(api.secrets);
   const action = useAction();
   const [deleting, setDeleting] = useState<string | null>(null);
+
   return (
     <section id="settings-secrets">
       <h2>Secrets</h2>

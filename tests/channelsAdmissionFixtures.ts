@@ -1,4 +1,5 @@
 import { onTestFinished, vi } from 'vitest';
+
 import { openDatabase } from '../src/storage/database.js';
 import { createChannelsRepository } from '../src/storage/channelsRepository.js';
 import { createAdmissionWorker } from '../src/channel/ingress/admission.js';
@@ -14,6 +15,10 @@ import type {
   NormalizedEvent,
 } from '../src/channel/types.js';
 
+/**
+ * Creates a promise that the test resolves or rejects explicitly.
+ * @returns The promise and its settlement callbacks.
+ */
 export function deferred<T>() {
   let resolve: (value: T) => void = () => {};
   let reject: (error: Error) => void = () => {};
@@ -21,6 +26,7 @@ export function deferred<T>() {
     resolve = yes;
     reject = no;
   });
+
   return { promise, resolve, reject };
 }
 
@@ -34,8 +40,10 @@ function sessionFixture() {
     peerContext: vi.fn<ChannelSessions['peerContext']>(async () => null),
     submitTurn: vi.fn<ChannelSessions['submitTurn']>(async (id, input, source) => {
       const turn = { id: `turn${turns.size + 1}`, status: 'queued' };
+
       turns.set(turn.id, turn);
       sources.set(source.key, turn.id);
+
       return turn;
     }),
     getTurn: vi.fn<ChannelSessions['getTurn']>(async (id) => turns.get(id) ?? null),
@@ -45,17 +53,23 @@ function sessionFixture() {
     stop: vi.fn<ChannelSessions['stop']>(async () => {}),
     delete: vi.fn<ChannelSessions['delete']>(async () => {}),
   };
+
   return { sessions, turns, sources };
 }
 
 function reset(repository: ChannelsRepository, id: number, epoch: number): Binding {
   const binding = repository.getBinding(id);
+
   if (binding?.state !== 'active' || binding.epoch !== epoch) throw new Error('stale_epoch');
+
   repository.updateBinding(id, { state: 'retired' });
+
   const { id: oldId, inserted_at: inserted, updated_at: updated, ...record } = binding;
+
   void oldId;
   void inserted;
   void updated;
+
   return repository.insertBinding({
     ...record,
     state: 'active',
@@ -69,10 +83,14 @@ function deliveries(repository: ChannelsRepository) {
     const existing = repository
       .listDeliveries()
       .find((delivery) => delivery.source_key === source.key);
+
     if (existing) return existing;
+
     const binding = repository.getBinding(bindingId)!;
+
     if (binding.state !== 'active' || binding.epoch !== source.expected_binding_epoch)
       throw new Error('stale_epoch');
+
     return repository.insertDelivery({
       connection_id: binding.connection_id,
       binding_id: bindingId,
@@ -123,29 +141,9 @@ function createConnection(repository: ChannelsRepository) {
   });
 }
 
-export function admissionFixture() {
-  const database = openDatabase(':memory:');
-  const repository = createChannelsRepository(database);
-  const connection = createConnection(repository);
-  const { sessions, turns, sources } = sessionFixture();
-  const authorize = vi.fn<AdmissionDependencies['authorize']>(async () => true);
-  const reaction = vi.fn<AdmissionDependencies['reaction']>(async () => {});
-  const resetBinding = vi.fn((id: number, epoch: number) => reset(repository, id, epoch));
-  const enqueue = deliveries(repository);
-  const dependencies: AdmissionDependencies = {
-    repository,
-    sessions,
-    authorize,
-    reaction,
-    resetBinding,
-    enqueue,
-  };
-  const worker = createAdmissionWorker(dependencies);
-  onTestFinished(async () => {
-    await worker.stop();
-    database.close();
-  });
+function recordFixtures(repository: ChannelsRepository, connection: { id: number }) {
   let count = 0;
+
   function binding(changes: Partial<NewRecord<Binding>> = {}) {
     return repository.insertBinding({
       connection_id: connection.id,
@@ -159,12 +157,14 @@ export function admissionFixture() {
       ...changes,
     });
   }
+
   function event(
     binding: Binding,
     payload: Partial<NormalizedEvent> = {},
     changes: Partial<NewRecord<ChannelEvent>> = {},
   ) {
     const eventKey = `event${++count}`;
+
     return repository.insertEvent({
       connection_id: connection.id,
       binding_id: binding.id,
@@ -190,6 +190,7 @@ export function admissionFixture() {
       ...changes,
     });
   }
+
   function conversation(binding: Binding, state = 'pending'): Delivery {
     return repository.insertDelivery({
       connection_id: connection.id,
@@ -206,12 +207,42 @@ export function admissionFixture() {
       current_part: 0,
     });
   }
+
+  return { binding, event, conversation };
+}
+
+/**
+ * Creates an admission worker with isolated storage and mock sessions.
+ * @returns The worker, record builders, and controls with automatic cleanup.
+ */
+export function admissionFixture() {
+  const database = openDatabase(':memory:');
+  const repository = createChannelsRepository(database);
+  const connection = createConnection(repository);
+  const { sessions, turns, sources } = sessionFixture();
+  const authorize = vi.fn<AdmissionDependencies['authorize']>(async () => true);
+  const reaction = vi.fn<AdmissionDependencies['reaction']>(async () => {});
+  const resetBinding = vi.fn((id: number, epoch: number) => reset(repository, id, epoch));
+  const enqueue = deliveries(repository);
+  const dependencies: AdmissionDependencies = {
+    repository,
+    sessions,
+    authorize,
+    reaction,
+    resetBinding,
+    enqueue,
+  };
+  const worker = createAdmissionWorker(dependencies);
+
+  onTestFinished(async () => {
+    await worker.stop();
+    database.close();
+  });
+
   return {
     repository,
     connection,
-    binding,
-    event,
-    conversation,
+    ...recordFixtures(repository, connection),
     sessions,
     turns,
     sources,
@@ -224,4 +255,8 @@ export function admissionFixture() {
   };
 }
 
+/**
+ * Waits for the next immediate callback to flush asynchronous worker activity.
+ * @returns A promise that resolves on the next event-loop iteration.
+ */
 export const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));

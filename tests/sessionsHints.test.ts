@@ -1,7 +1,10 @@
 import { expect, test } from 'vitest';
+
 import { sessionFixture } from './sessionsFixture.js';
+
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+
 import type { AgentProfile, SessionNotification } from '../src/domain/sessions/index.js';
 
 test('editor/title hints survive overflow resynchronization with stable editor identity', async () => {
@@ -10,6 +13,7 @@ test('editor/title hints survive overflow resynchronization with stable editor i
   const blocked = new Promise<void>((resolve) => {
     release = resolve;
   });
+
   try {
     const session = await fixture.sessions.create();
     const notifications: Array<SessionNotification> = [];
@@ -20,16 +24,22 @@ test('editor/title hints survive overflow resynchronization with stable editor i
     const turn = fixture.sessions.submitTurn(session.id, 'hintOverflow', 'test', {
       message: 'hints',
     });
+
     await fixture.sessions.waitTurn(turn.id);
+
     const snapshot = fixture.sessions.snapshot(session.id);
+
     expect(snapshot.view.editor_text?.text).toBe('draft 159');
     expect(snapshot.view.editor_text?.id).toMatch(/\d+:editor159/);
     expect(snapshot.view.title).toBe('Fixture title');
+
     release();
+
     await expect.poll(() => notifications.some((item) => item.update.type === 'resync')).toBe(true);
     expect(fixture.sessions.snapshot(session.id).view.editor_text?.id).toBe(
       snapshot.view.editor_text?.id,
     );
+
     unsubscribe();
   } finally {
     release();
@@ -47,16 +57,24 @@ test('pre-admission web failure retains draft and error without dispatching or r
     archived_at: null,
   };
   const fixture = sessionFixture({ getAgent: () => profile });
+
   try {
     fixture.agents.create({ name: 'Agent' });
+
     const session = await fixture.sessions.createForAgent(1);
+
     await fixture.sessions.stop(session.id);
+
     const turn = fixture.sessions.submitTurn(session.id, 'coldFailure', 'web', {
       message: 'Keep my draft',
     });
+
     profile.archived_at = new Date().toISOString();
+
     expect((await fixture.sessions.waitTurn(turn.id)).status).toBe('failed');
+
     const snapshot = fixture.sessions.snapshot(session.id);
+
     expect(snapshot.view.error).toBe('Agent is archived or missing');
     expect(snapshot.view.editor_text?.text).toBe('Keep my draft');
     expect(snapshot.view.editor_text?.id).toMatch(new RegExp(`\\d+:${turn.id}`));

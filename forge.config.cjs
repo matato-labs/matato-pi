@@ -2,10 +2,7 @@ module.exports = {
   packagerConfig: {
     asar: { unpackDir: 'dist/piPackage' },
     executableName: 'piBot',
-    ignore: [
-      /^\/(src|tests|test|lib|priv|assets|config|legacy|docs|pi-package|\.git|\.github|out)(\/|$)/,
-      /^\/.*\.(exs|ex)$/,
-    ],
+    ignore: [/^\/(src|tests|test|lib|priv|assets|config|docs|pi-package|\.git|\.github|out)(\/|$)/],
   },
   rebuildConfig: {},
   makers: [{ name: '@electron-forge/maker-zip', platforms: ['linux', 'darwin', 'win32'] }],

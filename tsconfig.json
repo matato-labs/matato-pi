@@ -22,5 +22,5 @@
     "playwright.config.ts",
     "drizzle.config.ts"
   ],
-  "exclude": ["node_modules", "dist", "out", "legacy", "pi-package"]
+  "exclude": ["node_modules", "dist", "out", "pi-package"]
 }

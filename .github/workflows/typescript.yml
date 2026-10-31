@@ -3,10 +3,8 @@ name: TypeScript and desktop
 on:
   pull_request:
     branches: [main]
-    paths-ignore: [legacy/**]
   push:
     branches: [main]
-    paths-ignore: [legacy/**]
 
 permissions:
   contents: read

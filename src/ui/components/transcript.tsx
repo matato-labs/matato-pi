@@ -10,7 +10,7 @@ import Markdown from 'react-markdown';
 
 import remarkGfm from 'remark-gfm';
 
-import { Brain, ChevronDown, Terminal, Wrench } from 'lucide-react';
+import { Terminal } from 'lucide-react';
 
 import type { Message, MessageBlock, SessionView, Tool } from '../api.js';
 
@@ -35,10 +35,7 @@ export type TimelineItem =
   | {
       id: string;
       kind: 'work';
-      active: boolean;
-      duration?: number | null;
-      messages: Array<TextItem>;
-      traces: Array<TraceItem>;
+      thinking?: string;
     };
 
 /**
@@ -210,18 +207,15 @@ function finishTurn(items: Array<LeafItem>, active: boolean): Array<TimelineItem
   const final = finalIndex < 0 ? undefined : work.splice(finalIndex, 1)[0];
   const result: Array<TimelineItem> = [user];
 
-  if (work.length)
+  if (active) {
+    const thinking = work.findLast((item) => item.kind === 'thinking');
+
     result.push({
       id: `work-${user.id}`,
       kind: 'work',
-      active,
-      messages: work.filter(
-        (item): item is TextItem => item.kind === 'message' && item.role === 'agent',
-      ),
-      traces: work
-        .filter((item): item is TraceItem => item.kind === 'thinking' || item.kind === 'tool')
-        .reverse(),
+      thinking: thinking?.kind === 'thinking' ? thinking.text : undefined,
     });
+  }
 
   result.push(...errors);
 
@@ -233,7 +227,7 @@ function finishTurn(items: Array<LeafItem>, active: boolean): Array<TimelineItem
 /**
  * Group stored and streamed items into user turns, work traces, and final replies.
  * @param view - Complete semantic session view.
- * @returns The display timeline with the latest work duration attached.
+ * @returns Final replies and the latest thinking text for the active turn.
  */
 export function transcriptItems(view: SessionView): Array<TimelineItem> {
   const result: Array<TimelineItem> = [];
@@ -252,27 +246,7 @@ export function transcriptItems(view: SessionView): Array<TimelineItem> {
 
   result.push(...finishTurn([...current, ...partialItems(view)], activeStatus(view.status)));
 
-  const lastWork = result.findLast((item) => item.kind === 'work');
-
-  if (lastWork?.kind === 'work') lastWork.duration = view.last_run_duration;
-
   return result;
-}
-
-/**
- * Format the work disclosure label using whole seconds or minutes.
- * @param active - Whether the run is still active.
- * @param duration - Optional completed run duration in milliseconds.
- * @returns An active or completed work label.
- */
-export function workLabel(active: boolean, duration?: number | null): string {
-  if (active) return 'Working';
-
-  if (duration == null) return 'Worked';
-
-  return duration < 60000
-    ? `Worked for ${Math.max(Math.floor(duration / 1000), 1)}s`
-    : `Worked for ${Math.floor(duration / 60000)}m ${Math.floor(duration / 1000) % 60}s`;
 }
 
 function CodeBlock({ children, ...props }: ComponentPropsWithoutRef<'pre'>) {
@@ -347,55 +321,16 @@ function TextMessage({ item }: { item: TextItem }) {
   );
 }
 
-function ToolTrace({ item }: { item: Extract<TraceItem, { kind: 'tool' }> }) {
-  const status = { preparing: 'Preparing', running: 'Running', done: 'Complete' };
-  const output = item.tool.result?.content
-    .map((block) => block.text)
-    .join('\n')
-    .slice(0, 12000);
-
-  return (
-    <details id={item.id} className={`trace ${item.tool.error ? 'errorText' : ''}`}>
-      <summary>
-        <Terminal size={15} aria-hidden="true" />
-        <span className="mono">{item.tool.name}</span>
-        <span className="muted">{item.tool.error ? 'Failed' : status[item.tool.status]}</span>
-      </summary>
-      <pre>
-        {item.tool.args}
-        {output ? `\n\n${output}` : ''}
-      </pre>
-    </details>
-  );
-}
-
 function WorkTurn({ item }: { item: Extract<TimelineItem, { kind: 'work' }> }) {
   return (
-    <details id={item.id} className="work">
-      <summary>
-        <ChevronDown size={14} aria-hidden="true" />
-        <span className={item.active ? 'working' : ''}>
-          {workLabel(item.active, item.duration)}
-        </span>
-      </summary>
-      <div className="workBody">
-        {item.messages.map((message) => (
-          <Item key={message.id} item={message} />
-        ))}
-        {item.traces.length > 0 && (
-          <details className="activity">
-            <summary>
-              <Wrench size={14} aria-hidden="true" /> Activity ({item.traces.length})
-            </summary>
-            <div>
-              {item.traces.map((trace) => (
-                <Item key={trace.id} item={trace} />
-              ))}
-            </div>
-          </details>
-        )}
+    <div id={item.id} className="work">
+      {item.thinking && <p className="thinkingText">{item.thinking}</p>}
+      <div className="workingDots" role="status" aria-label="Agent is working">
+        <span aria-hidden="true">.</span>
+        <span aria-hidden="true">.</span>
+        <span aria-hidden="true">.</span>
       </div>
-    </details>
+    </div>
   );
 }
 
@@ -410,17 +345,7 @@ function Item({ item }: { item: TimelineItem }) {
       </section>
     );
 
-  if (item.kind === 'thinking')
-    return (
-      <details id={item.id} className="trace">
-        <summary>
-          <Brain size={15} aria-hidden="true" /> Thinking
-        </summary>
-        <p className="prewrap">{item.text}</p>
-      </details>
-    );
-
-  if (item.kind === 'tool') return <ToolTrace item={item} />;
+  if (item.kind === 'thinking' || item.kind === 'tool') return null;
 
   return <WorkTurn item={item} />;
 }

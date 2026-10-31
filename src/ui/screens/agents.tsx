@@ -108,8 +108,8 @@ function AgentOverrides({
   errors: Record<string, Array<string>>;
 }) {
   return (
-    <details className="advancedSettings">
-      <summary>Avatar and model overrides</summary>
+    <section className="agentOverrides" aria-labelledby="agent-overrides-heading">
+      <h3 id="agent-overrides-heading">Avatar and model overrides</h3>
       <div className="formStack">
         <Field
           label="Avatar initials"
@@ -160,7 +160,7 @@ function AgentOverrides({
           </select>
         </Field>
       </div>
-    </details>
+    </section>
   );
 }
 

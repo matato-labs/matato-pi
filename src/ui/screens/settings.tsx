@@ -24,7 +24,6 @@ export function SettingsLayout({ section, children }: { section: string; childre
     { key: 'general', label: 'Settings', path: '/settings' },
     { key: 'channels', label: 'Channels', path: '/settings/channels' },
     { key: 'secrets', label: 'Secrets', path: '/settings?section=secrets' },
-    { key: 'agents', label: 'Agents', path: '/agents' },
     { key: 'diagnostics', label: 'Diagnostics', path: '/dashboard' },
   ];
 
@@ -144,15 +143,11 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
           id="configuration-timezone"
           value={value.timezone}
           aria-invalid={!!action.fields.timezone}
-          aria-describedby="configuration-timezone-help"
+          placeholder="Europe/Berlin"
           required
           onChange={(event) => setValue({ ...value, timezone: event.target.value })}
         />
       </Field>
-      <p id="configuration-timezone-help" className="muted">
-        IANA timezone, for example Europe/Berlin or America/New_York. Applies to all automation
-        schedules within 5 seconds.
-      </p>
       <div className="formActions">
         <button id="save-project-settings" className="button primary" disabled={action.pending}>
           {action.pending ? 'Saving…' : 'Save defaults'}

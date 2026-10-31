@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { api, type Agent, type Automation, type SessionPage, type SessionRecord } from '../api.js';
+import { api, type Agent, type Automation, type SessionRecord } from '../api.js';
 
 function useCatalog(revision: number) {
   const [agents, setAgents] = useState<Array<Agent>>([]);
@@ -36,64 +36,6 @@ function useCatalog(revision: number) {
   }, [revision]);
 
   return { agents, automations, error };
-}
-
-function useConversations(selectedId: number | null, revision: number) {
-  const [result, setResult] = useState<SessionPage | null>(null);
-  const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-
-  useEffect(() => setSearch(''), [selectedId]);
-
-  useEffect(() => {
-    if (selectedId === null) return;
-
-    const controller = new AbortController();
-    let request = 0;
-    setResult(null);
-    setError('');
-
-    const load = async () => {
-      const number = ++request;
-
-      try {
-        const result = await api.sessions(
-          { agentId: selectedId, search, archived: false, page: 1 },
-          controller.signal,
-        );
-
-        if (!controller.signal.aborted && number === request) setResult(result);
-      } catch (reason) {
-        if (!controller.signal.aborted)
-          setError(reason instanceof Error ? reason.message : 'Could not load sessions.');
-      }
-    };
-    void load();
-
-    const timer = setInterval(() => {
-      if (!document.hidden) void load();
-    }, 5000);
-    window.addEventListener('focus', load);
-
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-      window.removeEventListener('focus', load);
-    };
-  }, [selectedId, search, revision]);
-
-  return {
-    result,
-    error,
-    search,
-
-    /**
-     * Change the conversation search text and reload matching records.
-     * @param value - Replacement search text or a state updater.
-     * @returns Nothing.
-     */
-    searchFor: setSearch,
-  };
 }
 
 function usePanels() {
@@ -204,7 +146,6 @@ export function useWorkspace() {
       ? record.agent_id
       : null
     : (requestedAgent ?? defaultAgent?.id ?? null);
-  const conversations = useConversations(selectedId, revision);
   const { drawer, details, narrow } = usePanels();
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState('');
@@ -254,7 +195,6 @@ export function useWorkspace() {
     selectedId,
     selected,
     catalog,
-    conversations,
     record,
     opening,
     error,

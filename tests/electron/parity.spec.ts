@@ -20,7 +20,7 @@ test('packaged settings save survives restart and supplies new conversation defa
 }) => {
   const { page } = desktop;
 
-  await page.getByRole('link', { name: 'Project settings', exact: true }).click();
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await page.getByRole('combobox', { name: 'Model', exact: true }).selectOption('test/fixture');
   await page.getByRole('combobox', { name: 'Thinking level', exact: true }).selectOption('high');
 
@@ -36,7 +36,7 @@ test('packaged settings save survives restart and supplies new conversation defa
   ).toBeVisible();
 
   await desktop.restart();
-  await desktop.page.getByRole('link', { name: 'Project settings', exact: true }).click();
+  await desktop.page.getByRole('link', { name: 'Settings', exact: true }).click();
 
   await expect(desktop.page.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue(
     'test/fixture',
@@ -77,7 +77,13 @@ test('packaged archived agent keeps its canonical conversation accessible as rea
 
   expect(metadata?.agent_id).toBeTruthy();
 
-  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  expect(
+    (
+      await page.request.post(
+        new URL(`/api/ui${new URL(page.url()).pathname}/stop`, page.url()).href,
+      )
+    ).ok(),
+  ).toBe(true);
 
   const archived = await page.request.post(
     new URL(`/api/ui/agents/${metadata!.agent_id}/archive`, page.url()).href,
@@ -236,7 +242,7 @@ test('packaged durable follow-up survives reload and abort restores it without d
 
   await input.fill('Still editing');
   await page.screenshot({ path: test.info().outputPath('durableQueue.png') });
-  await page.getByRole('button', { name: 'Abort and restore queue', exact: true }).click();
+  await input.press('Escape');
 
   await expect(input).toHaveValue(`${followUp}\n\nStill editing`);
   await expect(page.locator('#queued-follow-up')).toHaveCount(0);
@@ -287,10 +293,7 @@ test('packaged narrow CSS viewport keeps core controls reachable and keyboard fo
 
   for (const selector of [
     '#composer-message',
-    '#model-select',
-    '#thinking-level-select',
-    '#composer-send',
-    '#stop-button',
+    '#composer-action',
     '#mobile-menu-button',
     '#details-button',
   ]) {
@@ -303,9 +306,9 @@ test('packaged narrow CSS viewport keeps core controls reachable and keyboard fo
 
   await page.getByRole('textbox', { name: 'Message', exact: true }).press('Tab');
 
-  await expect(page.getByRole('combobox', { name: 'Model', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeFocused();
 
-  const focus = await page.locator('#model-select').evaluate((node) => ({
+  const focus = await page.locator('#composer-action').evaluate((node) => ({
     visible: node.matches(':focus-visible'),
     width: getComputedStyle(node).outlineWidth,
     style: getComputedStyle(node).outlineStyle,
@@ -320,7 +323,7 @@ test('packaged narrow CSS viewport keeps core controls reachable and keyboard fo
 
   await expect(page.getByRole('complementary', { name: 'Sessions', exact: true })).toBeVisible();
 
-  await expectUnclipped(page, '#conversation-search');
+  await expectUnclipped(page, '#create-agent-link');
   await expectUnclipped(page, '#project-settings-link');
   await page.keyboard.press('Escape');
 

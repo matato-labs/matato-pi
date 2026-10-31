@@ -75,14 +75,14 @@ export const test = base.extend<{ desktop: Desktop }>({
 export { expect };
 
 /**
- * Opens or creates the parity conversation and resumes it.
+ * Opens or creates the parity conversation without starting Pi.
  * @param page - Desktop window page.
  * @returns A promise that resolves after the conversation controls are verified.
  */
 export async function openConversation(page: Page) {
   if (!new URL(page.url()).pathname.startsWith('/sessions/')) {
     await page
-      .getByRole('navigation', { name: 'Agents', exact: true })
+      .getByRole('navigation', { name: 'Bots', exact: true })
       .getByRole('link', { name: 'Create agent', exact: true })
       .click();
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Parity Agent');
@@ -91,9 +91,7 @@ export async function openConversation(page: Page) {
 
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Resume', exact: true }).click();
-
-  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'New conversation', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'New session', exact: true })).toHaveCount(0);
   await expect(page.locator('#connection-status')).toHaveCount(0);
@@ -107,7 +105,7 @@ export async function openConversation(page: Page) {
  */
 export async function sendPrompt(page: Page, message: string) {
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill(message);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByRole('button', { name: /^(Send|Queue)$/ }).click();
 
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('');
 }

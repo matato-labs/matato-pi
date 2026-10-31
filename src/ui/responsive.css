@@ -95,18 +95,6 @@
     flex-wrap: wrap;
   }
 
-  .modelControls {
-    width: 100%;
-  }
-
-  .modelControls select {
-    max-width: 55%;
-  }
-
-  .composerActions {
-    margin-left: auto;
-  }
-
   .composerHelp small {
     display: none;
   }

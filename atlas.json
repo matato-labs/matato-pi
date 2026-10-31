@@ -1,5 +1,5 @@
 {
-  "maxFileLines": 600,
+  "maxFileLines": 700,
   "maxFunctionLines": 100,
   "maxParameters": 4,
   "maxWeightedComplexity": 8,

@@ -114,17 +114,20 @@
   margin-left: auto;
 }
 
-.advancedSettings {
+.agentOverrides {
   padding: 1rem 0;
   border-top: 1px solid var(--line);
 }
 
-.advancedSettings summary {
+.agentOverrides h3 {
+  margin: 0;
   color: var(--muted);
   padding: 0.25rem 0;
+  font-size: 0.875rem;
+  font-weight: 500;
 }
 
-.advancedSettings .formStack {
+.agentOverrides .formStack {
   padding-top: 1.25rem;
 }
 

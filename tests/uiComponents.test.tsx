@@ -115,8 +115,76 @@ it.each(['select', 'confirm'] as const)(
   },
 );
 
-it('routes model changes without losing slashes in model IDs and distinguishes stop from abort', () => {
-  const setModel = vi.fn();
+it.each([
+  { status: 'settled', draft: '', label: 'Send', disabled: true },
+  { status: 'settled', draft: 'Hello', label: 'Send', disabled: false },
+  { status: 'stopped', draft: 'Hello', label: 'Send', disabled: false },
+  { status: 'working', draft: '', label: 'Stop', disabled: false },
+  { status: 'working', draft: '   ', label: 'Stop', disabled: false },
+  { status: 'working', draft: 'Next task', label: 'Queue', disabled: false },
+  { status: 'waiting_for_input', draft: '', label: 'Stop', disabled: false },
+  { status: 'retrying', draft: 'Next task', label: 'Queue', disabled: false },
+  { status: 'compacting', draft: '', label: 'Stop', disabled: false },
+] as const)(
+  'shows $label for $status with draft "$draft"',
+  ({ status, draft, label, disabled }) => {
+    const send = vi.fn();
+    const stop = vi.fn();
+
+    render(
+      <Composer
+        view={sessionView({ status })}
+        draft={draft}
+        setDraft={vi.fn()}
+        pending={false}
+        send={send}
+        stop={stop}
+        abort={vi.fn()}
+      />,
+    );
+
+    const button = screen.getByRole('button', { name: label }) as HTMLButtonElement;
+
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(button.disabled).toBe(disabled);
+    expect(button.title).toBe(label);
+    expect(button.textContent).toBe('');
+    fireEvent.click(button);
+
+    expect(send).toHaveBeenCalledTimes(!disabled && label !== 'Stop' ? 1 : 0);
+    expect(stop).toHaveBeenCalledTimes(label === 'Stop' ? 1 : 0);
+  },
+);
+
+it.each(['', 'Next task'])(
+  'disables the action during a pending request with draft "%s"',
+  (draft) => {
+    const send = vi.fn();
+    const stop = vi.fn();
+
+    render(
+      <Composer
+        view={sessionView({ status: 'working' })}
+        draft={draft}
+        setDraft={vi.fn()}
+        pending
+        send={send}
+        stop={stop}
+        abort={vi.fn()}
+      />,
+    );
+
+    const button = screen.getByRole('button') as HTMLButtonElement;
+
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(button);
+    expect(send).not.toHaveBeenCalled();
+    expect(stop).not.toHaveBeenCalled();
+  },
+);
+
+it('uses bot configuration instead of composer selectors and distinguishes stop from abort', () => {
   const stop = vi.fn();
   const abort = vi.fn();
 
@@ -129,24 +197,17 @@ it('routes model changes without losing slashes in model IDs and distinguishes s
       send={vi.fn()}
       stop={stop}
       abort={abort}
-      models={[{ provider: 'local', id: 'namespace/model' }]}
-      levels={['off']}
-      setModel={setModel}
-      setThinking={vi.fn()}
     />,
   );
-  fireEvent.change(screen.getByRole('combobox', { name: 'Model' }), {
-    target: { value: 'local/namespace/model' },
-  });
-
-  expect(setModel).toHaveBeenCalledWith('local/namespace/model');
+  expect(screen.queryByRole('combobox', { name: 'Model' })).toBeNull();
+  expect(screen.queryByRole('combobox', { name: 'Thinking level' })).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
 
   expect(stop).toHaveBeenCalledOnce();
   expect(abort).not.toHaveBeenCalled();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Abort and restore queue' }));
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Message' }), { key: 'Escape' });
 
   expect(abort).toHaveBeenCalledOnce();
 });

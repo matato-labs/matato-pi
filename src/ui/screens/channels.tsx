@@ -28,10 +28,7 @@ export function ChannelsScreen() {
   );
 
   return (
-    <Page id="channel-settings" title="Channels">
-      <Link id="channels-settings-back" to="/settings" className="backLink">
-        Settings
-      </Link>
+    <Page id="channel-settings" title="Channels" back={{ to: '/settings', label: 'Settings' }}>
       <div className="settingsGrid">
         <nav id="channel-integrations" className="settingsNav" aria-label="Integrations">
           {(['telegram', 'discord'] as const).map((name) => (

@@ -6,17 +6,9 @@ import { Feedback, Loading } from '../components/common.js';
 
 import { activeStatus, Transcript } from '../components/transcript.js';
 
-import { useConversation, withCurrentModel } from '../hooks/useConversation.js';
+import { useConversation } from '../hooks/useConversation.js';
 
-function SessionNotices({
-  view,
-  resume,
-  pending,
-}: {
-  view: SessionView;
-  resume: () => void;
-  pending: boolean;
-}) {
+function SessionNotices({ view }: { view: SessionView }) {
   return (
     <>
       {view.status === 'starting' && (
@@ -29,20 +21,6 @@ function SessionNotices({
           The previous run was interrupted. Completed history was restored; prompts were not
           replayed.
         </p>
-      )}
-      {['stopped', 'interrupted', 'failed'].includes(view.status) && (
-        <div id="offline-session" className="feedback offline">
-          <p>Conversation is offline. Send a message to continue, or resume Pi.</p>
-          <button
-            id="resume-button"
-            className="button outline small"
-            type="button"
-            disabled={pending}
-            onClick={resume}
-          >
-            Resume
-          </button>
-        </div>
       )}
       {view.notices
         ?.filter((notice) => notice.type === 'warning' || notice.type === 'error')
@@ -63,14 +41,6 @@ function ConversationFeedback({ state }: { state: ReturnType<typeof useConversat
   return (
     <div id="session-error" className="conversationFeedback">
       <Feedback error={state.action.error || state.session.error} />
-      {state.catalog.error && (
-        <p role="status" className="warningText">
-          Models unavailable: {state.catalog.error}{' '}
-          <button type="button" className="textButton" onClick={state.catalog.reload}>
-            Retry
-          </button>
-        </p>
-      )}
     </div>
   );
 }
@@ -82,7 +52,7 @@ function ConversationComposer({
   state: ReturnType<typeof useConversation>;
   name?: string;
 }) {
-  const { view, catalog, draft, action } = state;
+  const { view, draft, action } = state;
 
   if (!view) return null;
 
@@ -94,10 +64,6 @@ function ConversationComposer({
       setDraft={draft.setDraft}
       pending={action.pending}
       send={state.send}
-      models={withCurrentModel(view.available_models ?? catalog.models, view.model)}
-      levels={view.thinking_levels ?? catalog.levels}
-      setModel={state.setModel}
-      setThinking={state.setThinking}
       stop={state.stop}
       abort={state.abort}
     />
@@ -171,9 +137,7 @@ export function Conversation({
             : 'Connection lost. Attempting to reconnect…'}
         </p>
       )}
-      <Transcript view={view}>
-        {!readOnly && <SessionNotices view={view} resume={state.resume} pending={action.pending} />}
-      </Transcript>
+      <Transcript view={view}>{!readOnly && <SessionNotices view={view} />}</Transcript>
       <ConversationFeedback state={state} />
       {view.dialog && (
         <AgentDialog

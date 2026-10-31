@@ -34,8 +34,8 @@ it('groups agents and sessions on the left and scopes details and automations to
 
   await within(sessions).findByRole('link', { name: 'Support Agent' });
 
-  expect(within(sessions).getByRole('link', { name: 'Review' })).toBeTruthy();
-  expect(within(sessions).getByRole('link', { name: 'Project settings' })).toBeTruthy();
+  expect(within(sessions).getByRole('link', { name: 'Support Agent' })).toBeTruthy();
+  expect(within(sessions).getByRole('link', { name: 'Settings' })).toBeTruthy();
   expect(within(sessions).queryByRole('navigation', { name: 'Automations' })).toBeNull();
   expect(within(context).getByRole('link', { name: 'Daily review' }).getAttribute('href')).toBe(
     '/sessions/chat',
@@ -51,6 +51,16 @@ it('groups agents and sessions on the left and scopes details and automations to
 
   expect(within(context).getByText('0 9 * * *')).toBeTruthy();
   expect(within(context).queryByRole('link', { name: 'Daily review' })).toBeNull();
+});
+
+it('places Create agent first and shows only status below the chat title', async () => {
+  mount();
+  await screen.findByRole('textbox', { name: 'Message' });
+
+  const bots = screen.getByRole('navigation', { name: 'Bots' });
+
+  expect(within(bots).getAllByRole('link')[0]?.getAttribute('id')).toBe('create-agent-link');
+  expect(document.querySelector('#chat-header .chatHeading > p')?.textContent).toBe(session.status);
 });
 
 it('keeps automation deletion confirmation and failure recovery in the details panel', async () => {
@@ -88,7 +98,7 @@ it('shows the automatically selected agent’s profile and automations on entry'
 
   await within(context).findByRole('link', { name: 'Daily review' });
 
-  expect(within(context).getByText('Personal agent')).toBeTruthy();
+  expect(within(context).queryByText('Personal agent')).toBeNull();
   expect(within(context).getByRole('link', { name: 'Edit agent' }).getAttribute('href')).toBe(
     '/agents/1/edit',
   );

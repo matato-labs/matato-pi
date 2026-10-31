@@ -15,13 +15,8 @@ function AgentProfile({ agent }: { agent: WorkspaceState['selected'] }) {
         {agent ? agentInitials(agent) : <MessageSquare size={28} />}
       </span>
       <h3>{agent?.name || 'No agent selected'}</h3>
-      <p className="muted">
-        {agent
-          ? agent.archived_at
-            ? 'Archived agent'
-            : 'Personal agent'
-          : 'Create an agent to start a conversation'}
-      </p>
+      {agent?.archived_at && <p className="muted">Archived agent</p>}
+      {!agent && <p className="muted">Create an agent to start a conversation</p>}
       {agent && (
         <Link className="textButton" to={`/agents/${agent.id}/edit`}>
           <Settings size={14} aria-hidden="true" /> Edit agent

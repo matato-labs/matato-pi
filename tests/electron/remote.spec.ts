@@ -68,7 +68,6 @@ test('desktop switches independent backends, retains Local, and keeps remote wor
     await page.waitForURL(`${office.origin}/**`);
     await expect(page.getByRole('link', { name: 'Office Agent', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Home Agent', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Resume', exact: true }).click();
     await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Run on Office');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByText('Fixture reply: Run on Office', { exact: true })).toBeVisible();

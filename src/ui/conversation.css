@@ -408,30 +408,16 @@
 .composerToolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 0.5rem;
 }
 
-.modelControls {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.modelControls select {
-  max-width: 9rem;
-  border: 0;
-  background: transparent;
-  padding: 0.4rem;
-  font-size: 0.75rem;
-  text-overflow: ellipsis;
-  color: var(--muted);
-}
-
-.composerActions {
-  display: flex;
+.composerAction {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
   flex-shrink: 0;
-  gap: 0.4rem;
+  border-radius: 50%;
 }
 
 .composerHelp {

@@ -71,7 +71,7 @@ test('desktop places sessions, chat and details in order and keeps narrow drawer
 
   await page.keyboard.press('Shift+Tab');
 
-  await expect(page.getByRole('link', { name: 'Project settings', exact: true })).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Settings', exact: true })).toBeFocused();
 
   await page.keyboard.press('Escape');
 

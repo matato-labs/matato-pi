@@ -21,7 +21,8 @@ function controlledPi() {
       control.starts++;
       return {
         request: async (command) => {
-          if (command.type === 'get_state' && control.discoveryError) throw new Error('Discovery failed');
+          if (command.type === 'get_state' && control.discoveryError)
+            throw new Error('Discovery failed');
           if (command.type === 'prompt') options.onEvent({ type: 'agent_start' });
           return { type: 'response', success: true, data: {} };
         },

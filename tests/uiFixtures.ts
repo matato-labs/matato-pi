@@ -1,5 +1,11 @@
 import { vi } from 'vitest';
-import { api, type Agent, type SessionRecord, type SessionView, type SnapshotEvent } from '../src/ui/api.js';
+import {
+  api,
+  type Agent,
+  type SessionRecord,
+  type SessionView,
+  type SnapshotEvent,
+} from '../src/ui/api.js';
 
 export const agent: Agent = {
   id: 1,
@@ -47,7 +53,9 @@ export class TestSocket {
 export function mockWorkspace() {
   vi.stubGlobal('WebSocket', TestSocket);
   TestSocket.instances = [];
-  vi.spyOn(api, 'agents').mockResolvedValue({ agents: [agent, { ...agent, id: 2, name: 'Other Agent' }] });
+  vi.spyOn(api, 'agents').mockResolvedValue({
+    agents: [agent, { ...agent, id: 2, name: 'Other Agent' }],
+  });
   vi.spyOn(api, 'automations').mockResolvedValue({
     automations: [
       {

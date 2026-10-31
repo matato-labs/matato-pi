@@ -9,7 +9,9 @@ async function launch(directory: string, defaultLocation = false) {
   const packaged = process.env.PI_BOT_ELECTRON_PATH;
   const executablePath = packaged ?? (createRequire(import.meta.url)('electron') as string);
   const inherited = Object.fromEntries(
-    Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
+    ),
   );
   const env: Record<string, string> = {
     ...inherited,
@@ -52,7 +54,9 @@ async function createAgent(page: Page) {
     .getByRole('link', { name: 'Create agent', exact: true })
     .click();
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Desktop Agent');
-  await page.getByRole('textbox', { name: 'Instructions', exact: true }).fill('Fixture-only desktop parity check.');
+  await page
+    .getByRole('textbox', { name: 'Instructions', exact: true })
+    .fill('Fixture-only desktop parity check.');
   await page.getByRole('button', { name: 'Save agent', exact: true }).click();
   await expect(
     page
@@ -70,9 +74,13 @@ async function converse(page: Page) {
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByText('Fixture reply: Desktop parity', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Rename conversation', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Conversation name', exact: true }).fill('Retained desktop conversation');
+  await page
+    .getByRole('textbox', { name: 'Conversation name', exact: true })
+    .fill('Retained desktop conversation');
   await page.getByRole('button', { name: 'Save name', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Retained desktop conversation', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Retained desktop conversation', exact: true }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
 }
@@ -97,7 +105,9 @@ test('packaged sandboxed desktop retains agent conversations across restart', as
     running = undefined;
     running = await launch(directory);
     await running.page.goto(new URL(new URL(sessionUrl).pathname, running.page.url()).href);
-    await expect(running.page.getByText('Fixture reply: Desktop parity', { exact: true })).toBeVisible();
+    await expect(
+      running.page.getByText('Fixture reply: Desktop parity', { exact: true }),
+    ).toBeVisible();
     await running.page.getByRole('button', { name: 'Resume', exact: true }).click();
     await expect(running.page.getByRole('combobox', { name: 'Model', exact: true })).toBeVisible();
     await running.page.screenshot({ path: test.info().outputPath('desktop.png') });

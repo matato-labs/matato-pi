@@ -47,7 +47,13 @@ function RenameConversation({ state, cancel }: { state: WorkspaceState; cancel: 
     </form>
   );
 }
-function ChatHeading({ current, agentName }: { current: WorkspaceState['record']; agentName?: string }) {
+function ChatHeading({
+  current,
+  agentName,
+}: {
+  current: WorkspaceState['record'];
+  agentName?: string;
+}) {
   return (
     <div className="chatHeading">
       <h1>{current?.name || agentName || 'Pi Bot'}</h1>
@@ -160,7 +166,11 @@ function SidebarBackdrops({ state }: { state: WorkspaceState }) {
 }
 export function Workspace() {
   const state = useWorkspace();
-  const panel = state.drawer.open ? 'session-sidebar' : state.details.open ? 'context-sidebar' : null;
+  const panel = state.drawer.open
+    ? 'session-sidebar'
+    : state.details.open
+      ? 'context-sidebar'
+      : null;
   usePanelFocus(state.narrow ? panel : null);
   return (
     <div className={`workspace ${state.details.open ? 'withContext' : ''}`}>

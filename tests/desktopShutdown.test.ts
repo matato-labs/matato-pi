@@ -16,7 +16,8 @@ vi.mock('../src/server/bootstrap.js', () => ({
 vi.mock('electron', () => ({
   app: {
     requestSingleInstanceLock: () => true,
-    on: (name: string, listener: (event: { preventDefault(): void }) => void) => desktop.handlers.set(name, listener),
+    on: (name: string, listener: (event: { preventDefault(): void }) => void) =>
+      desktop.handlers.set(name, listener),
     whenReady: async () => {},
     quit: desktop.quit,
     exit: desktop.exit,

@@ -1,5 +1,13 @@
 import { ChannelError } from './types.js';
-import type { Binding, Connection, Delivery, DeliveryPart, JsonObject, NewRecord, Provider } from './types.js';
+import type {
+  Binding,
+  Connection,
+  Delivery,
+  DeliveryPart,
+  JsonObject,
+  NewRecord,
+  Provider,
+} from './types.js';
 
 export interface DeliverySource {
   key: string;

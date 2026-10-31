@@ -85,7 +85,11 @@ describe('media ingress policy', () => {
     state.worker.prepare(1);
     await state.worker.flush();
     expect(download).not.toHaveBeenCalled();
-    expect(state.event()).toMatchObject({ state: 'media_failed', preparedInput: null, mediaArtifacts: {} });
+    expect(state.event()).toMatchObject({
+      state: 'media_failed',
+      preparedInput: null,
+      mediaArtifacts: {},
+    });
   });
 
   it('rejects more than four attachments without a download', async () => {
@@ -100,10 +104,17 @@ describe('media ingress policy', () => {
 
   it('enforces combined bytes and cleans an earlier document', async () => {
     const state = fixture(async () => response(Buffer.alloc(5_000_001)));
-    state.attach([attachment(), attachment({ id: '51', url: 'https://cdn.discordapp.com/attachments/9/51/file' })]);
+    state.attach([
+      attachment(),
+      attachment({ id: '51', url: 'https://cdn.discordapp.com/attachments/9/51/file' }),
+    ]);
     state.worker.prepare(1);
     await state.worker.flush();
-    expect(state.event()).toMatchObject({ state: 'media_failed', preparedInput: null, mediaArtifacts: {} });
+    expect(state.event()).toMatchObject({
+      state: 'media_failed',
+      preparedInput: null,
+      mediaArtifacts: {},
+    });
     expect(readdirSync(state.root)).toEqual([]);
   });
 

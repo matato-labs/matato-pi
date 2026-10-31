@@ -39,7 +39,9 @@ function sessionFixture() {
       return turn;
     }),
     getTurn: vi.fn<ChannelSessions['getTurn']>(async (id) => turns.get(id) ?? null),
-    turnBySource: vi.fn<ChannelSessions['turnBySource']>(async (key) => turns.get(sources.get(key) ?? '') ?? null),
+    turnBySource: vi.fn<ChannelSessions['turnBySource']>(
+      async (key) => turns.get(sources.get(key) ?? '') ?? null,
+    ),
     stop: vi.fn<ChannelSessions['stop']>(async () => {}),
     delete: vi.fn<ChannelSessions['delete']>(async () => {}),
   };
@@ -54,15 +56,23 @@ function reset(repository: ChannelsRepository, id: number, epoch: number): Bindi
   void oldId;
   void inserted;
   void updated;
-  return repository.insertBinding({ ...record, state: 'active', session_id: null, epoch: epoch + 1 });
+  return repository.insertBinding({
+    ...record,
+    state: 'active',
+    session_id: null,
+    epoch: epoch + 1,
+  });
 }
 
 function deliveries(repository: ChannelsRepository) {
   return vi.fn<AdmissionDependencies['enqueue']>(async (source, bindingId, text) => {
-    const existing = repository.listDeliveries().find((delivery) => delivery.source_key === source.key);
+    const existing = repository
+      .listDeliveries()
+      .find((delivery) => delivery.source_key === source.key);
     if (existing) return existing;
     const binding = repository.getBinding(bindingId)!;
-    if (binding.state !== 'active' || binding.epoch !== source.expected_binding_epoch) throw new Error('stale_epoch');
+    if (binding.state !== 'active' || binding.epoch !== source.expected_binding_epoch)
+      throw new Error('stale_epoch');
     return repository.insertDelivery({
       connection_id: binding.connection_id,
       binding_id: bindingId,
@@ -122,7 +132,14 @@ export function admissionFixture() {
   const reaction = vi.fn<AdmissionDependencies['reaction']>(async () => {});
   const resetBinding = vi.fn((id: number, epoch: number) => reset(repository, id, epoch));
   const enqueue = deliveries(repository);
-  const dependencies: AdmissionDependencies = { repository, sessions, authorize, reaction, resetBinding, enqueue };
+  const dependencies: AdmissionDependencies = {
+    repository,
+    sessions,
+    authorize,
+    reaction,
+    resetBinding,
+    enqueue,
+  };
   const worker = createAdmissionWorker(dependencies);
   onTestFinished(async () => {
     await worker.stop();

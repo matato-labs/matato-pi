@@ -83,8 +83,17 @@ async function completionFixture(order: readonly [TurnOrder, TurnOrder]) {
     inserted_at: '2025-12-31T23:59:59.999Z',
     updated_at: timestamp,
   });
-  c.repository.changeTurn(initial.id, { status: 'completed', result: answer('Waiting for children') }, ['queued']);
-  const dependencies = { repository, agents: botAgents(agents), sessions: botSessions(c.sessions), now };
+  c.repository.changeTurn(
+    initial.id,
+    { status: 'completed', result: answer('Waiting for children') },
+    ['queued'],
+  );
+  const dependencies = {
+    repository,
+    agents: botAgents(agents),
+    sessions: botSessions(c.sessions),
+    now,
+  };
   const messages = createBotMessages(dependencies);
   const close = async () => {
     await messages.stop();
@@ -94,9 +103,21 @@ async function completionFixture(order: readonly [TurnOrder, TurnOrder]) {
     await messages.tick();
     // Set the persisted order independently of submission order.
     for (const turn of order) {
-      c.database.sqlite.prepare('UPDATE session_turns SET inserted_at=? WHERE id=?').run(turn.insertedAt, turn.id);
+      c.database.sqlite
+        .prepare('UPDATE session_turns SET inserted_at=? WHERE id=?')
+        .run(turn.insertedAt, turn.id);
     }
-    return { ...c, botRepository: repository, messages, dependencies, parent, source, destination, errors, close };
+    return {
+      ...c,
+      botRepository: repository,
+      messages,
+      dependencies,
+      parent,
+      source,
+      destination,
+      errors,
+      close,
+    };
   } catch (error) {
     await close();
     throw error;
@@ -136,12 +157,20 @@ it('uses the admitted continuation for ancestry and reservation instead of the l
     const before = c.botRepository.list();
     const sourceBot = c.sessions.get(c.source.id)!.agent_id;
     await expect(
-      service.sendMessage(c.destination.id, { bot_ids: [String(sourceBot)], message: 'ancestor request' }),
+      service.sendMessage(c.destination.id, {
+        bot_ids: [String(sourceBot)],
+        message: 'ancestor request',
+      }),
     ).rejects.toThrow('ancestor');
     expect(c.botRepository.list()).toEqual(before);
     expect(onMessageQueued).not.toHaveBeenCalled();
-    const child = (await service.sendMessage(c.destination.id, { bot_ids: ['3'], message: 'new child', rework: true }))
-      .messages[0]!;
+    const child = (
+      await service.sendMessage(c.destination.id, {
+        bot_ids: ['3'],
+        message: 'new child',
+        rework: true,
+      })
+    ).messages[0]!;
     expect(child.parentId).toBe(c.parent.id);
     expect(c.botRepository.list({ parentId: null })).toHaveLength(1);
     expect(onMessageQueued).toHaveBeenCalledExactlyOnceWith(
@@ -161,17 +190,25 @@ for (const observer of ['tick', 'recover', 'agent_settled'] as const) {
     const c = await completionFixture(order);
     const submit = vi.spyOn(c.sessions, 'submitTurn');
     try {
-      expect(c.botRepository.list({ parentId: c.parent.id }).map((row) => [row.id, row.deliveryStatus])).toEqual([
+      expect(
+        c.botRepository.list({ parentId: c.parent.id }).map((row) => [row.id, row.deliveryStatus]),
+      ).toEqual([
         ['aChild', 'consumed'],
         ['bChild', 'consumed'],
       ]);
       const queued = c.repository.pendingTurns(c.destination.id);
       expect(queued.map((turn) => turn.id)).toEqual([order[1].id, order[0].id]);
-      expect(queued.map((turn) => turn.source_key)).toEqual(['bot-result:bChild', 'bot-result:aChild']);
+      expect(queued.map((turn) => turn.source_key)).toEqual([
+        'bot-result:bChild',
+        'bot-result:aChild',
+      ]);
       const earlier = queued[0]!;
       const later = queued[1]!;
       expect(c.repository.claim(earlier.id)?.status).toBe('dispatching');
-      c.repository.changeTurn(earlier.id, { status: 'completed', result: answer('Incomplete synthesis') });
+      c.repository.changeTurn(earlier.id, {
+        status: 'completed',
+        result: answer('Incomplete synthesis'),
+      });
       const observe = async () => {
         if (observer === 'tick') return c.messages.tick();
         if (observer === 'recover') return createBotMessages(c.dependencies).recover();
@@ -181,14 +218,20 @@ for (const observer of ['tick', 'recover', 'agent_settled'] as const) {
       };
       await observe();
       expect(c.sessions.getTurn(later.id)?.status).toBe('queued');
-      expect(c.botRepository.get(c.parent.id)).toMatchObject({ status: 'running', deliveryStatus: 'pending' });
+      expect(c.botRepository.get(c.parent.id)).toMatchObject({
+        status: 'running',
+        deliveryStatus: 'pending',
+      });
       expect(c.sessions.bySource(`bot-result:${c.parent.id}`)).toBeNull();
       await c.messages.tick();
       expect(c.sessions.bySource(`bot-result:${c.parent.id}`)).toBeNull();
       expect(c.repository.claim(later.id)?.status).toBe('dispatching');
       await observe();
       expect(c.botRepository.get(c.parent.id)?.status).toBe('running');
-      c.repository.changeTurn(later.id, { status: 'completed', result: answer('Final synthesis of both reports') });
+      c.repository.changeTurn(later.id, {
+        status: 'completed',
+        result: answer('Final synthesis of both reports'),
+      });
       await observe();
       await c.messages.tick();
       expect(c.botRepository.get(c.parent.id)).toMatchObject({
@@ -202,7 +245,10 @@ for (const observer of ['tick', 'recover', 'agent_settled'] as const) {
       await c.messages.tick();
       const reports = c.repository.turns(c.source.id);
       expect(reports).toHaveLength(1);
-      expect(reports[0]).toMatchObject({ source_kind: 'bot_result', source_key: `bot-result:${c.parent.id}` });
+      expect(reports[0]).toMatchObject({
+        source_kind: 'bot_result',
+        source_key: `bot-result:${c.parent.id}`,
+      });
       expect(reports[0]!.input.message).toContain('Final synthesis of both reports');
       expect(reports[0]!.input.message).not.toContain('Incomplete synthesis');
       expect(submit).toHaveBeenCalledExactlyOnceWith(

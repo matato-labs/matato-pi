@@ -48,7 +48,8 @@ export function createAutomationsRepository({ db }: AppDatabase): AutomationsRep
         // Defense in depth for callers of the adapter: never transfer existing ownership.
         const record = db.select().from(automations).where(eq(automations.id, id)).get();
         if (!record) throw new DomainError('not_found');
-        if (record.agent_id !== agentId) throw new ValidationError({ agent_id: ['cannot be changed'] });
+        if (record.agent_id !== agentId)
+          throw new ValidationError({ agent_id: ['cannot be changed'] });
         return db
           .update(automations)
           .set({ ...mutable, updated_at: sqlTimestamp() })

@@ -86,8 +86,12 @@ test('jobs reuse the bot idle session, keep ownership immutable and retain histo
     session_file: null,
     pi_session_id: null,
   });
-  expect(() => sqlite.prepare('DELETE FROM remote_sessions WHERE id = ?').run(job.session_id)).toThrow(/FOREIGN KEY/);
-  expect(service.update(job.id, { job_name: 'Renamed', session_id: 'changed' }).session_id).toBe(job.session_id);
+  expect(() =>
+    sqlite.prepare('DELETE FROM remote_sessions WHERE id = ?').run(job.session_id),
+  ).toThrow(/FOREIGN KEY/);
+  expect(service.update(job.id, { job_name: 'Renamed', session_id: 'changed' }).session_id).toBe(
+    job.session_id,
+  );
   const other = agents.create({ name: 'Other' });
   expect(() => service.update(job.id, { agent_id: other.id })).toThrow(ValidationError);
   expect(() => service.update(job.id, { agent_id: 999 })).toThrow(
@@ -99,7 +103,9 @@ test('jobs reuse the bot idle session, keep ownership immutable and retain histo
   expect(service.get(job.id)?.agent_id).toBe(input.agent_id);
   expect(service.delete(job.id).id).toBe(job.id);
   expect(service.get(job.id)).toBeNull();
-  expect(sqlite.prepare('SELECT id FROM remote_sessions WHERE agent_id = ?').get(input.agent_id)).toEqual({
+  expect(
+    sqlite.prepare('SELECT id FROM remote_sessions WHERE agent_id = ?').get(input.agent_id),
+  ).toEqual({
     id: job.session_id,
   });
   expect(onChanged).toHaveBeenCalledTimes(3);
@@ -127,7 +133,9 @@ test('duplicate names and invalid inputs roll back all session creation and part
       user_prompt: 'Lost',
     }),
   ).toThrow(ValidationError);
-  expect(() => service.update(second.id, { enabled: false, schedule: 'invalid' })).toThrow(ValidationError);
+  expect(() => service.update(second.id, { enabled: false, schedule: 'invalid' })).toThrow(
+    ValidationError,
+  );
   expect(service.list()).toEqual([first, second]);
   expect(sqlite.prepare('SELECT * FROM remote_sessions').all()).toEqual(sessions);
 });
@@ -187,7 +195,8 @@ test('validates five/six-part cron and does not expose removed job execution fie
     thinking_level: 'low',
   };
   const job = service.create(extra);
-  for (const key of ['use_skill', 'monitor', 'model', 'thinking_level']) expect(job).not.toHaveProperty(key);
+  for (const key of ['use_skill', 'monitor', 'model', 'thinking_level'])
+    expect(job).not.toHaveProperty(key);
 });
 
 test('Matato watcher retains previous schedules on failed reload and retries unchanged failed input', async () => {

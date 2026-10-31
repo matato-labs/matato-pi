@@ -55,8 +55,12 @@ export class PiProcess {
       this.parentExited = true;
       void this.cleanupTree().catch(() => {});
     });
-    this.child.once('error', (error) => this.fail(new Error(`Could not start Pi: ${error.message}`)));
-    this.child.stdin.on('error', (error) => this.fail(new Error(`Pi command delivery failed: ${error.message}`)));
+    this.child.once('error', (error) =>
+      this.fail(new Error(`Could not start Pi: ${error.message}`)),
+    );
+    this.child.stdin.on('error', (error) =>
+      this.fail(new Error(`Pi command delivery failed: ${error.message}`)),
+    );
     this.child.stderr.on('data', (chunk: Buffer) => this.diagnostics.push(chunk));
     this.child.stdout.on('data', (chunk: Buffer) => this.receive(chunk));
   }
@@ -85,7 +89,9 @@ export class PiProcess {
     if (this.treeCleanup) return this.treeCleanup;
     this.treeCleanup = this.signalTree('SIGKILL').catch((error: Error) => {
       this.treeFailure = error;
-      this.fail(new Error('Pi process-tree termination was not confirmed; admission remains reserved'));
+      this.fail(
+        new Error('Pi process-tree termination was not confirmed; admission remains reserved'),
+      );
       throw error;
     });
     return this.treeCleanup;
@@ -101,7 +107,9 @@ export class PiProcess {
     try {
       this.framer.push(chunk).forEach((line) => this.record(line));
     } catch (error) {
-      this.fail(error instanceof Error ? error : new Error('Pi emitted an invalid protocol object'));
+      this.fail(
+        error instanceof Error ? error : new Error('Pi emitted an invalid protocol object'),
+      );
       void this.stop().catch(() => {});
     }
   }
@@ -130,7 +138,8 @@ export class PiProcess {
     this.options.onFailure?.(error.message);
   }
   private write(payload: RpcCommand | DialogResponse, id?: string): Promise<void> {
-    if (this.failure || this.closing) return Promise.reject(this.failure ?? new Error('Pi is stopping'));
+    if (this.failure || this.closing)
+      return Promise.reject(this.failure ?? new Error('Pi is stopping'));
     const body = JSON.stringify(id ? { ...payload, id } : payload) + '\n';
     if (Buffer.byteLength(body) > 16_777_216)
       return Promise.reject(new Error('Pi command exceeds protocol record budget'));
@@ -139,7 +148,8 @@ export class PiProcess {
     );
   }
   request(command: RpcCommand): Promise<RpcResponse> {
-    if (this.failure || this.closing) return Promise.reject(this.failure ?? new Error('Pi is stopping'));
+    if (this.failure || this.closing)
+      return Promise.reject(this.failure ?? new Error('Pi is stopping'));
     if (this.pending.size >= 64) return Promise.reject(new Error('Too many pending Pi commands'));
     const id = `rpc:${++this.sequence}`;
     return new Promise((resolve, reject) => {
@@ -182,14 +192,17 @@ export class PiProcess {
     }
     await this.cleanupTree();
     if (!this.ended) await Promise.race([this.exit, delay(2000)]);
-    if (this.treeFailure || !this.ended) throw new Error('Runtime could not be stopped; admission remains reserved');
+    if (this.treeFailure || !this.ended)
+      throw new Error('Runtime could not be stopped; admission remains reserved');
   }
   private async signalTree(signal: NodeJS.Signals): Promise<void> {
     const pid = this.child.pid;
     if (!pid) return;
     if (this.platform === 'win32') {
       await new Promise<void>((resolve, reject) =>
-        execFile('taskkill', ['/PID', String(pid), '/T', '/F'], (error) => (error ? reject(error) : resolve())),
+        execFile('taskkill', ['/PID', String(pid), '/T', '/F'], (error) =>
+          error ? reject(error) : resolve(),
+        ),
       );
       return;
     }

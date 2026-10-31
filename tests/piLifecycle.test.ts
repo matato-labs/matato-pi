@@ -59,10 +59,14 @@ test('protocol failure rejects pending callers and stops child; missing executab
 });
 
 test('failed startup preserves the canonical bot conversation and removes its exclusive header', async () => {
-  const fixture = sessionFixture({ pi: createPi({ executable: '/missing/pi', workingDirectory: process.cwd() }) });
+  const fixture = sessionFixture({
+    pi: createPi({ executable: '/missing/pi', workingDirectory: process.cwd() }),
+  });
   try {
     await expect(fixture.sessions.create()).rejects.toThrow('Could not start Pi');
-    expect(fixture.sessions.list()).toMatchObject([{ agent_id: 1, session_file: null, status: 'failed' }]);
+    expect(fixture.sessions.list()).toMatchObject([
+      { agent_id: 1, session_file: null, status: 'failed' },
+    ]);
     expect(readdirSync(join(fixture.root, 'history'))).toEqual([]);
   } finally {
     await fixture.close();
@@ -89,7 +93,12 @@ test('bridge issues one process credential, advances generation at each turn and
     executableArgs: [resolve('tests/piFixture.mjs')],
     workingDirectory: process.cwd(),
     packageRoot: '/fixture/package',
-    environment: { ...process.env, PORT: '9999', SECRET_KEY_BASE: 'parentSecret', FIXTURE_ENV: join(root, 'env.json') },
+    environment: {
+      ...process.env,
+      PORT: '9999',
+      SECRET_KEY_BASE: 'parentSecret',
+      FIXTURE_ENV: join(root, 'env.json'),
+    },
     bridge,
     baseUrl: () => 'http://127.0.0.1:4567',
     shutdownGraceMs: 10,
@@ -113,7 +122,9 @@ test('bridge issues one process credential, advances generation at each turn and
     const turn = fixture.sessions.submitTurn(session.id, 'generation', 'test', { message: 'done' });
     await fixture.sessions.waitTurn(turn.id);
     expect(scopes.get(session.id)?.generation).not.toBe(initial);
-    expect(scopes.get(session.id)?.generation).toBe(fixture.sessions.peerContext(session.id).generation);
+    expect(scopes.get(session.id)?.generation).toBe(
+      fixture.sessions.peerContext(session.id).generation,
+    );
     await fixture.sessions.stop(session.id);
     expect(scopes.has(session.id)).toBe(false);
   } finally {

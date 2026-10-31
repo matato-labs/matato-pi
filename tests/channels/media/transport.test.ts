@@ -1,6 +1,9 @@
 import { Socket } from 'node:net';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createMediaTransport, publicMediaAddress } from '../../../src/channel/ingress/mediaTransport.ts';
+import {
+  createMediaTransport,
+  publicMediaAddress,
+} from '../../../src/channel/ingress/mediaTransport.ts';
 import { deferred } from './fixtures.ts';
 
 beforeEach(() => {
@@ -109,10 +112,10 @@ it('refuses forged Telegram credentials and URLs before DNS', async () => {
       throw new Error('must not resolve');
     },
   });
-  await expect(transport.getTelegramFile(1, 'opaque', new AbortController().signal, 1)).rejects.toThrow(
-    'invalid_provider_credential',
-  );
-  await expect(transport.download({ ...discord(), url: 'https://127.0.0.1/attachments/9/50/file' })).rejects.toThrow(
-    'untrusted_media_url',
-  );
+  await expect(
+    transport.getTelegramFile(1, 'opaque', new AbortController().signal, 1),
+  ).rejects.toThrow('invalid_provider_credential');
+  await expect(
+    transport.download({ ...discord(), url: 'https://127.0.0.1/attachments/9/50/file' }),
+  ).rejects.toThrow('untrusted_media_url');
 });

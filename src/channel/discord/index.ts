@@ -1,5 +1,11 @@
 import { ChannelError } from '../types.js';
-import type { ChannelProvider, Connection, NormalizedEvent, ProviderDeliveryRequest, ProviderSink } from '../types.js';
+import type {
+  ChannelProvider,
+  Connection,
+  NormalizedEvent,
+  ProviderDeliveryRequest,
+  ProviderSink,
+} from '../types.js';
 import { DiscordHttp, snowflake } from './http.js';
 import type { DiscordFetch, DiscordResult } from './http.js';
 import { DiscordThreads } from './threads.js';
@@ -27,7 +33,12 @@ export class DiscordProvider implements ChannelProvider {
   async verify(token: string): Promise<{ id: string; name: string }> {
     try {
       const response = await this.http.request(token, 'GET', '/users/@me');
-      if (response.status === 200 && response.body?.bot === true && response.body.id && snowflake(response.body.id)) {
+      if (
+        response.status === 200 &&
+        response.body?.bot === true &&
+        response.body.id &&
+        snowflake(response.body.id)
+      ) {
         return { id: response.body.id, name: response.body.username ?? response.body.id };
       }
     } catch {
@@ -40,16 +51,24 @@ export class DiscordProvider implements ChannelProvider {
     return this.threads.prepare(connection, token, event);
   }
 
-  async start(connection: Connection, token: string, sink: ProviderSink): Promise<() => Promise<void>> {
+  async start(
+    connection: Connection,
+    token: string,
+    sink: ProviderSink,
+  ): Promise<() => Promise<void>> {
     if (!connection.enabled) throw new ChannelError('connection_disabled');
-    return new DiscordGateway(this.options, new DiscordInteractions(this.http, this.options.now)).start(
-      connection,
-      token,
-      sink,
-    );
+    return new DiscordGateway(
+      this.options,
+      new DiscordInteractions(this.http, this.options.now),
+    ).start(connection, token, sink);
   }
 
-  ensureConversation({ token, delivery, part, signal }: ProviderDeliveryRequest): Promise<DiscordResult> {
+  ensureConversation({
+    token,
+    delivery,
+    part,
+    signal,
+  }: ProviderDeliveryRequest): Promise<DiscordResult> {
     return this.threads.ensure(token, delivery.destination, part.payload, signal);
   }
 

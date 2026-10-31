@@ -4,7 +4,15 @@ import { Feedback, Loading } from '../components/common.js';
 import { activeStatus, Transcript } from '../components/transcript.js';
 import { useConversation, withCurrentModel } from '../hooks/useConversation.js';
 
-function SessionNotices({ view, resume, pending }: { view: SessionView; resume: () => void; pending: boolean }) {
+function SessionNotices({
+  view,
+  resume,
+  pending,
+}: {
+  view: SessionView;
+  resume: () => void;
+  pending: boolean;
+}) {
   return (
     <>
       {view.status === 'starting' && (
@@ -14,13 +22,20 @@ function SessionNotices({ view, resume, pending }: { view: SessionView; resume: 
       )}
       {view.status === 'interrupted' && (
         <p id="interrupted-run" className="feedback warning" role="status">
-          The previous run was interrupted. Completed history was restored; prompts were not replayed.
+          The previous run was interrupted. Completed history was restored; prompts were not
+          replayed.
         </p>
       )}
       {['stopped', 'interrupted', 'failed'].includes(view.status) && (
         <div id="offline-session" className="feedback offline">
           <p>Conversation is offline. Send a message to continue, or resume Pi.</p>
-          <button id="resume-button" className="button outline small" type="button" disabled={pending} onClick={resume}>
+          <button
+            id="resume-button"
+            className="button outline small"
+            type="button"
+            disabled={pending}
+            onClick={resume}
+          >
             Resume
           </button>
         </div>
@@ -28,7 +43,11 @@ function SessionNotices({ view, resume, pending }: { view: SessionView; resume: 
       {view.notices
         ?.filter((notice) => notice.type === 'warning' || notice.type === 'error')
         .map((notice, index) => (
-          <p key={index} className={`feedback ${notice.type}`} role={notice.type === 'error' ? 'alert' : 'status'}>
+          <p
+            key={index}
+            className={`feedback ${notice.type}`}
+            role={notice.type === 'error' ? 'alert' : 'status'}
+          >
             {notice.message}
           </p>
         ))}
@@ -50,7 +69,13 @@ function ConversationFeedback({ state }: { state: ReturnType<typeof useConversat
     </div>
   );
 }
-function ConversationComposer({ state, name }: { state: ReturnType<typeof useConversation>; name?: string }) {
+function ConversationComposer({
+  state,
+  name,
+}: {
+  state: ReturnType<typeof useConversation>;
+  name?: string;
+}) {
   const { view, catalog, draft, action } = state;
   if (!view) return null;
   return (
@@ -75,7 +100,12 @@ function ArchivedConversationControls({ state }: { state: ReturnType<typeof useC
     <div className="feedback warning">
       <p role="status">This agent is archived. Conversation history is read-only.</p>
       {state.view && activeStatus(state.view.status) && (
-        <button className="button outline small" type="button" disabled={state.action.pending} onClick={state.stop}>
+        <button
+          className="button outline small"
+          type="button"
+          disabled={state.action.pending}
+          onClick={state.stop}
+        >
           Stop
         </button>
       )}
@@ -83,7 +113,11 @@ function ArchivedConversationControls({ state }: { state: ReturnType<typeof useC
   );
 }
 
-function ConversationLoading({ session }: { session: ReturnType<typeof useConversation>['session'] }) {
+function ConversationLoading({
+  session,
+}: {
+  session: ReturnType<typeof useConversation>['session'];
+}) {
   return (
     <div className="conversationLoading">
       <Feedback error={session.error} />
@@ -138,7 +172,11 @@ export function Conversation({
           }
         />
       )}
-      {readOnly ? <ArchivedConversationControls state={state} /> : <ConversationComposer state={state} name={name} />}
+      {readOnly ? (
+        <ArchivedConversationControls state={state} />
+      ) : (
+        <ConversationComposer state={state} name={name} />
+      )}
     </>
   );
 }

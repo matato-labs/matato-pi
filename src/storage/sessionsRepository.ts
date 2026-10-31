@@ -31,11 +31,14 @@ function turnRecord(row: TurnRow): Turn {
 }
 
 function pendingTurns(sqlite: Database.Database, sessionId?: string): Array<Turn> {
-  const sql = "SELECT * FROM session_turns WHERE status IN ('queued','dispatching','running','waiting','uncertain')";
+  const sql =
+    "SELECT * FROM session_turns WHERE status IN ('queued','dispatching','running','waiting','uncertain')";
   const rows =
     sessionId === undefined
       ? sqlite.prepare<[], TurnRow>(`${sql} ORDER BY inserted_at, id`).all()
-      : sqlite.prepare<[string], TurnRow>(`${sql} AND session_id=? ORDER BY inserted_at, id`).all(sessionId);
+      : sqlite
+          .prepare<[string], TurnRow>(`${sql} AND session_id=? ORDER BY inserted_at, id`)
+          .all(sessionId);
   return rows.map(turnRecord);
 }
 function queuedWebMessages(sqlite: Database.Database, sessionId: string): Array<string> {
@@ -48,7 +51,9 @@ function queuedWebMessages(sqlite: Database.Database, sessionId: string): Array<
 }
 function createSessionRecords(sqlite: Database.Database) {
   const get = (id: string): Session | null => {
-    const row = sqlite.prepare<[string], SessionRow>('SELECT * FROM remote_sessions WHERE id = ?').get(id);
+    const row = sqlite
+      .prepare<[string], SessionRow>('SELECT * FROM remote_sessions WHERE id = ?')
+      .get(id);
     return row ? sessionRecord(row) : null;
   };
   const transaction = <T>(work: () => T): T => sqlite.transaction(work).immediate();
@@ -80,10 +85,15 @@ function createSessionRecords(sqlite: Database.Database) {
     list(filters?: SessionFilters) {
       if (!filters)
         return sqlite
-          .prepare<[], SessionRow>('SELECT * FROM remote_sessions ORDER BY updated_at DESC, id DESC')
+          .prepare<[], SessionRow>(
+            'SELECT * FROM remote_sessions ORDER BY updated_at DESC, id DESC',
+          )
           .all()
           .map(sessionRecord);
-      const clauses = ['archived_at IS ' + (filters.archived ? 'NOT NULL' : 'NULL'), 'instr(lower(name), @search) > 0'];
+      const clauses = [
+        'archived_at IS ' + (filters.archived ? 'NOT NULL' : 'NULL'),
+        'instr(lower(name), @search) > 0',
+      ];
       if (filters.agentId !== undefined) clauses.push('agent_id IS @agentId');
       const parameters = {
         search: filters.search?.trim().toLowerCase() ?? '',
@@ -99,7 +109,9 @@ function createSessionRecords(sqlite: Database.Database) {
         .map(sessionRecord);
     },
     forAgent(agentId: number) {
-      const row = sqlite.prepare<[number], SessionRow>('SELECT * FROM remote_sessions WHERE agent_id = ?').get(agentId);
+      const row = sqlite
+        .prepare<[number], SessionRow>('SELECT * FROM remote_sessions WHERE agent_id = ?')
+        .get(agentId);
       return row ? sessionRecord(row) : null;
     },
     byTranscript(path: string) {
@@ -130,11 +142,15 @@ export function createSessionsRepository(sqlite: Database.Database): SessionsRep
   const records = createSessionRecords(sqlite);
   const { transaction } = records;
   const getTurn = (id: string): Turn | null => {
-    const row = sqlite.prepare<[string], TurnRow>('SELECT * FROM session_turns WHERE id = ?').get(id);
+    const row = sqlite
+      .prepare<[string], TurnRow>('SELECT * FROM session_turns WHERE id = ?')
+      .get(id);
     return row ? turnRecord(row) : null;
   };
   const bySource = (key: string): Turn | null => {
-    const row = sqlite.prepare<[string], TurnRow>('SELECT * FROM session_turns WHERE source_key = ?').get(key);
+    const row = sqlite
+      .prepare<[string], TurnRow>('SELECT * FROM session_turns WHERE source_key = ?')
+      .get(key);
     return row ? turnRecord(row) : null;
   };
   return {
@@ -165,9 +181,13 @@ export function createSessionsRepository(sqlite: Database.Database): SessionsRep
     turns(sessionId) {
       const rows =
         sessionId === undefined
-          ? sqlite.prepare<[], TurnRow>('SELECT * FROM session_turns ORDER BY inserted_at, id').all()
+          ? sqlite
+              .prepare<[], TurnRow>('SELECT * FROM session_turns ORDER BY inserted_at, id')
+              .all()
           : sqlite
-              .prepare<[string], TurnRow>('SELECT * FROM session_turns WHERE session_id=? ORDER BY inserted_at, id')
+              .prepare<[string], TurnRow>(
+                'SELECT * FROM session_turns WHERE session_id=? ORDER BY inserted_at, id',
+              )
               .all(sessionId);
       return rows.map(turnRecord);
     },
@@ -185,7 +205,9 @@ export function createSessionsRepository(sqlite: Database.Database): SessionsRep
             .get(turn.session_id);
           if (busy) return null;
           sqlite
-            .prepare("UPDATE session_turns SET status='dispatching', updated_at=? WHERE id=? AND status='queued'")
+            .prepare(
+              "UPDATE session_turns SET status='dispatching', updated_at=? WHERE id=? AND status='queued'",
+            )
             .run(new Date().toISOString(), id);
           return getTurn(id);
         });

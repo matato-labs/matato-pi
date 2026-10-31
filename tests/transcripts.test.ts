@@ -64,7 +64,9 @@ test('reads a growing chain above 32 MiB in bounded chunks and retains every cap
   for (let index = 0; index < 680; index++)
     appendFileSync(
       value.file,
-      JSON.stringify(message(`m${index}`, index ? `m${index - 1}` : null, `${index}:` + 'x'.repeat(50_000))) + '\n',
+      JSON.stringify(
+        message(`m${index}`, index ? `m${index - 1}` : null, `${index}:` + 'x'.repeat(50_000)),
+      ) + '\n',
     );
   const before = statSync(value.file);
   expect(before.size).toBeGreaterThan(33_554_432);
@@ -75,31 +77,51 @@ test('reads a growing chain above 32 MiB in bounded chunks and retains every cap
   expect(view.session_id).toBe(header.id);
   expect(view.status).toBe('stopped');
   expect(readFileSync).not.toHaveBeenCalled();
-  expect(vi.mocked(readSync).mock.calls.every(([, buffer]) => buffer.byteLength <= 65_536)).toBe(true);
+  expect(vi.mocked(readSync).mock.calls.every(([, buffer]) => buffer.byteLength <= 65_536)).toBe(
+    true,
+  );
   expect(statSync(value.file)).toMatchObject({ size: before.size, mtimeMs: before.mtimeMs });
   appendFileSync(value.file, JSON.stringify(message('selected', 'm0', 'selected')) + '\n');
   vi.clearAllMocks();
   const selected = value.read();
-  expect(selected.messages.map((entry) => entry.content)).toEqual(['0:' + 'x'.repeat(23_998), 'selected']);
+  expect(selected.messages.map((entry) => entry.content)).toEqual([
+    '0:' + 'x'.repeat(23_998),
+    'selected',
+  ]);
   expect(readSync).toHaveBeenCalledTimes(Math.ceil(statSync(value.file).size / 65_536) + 2);
 });
 
-test.each([2, 3])('version %i restores only the final persisted branch and its model and thinking level', (version) => {
-  const value = fixture();
-  value.save([
-    { ...header, version },
-    message('root', null, 'root'),
-    { type: 'model_change', id: 'model', parentId: 'root', provider: 'fixture', modelId: 'selected' },
-    { type: 'thinking_level_change', id: 'thinking', parentId: 'model', thinkingLevel: 'high' },
-    message('abandoned', 'thinking', 'abandoned'),
-    { type: 'model_change', id: 'unused', parentId: 'abandoned', provider: 'fixture', modelId: 'unused' },
-    message('leaf', 'thinking', 'selected'),
-  ]);
-  const view = value.read();
-  expect(view.messages.map((entry) => entry.content)).toEqual(['root', 'selected']);
-  expect(view.model).toEqual({ provider: 'fixture', id: 'selected' });
-  expect(view.thinking_level).toBe('high');
-});
+test.each([2, 3])(
+  'version %i restores only the final persisted branch and its model and thinking level',
+  (version) => {
+    const value = fixture();
+    value.save([
+      { ...header, version },
+      message('root', null, 'root'),
+      {
+        type: 'model_change',
+        id: 'model',
+        parentId: 'root',
+        provider: 'fixture',
+        modelId: 'selected',
+      },
+      { type: 'thinking_level_change', id: 'thinking', parentId: 'model', thinkingLevel: 'high' },
+      message('abandoned', 'thinking', 'abandoned'),
+      {
+        type: 'model_change',
+        id: 'unused',
+        parentId: 'abandoned',
+        provider: 'fixture',
+        modelId: 'unused',
+      },
+      message('leaf', 'thinking', 'selected'),
+    ]);
+    const view = value.read();
+    expect(view.messages.map((entry) => entry.content)).toEqual(['root', 'selected']);
+    expect(view.model).toEqual({ provider: 'fixture', id: 'selected' });
+    expect(view.thinking_level).toBe('high');
+  },
+);
 
 test.each([
   ['mismatched ownership', [{ ...header, id: 'other' }]],
@@ -107,7 +129,12 @@ test.each([
   ['missing header', [message('root', null, 'root')]],
   [
     'duplicate IDs on abandoned branches',
-    [header, message('bad', null, 'one'), message('bad', null, 'two'), message('leaf', null, 'selected')],
+    [
+      header,
+      message('bad', null, 'one'),
+      message('bad', null, 'two'),
+      message('leaf', null, 'selected'),
+    ],
   ],
   [
     'cycle on an abandoned branch',
@@ -123,13 +150,16 @@ test.each([
   ['empty parent ID', [header, message('bad', '', 'bad')]],
   ['invalid entry type', [header, { type: 7 }]],
   ['invalid entry shape', [header, []]],
-] satisfies Array<[string, Array<JsonValue>]>)('rejects %s without changing the transcript', (_name, entries) => {
-  const value = fixture();
-  value.save(entries);
-  const before = statSync(value.file);
-  expect(value.read).toThrow('Saved transcript is unavailable or invalid');
-  expect(statSync(value.file)).toMatchObject({ size: before.size, mtimeMs: before.mtimeMs });
-});
+] satisfies Array<[string, Array<JsonValue>]>)(
+  'rejects %s without changing the transcript',
+  (_name, entries) => {
+    const value = fixture();
+    value.save(entries);
+    const before = statSync(value.file);
+    expect(value.read).toThrow('Saved transcript is unavailable or invalid');
+    expect(statSync(value.file)).toMatchObject({ size: before.size, mtimeMs: before.mtimeMs });
+  },
+);
 
 test('checks invalid JSON even on an abandoned branch and accepts forward parent references in an acyclic tree', () => {
   const value = fixture();
@@ -139,7 +169,11 @@ test('checks invalid JSON even on an abandoned branch and accepts forward parent
     message('root', null, 'root'),
     message('last', 'early', 'last'),
   ]);
-  expect(value.read().messages.map((entry) => entry.content)).toEqual(['root', 'earlier child', 'last']);
+  expect(value.read().messages.map((entry) => entry.content)).toEqual([
+    'root',
+    'earlier child',
+    'last',
+  ]);
   appendFileSync(value.file, '{broken}\n' + JSON.stringify(message('valid', null, 'valid')) + '\n');
   expect(value.read).toThrow('invalid');
 });
@@ -151,7 +185,10 @@ test('preserves UTF-8 across chunks, CRLF, blank lines and an unterminated final
     value.file,
     `\r\n${JSON.stringify(header)}\r\n \t\r\n${JSON.stringify(message('large', null, text))}\r\n${JSON.stringify(message('leaf', 'large', '末尾🙂'))}`,
   );
-  expect(value.read().messages.map((entry) => entry.content)).toEqual(['é'.repeat(12_000), '末尾🙂']);
+  expect(value.read().messages.map((entry) => entry.content)).toEqual([
+    'é'.repeat(12_000),
+    '末尾🙂',
+  ]);
 });
 
 test('keeps legacy version 1 chronological records without tree IDs and preserves interrupted state', () => {
@@ -177,7 +214,10 @@ test('retains supported large image records while omitting image data and cappin
       type: 'message',
       id: 'image',
       parentId: null,
-      message: { role: 'user', content: [{ type: 'image', data: 'x'.repeat(14_000_000), mimeType: 'image/png' }] },
+      message: {
+        role: 'user',
+        content: [{ type: 'image', data: 'x'.repeat(14_000_000), mimeType: 'image/png' }],
+      },
     },
     {
       type: 'message',
@@ -185,14 +225,25 @@ test('retains supported large image records while omitting image data and cappin
       parentId: 'image',
       message: {
         role: 'assistant',
-        content: [{ type: 'toolCall', id: 'tool', name: 'exec', arguments: { command: 'x'.repeat(50_000) } }],
+        content: [
+          {
+            type: 'toolCall',
+            id: 'tool',
+            name: 'exec',
+            arguments: { command: 'x'.repeat(50_000) },
+          },
+        ],
       },
     },
     {
       type: 'message',
       id: 'result',
       parentId: 'call',
-      message: { role: 'toolResult', toolCallId: 'tool', content: [{ type: 'text', text: 'y'.repeat(50_000) }] },
+      message: {
+        role: 'toolResult',
+        toolCallId: 'tool',
+        content: [{ type: 'text', text: 'y'.repeat(50_000) }],
+      },
     },
   ]);
   const view = value.read();

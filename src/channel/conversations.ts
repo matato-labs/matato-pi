@@ -1,10 +1,19 @@
 import { channelTime, channelTimestamp } from './time.js';
-import type { ChannelsRepository, Connection, Delivery, DeliveryPart, ProviderResult } from './types.js';
+import type {
+  ChannelsRepository,
+  Connection,
+  Delivery,
+  DeliveryPart,
+  ProviderResult,
+} from './types.js';
 
 function conversationOutcome(result: ProviderResult, part: DeliveryPart): ProviderResult {
   if (result.state === 'sent' && result.messageKey !== part.payload.external_message_key)
     return { state: 'uncertain', error: 'invalid_thread_receipt' };
-  if (result.state === 'rateLimited' && (!Number.isFinite(result.retryAfterMs) || result.retryAfterMs < 0))
+  if (
+    result.state === 'rateLimited' &&
+    (!Number.isFinite(result.retryAfterMs) || result.retryAfterMs < 0)
+  )
     return { state: 'uncertain', error: 'invalid_retry_after' };
   return result;
 }
@@ -12,7 +21,12 @@ function conversationOutcome(result: ProviderResult, part: DeliveryPart): Provid
 interface ConversationDependencies {
   repository: ChannelsRepository;
   authorize(delivery: Delivery): Promise<Connection | null>;
-  ensure(connection: Connection, delivery: Delivery, part: DeliveryPart, signal: AbortSignal): Promise<ProviderResult>;
+  ensure(
+    connection: Connection,
+    delivery: Delivery,
+    part: DeliveryPart,
+    signal: AbortSignal,
+  ): Promise<ProviderResult>;
   now?: () => Date;
 }
 
@@ -35,7 +49,10 @@ async function runConversation(
     state: 'sending',
     attempts: part.attempts + 1,
     updated_at: stamp,
-    history: [...part.history, { state: 'sending', error: null, inserted_at: stamp, updated_at: stamp }],
+    history: [
+      ...part.history,
+      { state: 'sending', error: null, inserted_at: stamp, updated_at: stamp },
+    ],
   };
   repo.updateDelivery(delivery.id, { parts: [sending] });
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,7 +67,10 @@ async function runConversation(
   let result: ProviderResult;
   try {
     result = conversationOutcome(
-      await Promise.race([dependencies.ensure(connection, delivery, sending, abort.signal), interrupted]),
+      await Promise.race([
+        dependencies.ensure(connection, delivery, sending, abort.signal),
+        interrupted,
+      ]),
       part,
     );
   } catch {
@@ -93,7 +113,9 @@ async function runConversation(
         channelTime(latest.next_attempt_at ?? '') || 0,
         now().getTime() + Math.max(result.retryAfterMs, 1),
       );
-      repo.updateConnection(connection.id, { next_attempt_at: channelTimestamp(new Date(deadline)) });
+      repo.updateConnection(connection.id, {
+        next_attempt_at: channelTimestamp(new Date(deadline)),
+      });
     }
   });
 }
@@ -118,14 +140,21 @@ export function createConversationWorker(dependencies: ConversationDependencies)
           ...part,
           state: ['sending', 'uncertain'].includes(part.state) ? 'pending' : part.state,
           history: part.history.map((attempt) =>
-            attempt.state === 'sending' ? { ...attempt, state: 'uncertain', updated_at: stamp } : attempt,
+            attempt.state === 'sending'
+              ? { ...attempt, state: 'uncertain', updated_at: stamp }
+              : attempt,
           ),
         })),
       });
     }
   }
   function available(delivery: Delivery) {
-    return !closed && !active.has(delivery.id) && active.size < 2 && delivery.parts[0]?.state !== 'sending';
+    return (
+      !closed &&
+      !active.has(delivery.id) &&
+      active.size < 2 &&
+      delivery.parts[0]?.state !== 'sending'
+    );
   }
   async function dispatch(delivery: Delivery) {
     if (delivery.purpose !== 'conversation' || !available(delivery)) return;
@@ -135,7 +164,8 @@ export function createConversationWorker(dependencies: ConversationDependencies)
       return;
     }
     if (!available(delivery)) return;
-    if (connection.next_attempt_at && channelTime(connection.next_attempt_at) > now().getTime()) return;
+    if (connection.next_attempt_at && channelTime(connection.next_attempt_at) > now().getTime())
+      return;
     const abort = new AbortController();
     const work = runConversation(dependencies, delivery, connection, abort).finally(() => {
       active.delete(delivery.id);
@@ -148,7 +178,8 @@ export function createConversationWorker(dependencies: ConversationDependencies)
     await Promise.all([...active.values()].map((job) => job.work));
   }
   function revoke(connectionId: number) {
-    for (const [id, job] of active) if (repo.getDelivery(id)?.connection_id === connectionId) job.abort.abort();
+    for (const [id, job] of active)
+      if (repo.getDelivery(id)?.connection_id === connectionId) job.abort.abort();
   }
   async function stop() {
     closed = true;

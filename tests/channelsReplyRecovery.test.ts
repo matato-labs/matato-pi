@@ -12,7 +12,11 @@ afterEach(async () => {
 
 it('resumes an adopted multipart reply at its unsent part without replaying its receipt', async () => {
   const connection = await fixture.online();
-  const event = await fixture.channels.receiveEvent(connection.id, connection.epoch, channelEvent());
+  const event = await fixture.channels.receiveEvent(
+    connection.id,
+    connection.epoch,
+    channelEvent(),
+  );
   fixture.repository.updateEvent(event.id, { state: 'completed' });
   const binding = fixture.repository.getBinding(event.binding_id!)!;
   const seed = buildDelivery({ key: 'turn:legacy', purpose: 'reply' }, connection, binding, [
@@ -45,7 +49,11 @@ it('resumes an adopted multipart reply at its unsent part without replaying its 
 
 it('never replays an adopted reply whose provider attempt was interrupted', async () => {
   const connection = await fixture.online();
-  const event = await fixture.channels.receiveEvent(connection.id, connection.epoch, channelEvent());
+  const event = await fixture.channels.receiveEvent(
+    connection.id,
+    connection.epoch,
+    channelEvent(),
+  );
   fixture.repository.updateEvent(event.id, { state: 'completed' });
   const binding = fixture.repository.getBinding(event.binding_id!)!;
   const seed = buildDelivery({ key: 'turn:interrupted', purpose: 'reply' }, connection, binding, [
@@ -71,7 +79,11 @@ it('never replays an adopted reply whose provider attempt was interrupted', asyn
 
 it('reconciles a persisted turn reply after event-completion interruption without a duplicate send', async () => {
   const connection = await fixture.online();
-  const event = await fixture.channels.receiveEvent(connection.id, connection.epoch, channelEvent());
+  const event = await fixture.channels.receiveEvent(
+    connection.id,
+    connection.epoch,
+    channelEvent(),
+  );
   await fixture.channels.flush();
   const running = fixture.repository.getEvent(event.id)!;
   fixture.turns.set(running.turn_id!, {
@@ -83,7 +95,9 @@ it('reconciles a persisted turn reply after event-completion interruption withou
   fixture.repository.updateEvent(event.id, { state: 'running' });
   await fixture.channels.recover();
   await fixture.channels.flush();
-  expect(fixture.repository.listDeliveries().filter((delivery) => delivery.purpose === 'reply')).toHaveLength(1);
+  expect(
+    fixture.repository.listDeliveries().filter((delivery) => delivery.purpose === 'reply'),
+  ).toHaveLength(1);
   expect(fixture.send).toHaveBeenCalledTimes(1);
   expect(fixture.repository.getEvent(event.id)?.state).toBe('completed');
 });

@@ -39,7 +39,9 @@ export class PiDiagnostics {
 
   private flush(): void {
     // Never keep a raw prefix/suffix of an oversized line: it may cut through a credential.
-    const line = this.overflow ? '[overlong diagnostic line omitted]' : this.redactLine(this.pending.toString('utf8'));
+    const line = this.overflow
+      ? '[overlong diagnostic line omitted]'
+      : this.redactLine(this.pending.toString('utf8'));
     if (this.overflow) this.bearerPending = true;
     this.tail = Buffer.from(`${this.tail}${line}\n`).subarray(-budget).toString('utf8');
     this.pending = Buffer.alloc(0);

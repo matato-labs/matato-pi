@@ -47,11 +47,15 @@ test('registration only finds an already owned transcript and never changes owne
   ).toEqual(session);
   const imported = join(root, 'history', 'remote.jsonl');
   writeFileSync(imported, '{}\n');
-  expect(() => sessions.register({ session_file: imported })).toThrow('must already belong to a bot');
+  expect(() => sessions.register({ session_file: imported })).toThrow(
+    'must already belong to a bot',
+  );
   const outside = join(root, 'outside');
   writeFileSync(outside, '{}\n');
   symlinkSync(outside, join(root, 'history', 'escape'));
-  expect(() => sessions.register({ session_file: join(root, 'history', 'escape') })).toThrow('Invalid session path');
+  expect(() => sessions.register({ session_file: join(root, 'history', 'escape') })).toThrow(
+    'Invalid session path',
+  );
   expect(sessions.list()).toHaveLength(1);
 });
 

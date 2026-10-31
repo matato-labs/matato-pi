@@ -71,29 +71,32 @@ it('renders safe Markdown, code copy and persistent work/tool disclosures', asyn
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('Inspect code'));
 });
 
-it.each(['select', 'confirm'] as const)('responds and cancels %s dialogs with the exact RPC payload', (method) => {
-  const respond = vi.fn();
-  render(
-    <AgentDialog
-      dialog={{ id: 'request', method, title: 'Permission', options: ['Allow once'] }}
-      pending={false}
-      respond={respond}
-    />,
-  );
-  const answer = method === 'select' ? 'Allow once' : 'Confirm';
-  fireEvent.click(screen.getByRole('button', { name: answer }));
-  expect(respond).toHaveBeenLastCalledWith(
-    method === 'select'
-      ? { type: 'extension_ui_response', id: 'request', value: 'Allow once' }
-      : { type: 'extension_ui_response', id: 'request', confirmed: true },
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  expect(respond).toHaveBeenLastCalledWith(
-    method === 'select'
-      ? { type: 'extension_ui_response', id: 'request', cancelled: true }
-      : { type: 'extension_ui_response', id: 'request', confirmed: false },
-  );
-});
+it.each(['select', 'confirm'] as const)(
+  'responds and cancels %s dialogs with the exact RPC payload',
+  (method) => {
+    const respond = vi.fn();
+    render(
+      <AgentDialog
+        dialog={{ id: 'request', method, title: 'Permission', options: ['Allow once'] }}
+        pending={false}
+        respond={respond}
+      />,
+    );
+    const answer = method === 'select' ? 'Allow once' : 'Confirm';
+    fireEvent.click(screen.getByRole('button', { name: answer }));
+    expect(respond).toHaveBeenLastCalledWith(
+      method === 'select'
+        ? { type: 'extension_ui_response', id: 'request', value: 'Allow once' }
+        : { type: 'extension_ui_response', id: 'request', confirmed: true },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(respond).toHaveBeenLastCalledWith(
+      method === 'select'
+        ? { type: 'extension_ui_response', id: 'request', cancelled: true }
+        : { type: 'extension_ui_response', id: 'request', confirmed: false },
+    );
+  },
+);
 
 it('routes model changes without losing slashes in model IDs and distinguishes stop from abort', () => {
   const setModel = vi.fn();
@@ -114,7 +117,9 @@ it('routes model changes without losing slashes in model IDs and distinguishes s
       setThinking={vi.fn()}
     />,
   );
-  fireEvent.change(screen.getByRole('combobox', { name: 'Model' }), { target: { value: 'local/namespace/model' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Model' }), {
+    target: { value: 'local/namespace/model' },
+  });
   expect(setModel).toHaveBeenCalledWith('local/namespace/model');
   fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
   expect(stop).toHaveBeenCalledOnce();

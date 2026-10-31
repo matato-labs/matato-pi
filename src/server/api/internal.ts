@@ -34,11 +34,17 @@ function peer(credential: BridgeScope, services: ApiServices, message: string): 
 }
 function source(request: FastifyRequest, services: ApiServices, bot: boolean): SessionContext {
   const credential = scope(request, services);
-  const message = bot ? 'Source session does not match bridge credential' : 'invalid_session_context';
+  const message = bot
+    ? 'Source session does not match bridge credential'
+    : 'invalid_session_context';
   if (!credential.sessionId || request.headers['x-pi-bot-session'] !== credential.sessionId)
     throw new ApiError(403, message);
   peer(credential, services, message);
-  return { session_id: credential.sessionId, agent_id: credential.agentId, generation: credential.generation };
+  return {
+    session_id: credential.sessionId,
+    agent_id: credential.agentId,
+    generation: credential.generation,
+  };
 }
 function caller(request: FastifyRequest, services: ApiServices): string {
   const credential = scope(request, services);
@@ -47,7 +53,8 @@ function caller(request: FastifyRequest, services: ApiServices): string {
 }
 function deliveryId(value: string): number {
   const id = Number(value);
-  if (!/^\d+$/.test(value) || !Number.isSafeInteger(id) || id < 1) throw new ApiError(422, 'delivery_not_found');
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(id) || id < 1)
+    throw new ApiError(422, 'delivery_not_found');
   return id;
 }
 function validSend(body: { destination: Destination; text: string; request_key: string }): void {
@@ -67,7 +74,9 @@ function validSend(body: { destination: Destination; text: string; request_key: 
 function validAction(action: Action): void {
   if (
     Object.entries(action).some(
-      ([key, value]) => typeof value === 'string' && Buffer.byteLength(value) > (key === 'request_key' ? 200 : 16000),
+      ([key, value]) =>
+        typeof value === 'string' &&
+        Buffer.byteLength(value) > (key === 'request_key' ? 200 : 16000),
     )
   )
     throw new ApiError(422, 'unsupported_action_or_options');
@@ -83,10 +92,14 @@ export async function registerInternal(app: FastifyInstance, services: ApiServic
   });
 }
 function registerMessages(app: FastifyInstance, services: ApiServices): void {
-  app.get('/api/internal/message-destinations', { schema: { querystring: object({}) } }, async (request) => {
-    caller(request, services);
-    return { destinations: await services.channels.messageDestinations() };
-  });
+  app.get(
+    '/api/internal/message-destinations',
+    { schema: { querystring: object({}) } },
+    async (request) => {
+      caller(request, services);
+      return { destinations: await services.channels.messageDestinations() };
+    },
+  );
   app.post<{ Body: { destination: Destination; text: string; request_key: string } }>(
     '/api/internal/message-send',
     { schema: { body: sendBody } },
@@ -94,7 +107,12 @@ function registerMessages(app: FastifyInstance, services: ApiServices): void {
       const owner = caller(request, services);
       validSend(request.body);
       const { destination, text: message, request_key } = request.body;
-      const { id, state } = await services.channels.sendMessage(owner, request_key, destination, message);
+      const { id, state } = await services.channels.sendMessage(
+        owner,
+        request_key,
+        destination,
+        message,
+      );
       return { id, state };
     },
   );
@@ -102,12 +120,19 @@ function registerMessages(app: FastifyInstance, services: ApiServices): void {
     '/api/internal/message-status',
     { schema: { querystring: object({ id: text }, ['id']) } },
     async (request) => {
-      const { id, state } = services.channels.messageStatus(caller(request, services), deliveryId(request.query.id));
+      const { id, state } = services.channels.messageStatus(
+        caller(request, services),
+        deliveryId(request.query.id),
+      );
       return { id, state };
     },
   );
 }
-async function channelDeliveryStatus(services: ApiServices, context: SessionContext, value: string) {
+async function channelDeliveryStatus(
+  services: ApiServices,
+  context: SessionContext,
+  value: string,
+) {
   const id = deliveryId(value);
   try {
     return await services.channels.channelStatus(context, id);
@@ -124,7 +149,8 @@ function registerActions(app: FastifyInstance, services: ApiServices): void {
     { onRequest, schema: { querystring: object({ id: text }) } },
     async (request) => {
       const context = source(request, services, false);
-      if (request.query.id !== undefined) return channelDeliveryStatus(services, context, request.query.id);
+      if (request.query.id !== undefined)
+        return channelDeliveryStatus(services, context, request.query.id);
       return services.channels.channelStatus(context);
     },
   );
@@ -150,11 +176,13 @@ function registerBots(app: FastifyInstance, services: ApiServices): void {
   app.get<{ Querystring: MessageStatusParams }>(
     '/api/internal/bot-messages',
     { onRequest, schema: { querystring: object({ id: text, wait_ms: text }) } },
-    async (request) => services.botMessages.messageStatus(source(request, services, true).session_id, request.query),
+    async (request) =>
+      services.botMessages.messageStatus(source(request, services, true).session_id, request.query),
   );
   app.post<{ Body: SendMessageParams }>(
     '/api/internal/bot-messages',
     { onRequest, schema: { body: botBody } },
-    async (request) => services.botMessages.sendMessage(source(request, services, true).session_id, request.body),
+    async (request) =>
+      services.botMessages.sendMessage(source(request, services, true).session_id, request.body),
   );
 }

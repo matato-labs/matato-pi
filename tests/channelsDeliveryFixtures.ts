@@ -1,7 +1,11 @@
 import { vi } from 'vitest';
 import type { Binding, Connection, Delivery, DeliveryPart } from '../src/channel/types.js';
 import { createDeliveryWorker } from '../src/channel/delivery/index.js';
-import type { DeliveryOutcome, DeliveryRepository, DeliveryWorkerDependencies } from '../src/channel/delivery/types.js';
+import type {
+  DeliveryOutcome,
+  DeliveryRepository,
+  DeliveryWorkerDependencies,
+} from '../src/channel/delivery/types.js';
 
 export const timestamp = '2026-07-17T00:00:00.000Z';
 
@@ -106,7 +110,9 @@ export function fixture(
       }
     },
     listDeliveries: (states) =>
-      structuredClone([...records.deliveries.values()].filter((item) => !states || states.includes(item.state))),
+      structuredClone(
+        [...records.deliveries.values()].filter((item) => !states || states.includes(item.state)),
+      ),
     getDelivery: (id) => structuredClone(records.deliveries.get(id)),
     updateDelivery(id, changes) {
       const current = records.deliveries.get(id);
@@ -125,14 +131,28 @@ export function fixture(
     },
     getBinding: (id) => structuredClone(records.bindings.get(id)),
     listBindings: (id) =>
-      structuredClone([...records.bindings.values()].filter((item) => id === undefined || item.connection_id === id)),
+      structuredClone(
+        [...records.bindings.values()].filter(
+          (item) => id === undefined || item.connection_id === id,
+        ),
+      ),
   };
   const clock = { time: Date.parse(timestamp) };
-  const send = vi.fn<DeliveryWorkerDependencies['send']>().mockResolvedValue({ state: 'sent', messageKey: 'receipt' });
+  const send = vi
+    .fn<DeliveryWorkerDependencies['send']>()
+    .mockResolvedValue({ state: 'sent', messageKey: 'receipt' });
   const authorize = vi.fn<DeliveryWorkerDependencies['authorize']>().mockReturnValue('authorized');
   const onError = vi.fn<NonNullable<DeliveryWorkerDependencies['onError']>>();
   const dependencies = { repository, send, authorize, onError, now: () => new Date(clock.time) };
-  return { repository, send, authorize, onError, clock, dependencies, worker: createDeliveryWorker(dependencies) };
+  return {
+    repository,
+    send,
+    authorize,
+    onError,
+    clock,
+    dependencies,
+    worker: createDeliveryWorker(dependencies),
+  };
 }
 
 export function heldSend() {

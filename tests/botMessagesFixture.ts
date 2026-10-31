@@ -15,7 +15,9 @@ import {
 } from '../src/domain/botMessages/index.js';
 
 export class SessionFixture implements BotSessionsPort {
-  sessions = new Map<string, BotSession>([['source', { id: 'source', name: 'Source', agentId: 1, status: 'working' }]]);
+  sessions = new Map<string, BotSession>([
+    ['source', { id: 'source', name: 'Source', agentId: 1, status: 'working' }],
+  ]);
   contexts = new Map<string, BotPeerContext>([
     ['source', { agentId: 1, generation: 'generation1', status: 'working' }],
   ]);
@@ -69,14 +71,20 @@ export class SessionFixture implements BotSessionsPort {
   activeTurn(id: string): BotTurn | null {
     return (
       [...this.turns.values()].find(
-        (turn) => turn.sessionId === id && ['dispatching', 'running', 'waiting', 'uncertain'].includes(turn.status),
+        (turn) =>
+          turn.sessionId === id &&
+          ['dispatching', 'running', 'waiting', 'uncertain'].includes(turn.status),
       ) ?? null
     );
   }
   turnBySource(key: string): BotTurn | null {
     return this.turns.get(key) ?? null;
   }
-  submitTurn(sessionId: string, input: { message: string }, source: { key: string; kind: string }): SubmitResult {
+  submitTurn(
+    sessionId: string,
+    input: { message: string },
+    source: { key: string; kind: string },
+  ): SubmitResult {
     if (this.submissionFailure) throw this.submissionFailure;
     this.submitted.push({ sessionId, message: input.message, key: source.key });
     if (this.handleNext) {
@@ -200,7 +208,10 @@ export function fixture() {
       updatedAt: now().toISOString(),
       ...changes,
     });
-  const send = async (message = 'Question', extra: Partial<Parameters<typeof service.sendMessage>[1]> = {}) => {
+  const send = async (
+    message = 'Question',
+    extra: Partial<Parameters<typeof service.sendMessage>[1]> = {},
+  ) => {
     const response = await service.sendMessage('source', {
       bot_ids: ['2'],
       message,
@@ -208,7 +219,11 @@ export function fixture() {
     });
     return response.messages[0]!;
   };
-  const complete = async (id: string, result?: AssistantReply | null, status?: BotTurn['status']) => {
+  const complete = async (
+    id: string,
+    result?: AssistantReply | null,
+    status?: BotTurn['status'],
+  ) => {
     sessions.finish(`bot-message:${id}`, result, status);
     await service.tick();
     return repo.get(id)!;

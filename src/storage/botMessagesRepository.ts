@@ -76,7 +76,9 @@ function queryWhere(query: MessageQuery) {
 }
 
 export function createBotMessagesRepository({ sqlite }: AppDatabase): BotMessagesRepository {
-  const getStatement = sqlite.prepare<[string], MessageRow>('SELECT * FROM bot_messages WHERE id = ?');
+  const getStatement = sqlite.prepare<[string], MessageRow>(
+    'SELECT * FROM bot_messages WHERE id = ?',
+  );
   const insertStatement = sqlite.prepare<Omit<BotMessage, 'started'> & { started: number }>(`
     INSERT INTO bot_messages (id,parent_id,source_session_id,recipient_id,session_id,generation,
       message,thread_mode,status,result,started,delivery_status,inserted_at,updated_at)

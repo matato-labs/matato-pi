@@ -54,7 +54,10 @@ describe('Discord Gateway lifecycle', () => {
     const state = await gateway();
     ready(state.sockets[0]!);
     await vi.advanceTimersByTimeAsync(0);
-    expect(state.sockets[0]?.sent[0]).toMatchObject({ op: 2, d: { token: 'secret', intents: discordIntents } });
+    expect(state.sockets[0]?.sent[0]).toMatchObject({
+      op: 2,
+      d: { token: 'secret', intents: discordIntents },
+    });
     state.sockets[0]!.frame({
       op: 0,
       s: 1,
@@ -71,7 +74,10 @@ describe('Discord Gateway lifecycle', () => {
     await vi.advanceTimersByTimeAsync(2500);
     state.sockets[1]!.frame({ op: 10, d: { heartbeat_interval: 1000 } });
     expect(state.urls[1]).toBe('wss://gateway-us-east1-b.discord.gg/?v=10&encoding=json');
-    expect(state.sockets[1]?.sent[0]).toEqual({ op: 6, d: { token: 'secret', session_id: 'session', seq: 1 } });
+    expect(state.sockets[1]?.sent[0]).toEqual({
+      op: 6,
+      d: { token: 'secret', session_id: 'session', seq: 1 },
+    });
     const persisted = vi.mocked(state.receiver.updateCursor).mock.calls.at(-1)?.[0];
     expect(JSON.parse(persisted!)).toMatchObject({ sessionId: 'session', sequence: 1 });
     expect(persisted).not.toContain('secret');

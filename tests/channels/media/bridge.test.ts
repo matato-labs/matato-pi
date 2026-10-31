@@ -84,7 +84,8 @@ function bridgeFixture() {
   const getFile = vi.fn(async () => ({ file_id: 'opaque', file_path: 'docs/file.pdf' }));
   vi.spyOn(transportModule, 'createMediaTransport').mockImplementation((dependencies) => ({
     async download(request) {
-      if (!(await dependencies.getToken(request.connectionId, request.connectionEpoch))) throw new Error('revoked');
+      if (!(await dependencies.getToken(request.connectionId, request.connectionEpoch)))
+        throw new Error('revoked');
       return downloads();
     },
     async getTelegramFile(id, fileId, signal, epoch) {
@@ -95,7 +96,18 @@ function bridgeFixture() {
     },
   }));
   const media = createChannelMedia({ repository, root, token });
-  return { database, repository, root, connection, binding, event, token, downloads, getFile, media };
+  return {
+    database,
+    repository,
+    root,
+    connection,
+    binding,
+    event,
+    token,
+    downloads,
+    getFile,
+    media,
+  };
 }
 
 it('bridges SQL event fields into persisted exact prepared input and retained ownership', async () => {
@@ -150,7 +162,11 @@ it.each(['disconnect', 'reset'] as const)(
       state.repository.updateConnection(state.connection.id, { state: 'disconnected', epoch: 2 });
     else state.repository.updateBinding(state.binding.id, { state: 'retired', epoch: 2 });
     await state.media.cleanup(state.event.id);
-    const restarted = createChannelMedia({ repository: state.repository, root: state.root, token: state.token });
+    const restarted = createChannelMedia({
+      repository: state.repository,
+      root: state.root,
+      token: state.token,
+    });
     await restarted.recover();
     expect(state.repository.getEvent(state.event.id)).toMatchObject({
       state: 'completed',
@@ -175,12 +191,17 @@ it('an old getFile job cannot read replacement credentials after rotation', asyn
   state.repository.updateEvent(state.event.id, {
     payload: {
       ...state.event.payload,
-      metadata: { attachments: [{ file_id: 'opaque', kind: 'document', channel_id: '9', message_id: '100' }] },
+      metadata: {
+        attachments: [{ file_id: 'opaque', kind: 'document', channel_id: '9', message_id: '100' }],
+      },
     },
   });
   await state.media.prepare(state.event.id);
   await entered.promise;
-  state.repository.updateConnection(state.connection.id, { epoch: 2, credential_fingerprint: 'replacement' });
+  state.repository.updateConnection(state.connection.id, {
+    epoch: 2,
+    credential_fingerprint: 'replacement',
+  });
   file.resolve({ file_id: 'opaque', file_path: 'docs/file.pdf' });
   await state.media.flush();
   expect(state.token).toHaveBeenCalledTimes(1);

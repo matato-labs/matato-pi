@@ -13,7 +13,8 @@ export function createBridge() {
   const digest = (value: string) => createHash('sha256').update(value).digest('hex');
   return {
     issue(sessionId: string, agentId: number | null, generation: string) {
-      for (const [key, scope] of credentials) if (scope.sessionId === sessionId) credentials.delete(key);
+      for (const [key, scope] of credentials)
+        if (scope.sessionId === sessionId) credentials.delete(key);
       const token = randomBytes(32).toString('base64url');
       const caller = digest(token);
       credentials.set(caller, { sessionId, agentId, generation, caller });
@@ -24,11 +25,13 @@ export function createBridge() {
       return credentials.get(digest(authorization.slice(7)));
     },
     updateGeneration(sessionId: string, generation: string) {
-      for (const scope of credentials.values()) if (scope.sessionId === sessionId) scope.generation = generation;
+      for (const scope of credentials.values())
+        if (scope.sessionId === sessionId) scope.generation = generation;
     },
     revoke(sessionId: string, generation?: string) {
       for (const [key, scope] of credentials) {
-        if (scope.sessionId === sessionId && (!generation || scope.generation === generation)) credentials.delete(key);
+        if (scope.sessionId === sessionId && (!generation || scope.generation === generation))
+          credentials.delete(key);
       }
     },
     clear() {
@@ -47,7 +50,8 @@ export function protectLocalServer(app: FastifyInstance) {
       return reply.code(403).send({ error: 'Invalid Host' });
     }
     const origin = request.headers.origin;
-    if (origin && origin !== `http://${host}`) return reply.code(403).send({ error: 'Invalid Origin' });
+    if (origin && origin !== `http://${host}`)
+      return reply.code(403).send({ error: 'Invalid Origin' });
     if (request.headers['sec-fetch-site'] === 'cross-site')
       return reply.code(403).send({ error: 'Cross-site request blocked' });
     reply.header('X-Content-Type-Options', 'nosniff');

@@ -14,7 +14,9 @@ const backend = await startApplication({
   telemetryEndpoint: '',
   pi,
 });
-await backend.services.sessions.createForAgent(backend.services.agents.create({ name: 'Keepalive fixture' }).id);
+await backend.services.sessions.createForAgent(
+  backend.services.agents.create({ name: 'Keepalive fixture' }).id,
+);
 control.failStop = true;
 await backend.close().then(
   () => {
@@ -22,7 +24,8 @@ await backend.close().then(
   },
   () => {
     if (control.live.size !== 1) throw new Error('Fixture Pi ownership lost');
-    if (!backend.services.database.sqlite.open) throw new Error('SQLite closed before confirmed cleanup');
+    if (!backend.services.database.sqlite.open)
+      throw new Error('SQLite closed before confirmed cleanup');
   },
 );
 process.on('message', () => {

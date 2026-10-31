@@ -1,11 +1,18 @@
 import type { ImageInput, Turn, TurnInput, TurnPatch, TurnStatus } from './types.js';
-export const admittedStatuses: Array<TurnStatus> = ['dispatching', 'running', 'waiting', 'uncertain'];
+export const admittedStatuses: Array<TurnStatus> = [
+  'dispatching',
+  'running',
+  'waiting',
+  'uncertain',
+];
 export const unfinishedStatuses: Array<TurnStatus> = ['queued', ...admittedStatuses];
 export const waitingStatuses: Array<TurnStatus> = ['queued', 'dispatching', 'running', 'waiting'];
 export function validateTurn(input: TurnInput, sourceKey: string, sourceKind: string): void {
   if (!sourceKey || !sourceKind) throw new Error('Empty turn source');
-  if (new TextEncoder().encode(input.message).length > 100_000) throw new Error('Prompt exceeds 100 KB');
-  if (Object.keys(input).some((key) => !['message', 'images'].includes(key))) throw new Error('Unsupported turn input');
+  if (new TextEncoder().encode(input.message).length > 100_000)
+    throw new Error('Prompt exceeds 100 KB');
+  if (Object.keys(input).some((key) => !['message', 'images'].includes(key)))
+    throw new Error('Unsupported turn input');
   const images = input.images ?? [];
   if (!input.message.trim() && images.length === 0) throw new Error('Empty turn input');
   validateImages(images);

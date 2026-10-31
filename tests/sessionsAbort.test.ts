@@ -11,14 +11,20 @@ test('durable web follow-ups appear in snapshot and successful abort cancels the
       message: 'wait',
     });
     await expect.poll(() => fixture.sessions.getTurn(active.id)?.status).toBe('running');
-    const followUp = fixture.sessions.submitTurn(session.id, 'followUp', 'web', { message: 'Restore this follow-up' });
-    expect(fixture.sessions.snapshot(session.id).view.queue.followUp).toEqual(['Restore this follow-up']);
+    const followUp = fixture.sessions.submitTurn(session.id, 'followUp', 'web', {
+      message: 'Restore this follow-up',
+    });
+    expect(fixture.sessions.snapshot(session.id).view.queue.followUp).toEqual([
+      'Restore this follow-up',
+    ]);
     expect((await fixture.sessions.command(session.id, { type: 'abort' })).success).toBe(true);
     expect(fixture.sessions.getTurn(followUp.id)?.status).toBe('cancelled');
     expect(fixture.sessions.snapshot(session.id).view.queue.followUp).toEqual([]);
     fixture.sessions.scan();
     await fixture.sessions.command(session.id, { type: 'get_state' });
-    expect(readFileSync(join(fixture.root, 'prompts.jsonl'), 'utf8').trim().split('\n')).toHaveLength(1);
+    expect(
+      readFileSync(join(fixture.root, 'prompts.jsonl'), 'utf8').trim().split('\n'),
+    ).toHaveLength(1);
   } finally {
     await fixture.close();
   }
@@ -66,11 +72,15 @@ test('abort preserves non-web durable work and dispatches it once its barrier cl
     const web = fixture.sessions.submitTurn(session.id, 'web', 'web', {
       message: 'restored',
     });
-    const channel = fixture.sessions.submitTurn(session.id, 'channel', 'channel', { message: 'done' });
+    const channel = fixture.sessions.submitTurn(session.id, 'channel', 'channel', {
+      message: 'done',
+    });
     await fixture.sessions.command(session.id, { type: 'abort' });
     expect(fixture.sessions.getTurn(web.id)?.status).toBe('cancelled');
     expect((await fixture.sessions.waitTurn(channel.id)).status).toBe('completed');
-    expect(readFileSync(join(fixture.root, 'prompts.jsonl'), 'utf8').trim().split('\n')).toHaveLength(2);
+    expect(
+      readFileSync(join(fixture.root, 'prompts.jsonl'), 'utf8').trim().split('\n'),
+    ).toHaveLength(2);
   } finally {
     await fixture.close();
   }

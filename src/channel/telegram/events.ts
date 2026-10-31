@@ -39,7 +39,8 @@ function mediaItems(message: TelegramMessage): Array<MediaItem> {
   const photos = message.photo ?? [];
   const largest = photos.reduce<TelegramFile | undefined>(
     (selected, file) =>
-      !selected || (file.width ?? 0) * (file.height ?? 0) > (selected.width ?? 0) * (selected.height ?? 0)
+      !selected ||
+      (file.width ?? 0) * (file.height ?? 0) > (selected.width ?? 0) * (selected.height ?? 0)
         ? file
         : selected,
     undefined,
@@ -78,7 +79,9 @@ export function telegramMedia(message: TelegramMessage): JsonObject {
   return metadata;
 }
 
-function updateMessage(update: TelegramUpdate): { message: TelegramMessage; kind: NormalizedEvent['kind'] } | null {
+function updateMessage(
+  update: TelegramUpdate,
+): { message: TelegramMessage; kind: NormalizedEvent['kind'] } | null {
   if (update.message) return { message: update.message, kind: 'message' };
   if (update.edited_message) return { message: update.edited_message, kind: 'edit' };
   const channel = update.channel_post ?? update.edited_channel_post;
@@ -89,7 +92,10 @@ function updateMessage(update: TelegramUpdate): { message: TelegramMessage; kind
     };
   const query = update.callback_query;
   if (!query?.message) return null;
-  return { message: { ...query.message, from: query.from, text: query.data ?? '' }, kind: 'interaction' };
+  return {
+    message: { ...query.message, from: query.from, text: query.data ?? '' },
+    kind: 'interaction',
+  };
 }
 
 export function normalizeTelegram(update: TelegramUpdate): NormalizedEvent | null {

@@ -21,13 +21,15 @@ export async function discoveryApplication(
   const capture = join(directory, 'discovery.json');
   const requests = join(directory, 'requests.jsonl');
   cleanup.push(async () => rmSync(directory, { recursive: true, force: true }));
-  const state = () => JSON.parse(readFileSync(capture, 'utf8')) as { pid: number; args: Array<string> };
+  const state = () =>
+    JSON.parse(readFileSync(capture, 'utf8')) as { pid: number; args: Array<string> };
   const kill = process.kill.bind(process);
   const control = { denied: true, attempts: 0 };
   vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
     if (existsSync(capture) && pid === -state().pid && signal === deniedSignal) {
       control.attempts++;
-      if (control.denied) throw Object.assign(new Error('Fixture tree signal denied'), { code: 'EPERM' });
+      if (control.denied)
+        throw Object.assign(new Error('Fixture tree signal denied'), { code: 'EPERM' });
     }
     return kill(pid, signal);
   });

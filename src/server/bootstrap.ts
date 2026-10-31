@@ -61,7 +61,8 @@ function diagnostics(
       {
         name: 'Channels',
         state: 'running',
-        pending: runtime.channels.listConnections().filter((connection) => connection.enabled).length,
+        pending: runtime.channels.listConnections().filter((connection) => connection.enabled)
+          .length,
       },
       { name: 'Bot messages', state: 'running' },
     ],
@@ -127,7 +128,12 @@ async function bootApplication(
     cancellation.signal.throwIfAborted();
     const logging = createOperations(paths.data, options.telemetryEndpoint);
     operations = logging;
-    app = Fastify({ logger: false, bodyLimit: 16_777_216, forceCloseConnections: true, requestTimeout: 30_000 });
+    app = Fastify({
+      logger: false,
+      bodyLimit: 16_777_216,
+      forceCloseConnections: true,
+      requestTimeout: 30_000,
+    });
     fenceIngress = trackHttpHandlers(app);
     runtime = createRuntime({
       paths,

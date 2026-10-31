@@ -44,7 +44,9 @@ it('failed application cleanup retains the lease, usable SQLite and transcript o
   expect(control.live.has(session.id)).toBe(true);
   expect(backend.services.database.sqlite.open).toBe(true);
   expect(backend.services.sessions.get(session.id)?.session_file).toBe(session.session_file);
-  expect(backend.services.agents.create({ name: 'SQLite still writable' }).name).toBe('SQLite still writable');
+  expect(backend.services.agents.create({ name: 'SQLite still writable' }).name).toBe(
+    'SQLite still writable',
+  );
   await expect(startApplication(options)).rejects.toThrow('Lock file is already being held');
   await expect(fetch(`${backend.url}/api/ui/agents`)).rejects.toThrow();
   await expect(backend.services.sessions.createForAgent(agent.id)).rejects.toThrow('closed');
@@ -73,7 +75,9 @@ it('explicit retry confirms termination and allows the same transcript to reopen
 
 it('concurrent closes share cleanup and keep ingress closed and ownership held until confirmation', async () => {
   const { backend, options, control } = await application();
-  await backend.services.sessions.createForAgent(backend.services.agents.create({ name: 'Shutdown fixture' }).id);
+  await backend.services.sessions.createForAgent(
+    backend.services.agents.create({ name: 'Shutdown fixture' }).id,
+  );
   let release = () => {};
   control.stopGate = new Promise<void>((resolve) => {
     release = resolve;

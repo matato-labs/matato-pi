@@ -12,7 +12,9 @@ export function openDatabase(path: string, options: { onQuery?: QueryObserver } 
     sqlite.pragma('foreign_keys = ON');
     sqlite.pragma('busy_timeout = 5000');
     const db = drizzle(sqlite, { schema });
-    migrate(db, { migrationsFolder: join(dirname(fileURLToPath(import.meta.url)), '../storage/migrations') });
+    migrate(db, {
+      migrationsFolder: join(dirname(fileURLToPath(import.meta.url)), '../storage/migrations'),
+    });
     sqlite.pragma('journal_mode = WAL');
     if (options.onQuery) observeQueries(sqlite, options.onQuery);
     return { db, sqlite, close: () => sqlite.close() };

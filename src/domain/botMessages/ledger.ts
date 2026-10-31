@@ -22,7 +22,9 @@ function truncateResult(result: string): string {
 
 function laterTurn(turn: BotTurn, previous: BotTurn | null): boolean {
   if (!previous) return true;
-  return turn.insertedAt === previous.insertedAt ? turn.id > previous.id : turn.insertedAt > previous.insertedAt;
+  return turn.insertedAt === previous.insertedAt
+    ? turn.id > previous.id
+    : turn.insertedAt > previous.insertedAt;
 }
 
 export class BotLedger {
@@ -47,7 +49,10 @@ export class BotLedger {
       parentId: message.id,
       deliveryStatuses: ['consumed', 'uncertain'],
     });
-    const keys = [`bot-message:${message.id}`, ...children.map((child) => `bot-result:${child.id}`)];
+    const keys = [
+      `bot-message:${message.id}`,
+      ...children.map((child) => `bot-result:${child.id}`),
+    ];
     let latest: BotTurn | null = null;
     for (const key of keys) {
       const turn = await this.sessions.turnBySource(key);
@@ -144,7 +149,8 @@ export class BotLedger {
   }
 
   insert(
-    values: Pick<BotMessage, 'sourceSessionId' | 'recipientId' | 'generation' | 'message'> & Partial<BotMessage>,
+    values: Pick<BotMessage, 'sourceSessionId' | 'recipientId' | 'generation' | 'message'> &
+      Partial<BotMessage>,
     sourceTurn: BotTurn | null = null,
   ): BotMessage {
     const message = this.repo.insert({
@@ -160,12 +166,15 @@ export class BotLedger {
       updatedAt: this.timestamp(),
       ...values,
     });
-    if (sourceTurn && message.deliveryStatus === 'pending') this.onMessageQueued?.(message, sourceTurn);
+    if (sourceTurn && message.deliveryStatus === 'pending')
+      this.onMessageQueued?.(message, sourceTurn);
     return message;
   }
 
   childrenOwed(id: string): boolean {
-    return this.repo.list({ parentId: id }).some((child) => this.liveChild(child) || this.owedReport(child));
+    return this.repo
+      .list({ parentId: id })
+      .some((child) => this.liveChild(child) || this.owedReport(child));
   }
 
   liveChild(child: BotMessage): boolean {
@@ -173,7 +182,10 @@ export class BotLedger {
   }
 
   owedReport(child: BotMessage): boolean {
-    return ['completed', 'failed'].includes(child.status) && ['pending', 'sending'].includes(child.deliveryStatus);
+    return (
+      ['completed', 'failed'].includes(child.status) &&
+      ['pending', 'sending'].includes(child.deliveryStatus)
+    );
   }
 
   rows(statuses: Array<MessageStatus>, deliveryStatuses: Array<DeliveryStatus>): Array<BotMessage> {

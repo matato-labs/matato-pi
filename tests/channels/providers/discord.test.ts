@@ -14,7 +14,13 @@ function provider(fetch: DiscordFetch) {
 }
 const signal = new AbortController().signal;
 function input(operation = 'send', payload = {}) {
-  return { connection: connection(), token: 'secret', delivery: delivery(operation), part: part(payload), signal };
+  return {
+    connection: connection(),
+    token: 'secret',
+    delivery: delivery(operation),
+    part: part(payload),
+    signal,
+  };
 }
 function message(channel = '20', guild = '10') {
   return normalizeDiscord({
@@ -55,7 +61,10 @@ describe('Discord REST and routing', () => {
       content: 'hello',
       allowed_mentions: { parse: [] },
     });
-    expect(fetch.mock.calls[0]?.[1]).toMatchObject({ redirect: 'error', headers: { authorization: 'Bot secret' } });
+    expect(fetch.mock.calls[0]?.[1]).toMatchObject({
+      redirect: 'error',
+      headers: { authorization: 'Bot secret' },
+    });
     expect(await adapter.send(input())).toEqual({ state: 'rateLimited', retryAfterMs: 1250 });
     expect(await adapter.send(input())).toEqual({ state: 'uncertain', error: 'http_status:503' });
     expect(fetch).toHaveBeenCalledTimes(3);
@@ -64,7 +73,9 @@ describe('Discord REST and routing', () => {
   it('escapes reaction routes and rejects native actions, bad destinations and oversized messages', async () => {
     const fetch = vi.fn<DiscordFetch>().mockResolvedValue(new Response(null, { status: 204 }));
     const adapter = provider(fetch);
-    expect(await adapter.send(input('reaction_add', { emoji: 'name:444', external_message_key: '333' }))).toEqual({
+    expect(
+      await adapter.send(input('reaction_add', { emoji: 'name:444', external_message_key: '333' })),
+    ).toEqual({
       state: 'sent',
       messageKey: '333',
     });
@@ -72,10 +83,14 @@ describe('Discord REST and routing', () => {
       'https://discord.com/api/v10/channels/30/messages/333/reactions/name%3A444/@me',
     );
     expect(await adapter.send(input('pin'))).toMatchObject({ state: 'rejected' });
-    expect(await adapter.send({ ...input(), delivery: delivery('send', { channel_key: '../users' }) })).toMatchObject({
+    expect(
+      await adapter.send({ ...input(), delivery: delivery('send', { channel_key: '../users' }) }),
+    ).toMatchObject({
       error: 'invalid_destination',
     });
-    expect(await adapter.send(input('send', { text: 'a'.repeat(2001) }))).toMatchObject({ error: 'message_too_long' });
+    expect(await adapter.send(input('send', { text: 'a'.repeat(2001) }))).toMatchObject({
+      error: 'message_too_long',
+    });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
@@ -91,13 +106,20 @@ describe('Discord conversation routing', () => {
       ...input('create_thread', { external_message_key: '30', name: 'Conversation' }),
       delivery: delivery('create_thread', { channel_key: '20', guild_key: '10', thread_key: '' }),
     };
-    expect(await provider(fetch).ensureConversation(request)).toEqual({ state: 'sent', messageKey: '30' });
-    expect(fetch.mock.calls.map(([url, options]) => [options.method, new URL(url).pathname])).toEqual([
+    expect(await provider(fetch).ensureConversation(request)).toEqual({
+      state: 'sent',
+      messageKey: '30',
+    });
+    expect(
+      fetch.mock.calls.map(([url, options]) => [options.method, new URL(url).pathname]),
+    ).toEqual([
       ['GET', '/api/v10/channels/30'],
       ['POST', '/api/v10/channels/20/messages/30/threads'],
       ['GET', '/api/v10/channels/30'],
     ]);
-    fetch.mockClear().mockResolvedValueOnce(json({ id: '30', parent_id: '666', guild_id: '10', type: 11 }));
+    fetch
+      .mockClear()
+      .mockResolvedValueOnce(json({ id: '30', parent_id: '666', guild_id: '10', type: 11 }));
     expect(await provider(fetch).ensureConversation(request)).toMatchObject({
       state: 'uncertain',
       error: 'invalid_thread_receipt',
@@ -115,7 +137,9 @@ describe('Discord conversation routing', () => {
       delivery: delivery('create_thread', { channel_key: '20', guild_key: '10' }),
     };
     expect(await adapter.ensureConversation(request)).toMatchObject({ state: 'sent' });
-    expect(await adapter.ensureConversation({ ...request, delivery: delivery('create_thread') })).toMatchObject({
+    expect(
+      await adapter.ensureConversation({ ...request, delivery: delivery('create_thread') }),
+    ).toMatchObject({
       error: 'nested_thread',
     });
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -145,16 +169,19 @@ describe('Discord conversation routing', () => {
       conversation_start: false,
     });
     expect(
-      await adapter.prepare(connection(), 'token', { ...message('60'), metadata: { mentions: [] } }),
+      await adapter.prepare(connection(), 'token', {
+        ...message('60'),
+        metadata: { mentions: [] },
+      }),
     ).toMatchObject({ thread_key: '60' });
     expect(await adapter.prepare(connection(), 'token', message('20', ''))).toMatchObject({
       channel_key: '20',
       thread_key: '',
       actor_key: '7',
     });
-    await expect(adapter.prepare(connection(), 'token', { ...message(), metadata: { mentions: [] } })).rejects.toThrow(
-      'mention_required',
-    );
+    await expect(
+      adapter.prepare(connection(), 'token', { ...message(), metadata: { mentions: [] } }),
+    ).rejects.toThrow('mention_required');
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
@@ -175,7 +202,10 @@ describe('Discord uploads and event validation', () => {
         throw new Error('offline');
       },
     });
-    const request = input('upload', { artifact: { id: 'admitted', filename: '../../evil' }, text: 'animation' });
+    const request = input('upload', {
+      artifact: { id: 'admitted', filename: '../../evil' },
+      text: 'animation',
+    });
     expect(await adapter.send(request)).toMatchObject({ state: 'sent' });
     const form = fetch.mock.calls[0]?.[1].body as FormData;
     expect(JSON.parse(String(form.get('payload_json')))).toMatchObject({
@@ -186,7 +216,9 @@ describe('Discord uploads and event validation', () => {
     expect(file.name).toBe('admitted.gif');
     const abort = new AbortController();
     abort.abort();
-    expect(await adapter.send({ ...input(), signal: abort.signal })).toMatchObject({ state: 'uncertain' });
+    expect(await adapter.send({ ...input(), signal: abort.signal })).toMatchObject({
+      state: 'uncertain',
+    });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -199,7 +231,10 @@ describe('Discord uploads and event validation', () => {
     const adapter = provider(fetch);
     expect(await adapter.send(input())).toMatchObject({ state: 'uncertain' });
     expect(await adapter.send(input())).toMatchObject({ error: 'invalid_provider_receipt' });
-    expect(await adapter.send(input())).toEqual({ state: 'rejected', error: 'missing_access_or_permissions' });
+    expect(await adapter.send(input())).toEqual({
+      state: 'rejected',
+      error: 'missing_access_or_permissions',
+    });
   });
 
   it('normalizes provider identities, stable create deduplication, and token-free interactions', () => {
@@ -207,8 +242,12 @@ describe('Discord uploads and event validation', () => {
       name: 'MESSAGE_CREATE' as const,
       data: { id: '30', channel_id: '20', author: { id: '7' }, content: 'hello' },
     };
-    expect(normalizeDiscord(event, 's:1')?.event_key).toBe(normalizeDiscord(event, 'new:3')?.event_key);
-    expect(normalizeDiscord({ ...event, data: { ...event.data, author: { id: '7', bot: true } } })).toBeNull();
+    expect(normalizeDiscord(event, 's:1')?.event_key).toBe(
+      normalizeDiscord(event, 'new:3')?.event_key,
+    );
+    expect(
+      normalizeDiscord({ ...event, data: { ...event.data, author: { id: '7', bot: true } } }),
+    ).toBeNull();
     expect(normalizeDiscord({ ...event, data: { ...event.data, webhook_id: '4' } })).toBeNull();
     const interaction = normalizeDiscord({
       name: 'INTERACTION_CREATE',

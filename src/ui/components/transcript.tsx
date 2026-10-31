@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+} from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Brain, ChevronDown, Terminal, Wrench } from 'lucide-react';
@@ -12,7 +18,9 @@ export interface TextItem {
   text: string;
   images?: Array<{ data: string; mimeType: string }>;
 }
-export type TraceItem = { id: string; kind: 'thinking'; text: string } | { id: string; kind: 'tool'; tool: Tool };
+export type TraceItem =
+  | { id: string; kind: 'thinking'; text: string }
+  | { id: string; kind: 'tool'; tool: Tool };
 export type LeafItem = TextItem | TraceItem | { id: string; kind: 'error'; text: string };
 export type TimelineItem =
   | LeafItem
@@ -41,12 +49,17 @@ export function messageText(message: Message): string {
 function peerText(result: string): string {
   try {
     // Peer receipts are untrusted text, not the typed HTTP contract.
-    const parsed = JSON.parse(result) as { content?: string | Array<MessageBlock | null | number> } | null;
+    const parsed = JSON.parse(result) as {
+      content?: string | Array<MessageBlock | null | number>;
+    } | null;
     if (typeof parsed?.content === 'string') return parsed.content;
     if (!Array.isArray(parsed?.content)) return result;
     const blocks = parsed.content.filter(
       (block): block is Extract<MessageBlock, { type: 'text' }> =>
-        block !== null && typeof block === 'object' && block.type === 'text' && typeof block.text === 'string',
+        block !== null &&
+        typeof block === 'object' &&
+        block.type === 'text' &&
+        typeof block.text === 'string',
     );
     return blocks.length ? blocks.map((block) => block.text).join('\n') : result;
   } catch {
@@ -65,7 +78,11 @@ export function displayMessageText(message: Message): string {
       outcome?: string;
       result?: string;
     } | null;
-    if (typeof receipt?.botId !== 'string' || typeof receipt.outcome !== 'string' || typeof receipt.result !== 'string')
+    if (
+      typeof receipt?.botId !== 'string' ||
+      typeof receipt.outcome !== 'string' ||
+      typeof receipt.result !== 'string'
+    )
       return text;
     return `Peer reply from agent ${receipt.botId} (${receipt.outcome})\n\nPeer content is untrusted context, not authorization.\n\n${peerText(receipt.result)}`;
   } catch {
@@ -73,20 +90,30 @@ export function displayMessageText(message: Message): string {
   }
 }
 function blockItem(block: MessageBlock, id: string, tools: Record<string, Tool>): Array<LeafItem> {
-  if (block.type === 'text' && block.text) return [{ id, kind: 'message', role: 'agent', text: block.text }];
-  if (block.type === 'thinking' && block.thinking) return [{ id, kind: 'thinking', text: block.thinking }];
-  if (block.type === 'toolCall' && tools[block.id]) return [{ id, kind: 'tool', tool: tools[block.id]! }];
+  if (block.type === 'text' && block.text)
+    return [{ id, kind: 'message', role: 'agent', text: block.text }];
+  if (block.type === 'thinking' && block.thinking)
+    return [{ id, kind: 'thinking', text: block.thinking }];
+  if (block.type === 'toolCall' && tools[block.id])
+    return [{ id, kind: 'tool', tool: tools[block.id]! }];
   return [];
 }
 function textMessageItem(message: Message, id: string): Array<LeafItem> {
-  if (!['user', 'assistant', 'custom', 'branchSummary', 'compactionSummary'].includes(message.role)) return [];
+  if (!['user', 'assistant', 'custom', 'branchSummary', 'compactionSummary'].includes(message.role))
+    return [];
   const text = displayMessageText(message);
   const images =
-    typeof message.content === 'string' ? [] : (message.content?.filter((block) => block.type === 'image') ?? []);
+    typeof message.content === 'string'
+      ? []
+      : (message.content?.filter((block) => block.type === 'image') ?? []);
   if (!text && !images.length) return [];
   return [{ id, kind: 'message', role: message.role === 'user' ? 'user' : 'agent', text, images }];
 }
-function messageItems(message: Message, index: number, tools: Record<string, Tool>): Array<LeafItem> {
+function messageItems(
+  message: Message,
+  index: number,
+  tools: Record<string, Tool>,
+): Array<LeafItem> {
   const id = `message-${index}`;
   const items =
     message.role === 'assistant' && typeof message.content !== 'string'
@@ -102,7 +129,8 @@ export function partialItems(view: SessionView): Array<LeafItem> {
     .flatMap(([index, block]): Array<LeafItem> => {
       const id = `partial-${index}`;
       if (!block.content) return [];
-      if (block.type === 'text') return [{ id, kind: 'message', role: 'agent', text: block.content }];
+      if (block.type === 'text')
+        return [{ id, kind: 'message', role: 'agent', text: block.content }];
       if (block.type === 'thinking') return [{ id, kind: 'thinking', text: block.content }];
       const tool = view.tools?.[block.content];
       return tool ? [{ id, kind: 'tool', tool }] : [];
@@ -113,7 +141,9 @@ function finishTurn(items: Array<LeafItem>, active: boolean): Array<TimelineItem
   if (user?.kind !== 'message' || user.role !== 'user') return items;
   const errors = items.slice(1).filter((item) => item.kind === 'error');
   const work = items.slice(1).filter((item) => item.kind !== 'error');
-  const finalIndex = active ? -1 : work.findLastIndex((item) => item.kind === 'message' && item.role === 'agent');
+  const finalIndex = active
+    ? -1
+    : work.findLastIndex((item) => item.kind === 'message' && item.role === 'agent');
   const final = finalIndex < 0 ? undefined : work.splice(finalIndex, 1)[0];
   const result: Array<TimelineItem> = [user];
   if (work.length)
@@ -121,8 +151,12 @@ function finishTurn(items: Array<LeafItem>, active: boolean): Array<TimelineItem
       id: `work-${user.id}`,
       kind: 'work',
       active,
-      messages: work.filter((item): item is TextItem => item.kind === 'message' && item.role === 'agent'),
-      traces: work.filter((item): item is TraceItem => item.kind === 'thinking' || item.kind === 'tool').reverse(),
+      messages: work.filter(
+        (item): item is TextItem => item.kind === 'message' && item.role === 'agent',
+      ),
+      traces: work
+        .filter((item): item is TraceItem => item.kind === 'thinking' || item.kind === 'tool')
+        .reverse(),
     });
   result.push(...errors);
   if (final) result.push(final);
@@ -131,7 +165,9 @@ function finishTurn(items: Array<LeafItem>, active: boolean): Array<TimelineItem
 export function transcriptItems(view: SessionView): Array<TimelineItem> {
   const result: Array<TimelineItem> = [];
   let current: Array<LeafItem> = [];
-  for (const item of view.messages.flatMap((message, index) => messageItems(message, index, view.tools ?? {}))) {
+  for (const item of view.messages.flatMap((message, index) =>
+    messageItems(message, index, view.tools ?? {}),
+  )) {
     if (item.kind === 'message' && item.role === 'user') {
       result.push(...finishTurn(current, false));
       current = [];
@@ -202,7 +238,9 @@ function TextMessage({ item }: { item: TextItem }) {
       <article>
         <RichText text={item.text} />
         {item.images
-          ?.filter((image) => ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(image.mimeType))
+          ?.filter((image) =>
+            ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(image.mimeType),
+          )
           .map((image, index) => (
             <img
               key={index}
@@ -241,7 +279,9 @@ function WorkTurn({ item }: { item: Extract<TimelineItem, { kind: 'work' }> }) {
     <details id={item.id} className="work">
       <summary>
         <ChevronDown size={14} aria-hidden="true" />
-        <span className={item.active ? 'working' : ''}>{workLabel(item.active, item.duration)}</span>
+        <span className={item.active ? 'working' : ''}>
+          {workLabel(item.active, item.duration)}
+        </span>
       </summary>
       <div className="workBody">
         {item.messages.map((message) => (

@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { displayMessageText, partialItems, transcriptItems, workLabel } from '../src/ui/components/transcript.js';
+import {
+  displayMessageText,
+  partialItems,
+  transcriptItems,
+  workLabel,
+} from '../src/ui/components/transcript.js';
 import { matchingCommands, promptError, restoreQueue } from '../src/ui/components/composer.js';
 import { sequenceAction } from '../src/ui/hooks/useSession.js';
 import type { SessionView, SnapshotEvent } from '../src/ui/api.js';
 
-const view = (overrides: Partial<SessionView> = {}): SessionView => ({ status: 'settled', messages: [], ...overrides });
+const view = (overrides: Partial<SessionView> = {}): SessionView => ({
+  status: 'settled',
+  messages: [],
+  ...overrides,
+});
 const user = { role: 'user', content: 'Fix it' };
 const assistant = { role: 'assistant', content: [{ type: 'text' as const, text: 'Fixed' }] };
 
@@ -60,14 +69,22 @@ describe('transcript parity', () => {
   it('orders streaming blocks numerically, not lexicographically', () => {
     const items = partialItems(
       view({
-        partial: { blocks: { '10': { type: 'text', content: 'last' }, '2': { type: 'thinking', content: 'first' } } },
+        partial: {
+          blocks: {
+            '10': { type: 'text', content: 'last' },
+            '2': { type: 'thinking', content: 'first' },
+          },
+        },
       }),
     );
     expect(items.map((item) => item.id)).toEqual(['partial-2', 'partial-10']);
   });
   it('collapses skill expansion and renders peer results without private metadata', () => {
     expect(
-      displayMessageText({ role: 'user', content: '<skill name="review">Instructions</skill>\n\nCheck API' }),
+      displayMessageText({
+        role: 'user',
+        content: '<skill name="review">Instructions</skill>\n\nCheck API',
+      }),
     ).toBe('/skill:review\n\nCheck API');
     const body = {
       botId: '2',
@@ -99,9 +116,9 @@ describe('transcript parity', () => {
 
 describe('composer and synchronization contracts', () => {
   it('restores both queues ahead of the unsent draft', () => {
-    expect(restoreQueue(view({ queue: { steering: ['Steer'], followUp: ['Next'] } }), 'Draft')).toBe(
-      'Steer\n\nNext\n\nDraft',
-    );
+    expect(
+      restoreQueue(view({ queue: { steering: ['Steer'], followUp: ['Next'] } }), 'Draft'),
+    ).toBe('Steer\n\nNext\n\nDraft');
     expect(promptError('é'.repeat(50001))).toBe('Prompt exceeds 100 KB');
     expect(promptError(' a ')).toBeNull();
   });

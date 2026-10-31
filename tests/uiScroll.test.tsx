@@ -14,10 +14,14 @@ function ScrollScene({ stage }: { stage: 'initial' | 'queued' | 'reply' }) {
   useLayoutEffect(() => {
     // Deliver the pending browser event after child layout effects, before passive effects.
     if (stage === 'reply')
-      screen.getByRole('region', { name: 'Conversation transcript' }).dispatchEvent(new Event('scroll'));
+      screen
+        .getByRole('region', { name: 'Conversation transcript' })
+        .dispatchEvent(new Event('scroll'));
   }, [stage]);
   return (
-    <Transcript view={sessionView({ status: 'settled', messages: [{ role: 'assistant', content: stage }] })}>
+    <Transcript
+      view={sessionView({ status: 'settled', messages: [{ role: 'assistant', content: stage }] })}
+    >
       <span
         id="scroll-geometry"
         data-scroll-height={stage === 'reply' ? 1500 : 1200}
@@ -31,13 +35,18 @@ it.each([95, 96])(
   'preserves the %ipx follow decision through a queued scroll event and appended content',
   async (gap) => {
     for (const metric of ['scrollHeight', 'clientHeight'] as const) {
-      vi.spyOn(HTMLElement.prototype, metric, 'get').mockImplementation(function (this: HTMLElement) {
+      vi.spyOn(HTMLElement.prototype, metric, 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
         return Number(this.querySelector<HTMLElement>('#scroll-geometry')?.dataset[metric] ?? 0);
       });
     }
     let position = 0;
     vi.spyOn(HTMLElement.prototype, 'scrollTop', 'get').mockImplementation(() => position);
-    vi.spyOn(HTMLElement.prototype, 'scrollTop', 'set').mockImplementation(function (this: HTMLElement, value: number) {
+    vi.spyOn(HTMLElement.prototype, 'scrollTop', 'set').mockImplementation(function (
+      this: HTMLElement,
+      value: number,
+    ) {
       position = Math.max(0, Math.min(value, this.scrollHeight - this.clientHeight));
     });
     const { rerender } = await act(() => render(<ScrollScene stage="initial" />));

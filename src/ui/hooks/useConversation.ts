@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, type Model, type SessionRecord, type SessionView, type ThinkingLevel } from '../api.js';
+import {
+  api,
+  type Model,
+  type SessionRecord,
+  type SessionView,
+  type ThinkingLevel,
+} from '../api.js';
 import { promptError, restoreQueue } from '../components/composer.js';
 import { useAction } from '../components/common.js';
 import { activeStatus } from '../components/transcript.js';
@@ -66,7 +72,9 @@ function useSessionModels(id: string, view?: SessionView) {
 }
 export function withCurrentModel(models: Array<Model>, model?: Model | null): Array<Model> {
   if (!model) return models;
-  return models.some((item) => item.provider === model.provider && item.id === model.id) ? models : [model, ...models];
+  return models.some((item) => item.provider === model.provider && item.id === model.id)
+    ? models
+    : [model, ...models];
 }
 export function useConversation(id: string, onMetadata: (metadata: SessionRecord) => void) {
   const session = useSession(id);
@@ -133,5 +141,17 @@ export function useConversation(id: string, onMetadata: (metadata: SessionRecord
       await api.command(id, { type: 'set_thinking_level', level });
       await session.refresh();
     });
-  return { session, view, draft, catalog, action, send, resume, stop, abort, setModel, setThinking };
+  return {
+    session,
+    view,
+    draft,
+    catalog,
+    action,
+    send,
+    resume,
+    stop,
+    abort,
+    setModel,
+    setThinking,
+  };
 }

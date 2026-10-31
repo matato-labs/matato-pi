@@ -36,7 +36,8 @@ function rateLimit(seconds = 0): Failure {
 }
 function statusFailure(status: number): Failure | null {
   if (status === 408) return { state: 'uncertain', error: 'provider_timeout' };
-  if (status >= 400 && status < 500 && status !== 429) return { state: 'rejected', error: `http_status:${status}` };
+  if (status >= 400 && status < 500 && status !== 429)
+    return { state: 'rejected', error: `http_status:${status}` };
   if (status >= 500) return { state: 'uncertain', error: 'provider_response' };
   return null;
 }
@@ -53,13 +54,16 @@ export class TelegramHttp {
     try {
       signal?.throwIfAborted();
       const deadline = AbortSignal.timeout(15_000);
-      const response = await this.fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/${method}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload),
-        redirect: 'error',
-        signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
-      });
+      const response = await this.fetch(
+        `https://api.telegram.org/bot${encodeURIComponent(token)}/${method}`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+          redirect: 'error',
+          signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+        },
+      );
       const failure = statusFailure(response.status);
       if (failure) {
         await response.body?.cancel();
@@ -67,7 +71,8 @@ export class TelegramHttp {
       }
       const body = await readBody<T>(response);
       if (response.status === 429) return rateLimit(body?.parameters?.retry_after);
-      if (response.ok && body?.ok === true && body.result != null) return { state: 'ok', value: body.result };
+      if (response.ok && body?.ok === true && body.result != null)
+        return { state: 'ok', value: body.result };
       return { state: 'uncertain', error: 'provider_response' };
     } catch {
       return { state: 'uncertain', error: 'transport_failure' };

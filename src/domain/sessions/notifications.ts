@@ -14,7 +14,10 @@ type Subscriber = {
 
 export class SessionNotifications {
   readonly sequences = new Map<string, number>();
-  readonly waiters = new Map<string, Set<{ resolve(turn: Turn): void; reject(error: Error): void }>>();
+  readonly waiters = new Map<
+    string,
+    Set<{ resolve(turn: Turn): void; reject(error: Error): void }>
+  >();
   private readonly listeners = new Map<string, Set<Subscriber>>();
 
   constructor(private readonly report: (error: Error) => void) {}
@@ -24,7 +27,10 @@ export class SessionNotifications {
     this.sequences.set(id, sequence);
     const subscribers = this.listeners.get(id);
     if (!subscribers?.size) return;
-    const normalized = update.type === 'snapshot' ? { ...update, snapshot: { ...update.snapshot, sequence } } : update;
+    const normalized =
+      update.type === 'snapshot'
+        ? { ...update, snapshot: { ...update.snapshot, sequence } }
+        : update;
     const notification = { sessionId: id, sequence, update: normalized };
     const bytes = new TextEncoder().encode(JSON.stringify(notification)).length;
     for (const subscriber of subscribers) {
@@ -35,7 +41,9 @@ export class SessionNotifications {
 
   private queueNotification(subscriber: Subscriber, entry: QueuedNotification): void {
     if (subscriber.queue.length >= 128 || subscriber.queuedBytes + entry.bytes > 2_097_152) {
-      subscriber.queue = [{ notification: { ...entry.notification, update: { type: 'resync' } }, bytes: 0 }];
+      subscriber.queue = [
+        { notification: { ...entry.notification, update: { type: 'resync' } }, bytes: 0 },
+      ];
       subscriber.queuedBytes = 0;
       return;
     }

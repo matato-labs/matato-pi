@@ -24,7 +24,13 @@ let dialogId;
 const emit = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 function append(message) {
   messages.push(message);
-  const entry = { type: 'message', id: randomUUID(), parentId, timestamp: new Date().toISOString(), message };
+  const entry = {
+    type: 'message',
+    id: randomUUID(),
+    parentId,
+    timestamp: new Date().toISOString(),
+    message,
+  };
   parentId = entry.id;
   if (sessionFile) appendFileSync(sessionFile, `${JSON.stringify(entry)}\n`);
   emit({ type: 'message_end', message });
@@ -51,9 +57,17 @@ function prompt(message) {
   reply(`Fixture reply: ${message}`);
 }
 function reply(text) {
-  const message = { role: 'assistant', content: [{ type: 'text', text }], stopReason: 'stop', timestamp: Date.now() };
+  const message = {
+    role: 'assistant',
+    content: [{ type: 'text', text }],
+    stopReason: 'stop',
+    timestamp: Date.now(),
+  };
   emit({ type: 'message_start', message: { ...message, content: [] } });
-  emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: text } });
+  emit({
+    type: 'message_update',
+    assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: text },
+  });
   finish(message);
 }
 function finish(message) {
@@ -69,7 +83,10 @@ function streamReply() {
     timestamp: Date.now(),
   };
   const delta = (text) =>
-    emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: text } });
+    emit({
+      type: 'message_update',
+      assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: text },
+    });
   emit({ type: 'message_start', message: { ...message, content: [] } });
   delta(message.content[0].text);
   // Delayed protocol chunks let native tests observe partial text before message_end.
@@ -84,9 +101,18 @@ function streamReply() {
   }, 2500);
 }
 const handlers = {
-  get_state: () => ({ model, thinkingLevel, sessionFile, sessionId, isStreaming: false, isCompacting: false }),
+  get_state: () => ({
+    model,
+    thinkingLevel,
+    sessionFile,
+    sessionId,
+    isStreaming: false,
+    isCompacting: false,
+  }),
   get_messages: () => ({ messages }),
-  get_commands: () => ({ commands: [{ name: 'help', description: 'Fixture help', source: 'extension' }] }),
+  get_commands: () => ({
+    commands: [{ name: 'help', description: 'Fixture help', source: 'extension' }],
+  }),
   get_available_models: () => ({ models: [model] }),
   get_available_thinking_levels: () => ({ levels: ['off', 'low', 'high'] }),
   set_model: (command) => {
@@ -103,13 +129,18 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (command.type === 'extension_ui_response') {
     if (command.id === dialogId) {
       dialogId = undefined;
-      setImmediate(() => reply(command.cancelled ? 'Fixture dialog cancelled' : `Fixture decision: ${command.value}`));
+      setImmediate(() =>
+        reply(
+          command.cancelled ? 'Fixture dialog cancelled' : `Fixture decision: ${command.value}`,
+        ),
+      );
     }
     return;
   }
   const data = handlers[command.type]?.(command) ?? {};
   emit({ type: 'response', id: command.id, command: command.type, success: true, data });
-  if (['prompt', 'follow_up', 'steer'].includes(command.type)) setImmediate(() => prompt(command.message));
+  if (['prompt', 'follow_up', 'steer'].includes(command.type))
+    setImmediate(() => prompt(command.message));
   if (command.type === 'abort') {
     clearTimeout(streamTimer);
     dialogId = undefined;

@@ -64,7 +64,9 @@ test('multiline and short environment credentials and bearer whitespace continua
     `firstFixturePart\r\nsecondFixturePart xy ${credential}\nBearer\n \t\nopaqueFixture context`,
   );
   for (const byte of bytes) diagnostics.push(Buffer.from([byte]));
-  expect(diagnostics.finish()).toBe('[redacted]\r\n[redacted] [redacted] [redacted]\nBearer\n \t\n[redacted] context');
+  expect(diagnostics.finish()).toBe(
+    '[redacted]\r\n[redacted] [redacted] [redacted]\nBearer\n \t\n[redacted] context',
+  );
 });
 
 test('overlapping, regex-special and whitespace credentials are masked against original text', () => {
@@ -78,20 +80,23 @@ test('overlapping, regex-special and whitespace credentials are masked against o
   expect(diagnostics.finish()).toBe('[redacted] [redacted]\nBearer\n[redacted] context');
 });
 
-test.each([false, true])('oversized credentials and repeated overflow remain bounded, newline=%s', (terminated) => {
-  const secret = 'syntheticLongCredential'.repeat(10_000);
-  const diagnostics = new PiDiagnostics({ FIXTURE_TOKEN: secret });
-  diagnostics.push(Buffer.from('Prior connection refused\n'));
-  for (let offset = 0; offset < secret.length; offset += 137)
-    diagnostics.push(Buffer.from(secret.slice(offset, offset + 137)));
-  if (terminated) diagnostics.push(Buffer.from('\nWorker connection refused\n'));
-  const result = diagnostics.finish();
-  expect(result.includes(secret.slice(-50))).toBe(false);
-  expect(result).toContain('Prior connection refused');
-  expect(result).toContain('[overlong diagnostic line omitted]');
-  if (terminated) expect(result).toContain('connection refused');
-  expect(Buffer.byteLength(result)).toBeLessThanOrEqual(8192);
-});
+test.each([false, true])(
+  'oversized credentials and repeated overflow remain bounded, newline=%s',
+  (terminated) => {
+    const secret = 'syntheticLongCredential'.repeat(10_000);
+    const diagnostics = new PiDiagnostics({ FIXTURE_TOKEN: secret });
+    diagnostics.push(Buffer.from('Prior connection refused\n'));
+    for (let offset = 0; offset < secret.length; offset += 137)
+      diagnostics.push(Buffer.from(secret.slice(offset, offset + 137)));
+    if (terminated) diagnostics.push(Buffer.from('\nWorker connection refused\n'));
+    const result = diagnostics.finish();
+    expect(result.includes(secret.slice(-50))).toBe(false);
+    expect(result).toContain('Prior connection refused');
+    expect(result).toContain('[overlong diagnostic line omitted]');
+    if (terminated) expect(result).toContain('connection refused');
+    expect(Buffer.byteLength(result)).toBeLessThanOrEqual(8192);
+  },
+);
 
 test('unknown bearer credentials cannot leak through line overflow or newline continuation', () => {
   const diagnostics = new PiDiagnostics({});
@@ -128,7 +133,9 @@ test.each(['boundary', 'split'])(
       expect(JSON.stringify(snapshot).includes(credential.slice(1))).toBe(false);
       expect(JSON.stringify(settled).includes(credential.slice(1))).toBe(false);
       expect(snapshot.view.error).toContain(
-        mode === 'boundary' ? '[overlong diagnostic line omitted]' : 'Connection refused: [redacted]',
+        mode === 'boundary'
+          ? '[overlong diagnostic line omitted]'
+          : 'Connection refused: [redacted]',
       );
       if (mode === 'split') expect(snapshot.view.error).toContain('Retry unavailable');
     } finally {

@@ -35,7 +35,11 @@ await writeFile(
     private: true,
     type: 'module',
     pi: {
-      extensions: ['./extensions/automations.js', './extensions/bot-messages.js', './extensions/channels.js'],
+      extensions: [
+        './extensions/automations.js',
+        './extensions/bot-messages.js',
+        './extensions/channels.js',
+      ],
       skills: ['./skills'],
     },
   }),

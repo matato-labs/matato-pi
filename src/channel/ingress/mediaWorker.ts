@@ -70,10 +70,16 @@ class MediaOwner implements MediaWorker {
     assertMediaActive(job.controller.signal);
     repository.transaction(() => {
       const event = repository.getEvent(eventId);
-      if (this.jobs.get(eventId) !== job || event?.state !== 'preparing' || !authority.authorize(event)) {
+      if (
+        this.jobs.get(eventId) !== job ||
+        event?.state !== 'preparing' ||
+        !authority.authorize(event)
+      ) {
         throw new MediaError('preparation_interrupted');
       }
-      repository.updateEvent(eventId, { mediaArtifacts: { ...event.mediaArtifacts, [artifact]: false } });
+      repository.updateEvent(eventId, {
+        mediaArtifacts: { ...event.mediaArtifacts, [artifact]: false },
+      });
     });
   }
 

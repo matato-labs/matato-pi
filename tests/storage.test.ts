@@ -20,7 +20,9 @@ test('fresh database matches the application schema, indexes and constraints', (
   const app = storageFixture();
   expect(
     app.sqlite
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'sqlite_sequence' ORDER BY name")
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'sqlite_sequence' ORDER BY name",
+      )
       .all(),
   ).toEqual(
     [
@@ -42,7 +44,9 @@ test('fresh database matches the application schema, indexes and constraints', (
   expect(app.sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   expect(app.sqlite.prepare('SELECT * FROM settings').all()).toEqual([]);
   expect(() =>
-    app.sqlite.exec('INSERT INTO settings (id,inserted_at,updated_at) VALUES (2,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)'),
+    app.sqlite.exec(
+      'INSERT INTO settings (id,inserted_at,updated_at) VALUES (2,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)',
+    ),
   ).toThrow(/settings_singleton/);
 });
 
@@ -61,13 +65,17 @@ test('migrate creates a database in the configured directory and preserves data 
   }
   const app = openDatabase(path);
   const expected = snapshot(app.sqlite);
-  app.sqlite.exec("INSERT INTO configuration VALUES ('keep','value',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
+  app.sqlite.exec(
+    "INSERT INTO configuration VALUES ('keep','value',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+  );
   app.close();
   execFileSync('npm', ['run', 'db:migrate'], { env: process.env });
   const reopened = openDatabase(path);
   try {
     expect(snapshot(reopened.sqlite)).toEqual(expected);
-    expect(reopened.sqlite.prepare('SELECT value FROM configuration WHERE key = ?').get('keep')).toEqual({
+    expect(
+      reopened.sqlite.prepare('SELECT value FROM configuration WHERE key = ?').get('keep'),
+    ).toEqual({
       value: 'value',
     });
   } finally {
@@ -78,14 +86,18 @@ test('migrate creates a database in the configured directory and preserves data 
 test('databases without migration history fail without replacing data or partially applying the migration', () => {
   const path = join(temporaryDirectory(), 'legacy.sqlite3');
   const original = new Database(path);
-  original.exec("CREATE TABLE configuration (value TEXT); INSERT INTO configuration VALUES ('keep')");
+  original.exec(
+    "CREATE TABLE configuration (value TEXT); INSERT INTO configuration VALUES ('keep')",
+  );
   original.close();
   expect(() => openDatabase(path)).toThrow(/configuration/);
   const unchanged = new Database(path);
   try {
     expect(unchanged.prepare('SELECT * FROM configuration').all()).toEqual([{ value: 'keep' }]);
     expect(unchanged.prepare('SELECT * FROM __drizzle_migrations').all()).toEqual([]);
-    expect(unchanged.prepare("SELECT name FROM sqlite_master WHERE name = 'agents'").all()).toEqual([]);
+    expect(unchanged.prepare("SELECT name FROM sqlite_master WHERE name = 'agents'").all()).toEqual(
+      [],
+    );
   } finally {
     unchanged.close();
   }
@@ -102,7 +114,9 @@ test('startup records the initial migration once and does not synchronize schema
   try {
     expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toEqual(history);
     expect(
-      reopened.sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'session_turns_admitted'").all(),
+      reopened.sqlite
+        .prepare("SELECT name FROM sqlite_master WHERE name = 'session_turns_admitted'")
+        .all(),
     ).toEqual([]);
   } finally {
     reopened.close();

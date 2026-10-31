@@ -17,7 +17,10 @@ import type { DeliverySource, Route } from './outbox.js';
 import type { ChannelAuthority } from './authority.js';
 import { channelResultText } from './ingress/admissionResult.js';
 
-type ReplyRoute = Pick<Delivery, 'connection_id' | 'binding_id' | 'connection_epoch' | 'binding_epoch' | 'destination'>;
+type ReplyRoute = Pick<
+  Delivery,
+  'connection_id' | 'binding_id' | 'connection_epoch' | 'binding_epoch' | 'destination'
+>;
 const defaultReplyKinds = ['web', 'automation', 'bot_message'];
 function turnKey(turn: CompletedChannelTurn) {
   return turn.source_kind === 'bot_result' ? turn.source_key : `turn:${turn.id}`;
@@ -45,7 +48,10 @@ function validateMessage(destination: Destination, text: string, requestKey: str
 function validateDestination(destination: Destination) {
   if (!Number.isSafeInteger(destination.connection_id) || destination.connection_id <= 0)
     throw new ChannelError('invalid_message');
-  if (!destination.channel_key || !Object.values(routeFrom(destination)).every((value) => validBytes(value, 200)))
+  if (
+    !destination.channel_key ||
+    !Object.values(routeFrom(destination)).every((value) => validBytes(value, 200))
+  )
     throw new ChannelError('invalid_message');
 }
 function reactionOperations(provider: Provider, phase: 'start' | 'success' | 'failure') {
@@ -66,21 +72,35 @@ export class ChannelMessaging {
   async enqueue(source: DeliverySource, bindingId: number, text: string): Promise<Delivery> {
     const binding = this.repo.getBinding(bindingId);
     const connection = binding && this.repo.getConnection(binding.connection_id);
-    if (!connection || !binding || binding.state !== 'active') throw new ChannelError('inactive_binding');
-    if (!(await this.ports.authority.ports.connections.token(connection))) throw new ChannelError('inactive_binding');
+    if (!connection || !binding || binding.state !== 'active')
+      throw new ChannelError('inactive_binding');
+    if (!(await this.ports.authority.ports.connections.token(connection)))
+      throw new ChannelError('inactive_binding');
     this.assertBinding(source, connection, binding);
     return this.repo.transaction(
       () =>
         this.repo
           .listDeliveries()
-          .find((delivery) => delivery.source_key === source.key && delivery.connection_id === connection.id) ??
+          .find(
+            (delivery) =>
+              delivery.source_key === source.key && delivery.connection_id === connection.id,
+          ) ??
         this.repo.insertDelivery(buildDelivery(source, connection, binding, ['send', { text }])),
     );
   }
   private assertBinding(source: DeliverySource, connection: Connection, binding: Binding) {
-    if (source.expected_binding_epoch !== undefined && source.expected_binding_epoch !== binding.epoch)
+    if (
+      source.expected_binding_epoch !== undefined &&
+      source.expected_binding_epoch !== binding.epoch
+    )
       throw new ChannelError('stale_binding_epoch');
-    if (!this.ports.authority.bindingCurrent(connection, this.repo.getBinding(binding.id), binding.epoch))
+    if (
+      !this.ports.authority.bindingCurrent(
+        connection,
+        this.repo.getBinding(binding.id),
+        binding.epoch,
+      )
+    )
       throw new ChannelError('inactive_binding');
   }
   async completeTurn(turn: CompletedChannelTurn): Promise<void> {
@@ -88,7 +108,8 @@ export class ChannelMessaging {
     const key = turnKey(turn);
     if (!key) return;
     // Reserve synchronously before the session dispatcher can start Pi.
-    if (turn.status === 'queued' && defaultReplyKinds.includes(turn.source_kind)) this.reserveTurn(turn, key);
+    if (turn.status === 'queued' && defaultReplyKinds.includes(turn.source_kind))
+      this.reserveTurn(turn, key);
     const delivery = this.repo.listDeliveries().find((item) => item.source_key === key);
     if (delivery) this.settleTurn(delivery.id, turn);
   }
@@ -163,7 +184,8 @@ export class ChannelMessaging {
   }
   private resultText(turn: ChannelTurn): string | null {
     const result = turn.result;
-    if (result && typeof result !== 'string' && result.role && result.role !== 'assistant') return null;
+    if (result && typeof result !== 'string' && result.role && result.role !== 'assistant')
+      return null;
     try {
       return channelResultText(result);
     } catch (error) {
@@ -177,20 +199,25 @@ export class ChannelMessaging {
     const connection = this.ports.authority.deliveryCurrent(delivery);
     if (!connection) return this.cancelTurn(delivery, 'stale_or_revoked_route');
     if (!turn) return this.cancelTurn(delivery, 'turn_missing');
-    if (['failed', 'cancelled'].includes(turn.status)) return this.cancelTurn(delivery, turn.status);
+    if (['failed', 'cancelled'].includes(turn.status))
+      return this.cancelTurn(delivery, turn.status);
     if (turn.status !== 'completed') return this.awaitTurn(delivery);
     const text = this.resultText(turn);
     if (text === null) return this.cancelTurn(delivery, 'unsupported_result');
     this.fillTurn(delivery, connection, text);
   }
   private awaitTurn(delivery: Delivery) {
-    if (delivery.state === 'awaiting_continuation') this.repo.updateDelivery(delivery.id, { state: 'awaiting_result' });
+    if (delivery.state === 'awaiting_continuation')
+      this.repo.updateDelivery(delivery.id, { state: 'awaiting_result' });
   }
   private fillTurn(delivery: Delivery, connection: Connection, text: string) {
     const binding = this.repo.getBinding(delivery.binding_id!)!;
     let payload: ReturnType<typeof buildDelivery>;
     try {
-      payload = buildDelivery({ key: delivery.source_key, purpose: 'reply' }, connection, binding, ['send', { text }]);
+      payload = buildDelivery({ key: delivery.source_key, purpose: 'reply' }, connection, binding, [
+        'send',
+        { text },
+      ]);
     } catch (error) {
       this.repo.updateDelivery(delivery.id, { state: 'rejected', error: 'reply_enqueue_failed' });
       throw error;
@@ -205,7 +232,11 @@ export class ChannelMessaging {
         ? sessions.turnBySource(delivery.source_key)
         : sessions.getTurn(delivery.source_key.slice('turn:'.length)));
       // A delegated child can still be running before its continuation exists.
-      if (delivery.state === 'awaiting_continuation' && !turn && this.ports.authority.deliveryCurrent(delivery))
+      if (
+        delivery.state === 'awaiting_continuation' &&
+        !turn &&
+        this.ports.authority.deliveryCurrent(delivery)
+      )
         continue;
       this.settleTurn(delivery.id, turn);
     }
@@ -218,7 +249,9 @@ export class ChannelMessaging {
     for (const operation of reactionOperations(connection.provider, phase)) {
       const key = `reaction:${event.id}:${phase}:${operation.operation}`;
       if (
-        this.repo.listDeliveries().some((delivery) => delivery.source_key === key && delivery.binding_id === binding.id)
+        this.repo
+          .listDeliveries()
+          .some((delivery) => delivery.source_key === key && delivery.binding_id === binding.id)
       )
         continue;
       const route = event.payload.conversation_start ? { ...binding, thread_key: '' } : binding;
@@ -233,12 +266,17 @@ export class ChannelMessaging {
   async messageDestinations() {
     const connections = await Promise.all(
       this.repo.listConnections().map(async (connection) => {
-        if (connection.state !== 'connected' || !(await this.ports.authority.ports.connections.token(connection)))
+        if (
+          connection.state !== 'connected' ||
+          !(await this.ports.authority.ports.connections.token(connection))
+        )
           return [];
         return this.destinationsFor(connection);
       }),
     );
-    const unique = new Map(connections.flat().map((destination) => [JSON.stringify(destination), destination]));
+    const unique = new Map(
+      connections.flat().map((destination) => [JSON.stringify(destination), destination]),
+    );
     return [...unique.values()];
   }
   private destinationsFor(connection: Connection) {
@@ -258,10 +296,16 @@ export class ChannelMessaging {
     const existing = this.repo
       .listDeliveries()
       .find((delivery) => delivery.source_key === key && delivery.binding_id === null);
-    if (existing && existing.destination.request_hash !== digest) throw new ChannelError('idempotency_conflict');
+    if (existing && existing.destination.request_hash !== digest)
+      throw new ChannelError('idempotency_conflict');
     return existing;
   }
-  async sendMessage(caller: string, requestKey: string, destination: Destination, text: string): Promise<Delivery> {
+  async sendMessage(
+    caller: string,
+    requestKey: string,
+    destination: Destination,
+    text: string,
+  ): Promise<Delivery> {
     validateMessage(destination, text, requestKey);
     const route = routeFrom(destination);
     const digest = createHash('sha256')
@@ -274,7 +318,8 @@ export class ChannelMessaging {
     const connection = this.repo.getConnection(destination.connection_id);
     if (!connection || !(await this.ports.authority.ports.connections.token(connection)))
       throw new ChannelError('forbidden_or_stale');
-    if (!this.ports.authority.routeAllowed(connection, route)) throw new ChannelError('forbidden_or_stale');
+    if (!this.ports.authority.routeAllowed(connection, route))
+      throw new ChannelError('forbidden_or_stale');
     return this.repo.transaction(
       () =>
         this.existingMessage(key, digest) ??
@@ -290,7 +335,11 @@ export class ChannelMessaging {
   }
   messageStatus(caller: string, id: number): Delivery {
     const delivery = this.repo.getDelivery(id);
-    if (!delivery || delivery.purpose !== 'explicit' || !delivery.source_key.startsWith(`message:${caller}:`))
+    if (
+      !delivery ||
+      delivery.purpose !== 'explicit' ||
+      !delivery.source_key.startsWith(`message:${caller}:`)
+    )
       throw new ChannelError('not_found');
     return delivery;
   }
@@ -306,10 +355,16 @@ export class ChannelMessaging {
     };
   }
   async performAction(context: SessionContext, action: ChannelAction) {
-    if (action.action !== 'status' && action.action !== 'send') throw new ChannelError('unsupported_action');
+    if (action.action !== 'status' && action.action !== 'send')
+      throw new ChannelError('unsupported_action');
     const { binding, connection } = await this.ports.authority.actionBinding(context);
     if (action.action === 'status') return this.status(binding, connection);
-    const send = action as { action: 'send'; text: string; request_key?: string; destination?: string };
+    const send = action as {
+      action: 'send';
+      text: string;
+      request_key?: string;
+      destination?: string;
+    };
     if (send.destination !== undefined && send.destination !== binding.channel_key)
       throw new ChannelError('forbidden_or_stale');
     const delivery = await this.enqueue(

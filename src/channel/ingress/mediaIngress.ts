@@ -87,12 +87,24 @@ function telegramIdentity(event: MediaPayload, item: MediaAttachment): string {
   return fileId;
 }
 
-function telegramPath(file: Awaited<ReturnType<MediaTransport['getTelegramFile']>>, fileId: string): string {
+function telegramPath(
+  file: Awaited<ReturnType<MediaTransport['getTelegramFile']>>,
+  fileId: string,
+): string {
   const size = file.file_size ?? 0;
-  if (file.file_id !== fileId || !file.file_path || !Number.isInteger(size) || size < 0 || size > mediaLimits.bytes) {
+  if (
+    file.file_id !== fileId ||
+    !file.file_path ||
+    !Number.isInteger(size) ||
+    size < 0 ||
+    size > mediaLimits.bytes
+  ) {
     throw new MediaError('invalid_provider_file');
   }
-  if (!/^(?:[a-zA-Z0-9_-]+\/)+[a-zA-Z0-9_.-]+$/.test(file.file_path) || file.file_path.includes('..')) {
+  if (
+    !/^(?:[a-zA-Z0-9_-]+\/)+[a-zA-Z0-9_.-]+$/.test(file.file_path) ||
+    file.file_path.includes('..')
+  ) {
     throw new MediaError('invalid_provider_path');
   }
   return file.file_path;
@@ -111,15 +123,30 @@ async function downloadRequest(
     decompress: false,
   } as const;
   if (options.connection.provider === 'discord') {
-    return { provider: 'discord', connectionId: options.connection.id, url: discordUrl(options.event, item), ...flags };
+    return {
+      provider: 'discord',
+      connectionId: options.connection.id,
+      url: discordUrl(options.event, item),
+      ...flags,
+    };
   }
   const fileId = telegramIdentity(options.event, item);
   const file = await awaitMedia(
-    options.transport.getTelegramFile(options.connection.id, fileId, signal, options.connection.epoch),
+    options.transport.getTelegramFile(
+      options.connection.id,
+      fileId,
+      signal,
+      options.connection.epoch,
+    ),
     signal,
   );
   assertMediaActive(signal);
-  return { provider: 'telegram', connectionId: options.connection.id, filePath: telegramPath(file, fileId), ...flags };
+  return {
+    provider: 'telegram',
+    connectionId: options.connection.id,
+    filePath: telegramPath(file, fileId),
+    ...flags,
+  };
 }
 
 function checkResponse(response: MediaResponse, limit: number): void {
@@ -133,7 +160,11 @@ function checkResponse(response: MediaResponse, limit: number): void {
   }
 }
 
-async function collect(response: MediaResponse, limit: number, signal: AbortSignal): Promise<Buffer> {
+async function collect(
+  response: MediaResponse,
+  limit: number,
+  signal: AbortSignal,
+): Promise<Buffer> {
   checkResponse(response, limit);
   const data = Buffer.allocUnsafe(limit);
   let size = 0;
@@ -156,7 +187,11 @@ async function collect(response: MediaResponse, limit: number, signal: AbortSign
   return data.subarray(0, size);
 }
 
-async function download(options: MediaPreparation, item: MediaAttachment, remaining: number): Promise<Buffer> {
+async function download(
+  options: MediaPreparation,
+  item: MediaAttachment,
+  remaining: number,
+): Promise<Buffer> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   options.signal.addEventListener('abort', abort, { once: true });
@@ -213,7 +248,11 @@ export async function prepareMediaInput(
     bytes += artifact.size;
     if (inlineMime(artifact.content_type) && artifact.size <= mediaLimits.inlineBytes) {
       input.images ??= [];
-      input.images.push({ type: 'image', data: data.toString('base64'), mimeType: artifact.content_type });
+      input.images.push({
+        type: 'image',
+        data: data.toString('base64'),
+        mimeType: artifact.content_type,
+      });
       options.files.delete(artifact.id);
       continue;
     }

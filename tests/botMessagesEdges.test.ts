@@ -81,7 +81,9 @@ it('preserves receipt stopReason mapping and grapheme-safe result truncation', a
   );
   const row = c.repo.get(sent.messageId)!;
   expect(row.status).toBe('completed');
-  const segments = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(row.result!)];
+  const segments = [
+    ...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(row.result!),
+  ];
   expect(segments).toHaveLength(24000);
   expect(row.result!.endsWith('e\u0301')).toBe(true);
 });

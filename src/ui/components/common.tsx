@@ -162,7 +162,11 @@ export function CopyButton({ text, label = 'Copy message' }: { text: string; lab
         {state === 'copied' ? <Check size={15} /> : <Copy size={15} />}
       </button>
       <span role="status">
-        {state === 'copied' ? 'Copied' : state === 'failed' ? 'Could not copy. Select and copy the text.' : ''}
+        {state === 'copied'
+          ? 'Copied'
+          : state === 'failed'
+            ? 'Could not copy. Select and copy the text.'
+            : ''}
       </span>
     </span>
   );

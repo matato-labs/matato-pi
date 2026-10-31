@@ -25,7 +25,10 @@ function store(turn: CompletedChannelTurn) {
   if (turn.source_key) fixture.sources.set(turn.source_key, turn);
   return turn;
 }
-function continuation(source: CompletedChannelTurn, key = 'bot-result:child'): CompletedChannelTurn {
+function continuation(
+  source: CompletedChannelTurn,
+  key = 'bot-result:child',
+): CompletedChannelTurn {
   return {
     id: `turn:${key}`,
     session_id: source.session_id,
@@ -35,7 +38,11 @@ function continuation(source: CompletedChannelTurn, key = 'bot-result:child'): C
     result: null,
   };
 }
-async function finish(turn: CompletedChannelTurn, result = 'Final answer', channels = fixture.channels) {
+async function finish(
+  turn: CompletedChannelTurn,
+  result = 'Final answer',
+  channels = fixture.channels,
+) {
   const completed = store({ ...turn, status: 'completed', result });
   await channels.completeTurn(completed);
   await channels.tick();
@@ -84,12 +91,19 @@ it('pins a continuation synchronously to the original Discord thread while anoth
   fixture.channels.reserveContinuation(result.source_key!, turn);
   expect(fixture.repository.listDeliveries()).toMatchObject([
     { source_key: `turn:${turn.id}`, state: 'awaiting_result' },
-    { source_key: result.source_key, state: 'awaiting_continuation', destination: { thread_key: '201' }, parts: [] },
+    {
+      source_key: result.source_key,
+      state: 'awaiting_continuation',
+      destination: { thread_key: '201' },
+      parts: [],
+    },
   ]);
   await fixture.channels.tick();
   expect(fixture.send).not.toHaveBeenCalled();
   await finish(turn, 'I delegated the work');
-  expect(fixture.send.mock.calls.map(([request]) => request.part.text)).toEqual(['I delegated the work']);
+  expect(fixture.send.mock.calls.map(([request]) => request.part.text)).toEqual([
+    'I delegated the work',
+  ]);
   const second = await fixture.channels.receiveEvent(
     connection.id,
     connection.epoch,
@@ -105,22 +119,29 @@ it('pins a continuation synchronously to the original Discord thread while anoth
   });
   store(result);
   await fixture.channels.completeTurn(result);
-  expect(fixture.repository.listDeliveries().find((delivery) => delivery.source_key === result.source_key)?.state).toBe(
-    'awaiting_result',
-  );
+  expect(
+    fixture.repository
+      .listDeliveries()
+      .find((delivery) => delivery.source_key === result.source_key)?.state,
+  ).toBe('awaiting_result');
   const completed = await finish(result);
   fixture.channels.reserveContinuation(result.source_key!, turn);
   await fixture.channels.completeTurn(completed);
   await fixture.channels.completeTurn(result);
   await fixture.channels.tick();
   expect(
-    fixture.send.mock.calls.map(([request]) => [request.delivery.destination.thread_key, request.part.text]),
+    fixture.send.mock.calls.map(([request]) => [
+      request.delivery.destination.thread_key,
+      request.part.text,
+    ]),
   ).toEqual([
     ['201', 'I delegated the work'],
     ['201', 'Final answer'],
   ]);
   expect(
-    fixture.repository.listDeliveries().filter((delivery) => delivery.source_key === result.source_key),
+    fixture.repository
+      .listDeliveries()
+      .filter((delivery) => delivery.source_key === result.source_key),
   ).toHaveLength(1);
 });
 
@@ -137,9 +158,14 @@ it('does not block later replies while a delegated child has no continuation tur
   const nextTurn = fixture.repository.getEvent(next.id)!.turn_id!;
   fixture.turns.set(nextTurn, { id: nextTurn, status: 'completed', result: 'Next reply' });
   await fixture.channels.flush();
-  expect(fixture.send.mock.calls.map(([request]) => request.part.text)).toEqual(['Delegated', 'Next reply']);
+  expect(fixture.send.mock.calls.map(([request]) => request.part.text)).toEqual([
+    'Delegated',
+    'Next reply',
+  ]);
   expect(
-    fixture.repository.listDeliveries().find((delivery) => delivery.source_key === 'bot-result:child'),
+    fixture.repository
+      .listDeliveries()
+      .find((delivery) => delivery.source_key === 'bot-result:child'),
   ).toMatchObject({
     state: 'awaiting_continuation',
     parts: [],
@@ -155,20 +181,28 @@ it.each(['running', 'sent'])(
     await finish(turn, 'Delegated');
     store(first);
     await fixture.channels.completeTurn(first);
-    const source = status === 'sent' ? await finish(first, 'First result') : store({ ...first, status: 'running' });
+    const source =
+      status === 'sent'
+        ? await finish(first, 'First result')
+        : store({ ...first, status: 'running' });
     const nested = continuation(first, 'bot-result:grandchild');
     fixture.channels.reserveContinuation(nested.source_key!, source);
     if (status === 'running') await finish(first, 'First result');
     store(nested);
     await fixture.channels.completeTurn(nested);
     await finish(nested, 'Nested result');
-    expect(fixture.repository.listDeliveries().map((delivery) => [delivery.source_key, delivery.state])).toEqual([
+    expect(
+      fixture.repository.listDeliveries().map((delivery) => [delivery.source_key, delivery.state]),
+    ).toEqual([
       [`turn:${turn.id}`, 'sent'],
       [first.source_key, 'sent'],
       [nested.source_key, 'sent'],
     ]);
     expect(
-      fixture.send.mock.calls.map(([request]) => [request.delivery.destination.thread_key, request.part.text]),
+      fixture.send.mock.calls.map(([request]) => [
+        request.delivery.destination.thread_key,
+        request.part.text,
+      ]),
     ).toEqual([
       ['201', 'Delegated'],
       ['201', 'First result'],
@@ -181,7 +215,13 @@ it.each(['web', 'automation', 'bot_message'])(
   'inherits the original %s reservation rather than an active Discord thread',
   async (kind) => {
     const { connection, turn: channelTurn } = await discordSource();
-    const source = store({ ...channelTurn, id: kind, source_kind: kind, source_key: kind, status: 'queued' });
+    const source = store({
+      ...channelTurn,
+      id: kind,
+      source_kind: kind,
+      source_key: kind,
+      status: 'queued',
+    });
     await fixture.channels.completeTurn(source);
     const result = continuation(source);
     fixture.channels.reserveContinuation(result.source_key!, source);
@@ -197,7 +237,9 @@ it.each(['web', 'automation', 'bot_message'])(
       connection_epoch: connection.epoch,
       destination: { channel_key: '20', thread_key: '' },
     });
-    expect(fixture.send.mock.calls.map(([request]) => request.delivery.destination.thread_key)).toEqual(['', '']);
+    expect(
+      fixture.send.mock.calls.map(([request]) => request.delivery.destination.thread_key),
+    ).toEqual(['', '']);
   },
 );
 
@@ -218,13 +260,20 @@ it('pins an admitted source before the channel admission acknowledgment links it
   fixture.channels.reserveContinuation(result.source_key!, turn);
   expect(fixture.repository.listDeliveries()).toMatchObject([
     { source_key: `turn:${turn.id}`, binding_id: event.binding_id },
-    { source_key: result.source_key, binding_id: event.binding_id, destination: { thread_key: '201' } },
+    {
+      source_key: result.source_key,
+      binding_id: event.binding_id,
+      destination: { thread_key: '201' },
+    },
   ]);
   fixture.repository.updateEvent(event.id, { state: 'running', turn_id: turn.id });
   await finish(turn, 'Delegated');
   store(result);
   await finish(result);
-  expect(fixture.send.mock.calls.map(([request]) => request.part.text)).toEqual(['Delegated', 'Final answer']);
+  expect(fixture.send.mock.calls.map(([request]) => request.part.text)).toEqual([
+    'Delegated',
+    'Final answer',
+  ]);
 });
 
 it('rolls route reservations back with the enclosing delegation transaction', async () => {
@@ -244,9 +293,18 @@ it('does not route reply:none, unreserved results or historical source output', 
   // reply:none never calls reserveContinuation.
   await fixture.channels.completeTurn(result);
   await finish(result);
-  const historical = { ...turn, id: 'historical', source_kind: 'web', status: 'completed', result: 'Private history' };
+  const historical = {
+    ...turn,
+    id: 'historical',
+    source_kind: 'web',
+    status: 'completed',
+    result: 'Private history',
+  };
   fixture.channels.reserveContinuation('bot-result:historical', historical);
-  fixture.channels.reserveContinuation('bot-result:unreserved', { ...result, source_key: 'bot-result:missing' });
+  fixture.channels.reserveContinuation('bot-result:unreserved', {
+    ...result,
+    source_key: 'bot-result:missing',
+  });
   await fixture.channels.completeTurn(historical);
   await fixture.channels.recover();
   await fixture.channels.tick();
@@ -260,9 +318,11 @@ it.each(['target', 'binding', 'credential', 'disconnect'])(
     const { connection, event, turn } = await discordSource();
     const result = continuation(turn);
     fixture.channels.reserveContinuation(result.source_key!, turn);
-    if (change === 'binding') fixture.channels.resetBinding(event.binding_id!, event.binding_epoch!);
+    if (change === 'binding')
+      fixture.channels.resetBinding(event.binding_id!, event.binding_epoch!);
     if (change === 'target') await fixture.channels.saveIntegration('discord', '', ['7'], '21');
-    if (change === 'credential') await fixture.channels.saveIntegration('discord', 'rotated', ['7'], '20');
+    if (change === 'credential')
+      await fixture.channels.saveIntegration('discord', 'rotated', ['7'], '20');
     if (change === 'disconnect') {
       await fixture.channels.disconnect(connection.id);
       await fixture.channels.connect(connection.id);
@@ -295,7 +355,13 @@ it.each(['target', 'binding', 'credential', 'disconnect'])(
 
 it('copies a cancelled web reservation without adopting its replacement target', async () => {
   const { turn } = await discordSource();
-  const source = store({ ...turn, id: 'web', source_kind: 'web', source_key: 'web', status: 'queued' });
+  const source = store({
+    ...turn,
+    id: 'web',
+    source_kind: 'web',
+    source_key: 'web',
+    status: 'queued',
+  });
   await fixture.channels.completeTurn(source);
   const original = fixture.repository.listDeliveries()[0];
   await fixture.channels.saveIntegration('discord', '', ['7'], '21');
@@ -326,9 +392,9 @@ it('recovers a missed continuation completion after restart using its source key
   const channels = await restartChannels();
   const bySource = vi.spyOn(fixture.sessions, 'turnBySource');
   await channels.recover();
-  expect(channels.listDeliveries().find((delivery) => delivery.source_key === result.source_key)?.state).toBe(
-    'awaiting_continuation',
-  );
+  expect(
+    channels.listDeliveries().find((delivery) => delivery.source_key === result.source_key)?.state,
+  ).toBe('awaiting_continuation');
   const completed = store({ ...result, status: 'completed', result: 'Recovered final answer' });
   const submitted = fixture.submitTurn.mock.calls.length;
   const opened = fixture.open.mock.calls.length;
@@ -359,7 +425,9 @@ it('cancels a continuation that disappears after its durable turn was observed',
   await fixture.channels.recover();
   await finish(result);
   expect(
-    fixture.repository.listDeliveries().find((delivery) => delivery.source_key === result.source_key),
+    fixture.repository
+      .listDeliveries()
+      .find((delivery) => delivery.source_key === result.source_key),
   ).toMatchObject({
     state: 'cancelled',
     error: 'turn_missing',
@@ -383,7 +451,9 @@ it('rechecks a continuation route revoked during source-key recovery', async () 
   await recovering;
   await fixture.channels.tick();
   expect(
-    fixture.repository.listDeliveries().find((delivery) => delivery.source_key === result.source_key),
+    fixture.repository
+      .listDeliveries()
+      .find((delivery) => delivery.source_key === result.source_key),
   ).toMatchObject({
     state: 'cancelled',
     destination: { thread_key: '201' },
@@ -405,7 +475,9 @@ it('retains an ambiguous continuation send without retrying on duplicate callbac
   await fixture.channels.recover();
   await fixture.channels.tick();
   expect(
-    fixture.repository.listDeliveries().find((delivery) => delivery.source_key === result.source_key),
+    fixture.repository
+      .listDeliveries()
+      .find((delivery) => delivery.source_key === result.source_key),
   ).toMatchObject({
     state: 'uncertain',
     parts: [{ attempts: 1 }],

@@ -44,10 +44,14 @@ function useConversations(selectedId: number | null, revision: number) {
     const load = async () => {
       const number = ++request;
       try {
-        const result = await api.sessions({ agentId: selectedId, search, archived: false, page: 1 }, controller.signal);
+        const result = await api.sessions(
+          { agentId: selectedId, search, archived: false, page: 1 },
+          controller.signal,
+        );
         if (!controller.signal.aborted && number === request) setResult(result);
       } catch (reason) {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Could not load sessions.');
+        if (!controller.signal.aborted)
+          setError(reason instanceof Error ? reason.message : 'Could not load sessions.');
       }
     };
     void load();
@@ -129,7 +133,11 @@ export function useWorkspace() {
   const requestedAgent = Number(query.get('agent')) || null;
   const catalog = useCatalog(revision);
   const defaultAgent = catalog.agents.find((agent) => !agent.archived_at) ?? catalog.agents[0];
-  const selectedId = id ? (record?.id === id ? record.agent_id : null) : (requestedAgent ?? defaultAgent?.id ?? null);
+  const selectedId = id
+    ? record?.id === id
+      ? record.agent_id
+      : null
+    : (requestedAgent ?? defaultAgent?.id ?? null);
   const conversations = useConversations(selectedId, revision);
   const { drawer, details, narrow } = usePanels();
   const [opening, setOpening] = useState(false);

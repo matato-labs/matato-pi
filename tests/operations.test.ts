@@ -8,7 +8,10 @@ it('bounds diagnostic logs, redacts credentials, and records request outcomes', 
   const directory = mkdtempSync(join(tmpdir(), 'piOperations'));
   const operations = createOperations(directory, '');
   try {
-    operations.log('error', 'Bearer privateToken https://api.telegram.org/botprivateToken/sendMessage');
+    operations.log(
+      'error',
+      'Bearer privateToken https://api.telegram.org/botprivateToken/sendMessage',
+    );
     const file = join(directory, 'logs', 'web-app.log');
     expect(readFileSync(file, 'utf8')).not.toContain('privateToken');
     expect(statSync(file).mode & 0o777).toBe(0o600);

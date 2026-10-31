@@ -20,7 +20,9 @@ it.skipIf(process.platform === 'win32').each([
     expect(original.args).not.toContain('--session');
     expect(fixture.alive()).toBe(true);
     expect(fixture.requests()).toHaveLength(1);
-    await expect(fixture.pi.discoverModels()).rejects.toThrow('Previous Pi discovery termination is unconfirmed');
+    await expect(fixture.pi.discoverModels()).rejects.toThrow(
+      'Previous Pi discovery termination is unconfirmed',
+    );
     expect(fixture.state().pid).toBe(original.pid);
     expect(fixture.requests()).toHaveLength(1);
     for (const attempt of [1, 2]) {
@@ -28,7 +30,9 @@ it.skipIf(process.platform === 'win32').each([
       expect(fixture.control.attempts).toBe(attempt + 1);
       expect(fixture.alive()).toBe(true);
       expect(fixture.app.services.database.sqlite.open).toBe(true);
-      await expect(startApplication(fixture.options)).rejects.toThrow('Lock file is already being held');
+      await expect(startApplication(fixture.options)).rejects.toThrow(
+        'Lock file is already being held',
+      );
     }
     fixture.control.denied = false;
     await fixture.app.close();

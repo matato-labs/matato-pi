@@ -1,7 +1,15 @@
 import { expect, test, vi } from 'vitest';
 import { createDeliveryWorker } from '../src/channel/delivery/index.js';
 import { channelTimestamp } from '../src/channel/time.js';
-import { binding, connection, delivery, fixture, heldSend, part, timestamp } from './channelsDeliveryFixtures.js';
+import {
+  binding,
+  connection,
+  delivery,
+  fixture,
+  heldSend,
+  part,
+  timestamp,
+} from './channelsDeliveryFixtures.js';
 
 test('persists each multipart attempt before transport and resumes only unsent parts after restart', async () => {
   const first = part({ text: 'first', payload: { text: 'first' } });
@@ -26,7 +34,10 @@ test('persists each multipart attempt before transport and resumes only unsent p
   expect(saved.state).toBe('sent');
   expect(saved.current_part).toBe(2);
   expect(saved.parts.map((item) => item.message_key)).toEqual(['message0', 'message1']);
-  expect(saved.parts.map((item) => item.history.map((attempt) => attempt.state))).toEqual([['sent'], ['sent']]);
+  expect(saved.parts.map((item) => item.history.map((attempt) => attempt.state))).toEqual([
+    ['sent'],
+    ['sent'],
+  ]);
   expect(saved.parts[0]!.history[0]!.updated_at).not.toBe(timestamp);
   expect(setup.send.mock.calls.map((call) => call[1].text)).toEqual(['first', 'second']);
 });
@@ -61,7 +72,9 @@ test('a sending attempt hidden in a pending part is recovered conservatively', a
 });
 
 test('connection rate limits preserve receipts, attempts, cooldown and multipart progress across restart', async () => {
-  const setup = fixture({ deliveries: [delivery({ parts: [part(), part({ position: 1, text: 'later' })] })] });
+  const setup = fixture({
+    deliveries: [delivery({ parts: [part(), part({ position: 1, text: 'later' })] })],
+  });
   setup.send.mockResolvedValueOnce({ state: 'sent', messageKey: 'firstReceipt' });
   setup.send.mockResolvedValueOnce({ state: 'rateLimited', retryAfterMs: 60_000 });
   await setup.worker.tick();
@@ -83,7 +96,11 @@ test('connection rate limits preserve receipts, attempts, cooldown and multipart
     state: 'sent',
     parts: [
       { message_key: 'firstReceipt', attempts: 1 },
-      { message_key: 'receipt', attempts: 2, history: [{ state: 'rate_limited' }, { state: 'sent' }] },
+      {
+        message_key: 'receipt',
+        attempts: 2,
+        history: [{ state: 'rate_limited' }, { state: 'sent' }],
+      },
     ],
   });
 });
@@ -108,7 +125,9 @@ test.each([0, 1, 1000])(
 );
 
 test('rate limiting one destination also delays other destinations on that connection', async () => {
-  const setup = fixture({ deliveries: [delivery(), delivery({ id: 2, destination: { channel_key: 'elsewhere' } })] });
+  const setup = fixture({
+    deliveries: [delivery(), delivery({ id: 2, destination: { channel_key: 'elsewhere' } })],
+  });
   const long = heldSend();
   const short = heldSend();
   setup.send.mockImplementation((outbound) => (outbound.id === 1 ? long.result : short.result));
@@ -142,7 +161,10 @@ test('an uncertain bot does not fence another connection at the same physical Di
       connection({ bot_id: 'bot1' }),
       connection({ id: 2, bot_id: 'bot2', epoch: 9, credential_fingerprint: 'rotated' }),
     ],
-    bindings: [binding(), binding({ id: 2, connection_id: 2, channel_key: 'parent', thread_key: '77' })],
+    bindings: [
+      binding(),
+      binding({ id: 2, connection_id: 2, channel_key: 'parent', thread_key: '77' }),
+    ],
   });
   await setup.worker.tick();
   expect(setup.repository.getDelivery(1)?.state).toBe('uncertain');
@@ -165,7 +187,10 @@ test('physical Discord aliases stay fenced within one connection across credenti
   const setup = fixture({
     deliveries: [prior, next],
     connections: [connection({ epoch: 9, credential_fingerprint: 'rotated' })],
-    bindings: [binding({ state: 'retired' }), binding({ id: 2, channel_key: 'parent', thread_key: '77' })],
+    bindings: [
+      binding({ state: 'retired' }),
+      binding({ id: 2, channel_key: 'parent', thread_key: '77' }),
+    ],
   });
   await setup.worker.tick();
   expect(setup.repository.getDelivery(2)?.state).toBe('pending');
@@ -179,22 +204,28 @@ test('Telegram topics have distinct physical ordering lanes', async () => {
     parts: [part({ state: 'uncertain' })],
   });
   const next = delivery({ id: 2, destination: { channel_key: 'chat', thread_key: 'two' } });
-  const setup = fixture({ deliveries: [prior, next], connections: [connection({ provider: 'telegram' })] });
+  const setup = fixture({
+    deliveries: [prior, next],
+    connections: [connection({ provider: 'telegram' })],
+  });
   await setup.worker.tick();
   expect(setup.repository.getDelivery(2)?.state).toBe('sent');
 });
 
-test.each(['uncertain', 'rejected'] as const)('a provider %s outcome is terminal and never retried', async (state) => {
-  const setup = fixture();
-  setup.send.mockResolvedValue({ state, error: 'safe_failure' });
-  await setup.worker.tick();
-  await setup.worker.tick();
-  expect(setup.repository.getDelivery(1)).toMatchObject({
-    state,
-    parts: [{ state, attempts: 1, history: [{ state, error: 'safe_failure' }] }],
-  });
-  expect(setup.send).toHaveBeenCalledTimes(1);
-});
+test.each(['uncertain', 'rejected'] as const)(
+  'a provider %s outcome is terminal and never retried',
+  async (state) => {
+    const setup = fixture();
+    setup.send.mockResolvedValue({ state, error: 'safe_failure' });
+    await setup.worker.tick();
+    await setup.worker.tick();
+    expect(setup.repository.getDelivery(1)).toMatchObject({
+      state,
+      parts: [{ state, attempts: 1, history: [{ state, error: 'safe_failure' }] }],
+    });
+    expect(setup.send).toHaveBeenCalledTimes(1);
+  },
+);
 
 test.each([
   { state: 'sent' as const, messageKey: '' },
@@ -212,7 +243,10 @@ test('thrown provider exceptions become safe uncertainty diagnostics', async () 
   const setup = fixture();
   setup.send.mockRejectedValue(new Error('private-token HTTP body'));
   await setup.worker.tick();
-  expect(setup.repository.getDelivery(1)).toMatchObject({ state: 'uncertain', error: 'transport_failure' });
+  expect(setup.repository.getDelivery(1)).toMatchObject({
+    state: 'uncertain',
+    error: 'transport_failure',
+  });
   expect(JSON.stringify(setup.repository.getDelivery(1))).not.toContain('private-token');
 });
 

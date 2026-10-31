@@ -4,7 +4,8 @@ import type { AgentProfile, RegisterSession, Session, SessionsDependencies } fro
 function metadataDate(value: string | null): string | null {
   if (value === null) return null;
   const time = Date.parse(value);
-  if (!/^\d{4}-\d{2}-\d{2}T/.test(value) || Number.isNaN(time)) throw new Error('Invalid metadata timestamp');
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(value) || Number.isNaN(time))
+    throw new Error('Invalid metadata timestamp');
   return new Date(time).toISOString();
 }
 
@@ -49,7 +50,8 @@ export class SessionCatalog {
     const previous = this.dependencies.repository.get(id);
     if (!previous) return;
     const completed =
-      activeStatuses.includes(previous.status) && ['settled', 'idle', 'completed', 'failed', 'error'].includes(status);
+      activeStatuses.includes(previous.status) &&
+      ['settled', 'idle', 'completed', 'failed', 'error'].includes(status);
     this.dependencies.repository.update(id, {
       status,
       ...(completed ? { last_activity_at: this.now() } : {}),
@@ -62,7 +64,9 @@ export class SessionCatalog {
     const derived = message.trim().split(/\s+/u).slice(0, 6).join(' ');
     this.dependencies.repository.update(id, {
       last_activity_at: this.now(),
-      ...(metadata.source === 'general' && metadata.name === 'New session' && derived ? { name: derived } : {}),
+      ...(metadata.source === 'general' && metadata.name === 'New session' && derived
+        ? { name: derived }
+        : {}),
     });
     this.changed();
   };

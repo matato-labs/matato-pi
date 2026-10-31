@@ -11,7 +11,9 @@ it('coalesces streaming activity while preserving terminal events', async () => 
   const generation = c.sessions.peerContext(session)!.generation;
   const peer = vi.spyOn(c.sessions, 'peerContext');
   await Promise.all(
-    Array.from({ length: 1000 }, () => c.service.onSessionEvent(session, generation, { type: 'activity' })),
+    Array.from({ length: 1000 }, () =>
+      c.service.onSessionEvent(session, generation, { type: 'activity' }),
+    ),
   );
   expect(peer).toHaveBeenCalledTimes(1);
   await c.service.onSessionEvent(session, generation, { type: 'agent_start' });

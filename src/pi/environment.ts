@@ -16,9 +16,14 @@ const forbidden = new Set([
   'PORT',
   'ELECTRON_RUN_AS_NODE',
 ]);
-export function safeChildEnvironment(parent: ChildEnvironment, bridge: ChildEnvironment = {}): ChildEnvironment {
+export function safeChildEnvironment(
+  parent: ChildEnvironment,
+  bridge: ChildEnvironment = {},
+): ChildEnvironment {
   const env = Object.fromEntries(
-    Object.entries(parent).filter(([key]) => !forbidden.has(key) && !key.startsWith('PI_BOT_SECRETS_')),
+    Object.entries(parent).filter(
+      ([key]) => !forbidden.has(key) && !key.startsWith('PI_BOT_SECRETS_'),
+    ),
   );
   for (const key of [
     'WEB_APP_URL',
@@ -42,7 +47,10 @@ export function redactDiagnostics(text: string, environment: ChildEnvironment): 
     .sort((left, right) => right.length - left.length);
   const ranges = secretRanges(text, values);
   for (const match of text.matchAll(/(?=(Bearer\s+)(\S+))/gi))
-    ranges.push({ start: match.index + match[1]!.length, end: match.index + match[1]!.length + match[2]!.length });
+    ranges.push({
+      start: match.index + match[1]!.length,
+      end: match.index + match[1]!.length + match[2]!.length,
+    });
   return maskRanges(text, ranges);
 }
 
@@ -50,7 +58,10 @@ function secretRanges(text: string, values: Array<string>): Array<Redaction> {
   if (!values.length) return [];
   const escaped = values.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const pattern = new RegExp(`(?=(${escaped.join('|')}))`, 'g');
-  return [...text.matchAll(pattern)].map((match) => ({ start: match.index, end: match.index + match[1]!.length }));
+  return [...text.matchAll(pattern)].map((match) => ({
+    start: match.index,
+    end: match.index + match[1]!.length,
+  }));
 }
 
 function maskRanges(text: string, ranges: Array<Redaction>): string {

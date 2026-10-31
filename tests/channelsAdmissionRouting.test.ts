@@ -61,7 +61,11 @@ it('delegates media preparation and preserves per-binding ordering without block
   expect(f.repository.getEvent(independent.id)?.state).toBe('running');
   gate.resolve();
   await f.worker.flush();
-  expect([...f.sources.keys()]).toEqual([`channel:${independent.id}`, `channel:${image.id}`, `channel:${text.id}`]);
+  expect([...f.sources.keys()]).toEqual([
+    `channel:${independent.id}`,
+    `channel:${image.id}`,
+    `channel:${text.id}`,
+  ]);
   expect(f.sessions.submitTurn.mock.calls[1][1]).toMatchObject({
     message: 'Prepared',
     images: [{ type: 'image', data: 'encoded' }],
@@ -138,15 +142,28 @@ it('settles uncertain turns without redispatch and does not react to turns cance
   const first = f.event(f.binding());
   const second = f.event(f.binding());
   await f.worker.flush();
-  f.turns.set('turn1', { id: 'turn1', status: 'uncertain', error: 'transport_lost', started_at: '2026-07-17' });
+  f.turns.set('turn1', {
+    id: 'turn1',
+    status: 'uncertain',
+    error: 'transport_lost',
+    started_at: '2026-07-17',
+  });
   f.turns.set('turn2', { id: 'turn2', status: 'cancelled' });
   await f.worker.flush();
   expect(f.repository.getEvent(first.id)?.state).toBe('uncertain');
   expect(f.repository.getEvent(second.id)?.state).toBe('cancelled');
   expect(f.reaction.mock.calls.some(([event]) => event.id === second.id)).toBe(false);
-  f.turns.set('turn1', { id: 'turn1', status: 'failed', error: 'runtime_failed', started_at: '2026-07-17' });
+  f.turns.set('turn1', {
+    id: 'turn1',
+    status: 'failed',
+    error: 'runtime_failed',
+    started_at: '2026-07-17',
+  });
   await f.worker.flush();
-  expect(f.repository.getEvent(first.id)).toMatchObject({ state: 'failed', error: 'runtime_failed' });
+  expect(f.repository.getEvent(first.id)).toMatchObject({
+    state: 'failed',
+    error: 'runtime_failed',
+  });
   expect(f.reaction).toHaveBeenCalledWith(expect.objectContaining({ id: first.id }), 'failure');
   expect(f.sessions.submitTurn).toHaveBeenCalledTimes(2);
   expect(f.enqueue).not.toHaveBeenCalled();
@@ -156,7 +173,12 @@ it('retries failed reaction persistence before durably recording the completed c
   const f = admissionFixture();
   const event = f.event(f.binding());
   await f.worker.flush();
-  f.turns.set('turn1', { id: 'turn1', status: 'completed', started_at: '2026-07-17', result: 'private' });
+  f.turns.set('turn1', {
+    id: 'turn1',
+    status: 'completed',
+    started_at: '2026-07-17',
+    result: 'private',
+  });
   f.reaction.mockRejectedValueOnce(new Error('storage_unavailable'));
   await f.worker.flush();
   expect(f.repository.getEvent(event.id)?.state).toBe('running');

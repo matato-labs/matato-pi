@@ -24,7 +24,9 @@ function claimProcess(path: string, id: string) {
     });
   });
   const exited = new Promise<void>((resolveExit, reject) =>
-    child.on('exit', (code) => (code === 0 ? resolveExit() : reject(new Error(`Claim worker exited ${code}`)))),
+    child.on('exit', (code) =>
+      code === 0 ? resolveExit() : reject(new Error(`Claim worker exited ${code}`)),
+    ),
   );
   return { child, ready, result, exited };
 }
@@ -57,8 +59,12 @@ test('independent processes racing durable claims admit exactly one turn per ses
     for (const worker of workers) worker.child.send('claim');
     const results = await Promise.all(workers.map((worker) => worker.result));
     expect(results.filter((id) => id !== null)).toHaveLength(1);
-    expect(fixture.repository.turns(session.id).filter((turn) => turn.status === 'dispatching')).toHaveLength(1);
-    expect(fixture.repository.turns(session.id).filter((turn) => turn.status === 'queued')).toHaveLength(1);
+    expect(
+      fixture.repository.turns(session.id).filter((turn) => turn.status === 'dispatching'),
+    ).toHaveLength(1);
+    expect(
+      fixture.repository.turns(session.id).filter((turn) => turn.status === 'queued'),
+    ).toHaveLength(1);
     await Promise.all(workers.map((worker) => worker.exited));
   } finally {
     for (const worker of workers) worker.child.kill('SIGKILL');

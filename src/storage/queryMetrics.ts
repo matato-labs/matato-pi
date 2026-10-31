@@ -95,7 +95,9 @@ function observedPrepare(prepare: Database.Database['prepare'], onQuery: QueryOb
       parameters: Parameters<Database.Database['prepare']>,
     ) {
       // Successful preparation is not an execution; only compilation failures emit here.
-      const statement = new QueryTiming('prepare', onQuery).measure(() => target.apply(receiver, parameters));
+      const statement = new QueryTiming('prepare', onQuery).measure(() =>
+        target.apply(receiver, parameters),
+      );
       statement.run = timed(statement.run, 'run', onQuery);
       statement.get = timed(statement.get, 'get', onQuery);
       statement.all = timed(statement.all, 'all', onQuery);

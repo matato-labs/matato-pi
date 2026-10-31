@@ -46,9 +46,15 @@ test('offline snapshots read only saved leaf, restore model/thinking and reject 
     },
   ];
   const save = (values: Array<JsonValue>) =>
-    writeFileSync(session.session_file!, values.map((value) => JSON.stringify(value)).join('\n') + '\n');
+    writeFileSync(
+      session.session_file!,
+      values.map((value) => JSON.stringify(value)).join('\n') + '\n',
+    );
   save(entries);
-  expect(sessions.snapshot(session.id).view.messages.map((message) => message.content)).toEqual(['root', 'selected']);
+  expect(sessions.snapshot(session.id).view.messages.map((message) => message.content)).toEqual([
+    'root',
+    'selected',
+  ]);
   expect(sessions.snapshot(session.id).view.thinking_level).toBe('high');
   for (const bad of [
     [{ ...header, id: 'wrong' }],
@@ -80,7 +86,9 @@ test('archived agents retain history and running session but cannot restart; aut
   expect(session.session_file).toBeNull();
   const first = await sessions.runAutomationResult(1, session.id, 'done', 'job:1');
   expect(await sessions.runAutomationResult(1, session.id, 'done', 'job:1')).toEqual(first);
-  await expect(sessions.runAutomationResult(2, session.id, 'done', 'job:2')).rejects.toThrow('different agent');
+  await expect(sessions.runAutomationResult(2, session.id, 'done', 'job:2')).rejects.toThrow(
+    'different agent',
+  );
   profile.archived_at = new Date().toISOString();
   await sessions.open(session.id);
   await sessions.stop(session.id);
@@ -118,8 +126,10 @@ test('unconfirmed tree termination keeps runtime ownership and durable admission
               sessionId: options.session.pi_session_id!,
             },
           };
-        if (command.type === 'get_messages') return { type: 'response', success: true, data: { messages: [] } };
-        if (command.type === 'prompt') queueMicrotask(() => options.onEvent({ type: 'agent_start' }));
+        if (command.type === 'get_messages')
+          return { type: 'response', success: true, data: { messages: [] } };
+        if (command.type === 'prompt')
+          queueMicrotask(() => options.onEvent({ type: 'agent_start' }));
         return { type: 'response', success: true };
       },
       respond: async () => {},

@@ -34,7 +34,10 @@ test('coalesces invalidations into serialized HTTP reads without losing updates 
   const second = pendingSnapshot();
   const latest = {
     ...snapshot(32),
-    view: sessionView({ editor_text: { id: '31:editor', text: 'Latest draft' }, title: 'Latest title' }),
+    view: sessionView({
+      editor_text: { id: '31:editor', text: 'Latest draft' },
+      title: 'Latest title',
+    }),
   };
   const reads = vi
     .spyOn(api, 'snapshot')
@@ -47,7 +50,8 @@ test('coalesces invalidations into serialized HTTP reads without losing updates 
   const socket = TestSocket.instances[0]!;
   act(() => {
     socket.onopen?.();
-    for (let sequence = 1; sequence <= 30; sequence++) socket.emit({ type: 'resync', session_id: 'chat', sequence });
+    for (let sequence = 1; sequence <= 30; sequence++)
+      socket.emit({ type: 'resync', session_id: 'chat', sequence });
   });
   expect(reads).toHaveBeenCalledTimes(2);
   await act(async () => {
@@ -73,7 +77,10 @@ test('coalesces invalidations into serialized HTTP reads without losing updates 
 
 test('ignores stale HTTP responses after a newer full snapshot and aborts reads on unmount', async () => {
   const pending = pendingSnapshot();
-  const reads = vi.spyOn(api, 'snapshot').mockResolvedValueOnce(snapshot(0)).mockReturnValue(pending.promise);
+  const reads = vi
+    .spyOn(api, 'snapshot')
+    .mockResolvedValueOnce(snapshot(0))
+    .mockReturnValue(pending.promise);
   const { result, unmount } = renderHook(() => useSession('chat'));
   await waitFor(() => expect(result.current.snapshot?.sequence).toBe(0));
   const socket = TestSocket.instances[0]!;
@@ -134,10 +141,18 @@ test('valid large history stays live on a real WebSocket and subsequent changes 
       message: { role: 'assistant', content },
     }),
   );
-  writeFileSync(file, [JSON.stringify({ type: 'session', version: 3, id: 'largeHistory' }), ...entries, ''].join('\n'));
+  writeFileSync(
+    file,
+    [JSON.stringify({ type: 'session', version: 3, id: 'largeHistory' }), ...entries, ''].join(
+      '\n',
+    ),
+  );
   expect(statSync(file).size).toBeGreaterThan(8 * 1024 * 1024);
   expect(statSync(file).size).toBeLessThan(33_554_432);
-  const session = await sessions.createForAgent(services.agents.create({ name: 'Large history' }).id, { start: false });
+  const session = await sessions.createForAgent(
+    services.agents.create({ name: 'Large history' }).id,
+    { start: false },
+  );
   repository.update(session.id, { session_file: file });
   const address = await app.listen({ host: '127.0.0.1', port: 0 });
   const frames: Array<string> = [];

@@ -1,5 +1,13 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { binding, connection, delivery, fixture, heldSend, part, timestamp } from './channelsDeliveryFixtures.js';
+import {
+  binding,
+  connection,
+  delivery,
+  fixture,
+  heldSend,
+  part,
+  timestamp,
+} from './channelsDeliveryFixtures.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -36,7 +44,10 @@ test.each([connection({ epoch: 2 }), connection({ enabled: false })])(
   async (current) => {
     const setup = fixture({ connections: [current] });
     await setup.worker.tick();
-    expect(setup.repository.getDelivery(1)).toMatchObject({ state: 'cancelled', parts: [{ attempts: 0 }] });
+    expect(setup.repository.getDelivery(1)).toMatchObject({
+      state: 'cancelled',
+      parts: [{ attempts: 0 }],
+    });
     expect(setup.send).not.toHaveBeenCalled();
   },
 );
@@ -45,11 +56,19 @@ test('stale bindings and unverified explicit destinations are fenced before tran
   const setup = fixture({
     deliveries: [
       delivery({ binding_epoch: 0 }),
-      delivery({ id: 2, binding_id: null, binding_epoch: null, destination: { channel_key: 'spoof' } }),
+      delivery({
+        id: 2,
+        binding_id: null,
+        binding_epoch: null,
+        destination: { channel_key: 'spoof' },
+      }),
     ],
   });
   await setup.worker.tick();
-  expect(setup.repository.listDeliveries().map((item) => item.state)).toEqual(['cancelled', 'cancelled']);
+  expect(setup.repository.listDeliveries().map((item) => item.state)).toEqual([
+    'cancelled',
+    'cancelled',
+  ]);
   expect(setup.send).not.toHaveBeenCalled();
 });
 
@@ -70,12 +89,20 @@ test('an explicit unbound delivery requires an exact verified guild and thread',
 
 test('credential preflight is checked again after the attempt is persisted', async () => {
   const setup = fixture();
-  setup.authorize.mockImplementation((outbound) => (outbound.parts[0]?.state === 'sending' ? 'revoked' : 'authorized'));
+  setup.authorize.mockImplementation((outbound) =>
+    outbound.parts[0]?.state === 'sending' ? 'revoked' : 'authorized',
+  );
   await setup.worker.tick();
   expect(setup.send).not.toHaveBeenCalled();
   expect(setup.repository.getDelivery(1)).toMatchObject({
     state: 'cancelled',
-    parts: [{ attempts: 1, state: 'rejected', history: [{ state: 'rejected', error: 'revoked_before_send' }] }],
+    parts: [
+      {
+        attempts: 1,
+        state: 'rejected',
+        history: [{ state: 'rejected', error: 'revoked_before_send' }],
+      },
+    ],
   });
 });
 
@@ -83,7 +110,10 @@ test('deferred authorization does not begin an attempt or consume the delivery',
   const setup = fixture();
   setup.authorize.mockReturnValue('deferred');
   await setup.worker.tick();
-  expect(setup.repository.getDelivery(1)).toMatchObject({ state: 'pending', parts: [{ attempts: 0 }] });
+  expect(setup.repository.getDelivery(1)).toMatchObject({
+    state: 'pending',
+    parts: [{ attempts: 0 }],
+  });
   setup.authorize.mockReturnValue('authorized');
   await setup.worker.tick();
   expect(setup.repository.getDelivery(1)?.state).toBe('sent');
@@ -143,7 +173,10 @@ test('timeout marks a send uncertain and a late provider receipt cannot revive i
   await Promise.resolve();
   await vi.advanceTimersByTimeAsync(16_000);
   await scan;
-  expect(setup.repository.getDelivery(1)).toMatchObject({ state: 'uncertain', error: 'send_timeout' });
+  expect(setup.repository.getDelivery(1)).toMatchObject({
+    state: 'uncertain',
+    error: 'send_timeout',
+  });
   held.release({ state: 'sent', messageKey: 'late' });
   await Promise.resolve();
   await setup.worker.tick();
@@ -192,7 +225,11 @@ test('hanging reactions reserve six slots for messages and stop remains bounded'
   );
   const scan = setup.worker.tick();
   await Promise.resolve();
-  expect(setup.send.mock.calls.map((call) => call[0].purpose)).toEqual(['lifecycle', 'lifecycle', 'explicit']);
+  expect(setup.send.mock.calls.map((call) => call[0].purpose)).toEqual([
+    'lifecycle',
+    'lifecycle',
+    'explicit',
+  ]);
   await receiptSaved;
   await setup.worker.stop();
   await scan;
@@ -213,7 +250,11 @@ test('ambiguous reactions do not block a terminal reaction or an explicit messag
     ],
   });
   await setup.worker.tick();
-  expect(setup.repository.listDeliveries().map((item) => item.state)).toEqual(['uncertain', 'sent', 'sent']);
+  expect(setup.repository.listDeliveries().map((item) => item.state)).toEqual([
+    'uncertain',
+    'sent',
+    'sent',
+  ]);
 });
 
 test.each(['discord', 'telegram'] as const)(
@@ -222,7 +263,10 @@ test.each(['discord', 'telegram'] as const)(
     const setup = fixture({
       connections: [connection({ provider })],
       deliveries: [
-        delivery({ purpose: 'lifecycle', operation: provider === 'discord' ? 'reaction_add' : 'reaction_set' }),
+        delivery({
+          purpose: 'lifecycle',
+          operation: provider === 'discord' ? 'reaction_add' : 'reaction_set',
+        }),
         delivery({ id: 2 }),
       ],
     });
@@ -232,7 +276,10 @@ test.each(['discord', 'telegram'] as const)(
         : { state: 'sent', messageKey: 'message' },
     );
     await setup.worker.tick();
-    expect(setup.repository.getDelivery(1)).toMatchObject({ state: 'rejected', error: 'reaction_rate_limited' });
+    expect(setup.repository.getDelivery(1)).toMatchObject({
+      state: 'rejected',
+      error: 'reaction_rate_limited',
+    });
     expect(setup.repository.getDelivery(2)?.state).toBe('sent');
     expect(setup.repository.getConnection(1)?.next_attempt_at).toBeNull();
   },
@@ -317,7 +364,10 @@ test('cancelling an in flight request cannot release its physical destination fe
 });
 
 test('recovery also retains uncertainty when cancellation preceded a crash', async () => {
-  const interrupted = delivery({ state: 'cancelled', parts: [part({ state: 'sending', attempts: 1 })] });
+  const interrupted = delivery({
+    state: 'cancelled',
+    parts: [part({ state: 'sending', attempts: 1 })],
+  });
   const setup = fixture({ deliveries: [interrupted, delivery({ id: 2 })] });
   await setup.worker.tick();
   expect(setup.repository.getDelivery(1)?.state).toBe('uncertain');

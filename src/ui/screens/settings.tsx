@@ -1,7 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, thinkingLevels, type Configuration, type ThinkingLevel } from '../api.js';
-import { Feedback, Field, Loading, ModelOptions, Page, useAction, useResource } from '../components/common.js';
+import {
+  Feedback,
+  Field,
+  Loading,
+  ModelOptions,
+  Page,
+  useAction,
+  useResource,
+} from '../components/common.js';
 
 export function SettingsLayout({ section, children }: { section: string; children: ReactNode }) {
   const links = [
@@ -34,7 +42,11 @@ export function SettingsLayout({ section, children }: { section: string; childre
 export function SettingsScreen() {
   const [params] = useSearchParams();
   const section = params.get('section') === 'secrets' ? 'secrets' : 'general';
-  return <SettingsLayout section={section}>{section === 'secrets' ? <Secrets /> : <GeneralSettings />}</SettingsLayout>;
+  return (
+    <SettingsLayout section={section}>
+      {section === 'secrets' ? <Secrets /> : <GeneralSettings />}
+    </SettingsLayout>
+  );
 }
 function GeneralSettings() {
   const settings = useResource(api.settings);
@@ -97,7 +109,9 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
           aria-invalid={!!action.fields.thinking_level}
           id="configuration-thinking"
           value={value.thinking_level}
-          onChange={(event) => setValue({ ...value, thinking_level: event.target.value as ThinkingLevel })}
+          onChange={(event) =>
+            setValue({ ...value, thinking_level: event.target.value as ThinkingLevel })
+          }
         >
           {thinkingLevels.map((level) => (
             <option key={level} value={level}>
@@ -121,8 +135,8 @@ function SecretStorageNotice({ configured }: { configured?: boolean }) {
   if (configured !== false) return null;
   return (
     <p id="secrets-unavailable" className="feedback warning" role="status">
-      Secret storage is unavailable. Set the deployment’s PI_BOT_SECRETS_KEY to a base64-encoded 32-byte key, then
-      restart the server.
+      Secret storage is unavailable. Set the deployment’s PI_BOT_SECRETS_KEY to a base64-encoded
+      32-byte key, then restart the server.
     </p>
   );
 }
@@ -170,7 +184,11 @@ function Secrets() {
                 >
                   Delete
                 </button>
-                <button className="button ghost small" type="button" onClick={() => setDeleting(null)}>
+                <button
+                  className="button ghost small"
+                  type="button"
+                  onClick={() => setDeleting(null)}
+                >
                   Cancel
                 </button>
               </div>

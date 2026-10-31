@@ -72,7 +72,9 @@ function capResult(result: ToolResult | undefined): ToolResult | null {
     content: [
       {
         type: 'text',
-        text: capText(result.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')),
+        text: capText(
+          result.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n'),
+        ),
       },
     ],
   };
@@ -111,8 +113,17 @@ function discoveredStatus(view: SessionView, data: RpcData): SessionStatus {
   if (data.isCompacting) return 'compacting';
   return data.isStreaming ? 'working' : 'settled';
 }
-export function hydrate(view: SessionView, messages: Array<Message>, data: RpcData = {}): SessionView {
-  const result: SessionView = { ...view, messages: messages.map(capMessage), tools: {}, tool_order: [] };
+export function hydrate(
+  view: SessionView,
+  messages: Array<Message>,
+  data: RpcData = {},
+): SessionView {
+  const result: SessionView = {
+    ...view,
+    messages: messages.map(capMessage),
+    tools: {},
+    tool_order: [],
+  };
   messages.forEach((message) => hydrateTool(result, message));
   return {
     ...result,
@@ -129,7 +140,11 @@ const statusEvents: Partial<Record<PiEvent['type'], SessionStatus>> = {
   summarization_retry_scheduled: 'retrying',
   summarization_retry_attempt_start: 'retrying',
 };
-export function applyEvent(view: SessionView, event: PiEvent, now = performance.now()): SessionView {
+export function applyEvent(
+  view: SessionView,
+  event: PiEvent,
+  now = performance.now(),
+): SessionView {
   const status = statusEvents[event.type];
   if (status) return { ...view, status };
   switch (event.type) {
@@ -148,7 +163,10 @@ export function applyEvent(view: SessionView, event: PiEvent, now = performance.
     case 'queue_update':
       return {
         ...view,
-        queue: { steering: event.steering ?? view.queue.steering, followUp: event.followUp ?? view.queue.followUp },
+        queue: {
+          steering: event.steering ?? view.queue.steering,
+          followUp: event.followUp ?? view.queue.followUp,
+        },
       };
     default:
       return messageEvent(view, event);
@@ -159,7 +177,11 @@ function messageEvent(view: SessionView, event: PiEvent): SessionView {
     case 'message_start':
       return event.message.role === 'assistant' ? { ...view, partial: { blocks: {} } } : view;
     case 'message_end':
-      return { ...view, messages: [...view.messages, capMessage(event.message)], partial: { blocks: {} } };
+      return {
+        ...view,
+        messages: [...view.messages, capMessage(event.message)],
+        partial: { blocks: {} },
+      };
     case 'message_update':
       return applyPartial(view, event.assistantMessageEvent);
     case 'extension_error':
@@ -179,13 +201,17 @@ function toolOrDialogEvent(view: SessionView, event: PiEvent): SessionView {
     case 'extension_ui_request':
       if (['select', 'confirm', 'input', 'editor'].includes(event.method))
         return { ...view, dialog: event, status: 'waiting_for_input' };
-      if (event.method === 'notify') return { ...view, notices: [event, ...view.notices.slice(0, 4)] };
+      if (event.method === 'notify')
+        return { ...view, notices: [event, ...view.notices.slice(0, 4)] };
       return view;
     default:
       return view;
   }
 }
-function toolEvent(view: SessionView, event: Extract<PiEvent, { toolCallId: string }>): SessionView {
+function toolEvent(
+  view: SessionView,
+  event: Extract<PiEvent, { toolCallId: string }>,
+): SessionView {
   const result = { ...view, tools: { ...view.tools }, tool_order: [...view.tool_order] };
   const old = view.tools[event.toolCallId];
   putTool(result, {
@@ -208,7 +234,9 @@ function applyPartial(view: SessionView, event: PartialEvent): SessionView {
     : (event.content ?? '');
   return {
     ...view,
-    partial: { blocks: { ...view.partial.blocks, [index]: { type: kind, content: capText(content) } } },
+    partial: {
+      blocks: { ...view.partial.blocks, [index]: { type: kind, content: capText(content) } },
+    },
   };
 }
 function partialTool(view: SessionView, event: PartialEvent, index: number): SessionView {
@@ -239,15 +267,31 @@ function updatePartialTool(result: SessionView, tool: ToolView, event: PartialEv
   if (event.type === 'toolcall_delta')
     result.tools[tool.id] = { ...tool, args: capText(tool.args + (event.delta ?? '')) };
   if (event.type === 'toolcall_end' && event.toolCall)
-    result.tools[tool.id] = { ...tool, name: event.toolCall.name, args: printable(event.toolCall.arguments) };
+    result.tools[tool.id] = {
+      ...tool,
+      name: event.toolCall.name,
+      args: printable(event.toolCall.arguments),
+    };
 }
 export function commandView(view: SessionView, command: RpcCommand, data: RpcData): SessionView {
   if (command.type === 'set_model')
-    return { ...view, model: { ...data, id: data.id ?? command.modelId, provider: data.provider ?? command.provider } };
+    return {
+      ...view,
+      model: {
+        ...data,
+        id: data.id ?? command.modelId,
+        provider: data.provider ?? command.provider,
+      },
+    };
   if (command.type === 'set_thinking_level') return { ...view, thinking_level: command.level };
   if (command.type === 'cycle_model')
-    return { ...view, model: data.model ?? view.model, thinking_level: data.thinkingLevel ?? view.thinking_level };
-  if (command.type === 'cycle_thinking_level') return { ...view, thinking_level: data.level ?? view.thinking_level };
+    return {
+      ...view,
+      model: data.model ?? view.model,
+      thinking_level: data.thinkingLevel ?? view.thinking_level,
+    };
+  if (command.type === 'cycle_thinking_level')
+    return { ...view, thinking_level: data.level ?? view.thinking_level };
   return view;
 }
 export function partialText(view: SessionView, kind: 'text' | 'thinking' = 'text'): string {

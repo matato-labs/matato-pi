@@ -34,18 +34,28 @@ test('the former multi-session schema is rejected without changing its session r
 test('session ownership is mandatory and unique even when history is archived', () => {
   const database = openDatabase(':memory:');
   try {
-    database.sqlite.exec("INSERT INTO agents(id,name,inserted_at,updated_at) VALUES(1,'Bot','now','now')");
+    database.sqlite.exec(
+      "INSERT INTO agents(id,name,inserted_at,updated_at) VALUES(1,'Bot','now','now')",
+    );
     const insert = database.sqlite.prepare(
       'INSERT INTO remote_sessions(id,name,agent_id,source,status,archived_at,inserted_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
     );
-    expect(() => insert.run('botless', 'Invalid', null, 'general', 'idle', null, 'now', 'now')).toThrow(/NOT NULL/);
+    expect(() =>
+      insert.run('botless', 'Invalid', null, 'general', 'idle', null, 'now', 'now'),
+    ).toThrow(/NOT NULL/);
     insert.run('original', 'Bot', 1, 'general', 'idle', '2026-01-01T00:00:00.000Z', 'now', 'now');
-    expect(() => insert.run('duplicate', 'Bot', 1, 'general', 'idle', null, 'now', 'now')).toThrow(/UNIQUE/);
-    expect(database.sqlite.prepare('SELECT id FROM remote_sessions').all()).toEqual([{ id: 'original' }]);
+    expect(() => insert.run('duplicate', 'Bot', 1, 'general', 'idle', null, 'now', 'now')).toThrow(
+      /UNIQUE/,
+    );
+    expect(database.sqlite.prepare('SELECT id FROM remote_sessions').all()).toEqual([
+      { id: 'original' },
+    ]);
     const indexes = database.sqlite
       .prepare<[], { name: string; unique: number }>('PRAGMA index_list(channel_bindings)')
       .all();
-    expect(indexes.find((index) => index.name === 'channel_bindings_session_id_index')?.unique).toBe(0);
+    expect(
+      indexes.find((index) => index.name === 'channel_bindings_session_id_index')?.unique,
+    ).toBe(0);
   } finally {
     database.close();
   }

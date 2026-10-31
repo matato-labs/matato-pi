@@ -25,7 +25,10 @@ export type AgentInput = {
   model?: string | null;
   thinking_level?: string | null;
 };
-export type AgentAttributes = Pick<Agent, 'name' | 'avatar_ref' | 'instructions' | 'model' | 'thinking_level'>;
+export type AgentAttributes = Pick<
+  Agent,
+  'name' | 'avatar_ref' | 'instructions' | 'model' | 'thinking_level'
+>;
 export type AgentsRepository = {
   list(includeArchived: boolean): Array<Agent>;
   get(id: number): Agent | null;
@@ -36,13 +39,16 @@ export type AgentsRepository = {
 
 const normalizeText = (value: string | null | undefined, fallback: string | null): string | null =>
   value === undefined ? fallback : value?.trim() || null;
-const normalizeThinking = (value: string | null | undefined, fallback: string | null): string | null =>
-  value === undefined ? fallback : value?.trim() ? value : null;
+const normalizeThinking = (
+  value: string | null | undefined,
+  fallback: string | null,
+): string | null => (value === undefined ? fallback : value?.trim() ? value : null);
 function normalizedAttributes(input: AgentInput, current?: Agent) {
   return {
     name: normalizeText(input.name, current?.name ?? '') ?? '',
     avatar_ref: normalizeText(input.avatar_ref, current?.avatar_ref ?? null),
-    instructions: input.instructions === undefined ? (current?.instructions ?? '') : (input.instructions ?? ''),
+    instructions:
+      input.instructions === undefined ? (current?.instructions ?? '') : (input.instructions ?? ''),
     model: normalizeText(input.model, current?.model ?? null),
     thinking_level: normalizeThinking(input.thinking_level, current?.thinking_level ?? null),
   };
@@ -93,7 +99,8 @@ export function createAgentsService({
     },
     requireActive(id: number): Agent {
       const agent = repository.get(id);
-      if (!agent || agent.archived_at) throw new DomainError('archived', 'Agent is archived or missing');
+      if (!agent || agent.archived_at)
+        throw new DomainError('archived', 'Agent is archived or missing');
       return agent;
     },
   };

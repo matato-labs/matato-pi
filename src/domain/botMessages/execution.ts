@@ -1,6 +1,13 @@
 import type { BotMessage, BotSessionEvent, BotTurn, MessageChanges } from './types.js';
 import { BotLedger } from './ledger.js';
-import { BotMessagingError, BotTurnRejectedError, busy, live, reject, terminal } from './validation.js';
+import {
+  BotMessagingError,
+  BotTurnRejectedError,
+  busy,
+  live,
+  reject,
+  terminal,
+} from './validation.js';
 
 export class BotExecution {
   readonly activity = new Map<string, number>();
@@ -11,7 +18,11 @@ export class BotExecution {
       !(await this.ledger.available(message.recipientId)) ||
       !(await this.ledger.available(await this.ledger.sourceAgent(message)))
     ) {
-      this.ledger.settle(message, 'failed', 'Source or recipient missing or archived at completion');
+      this.ledger.settle(
+        message,
+        'failed',
+        'Source or recipient missing or archived at completion',
+      );
       return;
     }
     if (this.ledger.childrenOwed(message.id)) {
@@ -25,7 +36,10 @@ export class BotExecution {
   async finishTurn(message: BotMessage, turn: BotTurn): Promise<void> {
     if (turn.sourceKind === 'bot_result' && turn.response?.success === false) return;
     if (['completed', 'failed'].includes(turn.status) && turn.result !== null) {
-      const next = this.ledger.update(message, { started: true, result: JSON.stringify(turn.result) });
+      const next = this.ledger.update(message, {
+        started: true,
+        result: JSON.stringify(turn.result),
+      });
       // Receipt success follows the Pi stop reason, independent of turn-ledger status.
       await this.complete(next, ['error', 'aborted'].includes(turn.result.stopReason ?? ''));
       return;
@@ -63,7 +77,10 @@ export class BotExecution {
       message = this.ledger.repo.get(message.id)!;
       if (!live.includes(message.status)) continue;
       const latest = Math.max(...this.ledger.tree(message).map((row) => Date.parse(row.updatedAt)));
-      if (this.ledger.now().getTime() - Date.parse(message.insertedAt) >= 86400000 && message.status === 'queued') {
+      if (
+        this.ledger.now().getTime() - Date.parse(message.insertedAt) >= 86400000 &&
+        message.status === 'queued'
+      ) {
         this.ledger.settle(message, 'failed', 'Queue TTL expired');
       } else if (this.ledger.now().getTime() - latest >= 240000) {
         this.ledger.settle(message, 'failed', 'Tree stalled without progress for four minutes');
@@ -76,7 +93,8 @@ export class BotExecution {
   }
 
   async destination(message: BotMessage): Promise<string> {
-    if (await this.matchingSession(message.sessionId, message.recipientId)) return message.sessionId!;
+    if (await this.matchingSession(message.sessionId, message.recipientId))
+      return message.sessionId!;
     const id = await this.ledger.sessions.createForAgent(message.recipientId);
     this.ledger.update(message, { sessionId: id });
     return id;
@@ -99,7 +117,12 @@ export class BotExecution {
     return this.ledger.sessions.submitTurn(sessionId, { message: text }, source);
   }
 
-  validateSource(turn: BotTurn, sessionId: string, source: { key: string; kind: string }, text: string): void {
+  validateSource(
+    turn: BotTurn,
+    sessionId: string,
+    source: { key: string; kind: string },
+    text: string,
+  ): void {
     if (
       turn.sessionId !== sessionId ||
       turn.sourceKind !== source.kind ||
@@ -115,7 +138,11 @@ export class BotExecution {
     try {
       const accepted = await this.submit(message, sessionId, await this.prompt(message), false);
       if ('disposition' in accepted)
-        this.ledger.settle(message, 'failed', 'Recipient prompt was handled without executing an agent turn');
+        this.ledger.settle(
+          message,
+          'failed',
+          'Recipient prompt was handled without executing an agent turn',
+        );
     } catch (error) {
       const reason =
         error instanceof BotTurnRejectedError
@@ -134,7 +161,12 @@ export class BotExecution {
         this.ledger.update(message, { sessionId: id, status: 'queued' });
         return;
       }
-      message = this.ledger.update(message, { sessionId: id, status: 'running', started: false, result: null });
+      message = this.ledger.update(message, {
+        sessionId: id,
+        status: 'running',
+        started: false,
+        result: null,
+      });
       await this.send(message, id);
     } catch {
       this.ledger.settle(message, 'failed', 'Recipient runtime unavailable');
@@ -151,7 +183,10 @@ export class BotExecution {
   }
 
   reserved(recipientId: number): boolean {
-    return this.ledger.repo.list({ recipientId, statuses: ['running', 'waiting'], childrenOnly: true }).length > 0;
+    return (
+      this.ledger.repo.list({ recipientId, statuses: ['running', 'waiting'], childrenOnly: true })
+        .length > 0
+    );
   }
 
   async dispatch(): Promise<void> {
@@ -163,7 +198,11 @@ export class BotExecution {
         this.ledger.settle(message, 'failed', 'Source or recipient missing or archived');
         continue;
       }
-      if (this.reserved(message.recipientId) || (await this.ledger.busyRecipient(message.recipientId))) continue;
+      if (
+        this.reserved(message.recipientId) ||
+        (await this.ledger.busyRecipient(message.recipientId))
+      )
+        continue;
       const claimed = this.claim(message);
       if (claimed) await this.dispatchOne(claimed);
     }
@@ -177,7 +216,8 @@ export class BotExecution {
         'failed',
         'Interrupted continuation after child reports; refusing to resend completed children',
       );
-    } else this.ledger.settle(message, 'failed', 'Recipient interrupted; automatic replay is disabled');
+    } else
+      this.ledger.settle(message, 'failed', 'Recipient interrupted; automatic replay is disabled');
   }
 
   async recoverMessage(message: BotMessage): Promise<void> {
@@ -223,10 +263,18 @@ export class BotExecution {
     return true;
   }
 
-  async onSessionEvent(sessionId: string, generation: string, event: BotSessionEvent): Promise<void> {
+  async onSessionEvent(
+    sessionId: string,
+    generation: string,
+    event: BotSessionEvent,
+  ): Promise<void> {
     const peer = await this.ledger.sessions.peerContext(sessionId);
     if (!peer || peer.generation !== generation) return;
-    const messages = this.ledger.repo.list({ sessionId, statuses: ['running'], childrenOnly: true });
+    const messages = this.ledger.repo.list({
+      sessionId,
+      statuses: ['running'],
+      childrenOnly: true,
+    });
     const active: Array<BotMessage> = [];
     for (const message of messages) {
       if (await this.observeEventTurn(message)) active.push(message);

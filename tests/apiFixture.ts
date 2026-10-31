@@ -12,7 +12,13 @@ import { createAutomationsRepository } from '../src/storage/automationsRepositor
 import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.js';
 import { createChannelsRepository } from '../src/storage/channelsRepository.js';
 import { createEncryption } from '../src/storage/encryption.js';
-import { botAgents, botSessions, channelSecrets, channelSessions, sessionAgent } from '../src/server/adapters.js';
+import {
+  botAgents,
+  botSessions,
+  channelSecrets,
+  channelSessions,
+  sessionAgent,
+} from '../src/server/adapters.js';
 import { createBridge } from '../src/server/security.js';
 import { registerApi, type ApiServices } from '../src/server/api/index.js';
 import { createOperations } from '../src/server/operations.js';
@@ -41,7 +47,11 @@ export async function apiFixture() {
     repository: createSettingsRepository(database),
     encryption: createEncryption(Buffer.alloc(32, 7)),
   });
-  const automations = createAutomationsService({ repository: createAutomationsRepository(database), agents, sessions });
+  const automations = createAutomationsService({
+    repository: createAutomationsRepository(database),
+    agents,
+    sessions,
+  });
   const botMessages = createBotMessages({
     repository: createBotMessagesRepository(database),
     agents: botAgents(agents),

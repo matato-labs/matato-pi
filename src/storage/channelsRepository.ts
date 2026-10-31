@@ -13,7 +13,10 @@ type SqlValue = string | number | null;
 type SqlRow = Record<string, SqlValue>;
 type ChannelRecord = Connection | Binding | ChannelEvent | Delivery;
 type ChannelValues = Partial<ChannelRecord>;
-type ConnectionRow = Omit<Connection, 'enabled' | 'allowed_sender_ids' | 'allowed_destination_ids' | 'config'> & {
+type ConnectionRow = Omit<
+  Connection,
+  'enabled' | 'allowed_sender_ids' | 'allowed_destination_ids' | 'config'
+> & {
   enabled: number;
   allowed_sender_ids: string;
   allowed_destination_ids: string;
@@ -50,7 +53,9 @@ function encode(value: ChannelValues): SqlRow {
   return result;
 }
 
-export function createChannelsRepository(database: Pick<AppDatabase, 'sqlite'>): ChannelsRepository {
+export function createChannelsRepository(
+  database: Pick<AppDatabase, 'sqlite'>,
+): ChannelsRepository {
   const sqlite = database.sqlite;
   function table<T extends ChannelRecord, R>(name: string, decode: (row: R) => T) {
     const columns = new Set(
@@ -89,7 +94,9 @@ export function createChannelsRepository(database: Pick<AppDatabase, 'sqlite'>):
         const encoded = checked({ ...value, inserted_at: now, updated_at: now });
         const keys = Object.keys(encoded);
         const result = sqlite
-          .prepare(`INSERT INTO ${name} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
+          .prepare(
+            `INSERT INTO ${name} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`,
+          )
           .run(...Object.values(encoded));
         return required(Number(result.lastInsertRowid));
       },
@@ -118,7 +125,9 @@ export function createChannelsRepository(database: Pick<AppDatabase, 'sqlite'>):
     ...row,
     payload: JSON.parse(row.payload) as ChannelEvent['payload'],
     prepared_input:
-      row.prepared_input === null ? null : (JSON.parse(row.prepared_input) as ChannelEvent['prepared_input']),
+      row.prepared_input === null
+        ? null
+        : (JSON.parse(row.prepared_input) as ChannelEvent['prepared_input']),
     media_artifacts: JSON.parse(row.media_artifacts) as ChannelEvent['media_artifacts'],
   }));
   const deliveries = table<Delivery, DeliveryRow>('channel_deliveries', (row) => ({
@@ -132,7 +141,8 @@ export function createChannelsRepository(database: Pick<AppDatabase, 'sqlite'>):
     getConnection: connections.get,
     insertConnection: connections.insert,
     updateConnection: connections.update,
-    listBindings: (id) => bindings.list().filter((binding) => id === undefined || binding.connection_id === id),
+    listBindings: (id) =>
+      bindings.list().filter((binding) => id === undefined || binding.connection_id === id),
     getBinding: bindings.get,
     insertBinding: bindings.insert,
     updateBinding: bindings.update,

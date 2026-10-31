@@ -122,7 +122,12 @@ it('fails interrupted work without a durable turn and completed-child continuati
   const root = c.row();
   const interrupted = c.row({ parentId: root.id, sessionId: null, recipientId: 2 });
   const continuation = c.row({ parentId: root.id, sessionId: null, recipientId: 3 });
-  const child = c.row({ parentId: continuation.id, sessionId: null, status: 'completed', deliveryStatus: 'consumed' });
+  const child = c.row({
+    parentId: continuation.id,
+    sessionId: null,
+    status: 'completed',
+    deliveryStatus: 'consumed',
+  });
   await c.service.recover();
   expect(c.repo.get(interrupted.id)).toMatchObject({
     status: 'failed',
@@ -160,7 +165,9 @@ it.each(['working', 'settled', 'interrupted'])(
       started: true,
     });
     await c.service.recover();
-    expect(c.repo.get(message.id)!.result).toBe('Recipient interrupted; automatic replay is disabled');
+    expect(c.repo.get(message.id)!.result).toBe(
+      'Recipient interrupted; automatic replay is disabled',
+    );
     expect(c.repo.get(message.id)!.status).toBe('failed');
     expect(c.sessions.submitted).toEqual([]);
   },
@@ -219,7 +226,12 @@ it('preserves outstanding children when a crash leaves their parent without a du
   const c = fixture();
   const root = c.row();
   const parent = c.row({ parentId: root.id, sessionId: null, recipientId: 2 });
-  const child = c.row({ parentId: parent.id, status: 'queued', sessionId: null, deliveryStatus: 'pending' });
+  const child = c.row({
+    parentId: parent.id,
+    status: 'queued',
+    sessionId: null,
+    deliveryStatus: 'pending',
+  });
   await c.service.recover();
   expect(c.repo.get(parent.id)!.status).toBe('waiting');
   expect(c.repo.get(child.id)!.status).toBe('queued');
@@ -251,9 +263,13 @@ it('refreshes activity only for the current generation and fails genuinely stall
   c.advance(230000);
   await c.service.onSessionEvent(message.sessionId!, 'stale', { type: 'activity' });
   expect(c.repo.get(message.id)!.updatedAt).toBe(message.updatedAt);
-  await c.service.onSessionEvent(message.sessionId!, c.sessions.peerContext(message.sessionId!)!.generation, {
-    type: 'activity',
-  });
+  await c.service.onSessionEvent(
+    message.sessionId!,
+    c.sessions.peerContext(message.sessionId!)!.generation,
+    {
+      type: 'activity',
+    },
+  );
   c.advance(20000);
   await c.service.tick();
   expect(c.repo.get(message.id)!.status).toBe('running');
@@ -271,11 +287,18 @@ it('expires old queued work before dispatch and counts consumed and uncertain wa
   const sent = await c.send('expired', { reply: 'none' });
   c.advance(86400001);
   await c.service.tick();
-  expect(c.repo.get(sent.messageId)).toMatchObject({ status: 'failed', result: 'Queue TTL expired' });
+  expect(c.repo.get(sent.messageId)).toMatchObject({
+    status: 'failed',
+    result: 'Queue TTL expired',
+  });
   const root = c.row();
   const branch = c.row({ parentId: root.id, status: 'waiting', sessionId: null });
   for (let i = 0; i < 48; i++)
-    c.row({ parentId: branch.id, status: 'completed', deliveryStatus: i % 2 === 0 ? 'consumed' : 'uncertain' });
+    c.row({
+      parentId: branch.id,
+      status: 'completed',
+      deliveryStatus: i % 2 === 0 ? 'consumed' : 'uncertain',
+    });
   const overLimit = c.row({
     parentId: root.id,
     recipientId: 2,
@@ -299,7 +322,8 @@ it('fails handled execution and handled result continuation explicitly', async (
   await c.service.tick();
   c.sessions.startTurn(`bot-message:${parent.messageId}`);
   const source = c.repo.get(parent.messageId)!.sessionId!;
-  const child = (await c.service.sendMessage(source, { bot_ids: ['3'], message: 'child' })).messages[0]!;
+  const child = (await c.service.sendMessage(source, { bot_ids: ['3'], message: 'child' }))
+    .messages[0]!;
   c.sessions.finish(`bot-message:${parent.messageId}`);
   await c.service.tick();
   c.sessions.handleNext = true;

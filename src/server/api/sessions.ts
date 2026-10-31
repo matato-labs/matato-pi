@@ -10,7 +10,10 @@ type Id = { id: string };
 type Metadata = { name?: string | null; pinned_at?: string | null; archived_at?: string | null };
 type ListQuery = { agent_id?: string; search?: string; archived?: 'true' | 'false'; page?: string };
 type Command =
-  | Extract<RpcCommand, { type: 'prompt' | 'steer' | 'follow_up' | 'set_model' | 'set_thinking_level' }>
+  | Extract<
+      RpcCommand,
+      { type: 'prompt' | 'steer' | 'follow_up' | 'set_model' | 'set_thinking_level' }
+    >
   | { type: 'abort' };
 function required(services: ApiServices, id: string) {
   const session = services.sessions.get(id);
@@ -21,11 +24,16 @@ function filters(query: ListQuery): SessionFilters {
   const agentId = query.agent_id ? Number(query.agent_id) : null;
   if (agentId !== null && (!/^\d+$/.test(query.agent_id!) || !Number.isSafeInteger(agentId)))
     throw new ApiError(422, 'Invalid agent');
-  return { ...(agentId === null ? {} : { agentId }), search: query.search ?? '', archived: query.archived === 'true' };
+  return {
+    ...(agentId === null ? {} : { agentId }),
+    search: query.search ?? '',
+    archived: query.archived === 'true',
+  };
 }
 function pageNumber(value = '1'): number {
   const page = Number(value);
-  if (!/^\d+$/.test(value) || !Number.isSafeInteger(page) || page < 1) throw new ApiError(422, 'Invalid page');
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(page) || page < 1)
+    throw new ApiError(422, 'Invalid page');
   return page;
 }
 function sessionCount(services: ApiServices, selection: SessionFilters): number {
@@ -36,7 +44,11 @@ function sessionCount(services: ApiServices, selection: SessionFilters): number 
     if (count < 100) return total;
   }
 }
-export function registerSessions(app: FastifyInstance, services: ApiServices, snapshots: Snapshots): void {
+export function registerSessions(
+  app: FastifyInstance,
+  services: ApiServices,
+  snapshots: Snapshots,
+): void {
   app.post('/api/sessions', async () => {
     throw new ApiError(422, 'Sessions belong to bots. Create a bot to start a conversation.');
   });
@@ -44,7 +56,12 @@ export function registerSessions(app: FastifyInstance, services: ApiServices, sn
     '/api/ui/sessions',
     {
       schema: {
-        querystring: object({ agent_id: text, search: text, archived: { enum: ['true', 'false'] }, page: text }),
+        querystring: object({
+          agent_id: text,
+          search: text,
+          archived: { enum: ['true', 'false'] },
+          page: text,
+        }),
       },
     },
     async (request) => {
@@ -63,14 +80,18 @@ export function registerSessions(app: FastifyInstance, services: ApiServices, sn
     '/api/ui/sessions',
     { schema: { body: object({ agent_id: { type: 'integer', minimum: 1 } }, ['agent_id']) } },
     async (request, reply) => {
-      const session = await services.sessions.createForAgent(request.body.agent_id, { start: false });
+      const session = await services.sessions.createForAgent(request.body.agent_id, {
+        start: false,
+      });
       return reply.code(200).send({ session });
     },
   );
   registerMetadata(app, services);
   registerCommands(app, services);
-  app.get<{ Params: Id }>('/api/ui/sessions/:id/snapshot', { schema: { params: idParams } }, async (request) =>
-    snapshots.get(request.params.id),
+  app.get<{ Params: Id }>(
+    '/api/ui/sessions/:id/snapshot',
+    { schema: { params: idParams } },
+    async (request) => snapshots.get(request.params.id),
   );
   registerModels(app, services);
 }
@@ -87,14 +108,24 @@ function registerMetadata(app: FastifyInstance, services: ApiServices): void {
       required(services, request.params.id);
       if (request.body.name === null) throw new ApiError(422, 'Name is required');
       return {
-        session: services.sessions.updateMetadata(request.params.id, { ...request.body, name: request.body.name }),
+        session: services.sessions.updateMetadata(request.params.id, {
+          ...request.body,
+          name: request.body.name,
+        }),
       };
     },
   );
-  app.delete<{ Params: Id }>('/api/ui/sessions/:id', { schema: { params: idParams } }, async (request) => {
-    required(services, request.params.id);
-    throw new ApiError(409, 'Bot conversations are permanent. Archive the bot to preserve its history.');
-  });
+  app.delete<{ Params: Id }>(
+    '/api/ui/sessions/:id',
+    { schema: { params: idParams } },
+    async (request) => {
+      required(services, request.params.id);
+      throw new ApiError(
+        409,
+        'Bot conversations are permanent. Archive the bot to preserve its history.',
+      );
+    },
+  );
   for (const action of ['open', 'stop'] as const) {
     app.post<{ Params: Id }>(
       `/api/ui/sessions/:id/${action}`,
@@ -117,7 +148,9 @@ function registerCommands(app: FastifyInstance, services: ApiServices): void {
       const command = request.body;
       if (command.type === 'prompt' || command.type === 'follow_up' || command.type === 'steer') {
         await services.sessions.open(id);
-        services.sessions.submitTurn(id, `web:${crypto.randomUUID()}`, 'web', { message: command.message });
+        services.sessions.submitTurn(id, `web:${crypto.randomUUID()}`, 'web', {
+          message: command.message,
+        });
         return reply.code(204).send();
       }
       const result = await services.sessions.command(id, command);
@@ -145,7 +178,9 @@ function registerModels(app: FastifyInstance, services: ApiServices): void {
       const current = id ? services.sessions.snapshot(id).view.model : null;
       const models = await services.sessions.availableModels(id, current);
       if (!id) return { models, thinking_levels: thinkingLevels };
-      const supported = await services.sessions.command(id, { type: 'get_available_thinking_levels' });
+      const supported = await services.sessions.command(id, {
+        type: 'get_available_thinking_levels',
+      });
       if (!supported.success) throw new ApiError(422, 'Could not load supported thinking levels');
       return { models, thinking_levels: supported.data?.levels ?? [] };
     },

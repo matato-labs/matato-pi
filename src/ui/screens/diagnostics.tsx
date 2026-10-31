@@ -33,7 +33,8 @@ function Facts({ value }: { value: Diagnostics }) {
         <div>
           <dt>Memory</dt>
           <dd>
-            {Math.round(value.memory.rss / 1048576)} MB RSS · {Math.round(value.memory.heap_used / 1048576)} /{' '}
+            {Math.round(value.memory.rss / 1048576)} MB RSS ·{' '}
+            {Math.round(value.memory.heap_used / 1048576)} /{' '}
             {Math.round(value.memory.heap_total / 1048576)} MB heap
           </dd>
         </div>
@@ -43,7 +44,9 @@ function Facts({ value }: { value: Diagnostics }) {
           <dt>Database</dt>
           <dd>
             {value.database.status}
-            {value.database.size_bytes != null ? ` · ${(value.database.size_bytes / 1048576).toFixed(1)} MB` : ''}
+            {value.database.size_bytes != null
+              ? ` · ${(value.database.size_bytes / 1048576).toFixed(1)} MB`
+              : ''}
           </dd>
         </div>
       )}
@@ -105,7 +108,9 @@ function Metrics({ value }: { value: Diagnostics }) {
 }
 function Logs({ logs }: { logs: Diagnostics['logs'] }) {
   const [filter, setFilter] = useState('');
-  const shown = logs.filter((log) => `${log.level} ${log.message}`.toLowerCase().includes(filter.toLowerCase()));
+  const shown = logs.filter((log) =>
+    `${log.level} ${log.message}`.toLowerCase().includes(filter.toLowerCase()),
+  );
   return (
     <>
       <div className="integrationHeader">
@@ -129,7 +134,11 @@ function Logs({ logs }: { logs: Diagnostics['logs'] }) {
             <p>{log.message}</p>
           </div>
         ))}
-        {!shown.length && <p className="muted">{filter ? 'No logs match your filter.' : 'No recent log entries.'}</p>}
+        {!shown.length && (
+          <p className="muted">
+            {filter ? 'No logs match your filter.' : 'No recent log entries.'}
+          </p>
+        )}
       </div>
     </>
   );
@@ -150,13 +159,22 @@ export function DiagnosticsScreen() {
       <section id="diagnostics">
         <div className="integrationHeader">
           <h2>Diagnostics</h2>
-          <button id="refresh-diagnostics" className="button outline small" type="button" onClick={resource.reload}>
+          <button
+            id="refresh-diagnostics"
+            className="button outline small"
+            type="button"
+            onClick={resource.reload}
+          >
             <RefreshCw size={14} /> Refresh
           </button>
         </div>
         <label className="checkboxLabel">
-          <input type="checkbox" checked={live} onChange={(event) => setLive(event.target.checked)} /> Live updates
-          every 5 seconds
+          <input
+            type="checkbox"
+            checked={live}
+            onChange={(event) => setLive(event.target.checked)}
+          />{' '}
+          Live updates every 5 seconds
         </label>
         <Feedback error={resource.error} />
         {!value && !resource.error && <Loading label="Loading diagnostics…" />}

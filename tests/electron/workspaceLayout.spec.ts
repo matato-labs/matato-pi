@@ -7,7 +7,9 @@ test('desktop places sessions, chat and details in order and keeps narrow drawer
   await page.setViewportSize({ width: 1280, height: 860 });
   await openConversation(page);
   await sendPrompt(page, 'Check the desktop layout');
-  await expect(page.getByText('Fixture reply: Check the desktop layout', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Fixture reply: Check the desktop layout', { exact: true }),
+  ).toBeVisible();
   const sessions = page.getByRole('complementary', { name: 'Sessions', exact: true });
   const chat = page.getByRole('main');
   const details = page.getByRole('complementary', { name: 'Agent details', exact: true });

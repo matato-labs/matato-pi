@@ -18,7 +18,12 @@ const castBoolean = (value: CastBoolean | undefined) =>
 function automationInput(body: AutomationBody): AutomationInput {
   const agent = body.agent_id;
   const agentId = typeof agent === 'string' ? (agent === '' ? null : Number(agent)) : agent;
-  return { ...body, agent_id: agentId, enabled: castBoolean(body.enabled), can_overlap: castBoolean(body.can_overlap) };
+  return {
+    ...body,
+    agent_id: agentId,
+    enabled: castBoolean(body.enabled),
+    can_overlap: castBoolean(body.can_overlap),
+  };
 }
 const automation = ({
   id,
@@ -29,56 +34,93 @@ const automation = ({
   schedule,
   user_prompt,
   can_overlap,
-}: Automation) => ({ id, agent_id, session_id, job_name, enabled, schedule, user_prompt, can_overlap });
+}: Automation) => ({
+  id,
+  agent_id,
+  session_id,
+  job_name,
+  enabled,
+  schedule,
+  user_prompt,
+  can_overlap,
+});
 export function registerAutomations(app: FastifyInstance, services: ApiServices): void {
   const service = services.automations;
   app.get('/api/automations', async () => ({ automations: service.list().map(automation) }));
-  app.get<{ Params: Id }>('/api/automations/:id', { schema: { params: idParams } }, async (request) => {
-    const record = service.get(numericId(request.params.id, 'Automation'));
-    if (!record) throw new ApiError(404, 'Automation not found');
-    return { automation: automation(record) };
-  });
-  app.post<{ Body: AutomationBody }>('/api/automations', { schema: { body: automationBody } }, async (request, reply) =>
-    reply.code(201).send({ automation: automation(service.create(automationInput(request.body))) }),
+  app.get<{ Params: Id }>(
+    '/api/automations/:id',
+    { schema: { params: idParams } },
+    async (request) => {
+      const record = service.get(numericId(request.params.id, 'Automation'));
+      if (!record) throw new ApiError(404, 'Automation not found');
+      return { automation: automation(record) };
+    },
+  );
+  app.post<{ Body: AutomationBody }>(
+    '/api/automations',
+    { schema: { body: automationBody } },
+    async (request, reply) =>
+      reply
+        .code(201)
+        .send({ automation: automation(service.create(automationInput(request.body))) }),
   );
   app.route<{ Params: Id; Body: AutomationBody }>({
     method: ['PUT', 'PATCH'],
     url: '/api/automations/:id',
     schema: { params: idParams, body: automationBody },
     handler: async (request) => ({
-      automation: automation(service.update(numericId(request.params.id, 'Automation'), automationInput(request.body))),
+      automation: automation(
+        service.update(numericId(request.params.id, 'Automation'), automationInput(request.body)),
+      ),
     }),
   });
-  app.delete<{ Params: Id }>('/api/automations/:id', { schema: { params: idParams } }, async (request, reply) => {
-    service.delete(numericId(request.params.id, 'Automation'));
-    return reply.code(204).send();
-  });
+  app.delete<{ Params: Id }>(
+    '/api/automations/:id',
+    { schema: { params: idParams } },
+    async (request, reply) => {
+      service.delete(numericId(request.params.id, 'Automation'));
+      return reply.code(204).send();
+    },
+  );
 }
 export function registerAgents(app: FastifyInstance, services: ApiServices): void {
   const service = services.agents;
   app.get<{ Querystring: { include_archived?: 'true' | 'false' } }>(
     '/api/ui/agents',
     { schema: { querystring: object({ include_archived: { enum: ['true', 'false'] } }) } },
-    async (request) => ({ agents: service.list({ includeArchived: request.query.include_archived === 'true' }) }),
+    async (request) => ({
+      agents: service.list({ includeArchived: request.query.include_archived === 'true' }),
+    }),
   );
-  app.post<{ Body: AgentInput }>('/api/ui/agents', { schema: { body: agentBody } }, async (request, reply) =>
-    reply.code(201).send({ agent: service.create(request.body) }),
+  app.post<{ Body: AgentInput }>(
+    '/api/ui/agents',
+    { schema: { body: agentBody } },
+    async (request, reply) => reply.code(201).send({ agent: service.create(request.body) }),
   );
   app.patch<{ Params: Id; Body: AgentInput }>(
     '/api/ui/agents/:id',
     { schema: { params: idParams, body: agentBody } },
-    async (request) => ({ agent: service.update(numericId(request.params.id, 'Agent'), request.body) }),
+    async (request) => ({
+      agent: service.update(numericId(request.params.id, 'Agent'), request.body),
+    }),
   );
-  app.post<{ Params: Id }>('/api/ui/agents/:id/archive', { schema: { params: idParams } }, async (request, reply) => {
-    service.archive(numericId(request.params.id, 'Agent'));
-    return reply.code(204).send();
-  });
+  app.post<{ Params: Id }>(
+    '/api/ui/agents/:id/archive',
+    { schema: { params: idParams } },
+    async (request, reply) => {
+      service.archive(numericId(request.params.id, 'Agent'));
+      return reply.code(204).send();
+    },
+  );
 }
 export function registerSettings(app: FastifyInstance, services: ApiServices): void {
   const service = services.settings;
   app.get('/api/ui/settings', async () => {
     const { model, thinking_level } = service.get();
-    return { configuration: { model, thinking_level }, secrets_configured: service.secretsConfigured() };
+    return {
+      configuration: { model, thinking_level },
+      secrets_configured: service.secretsConfigured(),
+    };
   });
   app.patch<{ Body: SettingsInput }>(
     '/api/ui/settings',
@@ -88,10 +130,15 @@ export function registerSettings(app: FastifyInstance, services: ApiServices): v
       return reply.code(204).send();
     },
   );
-  app.get('/api/ui/secrets', async () => ({ secrets: service.listSecrets(), configured: service.secretsConfigured() }));
+  app.get('/api/ui/secrets', async () => ({
+    secrets: service.listSecrets(),
+    configured: service.secretsConfigured(),
+  }));
   app.put<{ Params: { key: string }; Body: { value: string } }>(
     '/api/ui/secrets/:key',
-    { schema: { params: object({ key: text }, ['key']), body: object({ value: text }, ['value']) } },
+    {
+      schema: { params: object({ key: text }, ['key']), body: object({ value: text }, ['value']) },
+    },
     async (request, reply) => {
       service.putSecret({ key: request.params.key, value: request.body.value });
       return reply.code(204).send();

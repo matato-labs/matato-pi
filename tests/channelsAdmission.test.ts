@@ -7,7 +7,10 @@ it('persists the requested and alternate session IDs before creation and readine
   const binding = f.binding();
   const event = f.event(binding);
   f.sessions.create.mockImplementation(async (input) => {
-    expect(f.repository.getEvent(event.id)).toMatchObject({ state: 'admitting', admission_session_id: input.id });
+    expect(f.repository.getEvent(event.id)).toMatchObject({
+      state: 'admitting',
+      admission_session_id: input.id,
+    });
     expect(input).toMatchObject({ source: 'channel', agent_id: null });
     return 'alternate';
   });
@@ -17,7 +20,11 @@ it('persists the requested and alternate session IDs before creation and readine
     expect(f.repository.getBinding(binding.id)?.session_id).toBeNull();
   });
   await f.worker.flush();
-  expect(f.repository.getEvent(event.id)).toMatchObject({ state: 'running', turn_id: 'turn1', prepared_input: null });
+  expect(f.repository.getEvent(event.id)).toMatchObject({
+    state: 'running',
+    turn_id: 'turn1',
+    prepared_input: null,
+  });
   expect(f.repository.getBinding(binding.id)?.session_id).toBe('alternate');
   expect(f.sessions.submitTurn).toHaveBeenCalledWith(
     'alternate',
@@ -48,7 +55,11 @@ it('serializes startup per binding but not execution or other bindings', async (
   await f.worker.flush();
   expect(f.repository.getEvent(second.id)?.state).toBe('running');
   expect(f.sessions.create).toHaveBeenCalledTimes(2);
-  expect([...f.sources.keys()]).toEqual([`channel:${independent.id}`, `channel:${first.id}`, `channel:${second.id}`]);
+  expect([...f.sources.keys()]).toEqual([
+    `channel:${independent.id}`,
+    `channel:${first.id}`,
+    `channel:${second.id}`,
+  ]);
 });
 
 it('limits concurrent admissions to four even with overlapping ticks', async () => {
@@ -70,7 +81,11 @@ it('recovers reserved sources once, fences ambiguity, and deletes only orphan se
   const binding = f.binding({ session_id: 'history' });
   const linked = f.event(binding, {}, { state: 'admitting', admission_session_id: 'history' });
   const ambiguousBinding = f.binding();
-  const ambiguous = f.event(ambiguousBinding, {}, { state: 'admitting', admission_session_id: 'orphan' });
+  const ambiguous = f.event(
+    ambiguousBinding,
+    {},
+    { state: 'admitting', admission_session_id: 'orphan' },
+  );
   const blocked = f.event(ambiguousBinding);
   f.turns.set('reserved', { id: 'reserved', status: 'queued' });
   f.sources.set(`channel:${linked.id}`, 'reserved');
@@ -168,7 +183,10 @@ it('rejects unsupported and empty inputs and uses durable ingress decisions for 
   const unsupported = f.event(f.binding(), { kind: 'edit' });
   const empty = f.event(f.binding(), { text: '   ' });
   const accepted = f.event(f.binding());
-  f.repository.updateConnection(f.connection.id, { allowed_sender_ids: [], allowed_destination_ids: [] });
+  f.repository.updateConnection(f.connection.id, {
+    allowed_sender_ids: [],
+    allowed_destination_ids: [],
+  });
   await f.worker.flush();
   expect(f.repository.getEvent(unsupported.id)?.state).toBe('rejected');
   expect(f.repository.getEvent(empty.id)?.state).toBe('rejected');

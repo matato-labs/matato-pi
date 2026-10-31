@@ -7,7 +7,11 @@ const entries = file ? readFileSync(file, 'utf8').trim().split('\n').map(JSON.pa
 if (process.env.FIXTURE_ENV)
   writeFileSync(
     process.env.FIXTURE_ENV,
-    JSON.stringify({ environment: process.env, arguments: process.argv.slice(2), cwd: process.cwd() }),
+    JSON.stringify({
+      environment: process.env,
+      arguments: process.argv.slice(2),
+      cwd: process.cwd(),
+    }),
   );
 const header = entries[0];
 const messages = entries.filter((entry) => entry.type === 'message').map((entry) => entry.message);
@@ -20,12 +24,22 @@ function save(message) {
   const id = randomUUID();
   appendFileSync(
     file,
-    JSON.stringify({ type: 'message', id, parentId: parent, timestamp: new Date().toISOString(), message }) + '\n',
+    JSON.stringify({
+      type: 'message',
+      id,
+      parentId: parent,
+      timestamp: new Date().toISOString(),
+      message,
+    }) + '\n',
   );
   parent = id;
 }
 function finish(reason = 'stop') {
-  const message = { role: 'assistant', content: [{ type: 'text', text: 'x'.repeat(50000) }], stopReason: reason };
+  const message = {
+    role: 'assistant',
+    content: [{ type: 'text', text: 'x'.repeat(50000) }],
+    stopReason: reason,
+  };
   save(message);
   emit({ type: 'message_end', message });
   emit({ type: 'agent_end' });
@@ -34,7 +48,8 @@ function finish(reason = 'stop') {
 function prompt(cmd) {
   if (process.env.FIXTURE_LOG) appendFileSync(process.env.FIXTURE_LOG, JSON.stringify(cmd) + '\n');
   if (specialPrompt(cmd)) return;
-  if (cmd.message !== 'noAck') respond(cmd, { disposition: cmd.message === 'handled' ? 'handled' : 'started' });
+  if (cmd.message !== 'noAck')
+    respond(cmd, { disposition: cmd.message === 'handled' ? 'handled' : 'started' });
   if (['handled', 'ackOnly'].includes(cmd.message)) return;
   emit({ type: 'agent_start' });
   const user = { role: 'user', content: cmd.message };
@@ -50,9 +65,13 @@ function waitingPrompt(cmd) {
     return true;
   }
   if (cmd.message === 'child') {
-    const child = spawn(process.execPath, ['-e', 'process.on("SIGTERM",()=>{});setInterval(()=>{},1000)'], {
-      stdio: 'ignore',
-    });
+    const child = spawn(
+      process.execPath,
+      ['-e', 'process.on("SIGTERM",()=>{});setInterval(()=>{},1000)'],
+      {
+        stdio: 'ignore',
+      },
+    );
     writeFileSync(process.env.FIXTURE_CHILD, String(child.pid));
     return true;
   }
@@ -60,7 +79,12 @@ function waitingPrompt(cmd) {
 }
 function emitHints() {
   for (let index = 0; index < 160; index++)
-    emit({ type: 'extension_ui_request', id: `editor${index}`, method: 'set_editor_text', text: `draft ${index}` });
+    emit({
+      type: 'extension_ui_request',
+      id: `editor${index}`,
+      method: 'set_editor_text',
+      text: `draft ${index}`,
+    });
   emit({ type: 'extension_ui_request', id: 'title', method: 'setTitle', title: 'Fixture title' });
 }
 function specialPrompt(cmd) {

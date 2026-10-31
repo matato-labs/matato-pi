@@ -21,7 +21,10 @@ describe('private local API', () => {
   it('accepts same-origin requests but rejects DNS rebinding and cross-site calls', async () => {
     const { origin } = await serve();
     expect((await fetch(`${origin}/api/test`, { headers: { Origin: origin } })).status).toBe(200);
-    expect((await fetch(`${origin}/api/test`, { headers: { Origin: 'https://attacker.example' } })).status).toBe(403);
+    expect(
+      (await fetch(`${origin}/api/test`, { headers: { Origin: 'https://attacker.example' } }))
+        .status,
+    ).toBe(403);
     const rebound = await new Promise<number | undefined>((resolve, reject) => {
       get(`${origin}/api/test`, { headers: { Host: 'attacker.example' } }, (response) => {
         response.resume();
@@ -29,13 +32,19 @@ describe('private local API', () => {
       }).on('error', reject);
     });
     expect(rebound).toBe(403);
-    expect((await fetch(`${origin}/api/test`, { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status).toBe(403);
+    expect(
+      (await fetch(`${origin}/api/test`, { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status,
+    ).toBe(403);
   });
   it('fences revoked process generations without revoking a replacement', () => {
     const bridge = createBridge();
     const oldToken = bridge.issue('session', 42, 'old');
     const token = bridge.issue('session', 42, 'new');
-    expect(bridge.scope(`Bearer ${token}`)).toMatchObject({ sessionId: 'session', agentId: 42, generation: 'new' });
+    expect(bridge.scope(`Bearer ${token}`)).toMatchObject({
+      sessionId: 'session',
+      agentId: 42,
+      generation: 'new',
+    });
     bridge.revoke('session', 'old');
     expect(bridge.scope(`Bearer ${oldToken}`)).toBeUndefined();
     expect(bridge.scope(`Bearer ${token}`)).toBeDefined();

@@ -2,7 +2,10 @@ export const text = { type: 'string' } as const;
 export const nullableText = { type: ['string', 'null'] } as const;
 export const integer = { type: 'integer' } as const;
 export const boolean = { type: 'boolean' } as const;
-export const thinking = { type: 'string', enum: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] };
+export const thinking = {
+  type: 'string',
+  enum: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
+};
 export type Schema = {
   type?: string | ReadonlyArray<string>;
   properties?: Record<string, Schema>;
@@ -20,7 +23,11 @@ export type Schema = {
   anyOf?: Array<Schema>;
   pattern?: string;
 };
-export function object(properties: Record<string, Schema>, required: Array<string> = [], additionalProperties = false) {
+export function object(
+  properties: Record<string, Schema>,
+  required: Array<string> = [],
+  additionalProperties = false,
+) {
   return { type: 'object', properties, required, additionalProperties };
 }
 export const idParams = object({ id: { type: 'string', minLength: 1 } }, ['id']);
@@ -31,8 +38,12 @@ export const agentBody = object({
   model: nullableText,
   thinking_level: nullableText,
 });
-const castInteger = { anyOf: [{ type: ['integer', 'null'] }, { type: 'string', pattern: '^[+-]?[0-9]+$|^$' }] };
-const castBoolean = { anyOf: [{ type: ['boolean', 'null'] }, { type: 'string', enum: ['true', 'false', '1', '0'] }] };
+const castInteger = {
+  anyOf: [{ type: ['integer', 'null'] }, { type: 'string', pattern: '^[+-]?[0-9]+$|^$' }],
+};
+const castBoolean = {
+  anyOf: [{ type: ['boolean', 'null'] }, { type: 'string', enum: ['true', 'false', '1', '0'] }],
+};
 export const automationBody = object(
   {
     agent_id: castInteger,
@@ -48,9 +59,16 @@ export const automationBody = object(
 );
 export const commandBody = {
   oneOf: [
-    object({ type: { enum: ['prompt', 'steer', 'follow_up'] }, message: text }, ['type', 'message']),
+    object({ type: { enum: ['prompt', 'steer', 'follow_up'] }, message: text }, [
+      'type',
+      'message',
+    ]),
     object({ type: { const: 'abort' } }, ['type']),
-    object({ type: { const: 'set_model' }, provider: text, modelId: text }, ['type', 'provider', 'modelId']),
+    object({ type: { const: 'set_model' }, provider: text, modelId: text }, [
+      'type',
+      'provider',
+      'modelId',
+    ]),
     object({ type: { const: 'set_thinking_level' }, level: thinking }, ['type', 'level']),
   ],
 };

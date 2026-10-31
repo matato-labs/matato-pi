@@ -3,7 +3,14 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { newView } from '../domain/sessions/index.js';
 import type { Session, SessionView, TranscriptsPort } from '../domain/sessions/index.js';
 import { readTranscript } from './transcriptReader.js';
-const interruptedStatuses = ['starting', 'working', 'waiting_for_input', 'retrying', 'compacting', 'interrupted'];
+const interruptedStatuses = [
+  'starting',
+  'working',
+  'waiting_for_input',
+  'retrying',
+  'compacting',
+  'interrupted',
+];
 const inside = (root: string, path: string): boolean => {
   const part = relative(root, path);
   return (
@@ -14,7 +21,10 @@ const inside = (root: string, path: string): boolean => {
   );
 };
 
-export function createTranscripts(options: { sessionRoot: string; storageRoot: string }): TranscriptsPort {
+export function createTranscripts(options: {
+  sessionRoot: string;
+  storageRoot: string;
+}): TranscriptsPort {
   const sessionRoot = resolve(options.sessionRoot);
   const storageRoot = resolve(options.storageRoot);
   const validate = (path: string, source: string): string => {
@@ -30,7 +40,10 @@ export function createTranscripts(options: { sessionRoot: string; storageRoot: s
         throw new Error('Invalid session path');
       }
     }
-    const roots = [sessionRoot, ...(source === 'automation' ? [join(storageRoot, 'sessions', 'automations')] : [])];
+    const roots = [
+      sessionRoot,
+      ...(source === 'automation' ? [join(storageRoot, 'sessions', 'automations')] : []),
+    ];
     const allowed = roots.some((root) => {
       try {
         return inside(realpathSync(root), canonical);
@@ -70,9 +83,15 @@ export function createTranscripts(options: { sessionRoot: string; storageRoot: s
       if (!session.session_file) return { ...newView(), status: 'stopped' };
       const path = validate(session.session_file, session.source);
       try {
-        return readTranscript(path, session.pi_session_id, interruptedStatuses.includes(session.status));
+        return readTranscript(
+          path,
+          session.pi_session_id,
+          interruptedStatuses.includes(session.status),
+        );
       } catch {
-        throw new Error('Saved transcript is unavailable or invalid. Restore the file before resuming.');
+        throw new Error(
+          'Saved transcript is unavailable or invalid. Restore the file before resuming.',
+        );
       }
     },
   };

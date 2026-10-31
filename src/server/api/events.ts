@@ -21,7 +21,11 @@ export function createSnapshots(sessions: Sessions) {
     update(notification: SessionNotification) {
       if (notification.update.type !== 'hint') return;
       const id = notification.sessionId;
-      const next = updateHint(hints.get(id) ?? { notices: [] }, notification.update.event, notification.sequence);
+      const next = updateHint(
+        hints.get(id) ?? { notices: [] },
+        notification.update.event,
+        notification.sequence,
+      );
       hints.delete(id);
       hints.set(id, next);
       if (hints.size > 128) hints.delete(hints.keys().next().value!);
@@ -45,7 +49,11 @@ export async function sendSnapshot(
   let data = JSON.stringify(payload);
   // Large histories travel over HTTP; only queued wire bytes indicate a slow client.
   if (Buffer.byteLength(data) > limit)
-    data = JSON.stringify({ type: 'resync', sequence: payload.sequence, session_id: payload.session_id });
+    data = JSON.stringify({
+      type: 'resync',
+      sequence: payload.sequence,
+      session_id: payload.session_id,
+    });
   if (socket.bufferedAmount + Buffer.byteLength(data) > limit) {
     socket.close(1013, 'Reconnect to resynchronize');
     socket.terminate();
@@ -76,7 +84,9 @@ function subscribe(socket: LiveSocket, id: string, services: ApiServices, snapsh
       if (notification.sequence <= sequence) return;
       const snapshot = snapshots.get(id);
       const type =
-        notification.update.type === 'resync' || notification.sequence !== sequence + 1 ? 'snapshot' : 'change';
+        notification.update.type === 'resync' || notification.sequence !== sequence + 1
+          ? 'snapshot'
+          : 'change';
       // The view is semantic and complete; a resync never replays partial deltas.
       sequence = notification.sequence;
       await sendSnapshot(socket, { ...snapshot, sequence, type, session_id: id });
@@ -86,14 +96,19 @@ function subscribe(socket: LiveSocket, id: string, services: ApiServices, snapsh
   });
   return unsubscribe;
 }
-export function registerEvents(app: FastifyInstance, services: ApiServices, snapshots: Snapshots): void {
+export function registerEvents(
+  app: FastifyInstance,
+  services: ApiServices,
+  snapshots: Snapshots,
+): void {
   app.get<{ Querystring: { session_id: string } }>(
     '/api/ui/events',
     {
       websocket: true,
       schema: { querystring: object({ session_id: { ...text, minLength: 1 } }, ['session_id']) },
       preValidation: async (request) => {
-        if (!services.sessions.get(request.query.session_id)) throw new ApiError(404, 'Session not found');
+        if (!services.sessions.get(request.query.session_id))
+          throw new ApiError(404, 'Session not found');
       },
     },
     (socket, request) => {

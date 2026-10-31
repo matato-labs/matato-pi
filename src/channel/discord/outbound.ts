@@ -33,7 +33,8 @@ function textMutation(route: string, operation: string, text: string, id: string
 function reactionMutation(route: string, operation: string, payload: MessagePayload): Mutation {
   const id = payload.external_message_key ?? '';
   const emoji = payload.emoji ?? '';
-  if (!snowflake(id) || !emoji || Buffer.byteLength(emoji) > 128) throw new ChannelError('invalid_reaction');
+  if (!snowflake(id) || !emoji || Buffer.byteLength(emoji) > 128)
+    throw new ChannelError('invalid_reaction');
   return {
     route: `${route}/${id}/reactions/${encodeURIComponent(emoji)}/@me`,
     method: operation === 'reaction_add' ? 'PUT' : 'DELETE',
@@ -49,7 +50,10 @@ async function uploadBody(
   if (!payload.artifact || !readArtifact) throw new ChannelError('invalid_artifact');
   if ([...text].length > 2000) throw new ChannelError('message_too_long');
   const artifact = await readArtifact(payload.artifact, signal);
-  const invalid = !artifact.filename || /[\\/]/.test(artifact.filename) || ['.', '..'].includes(artifact.filename);
+  const invalid =
+    !artifact.filename ||
+    /[\\/]/.test(artifact.filename) ||
+    ['.', '..'].includes(artifact.filename);
   if (invalid || [...artifact.filename].some((char) => char.charCodeAt(0) < 32))
     throw new ChannelError('invalid_artifact');
   const body = new FormData();
@@ -61,7 +65,11 @@ async function uploadBody(
       attachments: [{ id: 0, filename: artifact.filename }],
     }),
   );
-  body.set('files[0]', new Blob([new Uint8Array(artifact.data)], { type: artifact.contentType }), artifact.filename);
+  body.set(
+    'files[0]',
+    new Blob([new Uint8Array(artifact.data)], { type: artifact.contentType }),
+    artifact.filename,
+  );
   return body;
 }
 
@@ -70,7 +78,10 @@ function messageRoute(destination: JsonObject): string {
   if (!snowflake(channel)) throw new ChannelError('invalid_destination');
   return `/channels/${channel}/messages`;
 }
-async function mutation(request: ProviderDeliveryRequest, readArtifact?: ReadDiscordArtifact): Promise<Mutation> {
+async function mutation(
+  request: ProviderDeliveryRequest,
+  readArtifact?: ReadDiscordArtifact,
+): Promise<Mutation> {
   const { delivery, part, signal } = request;
   const route = messageRoute(delivery.destination);
   const payload = part.payload as MessagePayload;
@@ -98,7 +109,10 @@ export async function sendDiscord(
   try {
     call = await mutation(request, readArtifact);
   } catch (error) {
-    return { state: 'rejected', error: error instanceof ChannelError ? error.code : 'invalid_artifact' };
+    return {
+      state: 'rejected',
+      error: error instanceof ChannelError ? error.code : 'invalid_artifact',
+    };
   }
   try {
     const response = await http.request(request.token, call.method, call.route, {

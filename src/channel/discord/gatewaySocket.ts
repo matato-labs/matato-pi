@@ -176,7 +176,11 @@ export class GatewaySession {
         ? { op: 6, d: { token, session_id: this.resume.sessionId, seq: this.resume.sequence } }
         : {
             op: 2,
-            d: { token, intents: discordIntents, properties: { os: 'linux', browser: 'piBot', device: 'piBot' } },
+            d: {
+              token,
+              intents: discordIntents,
+              properties: { os: 'linux', browser: 'piBot', device: 'piBot' },
+            },
           },
     );
   }
@@ -190,14 +194,22 @@ export class GatewaySession {
     if (frame.t === 'READY') {
       const ready = frame.d as Ready;
       if (!ready.session_id) throw new Error('invalid_gateway_session');
-      this.resume = { sessionId: ready.session_id, resumeUrl: gatewayUrl(ready.resume_gateway_url), sequence: frame.s };
+      this.resume = {
+        sessionId: ready.session_id,
+        resumeUrl: gatewayUrl(ready.resume_gateway_url),
+        sequence: frame.s,
+      };
     }
     this.authenticated = true;
     clearTimeout(this.handshake);
   }
   private async receive(event: NormalizedEvent): Promise<void> {
     const { connection, sink } = this.options;
-    if (!connection.allowed_sender_ids.includes(event.actor_key) || event.actor_key === connection.bot_id) return;
+    if (
+      !connection.allowed_sender_ids.includes(event.actor_key) ||
+      event.actor_key === connection.bot_id
+    )
+      return;
     try {
       await sink.receive(event);
     } catch (error) {
@@ -288,7 +300,8 @@ export class GatewaySession {
   private queueDispatch(frame: Dispatch): void {
     if (!Number.isSafeInteger(frame.s) || frame.s < 0) return;
     this.receivedSequence = frame.s;
-    if (frame.t === 'INTERACTION_CREATE') this.enqueueInteraction(frame.d as DiscordInteraction, frame.s);
+    if (frame.t === 'INTERACTION_CREATE')
+      this.enqueueInteraction(frame.d as DiscordInteraction, frame.s);
     else this.enqueue(() => this.dispatch(frame));
   }
   private message = (input: MessageEvent<string>): void => {

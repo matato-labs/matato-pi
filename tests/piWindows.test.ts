@@ -32,7 +32,13 @@ function childProcess(): ChildProcessWithoutNullStreams {
     stdout,
     stderr,
     pid: 12345,
-    stdio: [stdin, stdout, stderr, null, null] as [PassThrough, PassThrough, PassThrough, null, null],
+    stdio: [stdin, stdout, stderr, null, null] as [
+      PassThrough,
+      PassThrough,
+      PassThrough,
+      null,
+      null,
+    ],
   });
 }
 beforeEach(() => {

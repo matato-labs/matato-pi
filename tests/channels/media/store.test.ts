@@ -23,7 +23,12 @@ it('durably registers before private bytes exist, and uses exact legacy descript
     expect(readdirSync(root)).toEqual([]);
     expect(id).toMatch(/^[A-Za-z0-9_-]{32}$/);
   });
-  expect(artifact).toEqual({ id: artifact.id, size: 11, content_type: 'image/gif', filename: `${artifact.id}.gif` });
+  expect(artifact).toEqual({
+    id: artifact.id,
+    size: 11,
+    content_type: 'image/gif',
+    filename: `${artifact.id}.gif`,
+  });
   expect(store.read(artifact.id).data.toString()).toBe('GIF89a-test');
   expect(lstatSync(root).mode & 0o777).toBe(0o700);
   expect(lstatSync(store.localPath(artifact.id)).mode & 0o777).toBe(0o600);
@@ -62,7 +67,9 @@ it('rejects traversal, symlink files/root/ancestors and never deletes outside it
   rmSync(root, { recursive: true });
   symlinkSync(parent, root);
   expect(() => store.admit(Buffer.from('bad'), () => {})).toThrow('unsafe_media_root');
-  expect(() => createMediaStore(join(root, 'child')).admit(Buffer.from('bad'), () => {})).toThrow('unsafe_media_root');
+  expect(() => createMediaStore(join(root, 'child')).admit(Buffer.from('bad'), () => {})).toThrow(
+    'unsafe_media_root',
+  );
 });
 
 it('caps per-file bytes, retained byte usage and file count', () => {

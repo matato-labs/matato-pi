@@ -30,7 +30,10 @@ async function queued(id = 'web', kind = 'web'): Promise<CompletedChannelTurn> {
   await fixture.channels.completeTurn(turn);
   return turn;
 }
-function completed(turn: CompletedChannelTurn, result: ChannelTurnResult = 'Public answer'): CompletedChannelTurn {
+function completed(
+  turn: CompletedChannelTurn,
+  result: ChannelTurnResult = 'Public answer',
+): CompletedChannelTurn {
   return { ...turn, status: 'completed', result };
 }
 async function restartChannels() {
@@ -202,19 +205,26 @@ it('does not replay an ambiguous send after repeated callbacks or recovery', asy
   await fixture.channels.completeTurn(turn);
   await fixture.channels.recover();
   await fixture.channels.tick();
-  expect(fixture.repository.listDeliveries()).toMatchObject([{ state: 'uncertain', parts: [{ attempts: 1 }] }]);
+  expect(fixture.repository.listDeliveries()).toMatchObject([
+    { state: 'uncertain', parts: [{ attempts: 1 }] },
+  ]);
   expect(fixture.send).toHaveBeenCalledTimes(1);
 });
 
-it.each(['failed', 'cancelled'])('cancels reservations for %s turns during recovery', async (status) => {
-  const turn = await queued();
-  fixture.turns.set(turn.id, { ...turn, status });
-  await fixture.channels.recover();
-  await fixture.channels.completeTurn(completed(turn));
-  await fixture.channels.tick();
-  expect(fixture.repository.listDeliveries()).toMatchObject([{ state: 'cancelled', error: status, parts: [] }]);
-  expect(fixture.send).not.toHaveBeenCalled();
-});
+it.each(['failed', 'cancelled'])(
+  'cancels reservations for %s turns during recovery',
+  async (status) => {
+    const turn = await queued();
+    fixture.turns.set(turn.id, { ...turn, status });
+    await fixture.channels.recover();
+    await fixture.channels.completeTurn(completed(turn));
+    await fixture.channels.tick();
+    expect(fixture.repository.listDeliveries()).toMatchObject([
+      { state: 'cancelled', error: status, parts: [] },
+    ]);
+    expect(fixture.send).not.toHaveBeenCalled();
+  },
+);
 
 it.each<ChannelTurnResult>([
   null,
@@ -236,7 +246,9 @@ it('rejects oversized replies without blocking recovery of another reserved turn
   const turn = await queued();
   fixture.turns.set(turn.id, completed(turn, 'x'.repeat(66_000)));
   await expect(fixture.channels.recover()).rejects.toThrow('invalid_or_oversized_payload');
-  expect(fixture.repository.listDeliveries()).toMatchObject([{ state: 'rejected', error: 'reply_enqueue_failed' }]);
+  expect(fixture.repository.listDeliveries()).toMatchObject([
+    { state: 'rejected', error: 'reply_enqueue_failed' },
+  ]);
   const fresh = { ...turn, id: 'fresh' };
   await fixture.channels.completeTurn(fresh);
   fixture.turns.set(fresh.id, completed(fresh));
@@ -250,7 +262,9 @@ it('cancels missing turn reservations without submitting work', async () => {
   fixture.turns.delete(turn.id);
   await fixture.channels.recover();
   await fixture.channels.completeTurn(completed(turn));
-  expect(fixture.repository.listDeliveries()).toMatchObject([{ state: 'cancelled', error: 'turn_missing' }]);
+  expect(fixture.repository.listDeliveries()).toMatchObject([
+    { state: 'cancelled', error: 'turn_missing' },
+  ]);
   expect(fixture.submitTurn).not.toHaveBeenCalled();
   expect(fixture.send).not.toHaveBeenCalled();
 });

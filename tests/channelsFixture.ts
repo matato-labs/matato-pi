@@ -29,7 +29,11 @@ function sessionFixture() {
     return id;
   });
   const open = vi.fn<ChannelSessions['open']>(async (id) => {
-    contexts.set(id, { session_id: id, agent_id: sessionAgents.get(id) ?? null, generation: 'generation' });
+    contexts.set(id, {
+      session_id: id,
+      agent_id: sessionAgents.get(id) ?? null,
+      generation: 'generation',
+    });
   });
   const submitTurn = vi.fn<ChannelSessions['submitTurn']>(async (id, input, source) => {
     const existing = sources.get(source.key);
@@ -58,21 +62,30 @@ function sessionFixture() {
   return { sessions, contexts, activeTurns, turns, sources, create, open, submitTurn };
 }
 
-export function channelsFixture(options: Pick<ChannelsDependencies, 'createMedia' | 'provisionBot'> = {}) {
+export function channelsFixture(
+  options: Pick<ChannelsDependencies, 'createMedia' | 'provisionBot'> = {},
+) {
   const root = mkdtempSync(join(tmpdir(), 'channelsTest'));
   const database = openDatabase(join(root, 'channels.sqlite'));
   const repository = createChannelsRepository(database);
   const secrets = new Map<string, string>();
   const session = sessionFixture();
   const verify = vi.fn<ChannelProvider['verify']>(async () => ({ id: '123' }));
-  const send = vi.fn<NonNullable<ChannelProvider['send']>>(async () => ({ state: 'sent', messageKey: '42' }));
+  const send = vi.fn<NonNullable<ChannelProvider['send']>>(async () => ({
+    state: 'sent',
+    messageKey: '42',
+  }));
   const stopAdapter = vi.fn(async () => {});
   const start = vi.fn<NonNullable<ChannelProvider['start']>>(async () => stopAdapter);
-  const answerInteraction = vi.fn<NonNullable<ChannelProvider['answerInteraction']>>(async () => 'answered');
-  const ensureConversation = vi.fn<NonNullable<ChannelProvider['ensureConversation']>>(async (request) => ({
-    state: 'sent',
-    messageKey: request.part.payload.external_message_key as string,
-  }));
+  const answerInteraction = vi.fn<NonNullable<ChannelProvider['answerInteraction']>>(
+    async () => 'answered',
+  );
+  const ensureConversation = vi.fn<NonNullable<ChannelProvider['ensureConversation']>>(
+    async (request) => ({
+      state: 'sent',
+      messageKey: request.part.payload.external_message_key as string,
+    }),
+  );
   const provider: ChannelProvider = { verify, send, start, answerInteraction, ensureConversation };
   const provisionBot = vi.fn(
     (kind: Provider) =>

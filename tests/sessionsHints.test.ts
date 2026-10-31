@@ -17,7 +17,9 @@ test('editor/title hints survive overflow resynchronization with stable editor i
       notifications.push(notification);
       await blocked;
     });
-    const turn = fixture.sessions.submitTurn(session.id, 'hintOverflow', 'test', { message: 'hints' });
+    const turn = fixture.sessions.submitTurn(session.id, 'hintOverflow', 'test', {
+      message: 'hints',
+    });
     await fixture.sessions.waitTurn(turn.id);
     const snapshot = fixture.sessions.snapshot(session.id);
     expect(snapshot.view.editor_text?.text).toBe('draft 159');
@@ -25,7 +27,9 @@ test('editor/title hints survive overflow resynchronization with stable editor i
     expect(snapshot.view.title).toBe('Fixture title');
     release();
     await expect.poll(() => notifications.some((item) => item.update.type === 'resync')).toBe(true);
-    expect(fixture.sessions.snapshot(session.id).view.editor_text?.id).toBe(snapshot.view.editor_text?.id);
+    expect(fixture.sessions.snapshot(session.id).view.editor_text?.id).toBe(
+      snapshot.view.editor_text?.id,
+    );
     unsubscribe();
   } finally {
     release();

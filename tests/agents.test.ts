@@ -70,7 +70,9 @@ test('case-sensitive name uniqueness includes archived profiles and failed edits
   const other = agents.create({ name: 'duplicate' });
   agents.archive(existing.id);
   expect(() => agents.create({ name: ' Duplicate ' })).toThrow(ValidationError);
-  expect(() => agents.update(other.id, { name: 'Duplicate', instructions: 'lost change' })).toThrow(ValidationError);
+  expect(() => agents.update(other.id, { name: 'Duplicate', instructions: 'lost change' })).toThrow(
+    ValidationError,
+  );
   expect(agents.get(other.id)?.instructions).toBe('');
   expect(agents.get(other.id)?.name).toBe('duplicate');
 });

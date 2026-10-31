@@ -31,7 +31,8 @@ export class ChannelIngress {
   private async authorize(id: number, epoch: number, event: NormalizedEvent): Promise<Connection> {
     const connection = this.ports.authority.ports.connections.required(id);
     if (!this.allowed(connection, epoch, event)) throw new ChannelError('forbidden_or_stale');
-    if (!(await this.ports.authority.ports.connections.token(connection))) throw new ChannelError('forbidden_or_stale');
+    if (!(await this.ports.authority.ports.connections.token(connection)))
+      throw new ChannelError('forbidden_or_stale');
     return connection;
   }
   async receiveEvent(id: number, epoch: number, incoming: NormalizedEvent): Promise<ChannelEvent> {
@@ -39,20 +40,25 @@ export class ChannelIngress {
     const event = await this.ports.authority.ports.connections.prepare(connection, incoming);
     await this.authorize(id, epoch, incoming);
     const target = connection.config.target_channel_id;
-    if (typeof target === 'string' && event.channel_key !== target) throw new ChannelError('forbidden_or_stale');
-    if (!event.event_key || !event.actor_key || !event.channel_key) throw new ChannelError('invalid_event');
+    if (typeof target === 'string' && event.channel_key !== target)
+      throw new ChannelError('forbidden_or_stale');
+    if (!event.event_key || !event.actor_key || !event.channel_key)
+      throw new ChannelError('invalid_event');
     if (!['message', 'interaction', 'reaction', 'edit', 'delete'].includes(event.kind))
       throw new ChannelError('invalid_event');
     return this.repo.transaction(() => this.persist(connection, event));
   }
   private duplicate(connection: Connection, event: NormalizedEvent): ChannelEvent | undefined {
-    const events = this.repo.listEvents().filter((existing) => existing.connection_id === connection.id);
+    const events = this.repo
+      .listEvents()
+      .filter((existing) => existing.connection_id === connection.id);
     const exact = events.find((existing) => existing.event_key === event.event_key);
     if (exact || connection.provider !== 'discord' || event.kind !== 'message') return exact;
     if (!event.external_message_key) return undefined;
     return events.find(
       (existing) =>
-        existing.payload.kind === 'message' && existing.payload.external_message_key === event.external_message_key,
+        existing.payload.kind === 'message' &&
+        existing.payload.external_message_key === event.external_message_key,
     );
   }
   private persist(connection: Connection, event: NormalizedEvent): ChannelEvent {
@@ -80,7 +86,13 @@ export class ChannelIngress {
           { key: `conversation:${saved.id}`, purpose: 'conversation' },
           connection,
           { ...binding, thread_key: '' },
-          ['create_thread', { external_message_key: binding.thread_key, name: `Conversation ${binding.thread_key}` }],
+          [
+            'create_thread',
+            {
+              external_message_key: binding.thread_key,
+              name: `Conversation ${binding.thread_key}`,
+            },
+          ],
         ),
       );
     if (event.cursor) this.repo.updateConnection(connection.id, { cursor: event.cursor });
@@ -106,14 +118,20 @@ export class ChannelIngress {
       );
     return (
       binding ??
-      this.repo.insertBinding({ ...route, session_id: target?.session_id ?? null, state: 'active', epoch: 1 })
+      this.repo.insertBinding({
+        ...route,
+        session_id: target?.session_id ?? null,
+        state: 'active',
+        epoch: 1,
+      })
     );
   }
   resetBinding(id: number, expectedEpoch: number) {
     const replacement = this.repo.transaction(() => {
       const binding = this.repo.getBinding(id);
       if (!binding) throw new ChannelError('not_found');
-      if (binding.state !== 'active' || binding.epoch !== expectedEpoch) throw new ChannelError('stale_epoch');
+      if (binding.state !== 'active' || binding.epoch !== expectedEpoch)
+        throw new ChannelError('stale_epoch');
       this.repo.updateBinding(id, { state: 'retired' });
       return this.repo.insertBinding({
         connection_id: binding.connection_id,
@@ -121,7 +139,10 @@ export class ChannelIngress {
         guild_key: binding.guild_key,
         thread_key: binding.thread_key,
         scope_key: binding.scope_key,
-        session_id: this.repo.getConnection(binding.connection_id)?.agent_id === null ? null : binding.session_id,
+        session_id:
+          this.repo.getConnection(binding.connection_id)?.agent_id === null
+            ? null
+            : binding.session_id,
         state: 'active',
         epoch: binding.epoch + 1,
       });
@@ -155,15 +176,22 @@ export class ChannelIngress {
     this.repo.updateEvent(event.id, { interaction_ack_state: state });
     if (state !== 'answered') throw new ChannelError(`interaction_${state}`);
   }
-  private async reserveInteraction(connection: Connection, actor: NormalizedEvent): Promise<ChannelEvent> {
+  private async reserveInteraction(
+    connection: Connection,
+    actor: NormalizedEvent,
+  ): Promise<ChannelEvent> {
     const event = this.repo
       .listEvents()
       .find((item) => item.connection_id === connection.id && item.event_key === actor.event_key);
     if (connection.provider !== 'telegram' || !event || event.interaction_ack_state !== null)
       throw new ChannelError('forbidden_or_unsupported_interaction');
-    if (event.connection_epoch !== connection.epoch || !(await this.ports.authority.eventCurrent(event)))
+    if (
+      event.connection_epoch !== connection.epoch ||
+      !(await this.ports.authority.eventCurrent(event))
+    )
       throw new ChannelError('forbidden_or_unsupported_interaction');
-    if (!this.interactionMatches(event, actor)) throw new ChannelError('forbidden_or_unsupported_interaction');
+    if (!this.interactionMatches(event, actor))
+      throw new ChannelError('forbidden_or_unsupported_interaction');
     return event;
   }
   private interactionMatches(event: ChannelEvent, actor: NormalizedEvent): boolean {

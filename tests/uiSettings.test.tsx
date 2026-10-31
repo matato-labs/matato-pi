@@ -41,15 +41,21 @@ it('retains an unavailable saved model and discards unsaved defaults across sect
   mount('/settings');
   const model = await screen.findByRole('combobox', { name: 'Model' });
   expect((model as HTMLSelectElement).value).toBe('saved/model');
-  fireEvent.change(await screen.findByRole('combobox', { name: 'Thinking level' }), { target: { value: 'high' } });
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Thinking level' }), {
+    target: { value: 'high' },
+  });
   fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
-  await waitFor(() => expect(api.saveSettings).toHaveBeenCalledWith({ model: 'saved/model', thinking_level: 'high' }));
+  await waitFor(() =>
+    expect(api.saveSettings).toHaveBeenCalledWith({ model: 'saved/model', thinking_level: 'high' }),
+  );
   await screen.findByText('Project defaults saved');
   fireEvent.change(screen.getByRole('combobox', { name: 'Model' }), { target: { value: '' } });
   fireEvent.click(screen.getByRole('link', { name: 'Secrets' }));
   await screen.findByText('service.apiKey');
   fireEvent.click(screen.getByRole('link', { name: 'Settings' }));
-  expect(((await screen.findByRole('combobox', { name: 'Model' })) as HTMLSelectElement).value).toBe('saved/model');
+  expect(
+    ((await screen.findByRole('combobox', { name: 'Model' })) as HTMLSelectElement).value,
+  ).toBe('saved/model');
 });
 
 it('lists secret metadata in UTC without an entry form and confirms deletion', async () => {
@@ -71,14 +77,24 @@ it('keeps validation failures visible without navigating away from an agent form
   );
   mount('/agents/new');
   fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Existing' } });
-  fireEvent.change(screen.getByLabelText('Instructions'), { target: { value: 'Careful instructions' } });
+  fireEvent.change(screen.getByLabelText('Instructions'), {
+    target: { value: 'Careful instructions' },
+  });
   fireEvent.click(screen.getByRole('button', { name: 'Save agent' }));
   await screen.findByText('name: has already been taken');
   expect(document.getElementById('agent-name')?.getAttribute('aria-invalid')).toBe('true');
   expect(screen.getByText('has already been taken')).toBeTruthy();
-  expect((screen.getByLabelText('Instructions') as HTMLTextAreaElement).value).toBe('Careful instructions');
+  expect((screen.getByLabelText('Instructions') as HTMLTextAreaElement).value).toBe(
+    'Careful instructions',
+  );
   expect(api.saveAgent).toHaveBeenCalledWith(
-    { name: 'Existing', instructions: 'Careful instructions', avatar_ref: null, model: null, thinking_level: null },
+    {
+      name: 'Existing',
+      instructions: 'Careful instructions',
+      avatar_ref: null,
+      model: null,
+      thinking_level: null,
+    },
     undefined,
   );
 });
@@ -120,7 +136,9 @@ it.each(['telegram', 'discord'] as const)(
     vi.mocked(api.connections).mockResolvedValue({ connections: [connection] });
     vi.spyOn(api, 'saveConnection').mockResolvedValue({ connection });
     mount(`/settings/channels?integration=${provider}`);
-    const input = await screen.findByLabelText(provider === 'discord' ? 'Target channel ID' : 'Target chat ID');
+    const input = await screen.findByLabelText(
+      provider === 'discord' ? 'Target channel ID' : 'Target chat ID',
+    );
     expect((input as HTMLInputElement).value).toBe(destination);
     expect((input as HTMLInputElement).required).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
@@ -158,7 +176,9 @@ it('deduplicates exact channel senders and never echoes credentials after a fail
   vi.spyOn(api, 'saveConnection').mockResolvedValue({ connection });
   vi.mocked(api.connect).mockRejectedValue(new Error('Provider unavailable. Try again.'));
   mount('/settings/channels');
-  fireEvent.change(await screen.findByLabelText(/Bot token/), { target: { value: 'private-token' } });
+  fireEvent.change(await screen.findByLabelText(/Bot token/), {
+    target: { value: 'private-token' },
+  });
   fireEvent.change(screen.getByLabelText('Target chat ID'), { target: { value: ' -1234 ' } });
   fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '123, 456\n123' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
@@ -180,7 +200,9 @@ it('deduplicates exact channel senders and never echoes credentials after a fail
 it('rejects wildcard and empty channel allow lists without sending tokens', async () => {
   vi.spyOn(api, 'saveConnection').mockRejectedValue(new Error('Should not be called'));
   mount('/settings/channels');
-  fireEvent.change(await screen.findByLabelText(/Bot token/), { target: { value: 'private-token' } });
+  fireEvent.change(await screen.findByLabelText(/Bot token/), {
+    target: { value: 'private-token' },
+  });
   fireEvent.change(screen.getByLabelText('Target chat ID'), { target: { value: '-1234' } });
   fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '*' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));

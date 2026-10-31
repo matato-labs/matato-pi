@@ -6,9 +6,12 @@ const wireLimit = 8 * 1024 * 1024;
 
 test('oversized views use bounded invalidations, but a full wire queue still closes the consumer', async () => {
   const { sessions, services } = await apiFixture();
-  const session = await sessions.createForAgent(services.agents.create({ name: 'Snapshot fixture' }).id, {
-    start: false,
-  });
+  const session = await sessions.createForAgent(
+    services.agents.create({ name: 'Snapshot fixture' }).id,
+    {
+      start: false,
+    },
+  );
   const snapshot = createSnapshots(sessions).get(session.id);
   snapshot.view.messages = [{ role: 'assistant', content: 'x'.repeat(wireLimit + 1) }];
   const frames: Array<string> = [];
@@ -37,16 +40,24 @@ test('oversized views use bounded invalidations, but a full wire queue still clo
 
 test('resynchronization prefers retained editor and title hints over older API hints', async () => {
   const { sessions, services } = await apiFixture();
-  const session = await sessions.createForAgent(services.agents.create({ name: 'Snapshot fixture' }).id, {
-    start: false,
-  });
+  const session = await sessions.createForAgent(
+    services.agents.create({ name: 'Snapshot fixture' }).id,
+    {
+      start: false,
+    },
+  );
   const snapshots = createSnapshots(sessions);
   snapshots.update({
     sessionId: session.id,
     sequence: 1,
     update: {
       type: 'hint',
-      event: { type: 'extension_ui_request', id: 'oldEditor', method: 'set_editor_text', text: 'Old draft' },
+      event: {
+        type: 'extension_ui_request',
+        id: 'oldEditor',
+        method: 'set_editor_text',
+        text: 'Old draft',
+      },
     },
   });
   snapshots.update({
@@ -54,7 +65,12 @@ test('resynchronization prefers retained editor and title hints over older API h
     sequence: 2,
     update: {
       type: 'hint',
-      event: { type: 'extension_ui_request', id: 'oldTitle', method: 'setTitle', title: 'Old title' },
+      event: {
+        type: 'extension_ui_request',
+        id: 'oldTitle',
+        method: 'setTitle',
+        title: 'Old title',
+      },
     },
   });
   const retained = sessions.snapshot(session.id);

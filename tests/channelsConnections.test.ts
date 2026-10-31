@@ -12,12 +12,21 @@ afterEach(async () => {
 it('defaults disabled and refuses wildcard or empty exact sender identities', async () => {
   const { channels, secrets } = fixture;
   secrets.set('key', 'token');
-  const value = { provider: 'telegram' as const, label: 'Test', secret_ref: 'key', mode: 'polling' as const };
+  const value = {
+    provider: 'telegram' as const,
+    label: 'Test',
+    secret_ref: 'key',
+    mode: 'polling' as const,
+  };
   const saved = channels.configureConnection(value);
   expect(saved.enabled).toBe(false);
   await expect(channels.connect(saved.id)).rejects.toThrow('disabled_or_missing_allowlist');
-  expect(() => channels.configureConnection({ ...value, allowed_sender_ids: ['*'] })).toThrow('invalid_allowlist');
-  await expect(channels.saveIntegration('telegram', 'secret', [], '-9')).rejects.toThrow('invalid_allowlist');
+  expect(() => channels.configureConnection({ ...value, allowed_sender_ids: ['*'] })).toThrow(
+    'invalid_allowlist',
+  );
+  await expect(channels.saveIntegration('telegram', 'secret', [], '-9')).rejects.toThrow(
+    'invalid_allowlist',
+  );
   expect(channels.listConnections()).toHaveLength(1);
 });
 
@@ -36,7 +45,12 @@ it('refuses to connect a botless low-level connection', async () => {
 });
 
 it('delegates credential storage to the secret port and never persists plaintext in channel rows', async () => {
-  const saved = await fixture.channels.saveIntegration('telegram', 'privateCredential', ['7'], '-9');
+  const saved = await fixture.channels.saveIntegration(
+    'telegram',
+    'privateCredential',
+    ['7'],
+    '-9',
+  );
   expect(saved.bot_id).toBe('123');
   expect(saved.state).toBe('connected');
   expect(fixture.secrets.get(saved.secret_ref)).toBe('privateCredential');
@@ -53,9 +67,9 @@ it('delegates credential storage to the secret port and never persists plaintext
 
 it('invalid integration edits leave an active connection and its token untouched', async () => {
   const saved = await fixture.online();
-  await expect(fixture.channels.saveIntegration('telegram', 'replacement', ['*'], '-9')).rejects.toThrow(
-    'invalid_allowlist',
-  );
+  await expect(
+    fixture.channels.saveIntegration('telegram', 'replacement', ['*'], '-9'),
+  ).rejects.toThrow('invalid_allowlist');
   expect(fixture.channels.status(saved.id)?.epoch).toBe(saved.epoch);
   expect(fixture.channels.status(saved.id)?.state).toBe('connected');
   expect(fixture.secrets.get('channel.token')).toBe('privateCredential');
@@ -65,15 +79,15 @@ it('fences replacement credentials without allowing stale notifications to revok
   const saved = await fixture.online();
   const admitted = await fixture.channels.receiveEvent(saved.id, saved.epoch, channelEvent());
   fixture.secrets.set(saved.secret_ref, 'replacement');
-  await expect(fixture.channels.receiveEvent(saved.id, saved.epoch, channelEvent('later'))).rejects.toThrow(
-    'forbidden_or_stale',
-  );
+  await expect(
+    fixture.channels.receiveEvent(saved.id, saved.epoch, channelEvent('later')),
+  ).rejects.toThrow('forbidden_or_stale');
   expect(fixture.channels.status(saved.id)?.state).toBe('disconnected');
   expect(fixture.repository.getBinding(admitted.binding_id!)?.state).toBe('retired');
   const current = await fixture.channels.connect(saved.id);
-  await expect(fixture.channels.receiveEvent(saved.id, saved.epoch, channelEvent('stale'))).rejects.toThrow(
-    'forbidden_or_stale',
-  );
+  await expect(
+    fixture.channels.receiveEvent(saved.id, saved.epoch, channelEvent('stale')),
+  ).rejects.toThrow('forbidden_or_stale');
   expect(fixture.channels.status(saved.id)?.epoch).toBe(current.epoch);
   expect(fixture.channels.status(saved.id)?.state).toBe('connected');
 });
@@ -101,7 +115,9 @@ it('allows only one connected owner per verified provider bot, including alias t
     enabled: true,
     allowed_sender_ids: ['7'],
   });
-  await expect(fixture.channels.connect(second.id)).rejects.toThrow('bot_identity_already_connected');
+  await expect(fixture.channels.connect(second.id)).rejects.toThrow(
+    'bot_identity_already_connected',
+  );
   expect(fixture.channels.status(second.id)?.state).toBe('disconnected');
 });
 
@@ -109,8 +125,15 @@ it('distinguishes pinned identity reconnect from intentional integration replace
   const old = await fixture.online();
   await fixture.channels.disconnect(old.id);
   fixture.verify.mockResolvedValue({ id: '456' });
-  await expect(fixture.channels.connect(old.id)).rejects.toThrow('bot_identity_changed_requires_new_connection');
-  const replacement = await fixture.channels.saveIntegration('telegram', 'newBotToken', ['7'], '-9');
+  await expect(fixture.channels.connect(old.id)).rejects.toThrow(
+    'bot_identity_changed_requires_new_connection',
+  );
+  const replacement = await fixture.channels.saveIntegration(
+    'telegram',
+    'newBotToken',
+    ['7'],
+    '-9',
+  );
   expect(replacement.bot_id).toBe('456');
   expect(replacement.id).toBe(old.id);
 });

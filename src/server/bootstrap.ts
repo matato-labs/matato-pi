@@ -11,6 +11,7 @@ import { registerApi } from './api/index.js';
 import { trackHttpHandlers } from './httpLifecycle.js';
 
 export interface ApplicationOptions {
+  desktop?: boolean;
   port?: number;
   dataDirectory?: string;
   sessionDirectory?: string;
@@ -138,6 +139,7 @@ async function bootApplication(
       pi: options.pi,
       providers: options.providers,
       encryptionKey: options.encryptionKey,
+      desktop: options.desktop,
     });
     const services = runtime;
     protectLocalServer(app);

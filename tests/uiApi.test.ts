@@ -58,7 +58,9 @@ it('surfaces field validation and non-JSON server failures without discarding dr
     .fn<typeof fetch>()
     .mockResolvedValue(new Response(JSON.stringify({ errors: { name: ['already exists'] } }), { status: 422 }));
   vi.stubGlobal('fetch', fetcher);
-  await expect(api.saveSettings({ model: null, thinking_level: 'off' })).rejects.toMatchObject({
+  await expect(
+    api.saveSettings({ model: null, thinking_level: 'off', timezone: 'Europe/Berlin' }),
+  ).rejects.toMatchObject({
     message: 'name: already exists',
     status: 422,
     fields: { name: ['already exists'] },

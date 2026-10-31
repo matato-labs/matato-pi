@@ -30,6 +30,7 @@ import type { Bridge } from './security.js';
 import type { applicationPaths } from './paths.js';
 
 export interface RuntimeOptions {
+  desktop?: boolean;
   paths: ReturnType<typeof applicationPaths>;
   bridge: Bridge;
   baseUrl(): string;
@@ -75,12 +76,11 @@ function reserveBotResult(channels: Channels | undefined, sessions: Sessions, me
 export function createRuntime(options: RuntimeOptions) {
   const key = options.encryptionKey ?? process.env.PI_BOT_SECRETS_KEY;
   const encryption = createEncryption(key ? decodeEncryptionKey(key) : null);
-  new Intl.DateTimeFormat('en', { timeZone: process.env.WEB_APP_TIME_ZONE ?? 'Europe/Berlin' }).format();
   const pi =
     options.pi ??
     createPi({
       workingDirectory: options.paths.data,
-      executable: process.env.PI_BOT_EXECUTABLE,
+      executable: options.desktop ? undefined : process.env.PI_BOT_EXECUTABLE,
       packageRoot: options.paths.tools,
       bridge: options.bridge,
       baseUrl: options.baseUrl,
@@ -120,6 +120,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption:
   });
   const automations = createAutomationsService({ repository: createAutomationsRepository(database), agents, sessions });
   const scheduler = createAutomationRuntime({
+    timezone: () => settings.get().timezone,
     load: automations.list,
     run: automations.run,
     onError: (message) => onError(new Error(message)),

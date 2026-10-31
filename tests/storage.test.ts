@@ -54,7 +54,7 @@ test('migrate creates a database in the configured directory and preserves data 
   const path = join(root, 'data', 'pi-bot.sqlite3');
   const migrated = new Database(path, { readonly: true });
   try {
-    expect(migrated.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(1);
+    expect(migrated.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(2);
     expect(migrated.prepare('SELECT * FROM configuration').all()).toEqual([]);
   } finally {
     migrated.close();
@@ -95,7 +95,7 @@ test('startup records the initial migration once and does not synchronize schema
   const path = join(temporaryDirectory(), 'migrated.sqlite3');
   const app = openDatabase(path);
   const history = app.sqlite.prepare('SELECT * FROM __drizzle_migrations').all();
-  expect(history).toHaveLength(1);
+  expect(history).toHaveLength(2);
   app.sqlite.exec('DROP INDEX session_turns_admitted');
   app.close();
   const reopened = openDatabase(path);

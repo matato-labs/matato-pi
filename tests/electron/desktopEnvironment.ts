@@ -1,0 +1,30 @@
+import { chmod, copyFile, mkdir } from 'node:fs/promises';
+import { delimiter, join, resolve } from 'node:path';
+
+export async function desktopEnvironment(directory: string): Promise<Record<string, string>> {
+  const bin = join(directory, 'bin');
+  await mkdir(bin, { recursive: true });
+  const executable = join(bin, 'pi');
+  await copyFile(resolve('tests/fixtures/piRpc.mjs'), executable);
+  await chmod(executable, 0o700);
+  const env: Record<string, string> = {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
+    ),
+    HOME: directory,
+    USERPROFILE: directory,
+    XDG_CONFIG_HOME: join(directory, 'config'),
+    XDG_CACHE_HOME: join(directory, 'cache'),
+    PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
+    PORT: '0',
+    // These obsolete desktop overrides must never select storage, tools, or the executable.
+    PI_BOT_CONFIG: join(directory, 'ignored-data'),
+    PI_CODING_AGENT_SESSION_DIR: join(directory, 'ignored-sessions'),
+    PI_BOT_PACKAGE_ROOT: join(directory, 'ignored-package'),
+    PI_BOT_EXECUTABLE: join(directory, 'ignored-executable'),
+    PI_BOT_SECRETS_KEY: '',
+    OTEL_ENDPOINT: '',
+  };
+  delete env.ELECTRON_RUN_AS_NODE;
+  return env;
+}

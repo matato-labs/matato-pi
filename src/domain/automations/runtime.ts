@@ -18,13 +18,15 @@ export type AutomationRuntimeOptions = {
   run: (automation: Automation) => Promise<void>;
   onError: (message: string) => void;
   onReload?: () => void;
-  timezone?: string;
+  timezone?: string | (() => string);
   pollMs?: number;
   createSchedule?: ScheduleFactory;
 };
 
 export function createAutomationRuntime(options: AutomationRuntimeOptions) {
-  const timezone = options.timezone ?? process.env.WEB_APP_TIME_ZONE ?? 'Europe/Berlin';
+  const getTimezone = () =>
+    (typeof options.timezone === 'function' ? options.timezone() : options.timezone) ?? 'Europe/Berlin';
+  let timezone = getTimezone();
   // Validate the timezone before touching existing schedules, including an empty configuration.
   new Intl.DateTimeFormat('en', { timeZone: timezone }).format();
   const scheduler = createScheduler({
@@ -37,11 +39,15 @@ export function createAutomationRuntime(options: AutomationRuntimeOptions) {
   const watcher = createWatcher({
     load: async () => {
       const records = await options.load();
+      const nextTimezone = getTimezone();
+      new Intl.DateTimeFormat('en', { timeZone: nextTimezone }).format();
+      timezone = nextTimezone;
       // Validate disabled schedules too so enabling a job cannot introduce invalid cron.
       for (const record of records)
         if (!validSchedule(record.schedule))
           throw new Error(`Invalid schedule for ${record.job_name}: ${record.schedule}`);
       return {
+        timezone,
         automations: records.map((record) => ({
           jobName: record.job_name,
           enabled: record.enabled,

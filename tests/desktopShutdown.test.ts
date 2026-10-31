@@ -56,7 +56,7 @@ async function launch() {
 
 it('desktop starts its backend only on port 3000', async () => {
   await launch();
-  expect(createApplication).toHaveBeenCalledExactlyOnceWith({ port: 3000 });
+  expect(createApplication).toHaveBeenCalledExactlyOnceWith({ desktop: true, port: 3000 });
 });
 
 it('desktop reports failed cleanup without quitting, then permits an explicit retry', async () => {

@@ -1,7 +1,5 @@
 import { ChannelError } from './types.js';
 
-import { targetBinding } from './routing.js';
-
 import type {
   ChannelEvent,
   ChannelProvider,
@@ -68,10 +66,6 @@ export class ChannelIngress {
 
     await this.authorize(id, epoch, incoming);
 
-    const target = connection.config.target_channel_id;
-
-    if (typeof target === 'string' && event.channel_key !== target)
-      throw new ChannelError('forbidden_or_stale');
     if (!event.event_key || !event.actor_key || !event.channel_key)
       throw new ChannelError('invalid_event');
     if (!['message', 'interaction', 'reaction', 'edit', 'delete'].includes(event.kind))
@@ -139,10 +133,6 @@ export class ChannelIngress {
   }
 
   private resolveBinding(connection: Connection, event: NormalizedEvent) {
-    const target = targetBinding(this.repo, connection);
-
-    if (target && !event.thread_key) return target;
-
     const shared = connection.provider === 'discord' && event.guild_key && event.thread_key;
     const route = {
       connection_id: connection.id,
@@ -163,7 +153,7 @@ export class ChannelIngress {
       binding ??
       this.repo.insertBinding({
         ...route,
-        session_id: target?.session_id ?? null,
+        session_id: null,
         state: 'active',
         epoch: 1,
       })

@@ -54,12 +54,15 @@ test('internal tools require live bridge ownership, exact source and generation'
 
 test('message endpoints enforce bridge caller receipts, strict shapes and legacy errors', async () => {
   const { app, services } = await apiFixture();
-  const connection = await services.channels.saveIntegration(
-    'telegram',
-    'secret',
-    ['sender'],
-    '99',
-  );
+  const connection = await services.channels.saveIntegration('discord', 'secret', ['sender'], '99');
+
+  await services.channels.receiveEvent(connection.id, connection.epoch, {
+    event_key: 'source',
+    kind: 'message',
+    actor_key: 'sender',
+    channel_key: '99',
+    text: 'Hello',
+  });
   const token = services.bridge.issue('', null, 'standalone');
   const headers = { authorization: `Bearer ${token}` };
   const destinations = await app.inject({ url: '/api/internal/message-destinations', headers });

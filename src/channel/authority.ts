@@ -1,7 +1,5 @@
 import { ChannelError } from './types.js';
 
-import { targetBinding } from './routing.js';
-
 import type { createConnections } from './connections.js';
 
 import type {
@@ -205,18 +203,34 @@ export class ChannelAuthority {
   }
 
   /**
-   * Finds the single connected target binding assigned to a session.
+   * Finds the single connected default route assigned to a session.
    * @param sessionId - Session whose default route is requested.
-   * @returns Unique target binding, or undefined if absent or ambiguous.
+   * @returns Unique route binding, or undefined if absent or ambiguous.
    */
   defaultBinding(sessionId: string): Binding | undefined {
     const bindings = this.ports.repository
       .listConnections()
       .filter((connection) => connection.enabled && connection.state === 'connected')
-      .map((connection) => targetBinding(this.ports.repository, connection))
+      .flatMap((connection) =>
+        this.ports.repository
+          .listBindings(connection.id)
+          .filter((binding) => binding.state === 'active' && binding.scope_key !== 'target'),
+      )
       .filter((binding) => binding?.session_id === sessionId);
 
-    return bindings.length === 1 ? bindings[0] : undefined;
+    const routes = new Map(
+      bindings.map((binding) => [
+        JSON.stringify([
+          binding.connection_id,
+          binding.channel_key,
+          binding.guild_key,
+          binding.thread_key,
+        ]),
+        binding,
+      ]),
+    );
+
+    return routes.size === 1 ? routes.values().next().value : undefined;
   }
 
   private async validateContext(context: SessionContext): Promise<void> {

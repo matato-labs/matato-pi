@@ -10,7 +10,6 @@ type Input = {
   provider: Provider;
   bot_token?: string;
   allowed_sender_ids: Array<string>;
-  target_channel_id: string;
 };
 
 type Id = { id: string };
@@ -70,19 +69,8 @@ export function registerConnections(app: FastifyInstance, services: ApiServices)
     '/api/ui/connections',
     { schema: { body: connectionBody } },
     async (request, reply) => {
-      const {
-        provider,
-        bot_token: token,
-        allowed_sender_ids: senders,
-        target_channel_id: target,
-      } = request.body;
-
-      const connection = await services.channels.saveIntegration(
-        provider,
-        token ?? '',
-        senders,
-        target,
-      );
+      const { provider, bot_token: token, allowed_sender_ids: senders } = request.body;
+      const connection = await services.channels.saveIntegration(provider, token ?? '', senders);
 
       return reply.code(201).send({ connection: publicConnection(connection, services) });
     },
@@ -103,7 +91,6 @@ export function registerConnections(app: FastifyInstance, services: ApiServices)
             connection.provider,
             request.body.bot_token ?? '',
             request.body.allowed_sender_ids,
-            request.body.target_channel_id,
           ),
           services,
         ),

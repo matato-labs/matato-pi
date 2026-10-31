@@ -230,7 +230,6 @@ function ConnectionForm({
 }) {
   const [token, setToken] = useState('');
   const [allowList, setAllowList] = useState(connection?.allowed_sender_ids.join('\n') || '');
-  const [target, setTarget] = useState(connection?.allowed_destination_ids[0] || '');
   const action = useAction();
 
   return (
@@ -245,12 +244,6 @@ function ConnectionForm({
 
           const ids = senderIds(allowList);
 
-          if (!target.trim()) {
-            action.setError(`Enter a target ${provider === 'discord' ? 'channel' : 'chat'} ID.`);
-
-            return;
-          }
-
           const submittedToken = token;
           setToken('');
 
@@ -264,7 +257,6 @@ function ConnectionForm({
             const result = await api.saveConnection(
               {
                 provider,
-                target_channel_id: target.trim(),
                 allowed_sender_ids: ids,
                 ...(submittedToken ? { bot_token: submittedToken } : {}),
               },
@@ -287,18 +279,6 @@ function ConnectionForm({
           token={token}
           setToken={setToken}
         />
-        <Field
-          label={provider === 'discord' ? 'Target channel ID' : 'Target chat ID'}
-          errors={action.fields.target_channel_id}
-        >
-          <input
-            id="connection-target-channel-id"
-            required
-            aria-invalid={!!action.fields.target_channel_id}
-            value={target}
-            onChange={(event) => setTarget(event.target.value)}
-          />
-        </Field>
         <Field
           label="Allow list"
           hint="One exact user ID per line. Only these senders may use this bot."

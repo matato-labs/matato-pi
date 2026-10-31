@@ -20,7 +20,7 @@ it('encodes filters and session/secret paths rather than interpolating unsafe ch
   expect(fetcher.mock.calls[1]?.[0]).toBe('/api/ui/secrets/a%2Fb');
 });
 
-it('sends the bot ID to resolve its canonical session and sends an exact channel destination', async () => {
+it('sends the bot ID to resolve its canonical session and saves only integration credentials and senders', async () => {
   const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => new Response('{}'));
 
   vi.stubGlobal('fetch', fetcher);
@@ -33,7 +33,6 @@ it('sends the bot ID to resolve its canonical session and sends an exact channel
 
   const input = {
     provider: 'discord' as const,
-    target_channel_id: '987654',
     allowed_sender_ids: ['123'],
   };
 

@@ -86,7 +86,7 @@ test('agent and settings UI routes persist data but never expose encrypted secre
     ).statusCode,
   ).toBe(204);
   expect((await app.inject('/api/ui/settings')).json()).toEqual({
-    configuration: { model: 'provider/model', thinking_level: 'high' },
+    configuration: { model: 'provider/model', thinking_level: 'high', timezone: 'Europe/Berlin' },
     secrets_configured: true,
   });
   expect(
@@ -99,6 +99,19 @@ test('agent and settings UI routes persist data but never expose encrypted secre
   expect(secrets.body).not.toContain('PRIVATE');
   expect((await app.inject({ method: 'DELETE', url: '/api/ui/secrets/provider.key' })).statusCode).toBe(204);
   expect((await app.inject('/api/ui/diagnostics')).json()).toMatchObject({ status: 'ok', workers: [], logs: [] });
+});
+
+test('timezone API validates input and persists the saved setting', async () => {
+  const { app } = await apiFixture();
+  for (const timezone of ['Invalid/Timezone', '', null, { nested: 'UTC' }]) {
+    const response = await app.inject({ method: 'PATCH', url: '/api/ui/settings', payload: { timezone } });
+    expect(response.statusCode).toBe(422);
+    expect(response.json().errors.timezone).toBeTruthy();
+  }
+  expect(
+    (await app.inject({ method: 'PATCH', url: '/api/ui/settings', payload: { timezone: 'UTC' } })).statusCode,
+  ).toBe(204);
+  expect((await app.inject('/api/ui/settings')).json().configuration.timezone).toBe('UTC');
 });
 
 test('trust boundary rejects wrong shapes and internal errors do not leak', async () => {

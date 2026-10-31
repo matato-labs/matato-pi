@@ -4,30 +4,12 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startApplication } from '../../src/server/bootstrap.js';
+import { desktopEnvironment } from './desktopEnvironment.js';
 
-async function launch(directory: string, defaultLocation = false) {
+async function launch(directory: string) {
   const packaged = process.env.PI_BOT_ELECTRON_PATH;
   const executablePath = packaged ?? (createRequire(import.meta.url)('electron') as string);
-  const inherited = Object.fromEntries(
-    Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
-  );
-  const env: Record<string, string> = {
-    ...inherited,
-    HOME: directory,
-    XDG_CONFIG_HOME: join(directory, 'config'),
-    XDG_CACHE_HOME: join(directory, 'cache'),
-    PORT: '0',
-    PI_BOT_CONFIG: directory,
-    PI_CODING_AGENT_SESSION_DIR: join(directory, 'sessions'),
-    PI_BOT_EXECUTABLE: resolve('tests/fixtures/piRpc.mjs'),
-    PI_BOT_SECRETS_KEY: '',
-    OTEL_ENDPOINT: '',
-  };
-  delete env.ELECTRON_RUN_AS_NODE;
-  if (defaultLocation) {
-    env.HOME = directory;
-    delete env.PI_BOT_CONFIG;
-  }
+  const env = await desktopEnvironment(directory);
   const app = await electron.launch({ executablePath, args: packaged ? [] : [resolve('.')], env });
   try {
     const page = await app.firstWindow();
@@ -110,7 +92,7 @@ test('packaged sandboxed desktop retains agent conversations across restart', as
 test('desktop and web share the default data location and reject concurrent owners', async () => {
   const home = await mkdtemp(join(tmpdir(), 'piDefaultHome'));
   const options = {
-    dataDirectory: join(home, '.config', 'pi-bot'),
+    dataDirectory: join(home, '.config', 'pi-bot-dev'),
     sessionDirectory: join(home, 'sessions'),
     port: 0,
     startWorkers: false,
@@ -122,7 +104,7 @@ test('desktop and web share the default data location and reject concurrent owne
     const web = await startApplication(options);
     web.services.agents.create({ name: 'Adopted workspace' });
     await web.close();
-    desktop = await launch(home, true);
+    desktop = await launch(home);
     await expect(
       desktop.page
         .getByRole('navigation', { name: 'Agents', exact: true })

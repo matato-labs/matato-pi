@@ -17,12 +17,15 @@ test('packaged settings save survives restart and supplies new conversation defa
   await page.getByRole('link', { name: 'Project settings', exact: true }).click();
   await page.getByRole('combobox', { name: 'Model', exact: true }).selectOption('test/fixture');
   await page.getByRole('combobox', { name: 'Thinking level', exact: true }).selectOption('high');
+  await expect(page.getByRole('textbox', { name: 'Timezone', exact: true })).toHaveValue('Europe/Berlin');
+  await page.getByRole('textbox', { name: 'Timezone', exact: true }).fill('America/New_York');
   await page.getByRole('button', { name: 'Save defaults', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Project defaults saved' })).toBeVisible();
   await desktop.restart();
   await desktop.page.getByRole('link', { name: 'Project settings', exact: true }).click();
   await expect(desktop.page.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('test/fixture');
   await expect(desktop.page.getByRole('combobox', { name: 'Thinking level', exact: true })).toHaveValue('high');
+  await expect(desktop.page.getByRole('textbox', { name: 'Timezone', exact: true })).toHaveValue('America/New_York');
   await desktop.page.screenshot({ path: test.info().outputPath('settingsPersisted.png') });
   await desktop.page.goto(new URL('/', desktop.page.url()).href);
   await openConversation(desktop.page);

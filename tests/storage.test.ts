@@ -1,7 +1,8 @@
 import Database from 'better-sqlite3';
 import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { openDatabase, sqlTimestamp } from '../src/storage/database.js';
 import { storageFixture, temporaryDirectory } from './storageFixtures.js';
 
@@ -13,8 +14,6 @@ const snapshot = (sqlite: Database.Database) =>
     )
     .all()
     .map(({ name, sql }) => ({ name, sql: normalize(sql) }));
-
-afterEach(() => vi.unstubAllEnvs());
 
 test('fresh database matches the application schema, indexes and constraints', () => {
   const app = storageFixture();
@@ -46,15 +45,14 @@ test('fresh database matches the application schema, indexes and constraints', (
   ).toThrow(/settings_singleton/);
 });
 
-test('migrate creates a database in the configured directory and preserves data on repeat runs', () => {
+test('migrate uses the default directory and preserves data on repeat runs', () => {
   const root = temporaryDirectory();
-  vi.stubEnv('PI_BOT_CONFIG', join(root, 'data'));
-  vi.stubEnv('PI_CODING_AGENT_SESSION_DIR', join(root, 'sessions'));
-  execFileSync('npm', ['run', 'db:migrate'], { env: process.env });
-  const path = join(root, 'data', 'pi-bot.sqlite3');
+  const env = { ...process.env, HOME: root, USERPROFILE: root, NODE_ENV: '' };
+  execFileSync('npm', ['run', 'db:migrate'], { env });
+  const path = join(root, '.config', 'pi-bot-dev', 'pi-bot.sqlite3');
   const migrated = new Database(path, { readonly: true });
   try {
-    expect(migrated.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(1);
+    expect(migrated.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(2);
     expect(migrated.prepare('SELECT * FROM configuration').all()).toEqual([]);
   } finally {
     migrated.close();
@@ -63,7 +61,7 @@ test('migrate creates a database in the configured directory and preserves data 
   const expected = snapshot(app.sqlite);
   app.sqlite.exec("INSERT INTO configuration VALUES ('keep','value',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
   app.close();
-  execFileSync('npm', ['run', 'db:migrate'], { env: process.env });
+  execFileSync('npm', ['run', 'db:migrate'], { env });
   const reopened = openDatabase(path);
   try {
     expect(snapshot(reopened.sqlite)).toEqual(expected);
@@ -72,6 +70,33 @@ test('migrate creates a database in the configured directory and preserves data 
     });
   } finally {
     reopened.close();
+  }
+});
+
+test('unset NODE_ENV migrates isolated storage while the production database stays locked and unchanged', () => {
+  const home = temporaryDirectory();
+  const productionDirectory = join(home, '.config', 'pi-bot');
+  mkdirSync(productionDirectory, { recursive: true });
+  const path = join(productionDirectory, 'pi-bot.sqlite3');
+  const production = new Database(path);
+  try {
+    production.exec(
+      "CREATE TABLE sentinel (value TEXT); INSERT INTO sentinel VALUES ('production data'); BEGIN EXCLUSIVE",
+    );
+    const before = readFileSync(path);
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home };
+    delete env.NODE_ENV;
+    execFileSync('npm', ['run', 'db:migrate'], { env });
+    expect(readFileSync(path)).toEqual(before);
+    expect(production.prepare('SELECT value FROM sentinel').get()).toEqual({ value: 'production data' });
+    const isolated = new Database(join(home, '.config', 'pi-bot-dev', 'pi-bot.sqlite3'), { readonly: true });
+    try {
+      expect(isolated.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(2);
+    } finally {
+      isolated.close();
+    }
+  } finally {
+    production.close();
   }
 });
 
@@ -95,7 +120,7 @@ test('startup records the initial migration once and does not synchronize schema
   const path = join(temporaryDirectory(), 'migrated.sqlite3');
   const app = openDatabase(path);
   const history = app.sqlite.prepare('SELECT * FROM __drizzle_migrations').all();
-  expect(history).toHaveLength(1);
+  expect(history).toHaveLength(2);
   app.sqlite.exec('DROP INDEX session_turns_admitted');
   app.close();
   const reopened = openDatabase(path);

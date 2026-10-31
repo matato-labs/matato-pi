@@ -10,14 +10,15 @@ function expand(path: string): string {
 
 export function applicationPaths(options: { dataDirectory?: string; sessionDirectory?: string; uiDirectory?: string }) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-  const data = expand(options.dataDirectory ?? process.env.PI_BOT_CONFIG ?? join(homedir(), '.config', 'pi-bot'));
+  const production = process.env.NODE_ENV === 'PROD';
+  const data = expand(options.dataDirectory ?? join(homedir(), '.config', production ? 'pi-bot' : 'pi-bot-dev'));
   const sessions = expand(
-    options.sessionDirectory ?? process.env.PI_CODING_AGENT_SESSION_DIR ?? join(homedir(), '.pi', 'agent', 'sessions'),
+    options.sessionDirectory ?? (production ? join(homedir(), '.pi', 'agent', 'sessions') : join(data, 'sessions')),
   );
   mkdirSync(data, { recursive: true, mode: 0o700 });
   mkdirSync(sessions, { recursive: true, mode: 0o700 });
   const extracted = join(root.replace(/\.asar$/, '.asar.unpacked'), 'dist', 'piPackage');
-  const tools = process.env.PI_BOT_PACKAGE_ROOT ?? (existsSync(extracted) ? extracted : join(root, 'pi-package'));
+  const tools = existsSync(extracted) ? extracted : join(root, 'pi-package');
   return {
     data: realpathSync(data),
     sessions: realpathSync(sessions),

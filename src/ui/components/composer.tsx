@@ -237,12 +237,19 @@ function Queue({ view }: { view: SessionView }) {
   );
 }
 
+function composerAction(active: boolean, hasDraft: boolean) {
+  if (!active) return { label: 'Send', icon: ArrowUp };
+  if (hasDraft) return { label: 'Queue', icon: ListPlus };
+
+  return { label: 'Stop', icon: Square };
+}
+
 function ComposerToolbar({ props }: { props: ComposerProps }) {
   const active = activeStatus(props.view.status);
   const hasDraft = Boolean(props.draft.trim());
-  const stopping = active && !hasDraft;
-  const label = stopping ? 'Stop' : active ? 'Queue' : 'Send';
-  const Icon = props.pending ? LoaderCircle : stopping ? Square : active ? ListPlus : ArrowUp;
+  const { label, icon } = composerAction(active, hasDraft);
+  const stopping = label === 'Stop';
+  const Icon = props.pending ? LoaderCircle : icon;
 
   return (
     <div className="composerToolbar">

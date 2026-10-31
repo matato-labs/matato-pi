@@ -51,13 +51,15 @@ test('packaged settings save survives restart and supplies new conversation defa
   await desktop.page.screenshot({ path: test.info().outputPath('settingsPersisted.png') });
   await desktop.page.goto(new URL('/', desktop.page.url()).href);
   await openConversation(desktop.page);
-
-  await expect(desktop.page.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue(
-    'test/fixture',
-  );
+  await sendPrompt(desktop.page, 'Verify saved defaults');
   await expect(
-    desktop.page.getByRole('combobox', { name: 'Thinking level', exact: true }),
-  ).toHaveValue('high');
+    desktop.page.getByText('Fixture reply: Verify saved defaults', { exact: true }),
+  ).toBeVisible();
+
+  const { view } = await snapshot(desktop.page);
+
+  expect(view.model).toMatchObject({ provider: 'test', id: 'fixture' });
+  expect(view.thinking_level).toBe('high');
 });
 
 test('packaged archived agent keeps its canonical conversation accessible as read-only history', async ({

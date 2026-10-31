@@ -74,12 +74,19 @@ export class AdmissionCommands {
 
   private async stopRuntime(context: AdmissionCommandContext, binding: Binding) {
     context.live();
-    if (!binding.session_id) return;
+    const repository = this.dependencies.repository;
+    const sessionId =
+      binding.session_id ??
+      (repository.getConnection(binding.connection_id)?.agent_id != null
+        ? repository.listBindings(binding.connection_id).find((item) => item.session_id)?.session_id
+        : null);
 
-    await this.dependencies.sessions.stop(binding.session_id);
+    if (!sessionId) return;
+
+    await this.dependencies.sessions.stop(sessionId);
     await context.current();
 
-    const peer = await this.dependencies.sessions.peerContext(binding.session_id);
+    const peer = await this.dependencies.sessions.peerContext(sessionId);
 
     await context.current();
     if (peer !== null) throw new ChannelError('runtime_stop_not_confirmed');

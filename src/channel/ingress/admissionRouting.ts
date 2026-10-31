@@ -30,7 +30,12 @@ export function sameConversation(
   if (bindingId === event.binding_id) return true;
   if (bindingId === null || event.binding_id === null) return false;
 
+  const binding = repository.getBinding(bindingId);
+  const connection = repository.getConnection(event.connection_id);
+
+  if (connection?.agent_id != null && binding?.connection_id === connection.id) return true;
+
   const sessionId = repository.getBinding(event.binding_id)?.session_id;
 
-  return !!sessionId && repository.getBinding(bindingId)?.session_id === sessionId;
+  return !!sessionId && binding?.session_id === sessionId;
 }

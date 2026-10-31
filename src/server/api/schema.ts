@@ -112,7 +112,7 @@ export const connectionBody = object(
     allowed_sender_ids: { type: 'array', items: text, maxItems: 1000 },
     target_channel_id: { type: 'string', minLength: 1, maxLength: 200 },
   },
-  ['provider', 'allowed_sender_ids', 'target_channel_id'],
+  ['provider', 'allowed_sender_ids'],
 );
 
 export const destinationBody = object(

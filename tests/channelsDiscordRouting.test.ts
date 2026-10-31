@@ -24,7 +24,7 @@ function message(id: string, channel: string, mention = true) {
   })!;
 }
 
-it('authorizes actual Discord thread parents and sends channel replies to threads but UI output to the base channel', async () => {
+it('authorizes actual Discord thread parents and sends channel replies to threads and UI output to the unique source thread', async () => {
   const setup = channelsFixture();
 
   fixture = setup;
@@ -84,7 +84,10 @@ it('authorizes actual Discord thread parents and sends channel replies to thread
   );
 
   await expect(
-    setup.channels.receiveEvent(connection.id, connection.epoch, message('32', '40')),
+    setup.channels.receiveEvent(connection.id, connection.epoch, {
+      ...message('denied', '40'),
+      actor_key: '8',
+    }),
   ).rejects.toThrow('forbidden_or_stale');
   expect(first.binding_id).toBe(second.binding_id);
 
@@ -109,6 +112,15 @@ it('authorizes actual Discord thread parents and sends channel replies to thread
 
   await setup.channels.completeTurn(turn);
   await setup.channels.completeTurn({ ...turn, status: 'completed', result: 'UI reply' });
+
+  const other = await setup.channels.receiveEvent(
+    connection.id,
+    connection.epoch,
+    message('32', '40'),
+  );
+
+  expect(other.payload).toMatchObject({ channel_key: '999', thread_key: '40' });
+  expect(other.binding_id).not.toBe(first.binding_id);
   await setup.channels.flush();
   await setup.channels.tick();
 
@@ -116,11 +128,11 @@ it('authorizes actual Discord thread parents and sends channel replies to thread
 
   expect(
     posts.filter(([url]) => new URL(url).pathname === '/api/v10/channels/30/messages'),
-  ).toHaveLength(2);
+  ).toHaveLength(3);
   expect(
     posts.filter(([url]) => new URL(url).pathname === '/api/v10/channels/20/messages'),
-  ).toHaveLength(1);
+  ).toHaveLength(0);
   expect(posts).toHaveLength(3);
-  expect(setup.submitTurn.mock.calls.map(([id]) => id)).toEqual([sessionId, sessionId]);
-  expect(setup.repository.listEvents()).toHaveLength(2);
+  expect(setup.submitTurn.mock.calls.map(([id]) => id)).toEqual([sessionId, sessionId, sessionId]);
+  expect(setup.repository.listEvents()).toHaveLength(3);
 });

@@ -38,31 +38,47 @@ test('session model options use Pi-supported thinking levels, including rejectio
   expect((await app.inject(`/api/ui/models?session_id=${session.id}`)).statusCode).toBe(422);
 });
 
-test('saving connects once and revoked connection metadata no longer claims saved credentials', async () => {
-  const { app, services } = await apiFixture();
-  const response = await app.inject({
-    method: 'POST',
-    url: '/api/ui/connections',
-    payload: {
-      provider: 'telegram',
-      bot_token: 'fixture-token',
+test.each(['telegram', 'discord'] as const)(
+  'saves %s without a target and revokes credentials on deletion',
+  async (provider) => {
+    const { app, services } = await apiFixture();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/ui/connections',
+      payload: {
+        provider,
+        bot_token: 'fixture-token',
+        allowed_sender_ids: ['42'],
+      },
+    });
+
+    expect(response.statusCode).toBe(201);
+
+    const saved = response.json<{
+      connection: { id: number; state: string; credentials_configured: boolean };
+    }>().connection;
+
+    expect(saved).toMatchObject({ state: 'connected', credentials_configured: true });
+    expect(services.channels.status(saved.id)).toMatchObject({
       allowed_sender_ids: ['42'],
-      target_channel_id: '99',
-    },
-  });
+      allowed_destination_ids: [],
+      config: {},
+    });
 
-  expect(response.statusCode).toBe(201);
+    const updated = await app.inject({
+      method: 'PATCH',
+      url: `/api/ui/connections/${saved.id}`,
+      payload: { provider, allowed_sender_ids: ['43'] },
+    });
 
-  const saved = response.json<{
-    connection: { id: number; state: string; credentials_configured: boolean };
-  }>().connection;
-
-  expect(saved).toMatchObject({ state: 'connected', credentials_configured: true });
-  expect(
-    (await app.inject({ method: 'DELETE', url: `/api/ui/connections/${saved.id}` })).statusCode,
-  ).toBe(204);
-  expect((await app.inject('/api/ui/connections')).json()).toMatchObject({
-    connections: [{ id: saved.id, state: 'disconnected', credentials_configured: false }],
-  });
-  expect(services.settings.listSecrets()).toEqual([]);
-});
+    expect(updated.statusCode).toBe(200);
+    expect(services.channels.status(saved.id)?.allowed_sender_ids).toEqual(['43']);
+    expect(
+      (await app.inject({ method: 'DELETE', url: `/api/ui/connections/${saved.id}` })).statusCode,
+    ).toBe(204);
+    expect((await app.inject('/api/ui/connections')).json()).toMatchObject({
+      connections: [{ id: saved.id, state: 'disconnected', credentials_configured: false }],
+    });
+    expect(services.settings.listSecrets()).toEqual([]);
+  },
+);

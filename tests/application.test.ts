@@ -49,6 +49,32 @@ async function application(
   return { ...app, options };
 }
 
+async function establishRoute(
+  app: Awaited<ReturnType<typeof application>>,
+  connection: import('../src/channel/index.js').Connection,
+  channel: string,
+) {
+  const { channels, sessions } = app.services;
+  const event = await channels.receiveEvent(connection.id, connection.epoch, {
+    event_key: `source:${connection.epoch}:${channel}`,
+    kind: 'message',
+    actor_key: '42',
+    channel_key: channel,
+    text: 'Establish route',
+  });
+
+  await expect
+    .poll(async () => {
+      await channels.flush();
+      return sessions.bySource(`channel:${event.id}`)?.id;
+    })
+    .toBeTruthy();
+  const turnId = sessions.bySource(`channel:${event.id}`)!.id;
+
+  await sessions.waitTurn(turnId);
+  await channels.flush();
+}
+
 it('serves the private UI and prevents a second owner of the same database', async () => {
   const app = await application();
 
@@ -320,7 +346,10 @@ it('never sends a running turn into a replacement channel target', async () => {
     encryptionKey: Buffer.alloc(32, 7).toString('base64'),
   });
   const { channels, sessions } = app.services;
-  const connection = await channels.saveIntegration('telegram', 'fixture-token', ['42'], '99');
+  const connection = await channels.saveIntegration('discord', 'fixture-token', ['42'], '99');
+  await establishRoute(app, connection, '99');
+  sent.length = 0;
+
   const session = sessions.list({ agentId: connection.agent_id! })[0]!;
   const first = sessions.submitTurn(session.id, 'replacement-target', 'web', {
     message: 'Request input parity fixture',
@@ -328,7 +357,7 @@ it('never sends a running turn into a replacement channel target', async () => {
 
   await expect.poll(() => sessions.snapshot(session.id).view.dialog?.method).toBe('input');
 
-  await channels.saveIntegration('telegram', '', ['42'], '101');
+  const reconnected = await channels.saveIntegration('discord', '', ['42'], '101');
 
   const dialog = sessions.snapshot(session.id).view.dialog!;
 
@@ -341,6 +370,9 @@ it('never sends a running turn into a replacement channel target', async () => {
   await channels.flush();
 
   expect(sent).toEqual([]);
+
+  await establishRoute(app, reconnected, '101');
+  sent.length = 0;
 
   const fresh = sessions.submitTurn(session.id, 'new-target', 'web', {
     message: 'New target message',
@@ -427,7 +459,7 @@ it('serializes UI messages and multiple automations in the same bot conversation
   ).toHaveLength(4);
 });
 
-it('binds channel bot UI and automation output to the target and Discord replies to their original threads', async () => {
+it('binds UI and automation output to a unique ingress route and Discord replies to their source threads', async () => {
   const sent: Array<{ text: string; channel: string; thread: string }> = [];
   const provider = {
     verify: async () => ({ id: '100' }),
@@ -451,6 +483,8 @@ it('binds channel bot UI and automation output to the target and Discord replies
   const session = sessions.list({ agentId: connection.agent_id! })[0]!;
 
   expect(app.services.agents.get(connection.agent_id)).not.toBeNull();
+  await establishRoute(app, connection, '99');
+  sent.length = 0;
 
   const ui = await fetch(`${app.url}/api/ui/sessions/${session.id}/command`, {
     method: 'POST',

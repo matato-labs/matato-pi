@@ -266,6 +266,12 @@ it.each(['web', 'automation', 'bot_message'])(
     });
 
     await fixture.channels.completeTurn(source);
+    await fixture.channels.receiveEvent(
+      connection.id,
+      connection.epoch,
+      channelEvent('other-thread', { channel_key: '20', guild_key: '10', thread_key: '202' }),
+    );
+    await fixture.channels.flush();
 
     const result = continuation(source);
 
@@ -282,11 +288,11 @@ it.each(['web', 'automation', 'bot_message'])(
     expect(reservation).toMatchObject({
       state: 'sent',
       connection_epoch: connection.epoch,
-      destination: { channel_key: '20', thread_key: '' },
+      destination: { channel_key: '20', thread_key: '201' },
     });
     expect(
       fixture.send.mock.calls.map(([request]) => request.delivery.destination.thread_key),
-    ).toEqual(['', '']);
+    ).toEqual(['201', '201']);
   },
 );
 
@@ -454,7 +460,7 @@ it('copies a cancelled web reservation without adopting its replacement target',
       binding_id: original.binding_id,
       binding_epoch: original.binding_epoch,
       state: 'cancelled',
-      destination: { channel_key: '20', thread_key: '' },
+      destination: { channel_key: '20', thread_key: '201' },
       parts: [],
     },
   ]);

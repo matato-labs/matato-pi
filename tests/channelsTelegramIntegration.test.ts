@@ -42,7 +42,7 @@ function pollingTransport() {
   return fetch;
 }
 
-it('replies to a channel turn and forwards bot-session scheduled output to the configured target', async () => {
+it('replies and forwards scheduled output to the source chat despite an ignored Telegram target', async () => {
   const setup = channelsFixture();
 
   fixture = setup;
@@ -69,7 +69,7 @@ it('replies to a channel turn and forwards bot-session scheduled output to the c
     'telegram',
     'privateCredential',
     ['7'],
-    '-9',
+    '-999',
   );
 
   await admitted.promise;

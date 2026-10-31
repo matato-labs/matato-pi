@@ -25,7 +25,9 @@ afterEach(async () => {
 });
 
 async function queued(id = 'web', kind = 'web'): Promise<CompletedChannelTurn> {
-  const connection = await fixture.channels.saveIntegration('telegram', 'token', ['7'], '-9');
+  const connection = await fixture.channels.saveIntegration('discord', 'token', ['7'], '9');
+
+  await fixture.sourceRoute(connection, '9');
   const sessionId = fixture.channels
     .listBindings(connection.id)
     .find((binding) => binding.state === 'active')!.session_id!;
@@ -74,7 +76,7 @@ it('reserves the route synchronously and sends only after the durable turn compl
   ]);
   expect(fixture.repository.listDeliveries()[0]).toMatchObject({
     source_key: 'turn:web',
-    destination: { channel_key: '-9' },
+    destination: { channel_key: '9' },
     parts: [],
   });
 
@@ -127,7 +129,7 @@ it('recovers a missed completion notification from SQLite on startup without rep
 
   expect(fixture.send).toHaveBeenCalledTimes(1);
   expect(fixture.send.mock.calls[0][0]).toMatchObject({
-    delivery: { destination: { channel_key: '-9' } },
+    delivery: { destination: { channel_key: '9' } },
     part: { text: 'Public answer' },
   });
   expect(channels.listDeliveries()).toMatchObject([{ source_key: 'turn:web', state: 'sent' }]);
@@ -145,10 +147,12 @@ it('never sends a running turn to a replacement target or reopens its cancelled 
 
   await fixture.channels.completeTurn({ ...turn, status: 'running' });
 
-  const connection = await fixture.channels.saveIntegration('telegram', '', ['7'], '-10');
+  const connection = await fixture.channels.saveIntegration('discord', '', ['7'], '10');
+
+  await fixture.sourceRoute(connection, '10');
 
   expect(fixture.repository.listDeliveries()).toMatchObject([
-    { state: 'cancelled', destination: { channel_key: '-9' } },
+    { state: 'cancelled', destination: { channel_key: '9' } },
   ]);
 
   fixture.turns.set(turn.id, completed(turn, 'Old private answer'));
@@ -169,7 +173,7 @@ it('never sends a running turn to a replacement target or reopens its cancelled 
   expect(fixture.send).toHaveBeenCalledTimes(1);
   expect(fixture.send.mock.calls[0][0].delivery).toMatchObject({
     connection_epoch: connection.epoch,
-    destination: { channel_key: '-10' },
+    destination: { channel_key: '10' },
   });
   expect(JSON.stringify(fixture.repository.listDeliveries())).not.toContain('Old private answer');
 });
@@ -181,7 +185,7 @@ it.each(['binding', 'connection'])(
     const binding = fixture.channels.listBindings()[0];
 
     if (kind === 'binding') fixture.channels.resetBinding(binding.id, binding.epoch);
-    else await fixture.channels.saveIntegration('telegram', '', ['7'], '-9');
+    else await fixture.channels.saveIntegration('discord', '', ['7'], '9');
 
     await fixture.channels.completeTurn(completed(turn));
     await fixture.channels.completeTurn(turn);
@@ -209,7 +213,7 @@ it('rechecks a revoked reservation after an in-flight ledger read', async () => 
 
   await expect.poll(() => fixture.sessions.getTurn).toHaveBeenCalledWith(turn.id);
 
-  await fixture.channels.saveIntegration('telegram', '', ['7'], '-10');
+  await fixture.channels.saveIntegration('discord', '', ['7'], '10');
   gate.resolve(completed(turn, 'Private old answer'));
   await recovering;
   await fixture.channels.tick();
@@ -219,7 +223,9 @@ it('rechecks a revoked reservation after an in-flight ledger read', async () => 
 });
 
 it('never reserves or replays historical output that has no original route reservation', async () => {
-  const connection = await fixture.channels.saveIntegration('telegram', 'token', ['7'], '-9');
+  const connection = await fixture.channels.saveIntegration('discord', 'token', ['7'], '9');
+
+  await fixture.sourceRoute(connection, '9');
   const turn = completed({
     id: 'historical',
     session_id: fixture.channels.listBindings(connection.id)[0].session_id!,

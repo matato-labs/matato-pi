@@ -10,6 +10,8 @@ import type { ChannelIngress } from './ingress.js';
 
 import type { ChannelMessaging } from './messaging.js';
 
+import { discardLegacyTarget } from './routing.js';
+
 import type {
   ChannelMediaWorker,
   ChannelsDependencies,
@@ -238,6 +240,9 @@ export class ChannelRuntime {
    * @throws {Error} If persistence or a worker's recovery fails.
    */
   async recover() {
+    for (const connection of this.repo.listConnections())
+      discardLegacyTarget(this.repo, connection);
+
     for (const event of this.repo.listEvents())
       if (event.interaction_ack_state === 'sending')
         this.repo.updateEvent(event.id, { interaction_ack_state: 'uncertain' });

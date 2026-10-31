@@ -1,8 +1,8 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 
 import { ChannelError } from './types.js';
 
-import { targetBinding } from './routing.js';
+import { discardLegacyTarget } from './routing.js';
 
 import type {
   ChannelProvider,
@@ -107,12 +107,10 @@ function validateConnection(value: NewRecord<Connection>, current?: Connection) 
   exactIds(value.allowed_destination_ids);
 }
 
-function validSave(provider: Provider, token: string, ids: Array<string>, target: string) {
+function validSave(provider: Provider, token: string, ids: Array<string>) {
   if (!['telegram', 'discord'].includes(provider)) throw new ChannelError('invalid_integration');
   exactIds(ids);
   if (!ids.length) throw new ChannelError('invalid_allowlist');
-  if (!(provider === 'telegram' ? /^-?\d+$/ : /^\d+$/).test(target) || target.length > 200)
-    throw new ChannelError('invalid_target_channel');
   if (token.trim().length > 16_384) throw new ChannelError('invalid_token');
 }
 
@@ -331,7 +329,7 @@ export class ConnectionsManager {
   }
 
   /**
-   * Restarts the adapter and target binding for a verified connection.
+   * Restarts the adapter for a verified connection.
    * @param connection - Current connected snapshot to resume.
    * @returns Resolves when the adapter is attached.
    * @throws {ChannelError} If closed, stale, blocked or adapter shutdown fails.
@@ -361,7 +359,7 @@ export class ConnectionsManager {
     const credential = await this.resumeToken(connection);
 
     this.assertOpen();
-    await this.bindTarget(connection);
+    discardLegacyTarget(this.repo, connection);
 
     const active = [...this.adapters].some(
       (adapter) => adapter.id === connection.id && adapter.epoch === connection.epoch,
@@ -499,44 +497,12 @@ export class ConnectionsManager {
     });
   }
 
-  private async bindTarget(connection: Connection): Promise<void> {
-    const target = connection.config.target_channel_id;
-
-    if (typeof target !== 'string' || targetBinding(this.repo, connection)) return;
-
-    const sessionId = await this.ports.sessions.create({
-      id: randomUUID(),
-      name: connection.label,
-      agent_id: connection.agent_id,
-      source: 'channel',
-    });
-
-    this.assertOpen();
-    this.repo.transaction(() => {
-      const current = this.required(connection.id);
-
-      if (current.epoch !== connection.epoch || current.state !== 'connected')
-        throw new ChannelError('forbidden_or_stale');
-      if (targetBinding(this.repo, current)) return;
-      this.repo.insertBinding({
-        connection_id: connection.id,
-        channel_key: target,
-        guild_key: '',
-        thread_key: '',
-        scope_key: 'target',
-        session_id: sessionId,
-        state: 'active',
-        epoch: connection.epoch,
-      });
-    });
-  }
-
   /**
    * Saves integration credentials and routing, then connects the provider.
    * @param provider - Provider integration to save.
    * @param suppliedToken - New token, or blank to retain the stored token.
    * @param ids - Exact sender identities allowed to use the integration.
-   * @param targetChannelId - Provider channel or chat ID for the shared conversation.
+   * @param targetChannelId - Ignored legacy target argument.
    * @returns Verified connected integration.
    * @throws {ChannelError} If validation, secret storage, provisioning or connection fails.
    */
@@ -544,20 +510,19 @@ export class ConnectionsManager {
     provider: Provider,
     suppliedToken: string,
     ids: Array<string>,
-    targetChannelId: string,
+    targetChannelId?: string,
   ): Promise<Connection> {
-    return this.track(() => this.saveIntegration(provider, suppliedToken, ids, targetChannelId));
+    void targetChannelId;
+
+    return this.track(() => this.saveIntegration(provider, suppliedToken, ids));
   }
 
   private async saveIntegration(
     provider: Provider,
     suppliedToken: string,
     ids: Array<string>,
-    targetChannelId: string,
   ): Promise<Connection> {
-    const target = targetChannelId?.trim() ?? '';
-
-    validSave(provider, suppliedToken, ids, target);
+    validSave(provider, suppliedToken, ids);
     if (!this.ports.secrets.configured()) throw new ChannelError('not_configured');
 
     const previous = this.saving.get(provider) ?? Promise.resolve();
@@ -570,7 +535,7 @@ export class ConnectionsManager {
     await previous;
 
     try {
-      return await this.saveProvider(provider, suppliedToken, ids, target);
+      return await this.saveProvider(provider, suppliedToken, ids);
     } finally {
       release();
       if (this.saving.get(provider) === lock) this.saving.delete(provider);
@@ -581,7 +546,6 @@ export class ConnectionsManager {
     provider: Provider,
     suppliedToken: string,
     ids: Array<string>,
-    target: string,
   ): Promise<Connection> {
     this.assertOpen();
 
@@ -615,8 +579,8 @@ export class ConnectionsManager {
         enabled: true,
         agent_id: agentId,
         allowed_sender_ids: [...new Set(ids)],
-        allowed_destination_ids: [target],
-        config: { target_channel_id: target },
+        allowed_destination_ids: [],
+        config: {},
       });
     });
 

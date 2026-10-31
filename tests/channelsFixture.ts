@@ -148,6 +148,27 @@ export function channelsFixture(
     return channels.connect(configured.id);
   }
 
+  // Seed a past ingress route without opening Pi or leaving a pending turn.
+  async function sourceRoute(
+    connection: import('../src/channel/types.js').Connection,
+    channel: string,
+  ) {
+    const event = await channels.receiveEvent(
+      connection.id,
+      connection.epoch,
+      channelEvent(`route:${connection.epoch}:${channel}`, { channel_key: channel }),
+    );
+    const sessionId = await session.sessions.create({
+      id: `bot${connection.agent_id}`,
+      name: connection.label,
+      agent_id: connection.agent_id,
+      source: 'channel',
+    });
+
+    repository.updateEvent(event.id, { state: 'completed' });
+    return repository.updateBinding(event.binding_id!, { session_id: sessionId });
+  }
+
   async function close() {
     await channels.stop();
     database.close();
@@ -164,6 +185,7 @@ export function channelsFixture(
     provisionBot,
     ...adapter,
     online,
+    sourceRoute,
     close,
   };
 }

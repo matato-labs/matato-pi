@@ -172,7 +172,7 @@ it('retries conversation lookup without creating the saved agent again', async (
 });
 
 it.each(['telegram', 'discord'] as const)(
-  'displays the saved %s destination and sends it when editing without a new token',
+  'edits %s with only the allow list and saved token, ignoring legacy targets',
   async (provider) => {
     const destination = provider === 'discord' ? '987654' : '-1234';
     const connection: Connection = {
@@ -188,17 +188,19 @@ it.each(['telegram', 'discord'] as const)(
     vi.spyOn(api, 'saveConnection').mockResolvedValue({ connection });
     mount(`/settings/channels?integration=${provider}`);
 
-    const input = await screen.findByLabelText(
-      provider === 'discord' ? 'Target channel ID' : 'Target chat ID',
-    );
+    await screen.findByLabelText(/Allow list/);
 
-    expect((input as HTMLInputElement).value).toBe(destination);
-    expect((input as HTMLInputElement).required).toBe(true);
+    expect(screen.queryByLabelText('Target chat ID')).toBeNull();
+
+    expect(screen.queryByLabelText('Target channel ID')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
     await waitFor(() =>
       expect(api.saveConnection).toHaveBeenCalledExactlyOnceWith(
-        { provider, target_channel_id: destination, allowed_sender_ids: ['123'] },
+        {
+          provider,
+          allowed_sender_ids: ['123'],
+        },
         3,
       ),
     );
@@ -208,19 +210,29 @@ it.each(['telegram', 'discord'] as const)(
   },
 );
 
-it('requires a target destination and rejects a blank destination without saving', async () => {
-  vi.spyOn(api, 'saveConnection').mockRejectedValue(new Error('Should not be called'));
+it('connects Discord with only a token and allow list', async () => {
+  vi.spyOn(api, 'saveConnection').mockResolvedValue({
+    connection: {
+      id: 3,
+      provider: 'discord',
+      state: 'connected',
+      allowed_sender_ids: ['123'],
+      allowed_destination_ids: [],
+    },
+  });
   mount('/settings/channels?integration=discord');
 
-  const target = await screen.findByLabelText('Target channel ID');
-
-  fireEvent.change(screen.getByLabelText(/Bot token/), { target: { value: 'private-token' } });
+  fireEvent.change(await screen.findByLabelText(/Bot token/), {
+    target: { value: 'private-token' },
+  });
   fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '123' } });
-  fireEvent.change(target, { target: { value: '   ' } });
-  fireEvent.submit(document.getElementById('channel-connection-form')!);
-  await screen.findByText('Enter a target channel ID.');
+  fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
+  await screen.findByText('Integration connected.');
 
-  expect(api.saveConnection).not.toHaveBeenCalled();
+  expect(api.saveConnection).toHaveBeenCalledExactlyOnceWith(
+    { provider: 'discord', bot_token: 'private-token', allowed_sender_ids: ['123'] },
+    undefined,
+  );
 });
 
 it('deduplicates exact channel senders and never echoes credentials after a failed connect', async () => {
@@ -238,7 +250,6 @@ it('deduplicates exact channel senders and never echoes credentials after a fail
   fireEvent.change(await screen.findByLabelText(/Bot token/), {
     target: { value: 'private-token' },
   });
-  fireEvent.change(screen.getByLabelText('Target chat ID'), { target: { value: ' -1234 ' } });
   fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '123, 456\n123' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
   await screen.findByText('Provider unavailable. Try again.');
@@ -247,7 +258,6 @@ it('deduplicates exact channel senders and never echoes credentials after a fail
     {
       provider: 'telegram',
       bot_token: 'private-token',
-      target_channel_id: '-1234',
       allowed_sender_ids: ['123', '456'],
     },
     undefined,
@@ -259,15 +269,19 @@ it('deduplicates exact channel senders and never echoes credentials after a fail
   expect(((await screen.findByLabelText(/Allow list/)) as HTMLTextAreaElement).value).toBe('');
 });
 
-it('rejects wildcard and empty channel allow lists without sending tokens', async () => {
+it.each([
+  ['telegram', '*'],
+  ['telegram', ''],
+  ['discord', '*'],
+  ['discord', ''],
+])('rejects invalid %s allow list %j without sending tokens', async (provider, allowList) => {
   vi.spyOn(api, 'saveConnection').mockRejectedValue(new Error('Should not be called'));
-  mount('/settings/channels');
+  mount(`/settings/channels?integration=${provider}`);
   fireEvent.change(await screen.findByLabelText(/Bot token/), {
     target: { value: 'private-token' },
   });
-  fireEvent.change(screen.getByLabelText('Target chat ID'), { target: { value: '-1234' } });
-  fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '*' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
+  fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: allowList } });
+  fireEvent.submit(document.getElementById('channel-connection-form')!);
   await screen.findByText('Enter at least one exact user ID. Wildcards are not allowed.');
 
   expect(api.saveConnection).not.toHaveBeenCalled();

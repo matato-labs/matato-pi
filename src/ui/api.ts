@@ -203,7 +203,6 @@ export interface ConnectionInput {
   provider: Provider;
   bot_token?: string;
   allowed_sender_ids: Array<string>;
-  target_channel_id: string;
 }
 
 export interface Connection {

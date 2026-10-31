@@ -112,7 +112,6 @@ it('does not reconnect an integration that save already connected', async () => 
   fireEvent.change(await screen.findByLabelText(/Bot token/), {
     target: { value: 'private-token' },
   });
-  fireEvent.change(screen.getByLabelText('Target chat ID'), { target: { value: '-1234' } });
   fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '123' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
   await screen.findByText('Integration connected.');

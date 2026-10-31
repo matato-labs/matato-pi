@@ -113,6 +113,25 @@ test('active origins and active removal require an explicit switch away', async 
   ).toBe('https://other.example');
 });
 
+test('protects a loaded origin independently of the persisted selection', async () => {
+  const saved = await registry.save({ name: remote.name, origin: remote.origin });
+  const entry = saved.remotes[0]!;
+  const contents = await readFile(file, 'utf8');
+  await expect(
+    registry.save({ ...entry, origin: 'https://other.example' }, entry.id),
+  ).rejects.toThrow('Switch away');
+  expect(await readFile(file, 'utf8')).toBe(contents);
+  expect(registry.value.activeId).toBe('local');
+  expect(
+    (
+      await registry.save(
+        { ...entry, name: 'Renamed', origin: 'https://OFFICE.example:443/' },
+        entry.id,
+      )
+    ).remotes[0],
+  ).toMatchObject({ name: 'Renamed', origin: remote.origin });
+});
+
 test('unknown and implicit Local entries cannot be edited or removed', async () => {
   await registry.load();
   await expect(registry.select('missing')).rejects.toThrow('does not exist');

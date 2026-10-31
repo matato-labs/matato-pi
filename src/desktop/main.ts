@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createApplication } from '../server/bootstrap.js';
 
 import { RemoteConnections } from './remoteConnections.js';
-import type { RemoteManagerBridge, RemoteState } from './remoteContract.js';
+import type { RemoteManagerBridge, RemotePreferences, RemoteState } from './remoteContract.js';
 import { RemoteManager } from './remoteManager.js';
 import { WorkspaceWindow } from './workspaceWindow.js';
 
@@ -21,6 +21,7 @@ let loadedId: string | null = null;
 let pendingId: string | null = null;
 let error: string | null = null;
 let registryError: string | null = null;
+let changingConnections = false;
 let generation = 0;
 let quitting = false;
 let closing = false;
@@ -41,6 +42,10 @@ function ensureWritable() {
   if (registryError) throw new Error(registryError);
 }
 
+function canConnect() {
+  return !shutdownRequested && !registryError && !changingConnections;
+}
+
 function refreshMenu() {
   const targets = [
     { id: 'local', name: 'Local' },
@@ -50,7 +55,7 @@ function refreshMenu() {
     label: target.name,
     type: 'radio',
     checked: loadedId === target.id,
-    enabled: !shutdownRequested && !registryError,
+    enabled: canConnect(),
     click: () => void connect(target.id),
   }));
 
@@ -68,7 +73,7 @@ function refreshMenu() {
           { label: 'Manage connections…', click: () => void openManager() },
           {
             label: 'Retry selected connection',
-            enabled: !shutdownRequested && !registryError,
+            enabled: canConnect(),
             click: () => void connect(connections.value.activeId),
           },
         ],
@@ -103,14 +108,18 @@ async function confirmSwitch(id: string) {
 }
 
 async function startLocal() {
-  const owner = (application ??= createApplication({ port: Number(process.env.PORT ?? 4000) }));
+  if (application) {
+    await application.close();
+    application = undefined;
+  }
+  if (shutdownRequested) throw new Error('Pi Bot is shutting down.');
+  const owner = (application = createApplication({ port: Number(process.env.PORT ?? 4000) }));
   try {
     return await owner.start();
   } catch {
     await owner.close();
     if (application === owner) {
       application = undefined;
-      localStarting = undefined;
     }
     throw new Error('Local startup failed. Retry after resolving the local server conflict.');
   }
@@ -124,7 +133,10 @@ async function targetUrl(id: string) {
     return { origin: remote.origin, name: remote.name };
   }
 
-  backend = await (localStarting ??= startLocal());
+  backend = await (localStarting ??= startLocal().catch((error: Error) => {
+    localStarting = undefined;
+    throw error;
+  }));
 
   return { origin: backend.url, name: 'Local' };
 }
@@ -146,8 +158,8 @@ async function loadTarget(id: string, attempt: number) {
 }
 
 async function connect(id: string): Promise<RemoteState> {
-  if (shutdownRequested || registryError) return state();
-  if (!(await confirmSwitch(id)) || shutdownRequested) return state();
+  if (!canConnect()) return state();
+  if (!(await confirmSwitch(id)) || !canConnect()) return state();
   const attempt = ++generation;
   pendingId = id;
   error = null;
@@ -170,28 +182,34 @@ async function connect(id: string): Promise<RemoteState> {
   return state();
 }
 
+async function changeConnections(change: () => Promise<RemotePreferences>): Promise<RemoteState> {
+  ensureWritable();
+  if (pendingId || changingConnections)
+    throw new Error('Wait for the current operation to finish.');
+  changingConnections = true;
+  refreshMenu();
+  try {
+    await change();
+    const active = connections.value.remotes.find((remote) => remote.id === loadedId);
+    if (active) workspace.setLabel(active.name);
+
+    return state();
+  } finally {
+    changingConnections = false;
+    refreshMenu();
+  }
+}
+
 function managerBridge(): RemoteManagerBridge {
   return {
     state: async () => state(),
-    save: async (input) => {
-      ensureWritable();
-      if (pendingId) throw new Error('Wait for the connection attempt to finish.');
-      await connections.save(input);
-      const active = connections.value.remotes.find((remote) => remote.id === loadedId);
-      if (active) workspace.setLabel(active.name);
-      refreshMenu();
+    save: (input) => changeConnections(() => connections.save(input, loadedId)),
+    remove: (id) =>
+      changeConnections(() => {
+        if (loadedId === id) throw new Error('Switch away before deleting this connection.');
 
-      return state();
-    },
-    remove: async (id) => {
-      ensureWritable();
-      if (pendingId || loadedId === id)
-        throw new Error('Switch away before deleting this connection.');
-      await connections.remove(id);
-      refreshMenu();
-
-      return state();
-    },
+        return connections.remove(id);
+      }),
     connect,
   };
 }
@@ -249,7 +267,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => {
     if (shutdownRequested || !workspace) return;
-    if (!workspace.focus()) void openManager();
+    if (pendingId || !loadedId || !workspace.focus()) void openManager();
   });
   app.on('before-quit', requestQuit);
   app.on('window-all-closed', () => {

@@ -107,12 +107,16 @@ export class RemoteConnections {
     });
   }
 
-  save(input: RemoteInput): Promise<RemotePreferences> {
+  save(input: RemoteInput, loadedId?: string | null): Promise<RemotePreferences> {
     return this.update((next) => {
       const remote = normalizedInput(input);
       const existing = next.remotes.find((entry) => entry.id === remote.id);
       if (remote.id && !existing) throw new Error('Remote connection does not exist.');
-      if (existing?.id === next.activeId && existing.origin !== remote.origin) {
+      if (
+        existing &&
+        (existing.id === next.activeId || existing.id === loadedId) &&
+        existing.origin !== remote.origin
+      ) {
         throw new Error('Switch away from this remote connection before changing its origin.');
       }
 

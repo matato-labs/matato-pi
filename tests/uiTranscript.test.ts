@@ -4,7 +4,6 @@ import {
   displayMessageText,
   partialItems,
   transcriptItems,
-  workLabel,
 } from '../src/ui/components/transcript.js';
 import { matchingCommands, promptError, restoreQueue } from '../src/ui/components/composer.js';
 import { sequenceAction } from '../src/ui/hooks/useSession.js';
@@ -35,23 +34,18 @@ function finalAnswerWorkGrouping() {
   });
   const settled = transcriptItems(snapshot);
 
-  expect(settled.map((item) => item.kind)).toEqual(['message', 'work', 'message']);
-  expect(settled[1]).toMatchObject({
-    messages: [{ text: 'Investigating' }],
-    traces: [{ kind: 'thinking', text: 'Inspect' }],
-    duration: 72000,
+  expect(settled.map((item) => item.kind)).toEqual(['message', 'message']);
+  expect(settled[1]).toMatchObject({ text: 'Fixed' });
+  expect(transcriptItems({ ...snapshot, status: 'working' })[1]).toEqual({
+    id: 'work-message-0',
+    kind: 'work',
+    thinking: 'Inspect',
   });
-  expect(settled[2]).toMatchObject({ text: 'Fixed' });
-  expect(transcriptItems({ ...snapshot, status: 'working' })[1]).toMatchObject({
-    active: true,
-    messages: [{ text: 'Investigating' }, { text: 'Fixed' }],
-  });
-  expect(workLabel(false, 72000)).toBe('Worked for 1m 12s');
 }
 
 describe('transcript parity', () => {
   it(
-    'keeps final answers outside settled work and groups live work with activity',
+    'shows thinking only during active work and keeps only the final settled answer',
     finalAnswerWorkGrouping,
   );
 
@@ -74,6 +68,44 @@ describe('transcript parity', () => {
       { id: 'message-0', kind: 'message', role: 'user', text: 'Fix it', images: [] },
       { id: 'message-1-error', kind: 'error', text: 'Model unavailable' },
     ]);
+  });
+
+  it.each(['working', 'retrying', 'compacting', 'waiting_for_input'] as const)(
+    'shows an indicator before any output while %s',
+    (status) => {
+      expect(transcriptItems(view({ messages: [user], status }))[1]).toEqual({
+        id: 'work-message-0',
+        kind: 'work',
+        thinking: undefined,
+      });
+    },
+  );
+
+  it('uses the latest streamed thinking even after a tool call', () => {
+    const items = transcriptItems(
+      view({
+        status: 'working',
+        messages: [user, { role: 'assistant', content: [{ type: 'thinking', thinking: 'Old' }] }],
+        partial: {
+          blocks: {
+            '2': { type: 'thinking', content: 'New' },
+            '3': { type: 'tool_call', content: 'tool' },
+          },
+        },
+        tools: {
+          tool: {
+            id: 'tool',
+            name: 'bash',
+            args: 'pwd',
+            status: 'running',
+            result: null,
+            error: false,
+          },
+        },
+      }),
+    );
+
+    expect(items[1]).toEqual({ id: 'work-message-0', kind: 'work', thinking: 'New' });
   });
 
   it('orders streaming blocks numerically, not lexicographically', () => {

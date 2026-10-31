@@ -103,6 +103,14 @@ function streamReply() {
     });
 
   emit({ type: 'message_start', message: { ...message, content: [] } });
+  emit({
+    type: 'message_update',
+    assistantMessageEvent: {
+      type: 'thinking_delta',
+      contentIndex: 1,
+      delta: 'Checking the response before sending the final answer.',
+    },
+  });
   delta(message.content[0].text);
   // Delayed protocol chunks let native tests observe partial text before message_end.
   streamTimer = setTimeout(() => {

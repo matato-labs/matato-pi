@@ -86,16 +86,23 @@ it('queues with Enter and Alt+Enter and restores both queues on Escape', async (
   fireEvent.change(messageInput(), { target: { value: 'Change direction' } });
   fireEvent.keyDown(messageInput(), { key: 'Enter' });
   await waitFor(() =>
-    expect(api.command).toHaveBeenCalledWith('chat', { type: 'follow_up', message: 'Change direction' }),
+    expect(api.command).toHaveBeenCalledWith('chat', {
+      type: 'follow_up',
+      message: 'Change direction',
+    }),
   );
   await waitFor(() => expect((messageInput() as HTMLTextAreaElement).value).toBe(''));
   fireEvent.change(messageInput(), { target: { value: 'Run tests' } });
   fireEvent.keyDown(messageInput(), { key: 'Enter', altKey: true });
-  await waitFor(() => expect(api.command).toHaveBeenCalledWith('chat', { type: 'follow_up', message: 'Run tests' }));
+  await waitFor(() =>
+    expect(api.command).toHaveBeenCalledWith('chat', { type: 'follow_up', message: 'Run tests' }),
+  );
   await waitFor(() => expect((messageInput() as HTMLTextAreaElement).value).toBe(''));
   fireEvent.change(messageInput(), { target: { value: 'Draft' } });
   fireEvent.keyDown(messageInput(), { key: 'Escape' });
-  await waitFor(() => expect((messageInput() as HTMLTextAreaElement).value).toBe('Steer\n\nNext\n\nDraft'));
+  await waitFor(() =>
+    expect((messageInput() as HTMLTextAreaElement).value).toBe('Steer\n\nNext\n\nDraft'),
+  );
   expect(api.command).toHaveBeenLastCalledWith('chat', { type: 'abort' });
 });
 
@@ -103,7 +110,9 @@ it('selects slash commands without sending, preserves arguments and allows IME/n
   vi.mocked(api.snapshot).mockResolvedValue({
     sequence: 1,
     view: sessionView({
-      commands: [{ name: 'plan', description: 'Plan work', sourceInfo: { path: '/prompts/plan.md' } }],
+      commands: [
+        { name: 'plan', description: 'Plan work', sourceInfo: { path: '/prompts/plan.md' } },
+      ],
     }),
   });
   mount();
@@ -125,21 +134,30 @@ it('resynchronizes gaps, ignores duplicate changes and applies editor/title hint
     socket.emit({
       type: 'change',
       sequence: 2,
-      view: sessionView({ editor_text: { id: 'hint', text: 'Suggested text' }, title: 'Live title' }),
+      view: sessionView({
+        editor_text: { id: 'hint', text: 'Suggested text' },
+        title: 'Live title',
+      }),
     }),
   );
   expect((messageInput() as HTMLTextAreaElement).value).toBe('Suggested text');
   expect(document.title).toBe('Live title');
   fireEvent.change(messageInput(), { target: { value: 'Edited suggestion' } });
   act(() =>
-    socket.emit({ type: 'change', sequence: 2, view: sessionView({ editor_text: { id: 'other', text: 'stale' } }) }),
+    socket.emit({
+      type: 'change',
+      sequence: 2,
+      view: sessionView({ editor_text: { id: 'other', text: 'stale' } }),
+    }),
   );
   expect((messageInput() as HTMLTextAreaElement).value).toBe('Edited suggestion');
   vi.mocked(api.snapshot).mockResolvedValue({
     sequence: 4,
     view: sessionView({ editor_text: { id: 'hint', text: 'Suggested text' } }),
   });
-  act(() => socket.emit({ type: 'change', sequence: 4, view: sessionView({ error: 'Do not apply gap' }) }));
+  act(() =>
+    socket.emit({ type: 'change', sequence: 4, view: sessionView({ error: 'Do not apply gap' }) }),
+  );
   await waitFor(() => expect(api.snapshot).toHaveBeenCalledTimes(2));
   expect(screen.queryByText('Do not apply gap')).toBeNull();
   expect((messageInput() as HTMLTextAreaElement).value).toBe('Edited suggestion');
@@ -169,7 +187,9 @@ it('submits extension editor responses and changes model/thinking through typed 
   const select = await screen.findByRole('combobox', { name: 'Thinking level' });
   await waitFor(() => expect((select as HTMLSelectElement).disabled).toBe(false));
   fireEvent.change(select, { target: { value: 'high' } });
-  await waitFor(() => expect(api.command).toHaveBeenCalledWith('chat', { type: 'set_thinking_level', level: 'high' }));
+  await waitFor(() =>
+    expect(api.command).toHaveBeenCalledWith('chat', { type: 'set_thinking_level', level: 'high' }),
+  );
 });
 
 it('cancels automation deletion and preserves its session after confirmed deletion', async () => {
@@ -180,13 +200,19 @@ it('cancels automation deletion and preserves its session after confirmed deleti
   fireEvent.click(menu);
   fireEvent.click(screen.getByRole('button', { name: 'Delete automation Daily review' }));
   expect(remove).not.toHaveBeenCalled();
-  expect(screen.getByText('Delete this automation? The conversation will be preserved.')).toBeTruthy();
+  expect(
+    screen.getByText('Delete this automation? The conversation will be preserved.'),
+  ).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel deletion' }));
-  expect(screen.queryByRole('button', { name: 'Confirm deletion of automation Daily review' })).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Confirm deletion of automation Daily review' }),
+  ).toBeNull();
   expect(remove).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Delete automation Daily review' }));
   vi.mocked(api.automations).mockResolvedValue({ automations: [] });
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }),
+  );
   await screen.findByText('No automations yet.');
   expect(remove).toHaveBeenCalledExactlyOnceWith(7);
   expect(api.updateSession).not.toHaveBeenCalled();
@@ -199,14 +225,20 @@ it('keeps a failed automation deletion visible and allows retry', async () => {
     .mockRejectedValueOnce(new Error('Delete failed'))
     .mockResolvedValue();
   mount('/?agent=1');
-  fireEvent.click(await screen.findByRole('button', { name: 'Actions for automation Daily review' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Actions for automation Daily review' }),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Delete automation Daily review' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }),
+  );
   await screen.findByText('Delete failed');
   expect(screen.getByRole('link', { name: 'Daily review' })).toBeTruthy();
   expect(api.updateSession).not.toHaveBeenCalled();
   vi.mocked(api.automations).mockResolvedValue({ automations: [] });
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }),
+  );
   await screen.findByText('No automations yet.');
   expect(remove).toHaveBeenCalledTimes(2);
 });

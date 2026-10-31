@@ -32,6 +32,8 @@ void application.start().then(
   () => {
     if (shutdownRequested) return;
     process.exitCode = 1;
-    console.error('Startup failed. Signal to retry any pending cleanup; see docs/desktopRunbook.md.');
+    console.error(
+      'Startup failed. Signal to retry any pending cleanup; see docs/desktopRunbook.md.',
+    );
   },
 );

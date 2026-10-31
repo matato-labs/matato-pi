@@ -21,7 +21,10 @@ export function provisionChannelBot(agents: AgentsService, provider: Provider): 
 export function sessionAgent(agents: AgentsService, id: number): AgentProfile | null {
   const agent = agents.get(id);
   if (!agent) return null;
-  return { ...agent, thinking_level: thinkingLevels.find((level) => level === agent.thinking_level) ?? null };
+  return {
+    ...agent,
+    thinking_level: thinkingLevels.find((level) => level === agent.thinking_level) ?? null,
+  };
 }
 
 export function botAgents(agents: AgentsService): BotAgentsPort {
@@ -30,7 +33,10 @@ export function botAgents(agents: AgentsService): BotAgentsPort {
       const agent = agents.get(id);
       return agent ? { ...agent, archivedAt: agent.archived_at } : null;
     },
-    list: () => agents.list({ includeArchived: true }).map((agent) => ({ ...agent, archivedAt: agent.archived_at })),
+    list: () =>
+      agents
+        .list({ includeArchived: true })
+        .map((agent) => ({ ...agent, archivedAt: agent.archived_at })),
   };
 }
 
@@ -47,7 +53,9 @@ function botTurn(turn: Turn): BotTurn {
     response: turn.response
       ? {
           success: turn.response.success,
-          ...(turn.response.data?.disposition ? { data: { disposition: turn.response.data.disposition } } : {}),
+          ...(turn.response.data?.disposition
+            ? { data: { disposition: turn.response.data.disposition } }
+            : {}),
         }
       : null,
     insertedAt: turn.inserted_at,
@@ -62,7 +70,8 @@ export function botSessions(sessions: Sessions): BotSessionsPort {
       return session ? { ...session, agentId: session.agent_id } : null;
     },
     list: () => sessions.list().map((session) => ({ ...session, agentId: session.agent_id })),
-    listForAgent: (agentId) => sessions.list({ agentId }).map((session) => ({ ...session, agentId: session.agent_id })),
+    listForAgent: (agentId) =>
+      sessions.list({ agentId }).map((session) => ({ ...session, agentId: session.agent_id })),
     createForAgent: async (agentId) => (await sessions.createForAgent(agentId)).id,
     open: async (id) => {
       await sessions.open(id);
@@ -102,14 +111,22 @@ export function botSessions(sessions: Sessions): BotSessionsPort {
 
 function channelTurn(turn: Turn | null): ChannelTurn | null {
   return turn
-    ? { id: turn.id, status: turn.status, started_at: turn.started_at, result: turn.result, error: turn.error }
+    ? {
+        id: turn.id,
+        status: turn.status,
+        started_at: turn.started_at,
+        result: turn.result,
+        error: turn.error,
+      }
     : null;
 }
 
 export function channelSessions(sessions: Sessions): ChannelSessions {
   return {
     activeTurn: async (id) =>
-      sessions.turns(id).find((turn) => ['dispatching', 'running', 'waiting', 'uncertain'].includes(turn.status)) ??
+      sessions
+        .turns(id)
+        .find((turn) => ['dispatching', 'running', 'waiting', 'uncertain'].includes(turn.status)) ??
       null,
     create: async (input) => {
       if (input.agent_id === null) throw new Error('A channel requires a bot');
@@ -125,7 +142,8 @@ export function channelSessions(sessions: Sessions): ChannelSessions {
         return null;
       }
     },
-    submitTurn: async (id, input, source) => channelTurn(sessions.submitTurn(id, source.key, source.kind, input))!,
+    submitTurn: async (id, input, source) =>
+      channelTurn(sessions.submitTurn(id, source.key, source.kind, input))!,
     getTurn: async (id) => channelTurn(sessions.getTurn(id)),
     turnBySource: async (key) => channelTurn(sessions.bySource(key)),
     stop: sessions.stop,

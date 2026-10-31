@@ -15,7 +15,10 @@ test('timezone persists across restart, validates input and never enters agent o
   const path = join(temporaryDirectory(), 'timezone.sqlite3');
   const encryption = createEncryption(null);
   const database = openDatabase(path);
-  const settings = createSettingsService({ repository: createSettingsRepository(database), encryption });
+  const settings = createSettingsService({
+    repository: createSettingsRepository(database),
+    encryption,
+  });
   expect(settings.get().timezone).toBe('Europe/Berlin');
   settings.update({ timezone: ' America/New_York ' });
   for (const timezone of ['', 'Invalid/Timezone', '+01:00', null]) {

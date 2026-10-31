@@ -19,9 +19,12 @@ it('authorizes actual Discord thread parents and sends channel replies to thread
       '/api/v10/channels/30': { id: '30', guild_id: '10', parent_id: '20', type: 11 },
       '/api/v10/channels/40': { id: '40', guild_id: '10', parent_id: '999', type: 11 },
     };
-    if (options.method === 'GET' && path in channel) return Response.json(channel[path as keyof typeof channel]);
-    if (options.method === 'POST' && path.endsWith('/messages')) return Response.json({ id: '900' });
-    if (['PUT', 'DELETE'].includes(options.method ?? '')) return new Response(null, { status: 204 });
+    if (options.method === 'GET' && path in channel)
+      return Response.json(channel[path as keyof typeof channel]);
+    if (options.method === 'POST' && path.endsWith('/messages'))
+      return Response.json({ id: '900' });
+    if (['PUT', 'DELETE'].includes(options.method ?? ''))
+      return new Response(null, { status: 204 });
     throw new Error('unexpected_test_request');
   });
   const provider = createDiscordProvider({
@@ -32,7 +35,12 @@ it('authorizes actual Discord thread parents and sends channel replies to thread
     findThread: (connectionId, guild, thread) =>
       setup.repository
         .listBindings(connectionId)
-        .find((binding) => binding.state === 'active' && binding.guild_key === guild && binding.thread_key === thread),
+        .find(
+          (binding) =>
+            binding.state === 'active' &&
+            binding.guild_key === guild &&
+            binding.thread_key === thread,
+        ),
   });
   setup.provider.verify = (token) => provider.verify(token);
   setup.provider.prepare = (connection, token, event) => provider.prepare(connection, token, event);
@@ -52,25 +60,47 @@ it('authorizes actual Discord thread parents and sends channel replies to thread
       },
     })!;
   }
-  const first = await setup.channels.receiveEvent(connection.id, connection.epoch, message('30', '20'));
-  const second = await setup.channels.receiveEvent(connection.id, connection.epoch, message('31', '30', false));
-  await expect(setup.channels.receiveEvent(connection.id, connection.epoch, message('32', '40'))).rejects.toThrow(
-    'forbidden_or_stale',
+  const first = await setup.channels.receiveEvent(
+    connection.id,
+    connection.epoch,
+    message('30', '20'),
   );
+  const second = await setup.channels.receiveEvent(
+    connection.id,
+    connection.epoch,
+    message('31', '30', false),
+  );
+  await expect(
+    setup.channels.receiveEvent(connection.id, connection.epoch, message('32', '40')),
+  ).rejects.toThrow('forbidden_or_stale');
   expect(first.binding_id).toBe(second.binding_id);
   await setup.channels.flush();
   for (const event of setup.repository.listEvents()) {
-    setup.turns.set(event.turn_id!, { id: event.turn_id!, status: 'completed', result: 'Thread reply' });
+    setup.turns.set(event.turn_id!, {
+      id: event.turn_id!,
+      status: 'completed',
+      result: 'Thread reply',
+    });
   }
   const sessionId = setup.repository.getBinding(first.binding_id!)!.session_id!;
-  const turn = { id: 'web', session_id: sessionId, source_kind: 'web', status: 'queued', result: null };
+  const turn = {
+    id: 'web',
+    session_id: sessionId,
+    source_kind: 'web',
+    status: 'queued',
+    result: null,
+  };
   await setup.channels.completeTurn(turn);
   await setup.channels.completeTurn({ ...turn, status: 'completed', result: 'UI reply' });
   await setup.channels.flush();
   await setup.channels.tick();
   const posts = fetch.mock.calls.filter(([, options]) => options.method === 'POST');
-  expect(posts.filter(([url]) => new URL(url).pathname === '/api/v10/channels/30/messages')).toHaveLength(2);
-  expect(posts.filter(([url]) => new URL(url).pathname === '/api/v10/channels/20/messages')).toHaveLength(1);
+  expect(
+    posts.filter(([url]) => new URL(url).pathname === '/api/v10/channels/30/messages'),
+  ).toHaveLength(2);
+  expect(
+    posts.filter(([url]) => new URL(url).pathname === '/api/v10/channels/20/messages'),
+  ).toHaveLength(1);
   expect(posts).toHaveLength(3);
   expect(setup.submitTurn.mock.calls.map(([id]) => id)).toEqual([sessionId, sessionId]);
   expect(setup.repository.listEvents()).toHaveLength(2);

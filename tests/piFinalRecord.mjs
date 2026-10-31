@@ -22,7 +22,10 @@ createInterface({ input: process.stdin }).once('line', (line) => {
       Buffer.from([0xff]),
       Buffer.from(response.slice(textOffset)),
     ]),
-    truncatedUtf8: Buffer.concat([Buffer.from('{"type":"agent_settled","text":"'), Buffer.from([0xf0, 0x9f])]),
+    truncatedUtf8: Buffer.concat([
+      Buffer.from('{"type":"agent_settled","text":"'),
+      Buffer.from([0xf0, 0x9f]),
+    ]),
     priorFailure: '[]\n{"type":"agent_settled"}',
     unmatched: JSON.stringify({ type: 'response', id: 'unmatched', success: true }),
   };

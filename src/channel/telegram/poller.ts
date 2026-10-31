@@ -88,7 +88,13 @@ export class TelegramPoller {
         offset: this.offset,
         timeout: 10,
         limit: 100,
-        allowed_updates: ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'callback_query'],
+        allowed_updates: [
+          'message',
+          'edited_message',
+          'channel_post',
+          'edited_channel_post',
+          'callback_query',
+        ],
       },
       this.abort.signal,
     );

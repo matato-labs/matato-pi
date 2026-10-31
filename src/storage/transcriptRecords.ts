@@ -64,13 +64,15 @@ export function readRecord(fd: number, position: RecordPosition): TranscriptEntr
 }
 function decodeEntry(line: string): TranscriptEntry {
   const value = JSON.parse(line) as JsonValue;
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid transcript entry');
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('Invalid transcript entry');
   if (typeof value.type !== 'string') throw new Error('Invalid transcript entry type');
   validateEntryIdentity(value);
   return value as TranscriptEntry;
 }
 function validateEntryIdentity(value: JsonObject): void {
-  if (value.id !== undefined && typeof value.id !== 'string') throw new Error('Invalid entry identity');
+  if (value.id !== undefined && typeof value.id !== 'string')
+    throw new Error('Invalid entry identity');
   if (value.parentId !== undefined && value.parentId !== null && typeof value.parentId !== 'string')
     throw new Error('Invalid parent identity');
 }

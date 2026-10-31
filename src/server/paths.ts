@@ -8,12 +8,19 @@ function expand(path: string): string {
   return resolve(path.startsWith('~/') ? join(homedir(), path.slice(2)) : path);
 }
 
-export function applicationPaths(options: { dataDirectory?: string; sessionDirectory?: string; uiDirectory?: string }) {
+export function applicationPaths(options: {
+  dataDirectory?: string;
+  sessionDirectory?: string;
+  uiDirectory?: string;
+}) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
   const production = process.env.NODE_ENV === 'PROD';
-  const data = expand(options.dataDirectory ?? join(homedir(), '.config', production ? 'pi-bot' : 'pi-bot-dev'));
+  const data = expand(
+    options.dataDirectory ?? join(homedir(), '.config', production ? 'pi-bot' : 'pi-bot-dev'),
+  );
   const sessions = expand(
-    options.sessionDirectory ?? (production ? join(homedir(), '.pi', 'agent', 'sessions') : join(data, 'sessions')),
+    options.sessionDirectory ??
+      (production ? join(homedir(), '.pi', 'agent', 'sessions') : join(data, 'sessions')),
   );
   mkdirSync(data, { recursive: true, mode: 0o700 });
   mkdirSync(sessions, { recursive: true, mode: 0o700 });

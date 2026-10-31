@@ -62,7 +62,11 @@ it('does not admit a conversation against a mismatched thread receipt', async ()
 
 it('never replays interrupted multipart sends and keeps the embedded legacy attempt shape', async () => {
   const connection = await fixture.online();
-  const event = await fixture.channels.receiveEvent(connection.id, connection.epoch, channelEvent());
+  const event = await fixture.channels.receiveEvent(
+    connection.id,
+    connection.epoch,
+    channelEvent(),
+  );
   fixture.repository.updateEvent(event.id, { state: 'rejected' });
   const delivery = await fixture.channels.sendMessage(
     'caller',
@@ -108,7 +112,11 @@ it('never replays interrupted multipart sends and keeps the embedded legacy atte
 
 it('fences a provider request on disconnect and does not use a replacement token', async () => {
   const connection = await fixture.online();
-  const event = await fixture.channels.receiveEvent(connection.id, connection.epoch, channelEvent());
+  const event = await fixture.channels.receiveEvent(
+    connection.id,
+    connection.epoch,
+    channelEvent(),
+  );
   fixture.repository.updateEvent(event.id, { state: 'rejected' });
   const started = deferred<void>();
   const request = deferred<ProviderResult>();
@@ -138,9 +146,17 @@ it('fences a provider request on disconnect and does not use a replacement token
 
 it('makes admission ambiguity durable and prevents later messages overtaking that source', async () => {
   const connection = await fixture.online();
-  const first = await fixture.channels.receiveEvent(connection.id, connection.epoch, channelEvent('first'));
+  const first = await fixture.channels.receiveEvent(
+    connection.id,
+    connection.epoch,
+    channelEvent('first'),
+  );
   fixture.repository.updateEvent(first.id, { state: 'admitting', admission_session_id: 'orphan' });
-  const second = await fixture.channels.receiveEvent(connection.id, connection.epoch, channelEvent('second'));
+  const second = await fixture.channels.receiveEvent(
+    connection.id,
+    connection.epoch,
+    channelEvent('second'),
+  );
   await fixture.channels.recover();
   await fixture.channels.flush();
   expect(fixture.repository.getEvent(first.id)?.state).toBe('uncertain');

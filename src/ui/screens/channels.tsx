@@ -10,7 +10,9 @@ export function ChannelsScreen() {
   const [params] = useSearchParams();
   const provider: Provider = params.get('integration') === 'discord' ? 'discord' : 'telegram';
   const resource = useResource(api.connections);
-  const connection = resource.value?.connections.find((connection) => connection.provider === provider);
+  const connection = resource.value?.connections.find(
+    (connection) => connection.provider === provider,
+  );
   return (
     <Page id="channel-settings" title="Channels">
       <Link id="channels-settings-back" to="/settings" className="backLink">
@@ -37,7 +39,12 @@ export function ChannelsScreen() {
             </button>
           )}
           {resource.value ? (
-            <ConnectionForm key={provider} provider={provider} connection={connection} reload={resource.reload} />
+            <ConnectionForm
+              key={provider}
+              provider={provider}
+              connection={connection}
+              reload={resource.reload}
+            />
           ) : (
             !resource.error && <Loading label="Loading integration…" />
           )}
@@ -46,7 +53,13 @@ export function ChannelsScreen() {
     </Page>
   );
 }
-function ConnectionHeading({ provider, connection }: { provider: Provider; connection?: Connection }) {
+function ConnectionHeading({
+  provider,
+  connection,
+}: {
+  provider: Provider;
+  connection?: Connection;
+}) {
   const labels: Record<string, string> = { connected: 'Connected', connecting: 'Connecting…' };
   return (
     <>
@@ -63,7 +76,8 @@ function ConnectionHeading({ provider, connection }: { provider: Provider; conne
       </header>
       {connection?.bot_id && (
         <p className="muted">
-          Verified bot: {connection.bot_username ? `@${connection.bot_username}` : connection.bot_id}
+          Verified bot:{' '}
+          {connection.bot_username ? `@${connection.bot_username}` : connection.bot_id}
         </p>
       )}
     </>
@@ -80,15 +94,20 @@ function RevokeConnection({ connection, reload }: { connection: Connection; relo
     );
   if (!confirm)
     return (
-      <button id="revoke-channel" type="button" className="button ghost danger" onClick={() => setConfirm(true)}>
+      <button
+        id="revoke-channel"
+        type="button"
+        className="button ghost danger"
+        onClick={() => setConfirm(true)}
+      >
         Revoke integration
       </button>
     );
   return (
     <div className="revokeConnection feedback warning">
       <p>
-        Revoke this integration? Its saved credential and connection authority will be removed. Pending work will lose
-        permission to send.
+        Revoke this integration? Its saved credential and connection authority will be removed.
+        Pending work will lose permission to send.
       </p>
       <Feedback error={action.error} notice={action.notice} />
       <div className="actions">
@@ -246,7 +265,10 @@ function ConnectionForm({
             onChange={(event) => setTarget(event.target.value)}
           />
         </Field>
-        <Field label="Allow list" hint="One exact user ID per line. Only these senders may use this bot.">
+        <Field
+          label="Allow list"
+          hint="One exact user ID per line. Only these senders may use this bot."
+        >
           <textarea
             id="connection-allow-list"
             rows={5}

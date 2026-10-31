@@ -26,7 +26,12 @@ test('indexed text/thinking streams preserve order and agent_end never settles',
 });
 
 test('tool preparation accumulates arguments while tool progress replaces previous result', () => {
-  let view = partial(newView(), { type: 'toolcall_start', contentIndex: 0, id: 'tool', toolName: 'bash' });
+  let view = partial(newView(), {
+    type: 'toolcall_start',
+    contentIndex: 0,
+    id: 'tool',
+    toolName: 'bash',
+  });
   view = partial(view, { type: 'toolcall_delta', contentIndex: 0, delta: '{"command":' });
   expect(view.tools.tool?.args).toBe('{"command":');
   view = partial(view, {
@@ -65,17 +70,33 @@ test('warm snapshots retain all messages/tools and cap Unicode payloads without 
     assistantMessageEvent: { type: 'text_delta', delta: '😀'.repeat(30000) },
   });
   expect(JSON.stringify(event)).not.toContain('�');
-  if (event.type === 'message_update') expect(Buffer.byteLength(event.assistantMessageEvent.delta!)).toBe(24000);
+  if (event.type === 'message_update')
+    expect(Buffer.byteLength(event.assistantMessageEvent.delta!)).toBe(24000);
 });
 
 test('queue updates merge, interrupted replays stay interrupted and images fit maximal admitted envelope', () => {
-  const view = applyEvent(newView(), { type: 'queue_update', steering: ['steer'], followUp: ['later'] });
-  expect(applyEvent(view, { type: 'queue_update', followUp: [] }).queue).toEqual({ steering: ['steer'], followUp: [] });
+  const view = applyEvent(newView(), {
+    type: 'queue_update',
+    steering: ['steer'],
+    followUp: ['later'],
+  });
+  expect(applyEvent(view, { type: 'queue_update', followUp: [] }).queue).toEqual({
+    steering: ['steer'],
+    followUp: [],
+  });
   expect(hydrate(newView(true), []).status).toBe('interrupted');
   expect(() =>
-    validateTurn({ message: '', images: [{ mimeType: 'image/png', data: 'A'.repeat(14000000) }] }, 'image', 'test'),
+    validateTurn(
+      { message: '', images: [{ mimeType: 'image/png', data: 'A'.repeat(14000000) }] },
+      'image',
+      'test',
+    ),
   ).not.toThrow();
   expect(() =>
-    validateTurn({ message: '', images: [{ mimeType: 'image/png', data: 'A'.repeat(14000004) }] }, 'image', 'test'),
+    validateTurn(
+      { message: '', images: [{ mimeType: 'image/png', data: 'A'.repeat(14000004) }] },
+      'image',
+      'test',
+    ),
   ).toThrow('14 MB');
 });

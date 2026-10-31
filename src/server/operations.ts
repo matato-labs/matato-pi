@@ -33,7 +33,11 @@ function rotateFile(file: string) {
   renameSync(file, `${file}.1`);
 }
 
-async function exportTelemetry(endpoint: string, logs: Array<TelemetryLog>, spans: Array<TelemetrySpan>) {
+async function exportTelemetry(
+  endpoint: string,
+  logs: Array<TelemetryLog>,
+  spans: Array<TelemetrySpan>,
+) {
   const resource = { attributes: [{ key: 'service.name', value: { stringValue: 'pi-bot' } }] };
   const resourceLogs = [{ resource, scopeLogs: [{ scope: { name: 'pi-bot' }, logRecords: logs }] }];
   const resourceSpans = [{ resource, scopeSpans: [{ scope: { name: 'pi-bot' }, spans }] }];
@@ -56,7 +60,8 @@ async function exportTelemetry(endpoint: string, logs: Array<TelemetryLog>, span
 
 export function createOperations(
   directory: string,
-  endpoint = process.env.OTEL_ENDPOINT ?? (process.env.NODE_ENV === 'production' ? 'http://localhost:4318' : ''),
+  endpoint = process.env.OTEL_ENDPOINT ??
+    (process.env.NODE_ENV === 'production' ? 'http://localhost:4318' : ''),
 ) {
   const databaseMetrics = new DatabaseMetrics();
   const logs: Array<OperationLog> = [];
@@ -72,7 +77,10 @@ export function createOperations(
   let operationalFailures = 0;
   const started = Date.now();
   const redact = (message: string) =>
-    redactDiagnostics(message, process.env).replace(/(api\.telegram\.org\/(?:file\/)?bot)[^/\s]+/g, '$1[redacted]');
+    redactDiagnostics(message, process.env).replace(
+      /(api\.telegram\.org\/(?:file\/)?bot)[^/\s]+/g,
+      '$1[redacted]',
+    );
   function log(level: OperationLog['level'], message: string) {
     const record = { timestamp: new Date().toISOString(), level, message: redact(message) };
     logs.push(record);
@@ -92,7 +100,11 @@ export function createOperations(
     if (!endpoint || exporting || (!pendingLogs.length && !pendingSpans.length)) return;
     exporting = true;
     try {
-      const results = await exportTelemetry(endpoint, pendingLogs.splice(0), pendingSpans.splice(0));
+      const results = await exportTelemetry(
+        endpoint,
+        pendingLogs.splice(0),
+        pendingSpans.splice(0),
+      );
       exportStatus = results.every((response) => response.ok) ? 'connected' : 'export failed';
       await Promise.all(results.map((response) => response.body?.cancel()));
     } catch {

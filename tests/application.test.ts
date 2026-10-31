@@ -9,7 +9,9 @@ const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
 });
-async function application(overrides: Pick<ApplicationOptions, 'providers' | 'encryptionKey'> = {}) {
+async function application(
+  overrides: Pick<ApplicationOptions, 'providers' | 'encryptionKey'> = {},
+) {
   const directory = mkdtempSync(join(tmpdir(), 'piApplication'));
   cleanup.push(async () => {
     rmSync(directory, { recursive: true, force: true });
@@ -42,17 +44,24 @@ it('serves the private UI and prevents a second owner of the same database', asy
   expect((await fetch(app.url)).status).toBe(200);
   expect((await fetch(`${app.url}/settings/channels`)).status).toBe(200);
   await expect(startApplication(app.options)).rejects.toThrow('Lock file is already being held');
-  expect((await fetch(`${app.url}/api/ui/agents`, { headers: { Origin: 'https://foreign.example' } })).status).toBe(
-    403,
-  );
+  expect(
+    (await fetch(`${app.url}/api/ui/agents`, { headers: { Origin: 'https://foreign.example' } }))
+      .status,
+  ).toBe(403);
   await app.close();
   const reopened = await startApplication(app.options);
   cleanup.push(reopened.close);
   const response = await fetch(`${reopened.url}/api/ui/diagnostics`);
   expect(response.status).toBe(200);
-  const diagnostics = (await response.json()) as { metrics: Array<{ name: string; value: number }> };
-  expect(diagnostics.metrics.find((metric) => metric.name === 'DB executions')?.value).toBeGreaterThan(0);
-  expect(diagnostics.metrics.find((metric) => metric.name === 'DB execution time')?.value).toBeGreaterThan(0);
+  const diagnostics = (await response.json()) as {
+    metrics: Array<{ name: string; value: number }>;
+  };
+  expect(
+    diagnostics.metrics.find((metric) => metric.name === 'DB executions')?.value,
+  ).toBeGreaterThan(0);
+  expect(
+    diagnostics.metrics.find((metric) => metric.name === 'DB execution time')?.value,
+  ).toBeGreaterThan(0);
 });
 
 it('runs automations through real RPC using one durable session, preserving history after deletion', async () => {
@@ -73,14 +82,20 @@ it('runs automations through real RPC using one durable session, preserving hist
   await automations.run(automation.id);
   expect(sessions.get(automation.session_id)?.session_file).toBe(firstFile);
   expect(
-    sessions.snapshot(automation.session_id).view.messages.filter((message) => message.role === 'assistant'),
+    sessions
+      .snapshot(automation.session_id)
+      .view.messages.filter((message) => message.role === 'assistant'),
   ).toHaveLength(2);
-  await expect(sessions.delete(automation.session_id)).rejects.toThrow('Bot sessions cannot be deleted');
+  await expect(sessions.delete(automation.session_id)).rejects.toThrow(
+    'Bot sessions cannot be deleted',
+  );
   automations.delete(automation.id);
   expect(sessions.get(automation.session_id)).not.toBeNull();
   await sessions.stop(automation.session_id);
   expect(
-    sessions.snapshot(automation.session_id).view.messages.filter((message) => message.role === 'assistant'),
+    sessions
+      .snapshot(automation.session_id)
+      .view.messages.filter((message) => message.role === 'assistant'),
   ).toHaveLength(2);
 });
 
@@ -90,7 +105,9 @@ it('delivers bot messages into the recipient conversation through the integrated
   const recipient = services.agents.create({ name: 'Recipient' });
   const session = await services.sessions.createForAgent(source.id);
   await services.botMessages.start();
-  services.sessions.submitTurn(session.id, 'peer:source', 'web', { message: 'Hold for peer fixture' });
+  services.sessions.submitTurn(session.id, 'peer:source', 'web', {
+    message: 'Hold for peer fixture',
+  });
   await expect.poll(() => services.sessions.peerContext(session.id).status).toBe('working');
   const result = await services.botMessages.sendMessage(session.id, {
     bot_ids: [String(recipient.id)],
@@ -100,9 +117,14 @@ it('delivers bot messages into the recipient conversation through the integrated
   expect(result.messages).toHaveLength(1);
   const messageId = result.messages[0]!.messageId;
   await expect
-    .poll(async () => (await services.botMessages.messageStatus(session.id, { id: messageId })).messages[0]?.outcome, {
-      timeout: 5000,
-    })
+    .poll(
+      async () =>
+        (await services.botMessages.messageStatus(session.id, { id: messageId })).messages[0]
+          ?.outcome,
+      {
+        timeout: 5000,
+      },
+    )
     .toBe('completed');
   const status = await services.botMessages.messageStatus(session.id, { id: messageId });
   expect(status.messages[0]).toMatchObject({ outcome: 'completed', botId: String(recipient.id) });
@@ -124,7 +146,12 @@ it('ordinary channel conversations produce one durable assistant reply through t
     providers: { telegram: provider, discord: provider },
     encryptionKey: Buffer.alloc(32, 7).toString('base64'),
   });
-  const connection = await services.channels.saveIntegration('telegram', 'fixture-token', ['42'], '99');
+  const connection = await services.channels.saveIntegration(
+    'telegram',
+    'fixture-token',
+    ['42'],
+    '99',
+  );
   await services.channels.receiveEvent(connection.id, connection.epoch, {
     event_key: 'event1',
     kind: 'message',
@@ -196,10 +223,14 @@ it('delivers delegated final answers to the originating Discord thread after ano
   });
   await channels.flush();
   await expect
-    .poll(() => sessions.turns(session.id).find((turn) => turn.source_kind === 'bot_result')?.status, { timeout: 5000 })
+    .poll(
+      () => sessions.turns(session.id).find((turn) => turn.source_kind === 'bot_result')?.status,
+      { timeout: 5000 },
+    )
     .toBe('queued');
   expect(
-    (await botMessages.messageStatus(session.id, { id: result.messages[0]!.messageId })).messages[0]?.outcome,
+    (await botMessages.messageStatus(session.id, { id: result.messages[0]!.messageId })).messages[0]
+      ?.outcome,
   ).toBe('completed');
   await sessions.command(session.id, { type: 'abort' });
   await expect
@@ -211,8 +242,12 @@ it('delivers delegated final answers to the originating Discord thread after ano
       { timeout: 5000 },
     )
     .toBe(2);
-  expect(sent.find((reply) => reply.text.includes('Harness bot message result'))).toMatchObject({ thread: '201' });
-  expect(sent.find((reply) => reply.text === 'Fixture reply: Other thread')).toMatchObject({ thread: '202' });
+  expect(sent.find((reply) => reply.text.includes('Harness bot message result'))).toMatchObject({
+    thread: '201',
+  });
+  expect(sent.find((reply) => reply.text === 'Fixture reply: Other thread')).toMatchObject({
+    thread: '202',
+  });
   await channels.flush();
   expect(sent).toHaveLength(2);
 });
@@ -247,7 +282,9 @@ it('never sends a running turn into a replacement channel target', async () => {
   await sessions.waitTurn(first.id);
   await channels.flush();
   expect(sent).toEqual([]);
-  const fresh = sessions.submitTurn(session.id, 'new-target', 'web', { message: 'New target message' });
+  const fresh = sessions.submitTurn(session.id, 'new-target', 'web', {
+    message: 'New target message',
+  });
   await sessions.waitTurn(fresh.id);
   await channels.flush();
   expect(sent).toEqual(['101']);
@@ -289,18 +326,28 @@ it('serializes UI messages and multiple automations in the same bot conversation
       .sort(),
   ).toEqual(['queued', 'queued', 'queued', 'waiting']);
   const dialog = sessions.snapshot(session.id).view.dialog!;
-  await sessions.respond(session.id, { type: 'extension_ui_response', id: dialog.id, value: 'Continue' });
+  await sessions.respond(session.id, {
+    type: 'extension_ui_response',
+    id: dialog.id,
+    value: 'Continue',
+  });
   await runs;
-  await expect.poll(() => sessions.turns(session.id).filter((turn) => turn.status === 'completed').length).toBe(4);
+  await expect
+    .poll(() => sessions.turns(session.id).filter((turn) => turn.status === 'completed').length)
+    .toBe(4);
   expect(sessions.list()).toHaveLength(1);
-  const messages = sessions.snapshot(session.id).view.messages.filter((message) => message.role === 'assistant');
+  const messages = sessions
+    .snapshot(session.id)
+    .view.messages.filter((message) => message.role === 'assistant');
   expect(messages).toHaveLength(4);
   await app.close();
   const restarted = await startApplication(app.options);
   cleanup.push(restarted.close);
   expect(restarted.services.sessions.list()[0]!.id).toBe(session.id);
   expect(
-    restarted.services.sessions.snapshot(session.id).view.messages.filter((message) => message.role === 'assistant'),
+    restarted.services.sessions
+      .snapshot(session.id)
+      .view.messages.filter((message) => message.role === 'assistant'),
   ).toHaveLength(4);
 });
 

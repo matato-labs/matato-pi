@@ -47,11 +47,18 @@ export const textLength = (text: string): number => [...segmenter.segment(text)]
 export function validateOverrides(attributes: AgentOverridesInput, errors: ValidationErrors): void {
   if (attributes.model && textLength(attributes.model) > 240)
     errors.model = ['should be at most %{count} character(s)'];
-  if (attributes.thinking_level != null && !thinkingLevels.some((level) => level === attributes.thinking_level))
+  if (
+    attributes.thinking_level != null &&
+    !thinkingLevels.some((level) => level === attributes.thinking_level)
+  )
     errors.thinking_level = ['is invalid'];
 }
 
-function validateTimezone(value: string | null | undefined, current: string, errors: ValidationErrors): string {
+function validateTimezone(
+  value: string | null | undefined,
+  current: string,
+  errors: ValidationErrors,
+): string {
   const timezone = value === undefined ? current : (value?.trim() ?? '');
   try {
     if (!timezone || /^[+-]/.test(timezone)) throw new RangeError('Invalid timezone');
@@ -75,16 +82,26 @@ export function createSettingsService({
       const current = repository.get();
       const next = {
         model: attributes.model === undefined ? current.model : attributes.model?.trim() || null,
-        thinking_level: attributes.thinking_level === undefined ? current.thinking_level : attributes.thinking_level,
+        thinking_level:
+          attributes.thinking_level === undefined
+            ? current.thinking_level
+            : attributes.thinking_level,
       };
       const errors: ValidationErrors = {};
       const timezone = validateTimezone(attributes.timezone, current.timezone, errors);
       validateOverrides(next, errors);
       if (!next.thinking_level?.trim()) errors.thinking_level = ["can't be blank"];
-      if (Object.keys(errors).length || next.thinking_level == null) throw new ValidationError(errors);
-      return repository.update({ ...next, thinking_level: next.thinking_level as ThinkingLevel, timezone });
+      if (Object.keys(errors).length || next.thinking_level == null)
+        throw new ValidationError(errors);
+      return repository.update({
+        ...next,
+        thinking_level: next.thinking_level as ThinkingLevel,
+        timezone,
+      });
     },
-    resolve(overrides: { model?: string | null; thinking_level?: ThinkingLevel | null } = {}): ResolvedSettings {
+    resolve(
+      overrides: { model?: string | null; thinking_level?: ThinkingLevel | null } = {},
+    ): ResolvedSettings {
       const defaults = repository.get();
       return {
         model: overrides.model ?? defaults.model,

@@ -127,7 +127,8 @@ export class ConnectionsManager {
   private async stopAdapters(id: number) {
     const owned = [...this.adapters].filter((adapter) => adapter.id === id);
     const results = await Promise.allSettled(owned.map((adapter) => this.stopAdapter(adapter)));
-    if (results.some((result) => result.status === 'rejected')) throw new ChannelError('provider_stop_unconfirmed');
+    if (results.some((result) => result.status === 'rejected'))
+      throw new ChannelError('provider_stop_unconfirmed');
   }
   required(id: number): Connection {
     const connection = this.repo.getConnection(id);
@@ -146,7 +147,9 @@ export class ConnectionsManager {
     const { id: ignoredId, ...changes } = input;
     void ignoredId;
     validateConnection(value, current);
-    return current ? this.repo.updateConnection(current.id, changes) : this.repo.insertConnection(value);
+    return current
+      ? this.repo.updateConnection(current.id, changes)
+      : this.repo.insertConnection(value);
   }
   async disconnect(id: number): Promise<void> {
     return this.track(() => this.disconnectConnection(id));
@@ -161,11 +164,18 @@ export class ConnectionsManager {
     await this.adapterStarts.get(id)?.work.catch(() => {});
     await this.stopAdapters(id);
   }
-  private matching(current: Connection | undefined, snapshot: Connection, value: string | null): boolean {
+  private matching(
+    current: Connection | undefined,
+    snapshot: Connection,
+    value: string | null,
+  ): boolean {
     if (!current || !value || !current.bot_id) return false;
     if (current.state !== 'connected' || !current.enabled) return false;
     const keys = ['epoch', 'secret_ref', 'provider', 'bot_id', 'credential_fingerprint'] as const;
-    return keys.every((key) => current[key] === snapshot[key]) && fingerprint(value) === current.credential_fingerprint;
+    return (
+      keys.every((key) => current[key] === snapshot[key]) &&
+      fingerprint(value) === current.credential_fingerprint
+    );
   }
   async token(connection: Connection): Promise<string | null> {
     if (this.closing) return null;
@@ -215,7 +225,8 @@ export class ConnectionsManager {
     try {
       await work;
     } finally {
-      if (this.adapterStarts.get(connection.id)?.work === work) this.adapterStarts.delete(connection.id);
+      if (this.adapterStarts.get(connection.id)?.work === work)
+        this.adapterStarts.delete(connection.id);
     }
   }
   private async resumeAdapter(connection: Connection, previous?: Promise<void>) {
@@ -229,13 +240,16 @@ export class ConnectionsManager {
     if (active) return;
     await this.stopAdapters(connection.id);
     this.assertOpen();
-    if (this.required(connection.id).epoch !== connection.epoch) throw new ChannelError('forbidden_or_stale');
+    if (this.required(connection.id).epoch !== connection.epoch)
+      throw new ChannelError('forbidden_or_stale');
     await this.startAdapter(connection, credential);
   }
   private async resumeToken(connection: Connection): Promise<string> {
     const credential = await this.token(connection);
-    if (!credential || !connection.allowed_sender_ids.length || connection.agent_id === null) this.block(connection);
-    if (connection.mode !== (connection.provider === 'telegram' ? 'polling' : 'gateway')) this.block(connection);
+    if (!credential || !connection.allowed_sender_ids.length || connection.agent_id === null)
+      this.block(connection);
+    if (connection.mode !== (connection.provider === 'telegram' ? 'polling' : 'gateway'))
+      this.block(connection);
     return credential;
   }
   private async startAdapter(connection: Connection, credential: string) {
@@ -288,7 +302,10 @@ export class ConnectionsManager {
       throw new ChannelError('bot_identity_changed_requires_new_connection');
     const afterToken = await this.ports.secrets.get(before.secret_ref);
     this.assertOpen();
-    if (JSON.stringify(this.required(id)) !== JSON.stringify(before) || afterToken !== identity.token)
+    if (
+      JSON.stringify(this.required(id)) !== JSON.stringify(before) ||
+      afterToken !== identity.token
+    )
       throw new ChannelError('configuration_or_credential_changed');
     const connected = this.activate(before, identity);
     await this.resume(connected);
@@ -381,8 +398,11 @@ export class ConnectionsManager {
     target: string,
   ): Promise<Connection> {
     this.assertOpen();
-    const existing = this.repo.listConnections().find((connection) => connection.provider === provider);
-    const value = suppliedToken.trim() || (existing ? await this.ports.secrets.get(existing.secret_ref) : null);
+    const existing = this.repo
+      .listConnections()
+      .find((connection) => connection.provider === provider);
+    const value =
+      suppliedToken.trim() || (existing ? await this.ports.secrets.get(existing.secret_ref) : null);
     this.assertOpen();
     if (!value) throw new ChannelError('token_required');
     if (existing) await this.disconnect(existing.id);
@@ -406,7 +426,11 @@ export class ConnectionsManager {
         config: { target_channel_id: target },
       });
     });
-    this.repo.updateConnection(saved.id, { ...this.rotation(saved, value), last_error: null, next_attempt_at: null });
+    this.repo.updateConnection(saved.id, {
+      ...this.rotation(saved, value),
+      last_error: null,
+      next_attempt_at: null,
+    });
     return this.connect(saved.id);
   }
   private rotation(saved: Connection, token: string) {
@@ -437,7 +461,9 @@ export class ConnectionsManager {
     }));
   }
   private async shutdown() {
-    const stopping = Promise.allSettled([...this.adapters].map((adapter) => this.stopAdapter(adapter)));
+    const stopping = Promise.allSettled(
+      [...this.adapters].map((adapter) => this.stopAdapter(adapter)),
+    );
     // Late starts attach to ownership before stopping; their enclosing work remains in pending.
     while (this.pending.size) await Promise.all(this.pending);
     await stopping;

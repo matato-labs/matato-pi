@@ -22,7 +22,11 @@ export interface MediaPayload {
 
 export interface MediaInput {
   message: string;
-  images?: Array<{ type: 'image'; data: string; mimeType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' }>;
+  images?: Array<{
+    type: 'image';
+    data: string;
+    mimeType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
+  }>;
 }
 
 export interface MediaArtifact {
@@ -51,7 +55,9 @@ export interface MediaConnection {
   epoch: number;
 }
 
-export type MediaEventChanges = Partial<Pick<MediaEvent, 'state' | 'preparedInput' | 'mediaArtifacts' | 'error'>>;
+export type MediaEventChanges = Partial<
+  Pick<MediaEvent, 'state' | 'preparedInput' | 'mediaArtifacts' | 'error'>
+>;
 
 export interface MediaRepository {
   getEvent(id: number): MediaEvent | null;

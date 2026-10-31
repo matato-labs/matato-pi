@@ -23,18 +23,23 @@ test.each([
   ['\r', ['']],
   ['\ufeffrecord', ['\ufeffrecord']],
   ['{"unfinished":', ['{"unfinished":']],
-] as Array<[string, Array<string>]>)('finish strips only one trailing CR from %j', (text, expected) => {
-  const framer = new JsonlFramer();
-  expect(framer.push(Buffer.from(text))).toEqual([]);
-  expect(framer.finish()).toEqual(expected);
-  expect(framer.finish()).toEqual([]);
-});
+] as Array<[string, Array<string>]>)(
+  'finish strips only one trailing CR from %j',
+  (text, expected) => {
+    const framer = new JsonlFramer();
+    expect(framer.push(Buffer.from(text))).toEqual([]);
+    expect(framer.finish()).toEqual(expected);
+    expect(framer.finish()).toEqual([]);
+  },
+);
 
 test.each([[0xff], [0xc3, 0x28], [0xc0, 0xaf], [0xed, 0xa0, 0x80], [0xf4, 0x90, 0x80, 0x80]])(
   'rejects corrupt UTF-8 bytes %j rather than substituting replacement characters',
   (...bytes) => {
     const framer = new JsonlFramer();
-    expect(() => bytes.forEach((byte) => framer.push(Buffer.from([byte])))).toThrow('invalid UTF-8');
+    expect(() => bytes.forEach((byte) => framer.push(Buffer.from([byte])))).toThrow(
+      'invalid UTF-8',
+    );
   },
 );
 
@@ -105,27 +110,34 @@ test.each(['', '\r', '\n', '\r\n'])(
       expect(value.onEvent).toHaveBeenCalledTimes(1);
       expect(value.onFailure).toHaveBeenCalledTimes(1);
       expect(value.onExit).toHaveBeenCalledTimes(1);
-      await expect(value.child.request({ type: 'abort' })).rejects.toThrow('Pi exited with status 0');
+      await expect(value.child.request({ type: 'abort' })).rejects.toThrow(
+        'Pi exited with status 0',
+      );
     } finally {
       await value.child.stop();
     }
   },
 );
 
-test.each(['', '\n'])('dispatches final event with ending %j once, before exit failure', async (ending) => {
-  const value = fixture('event', ending);
-  try {
-    await expect(value.child.request({ type: 'get_state' })).rejects.toThrow('Pi exited with status 0');
-    await value.exited;
-    expect(value.onEvent.mock.calls.map(([event]) => event)).toEqual([
-      { type: 'agent_start' },
-      { type: 'agent_settled' },
-    ]);
-    expect(value.lifecycle).toEqual(['agent_start', 'agent_settled', 'failure', 'exit']);
-  } finally {
-    await value.child.stop();
-  }
-});
+test.each(['', '\n'])(
+  'dispatches final event with ending %j once, before exit failure',
+  async (ending) => {
+    const value = fixture('event', ending);
+    try {
+      await expect(value.child.request({ type: 'get_state' })).rejects.toThrow(
+        'Pi exited with status 0',
+      );
+      await value.exited;
+      expect(value.onEvent.mock.calls.map(([event]) => event)).toEqual([
+        { type: 'agent_start' },
+        { type: 'agent_settled' },
+      ]);
+      expect(value.lifecycle).toEqual(['agent_start', 'agent_settled', 'failure', 'exit']);
+    } finally {
+      await value.child.stop();
+    }
+  },
+);
 
 test.each([
   ['incomplete', 'malformed JSON'],
@@ -135,19 +147,22 @@ test.each([
   ['invalidEvent', 'invalid protocol object'],
   ['invalidUtf8', 'invalid UTF-8'],
   ['truncatedUtf8', 'invalid UTF-8'],
-])('fails safely on %s at EOF through the normal protocol validation path', async (mode, message) => {
-  const value = fixture(mode);
-  try {
-    await expect(value.child.request({ type: 'get_state' })).rejects.toThrow(message);
-    expect(await value.exited).toContain(message);
-    expect(value.onEvent.mock.calls.some(([event]) => event.type !== 'agent_start')).toBe(false);
-    expect(value.onFailure).toHaveBeenCalledTimes(1);
-    expect(value.onExit).toHaveBeenCalledTimes(1);
-    await expect(value.child.request({ type: 'abort' })).rejects.toThrow(message);
-  } finally {
-    await value.child.stop();
-  }
-});
+])(
+  'fails safely on %s at EOF through the normal protocol validation path',
+  async (mode, message) => {
+    const value = fixture(mode);
+    try {
+      await expect(value.child.request({ type: 'get_state' })).rejects.toThrow(message);
+      expect(await value.exited).toContain(message);
+      expect(value.onEvent.mock.calls.some(([event]) => event.type !== 'agent_start')).toBe(false);
+      expect(value.onFailure).toHaveBeenCalledTimes(1);
+      expect(value.onExit).toHaveBeenCalledTimes(1);
+      await expect(value.child.request({ type: 'abort' })).rejects.toThrow(message);
+    } finally {
+      await value.child.stop();
+    }
+  },
+);
 
 test('does not dispatch the buffered final event after an earlier protocol failure', async () => {
   const value = fixture('priorFailure');
@@ -163,7 +178,9 @@ test('does not dispatch the buffered final event after an earlier protocol failu
 test('an unmatched final response cannot resolve another pending request', async () => {
   const value = fixture('unmatched');
   try {
-    await expect(value.child.request({ type: 'get_state' })).rejects.toThrow('Pi exited with status 0');
+    await expect(value.child.request({ type: 'get_state' })).rejects.toThrow(
+      'Pi exited with status 0',
+    );
     expect(await value.exited).toBe('Pi exited with status 0');
   } finally {
     await value.child.stop();

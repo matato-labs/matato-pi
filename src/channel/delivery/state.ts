@@ -5,8 +5,10 @@ import type { DeliveryOutcome, DeliveryRepository } from './types.js';
 export function physicalDestination(delivery: Delivery, repository: DeliveryRepository): string {
   const provider = repository.getConnection(delivery.connection_id)?.provider;
   const route = delivery.destination;
-  if (provider === 'discord') return JSON.stringify([provider, route.thread_key || route.channel_key]);
-  if (provider === 'telegram') return JSON.stringify([provider, route.channel_key, route.thread_key || '']);
+  if (provider === 'discord')
+    return JSON.stringify([provider, route.thread_key || route.channel_key]);
+  if (provider === 'telegram')
+    return JSON.stringify([provider, route.channel_key, route.thread_key || '']);
   return JSON.stringify([delivery.connection_id, route.physical_key || route]);
 }
 
@@ -33,10 +35,14 @@ function blocksLane(other: Delivery, purpose: string): boolean {
   );
 }
 
-export function currentRoute(delivery: Delivery, repository: DeliveryRepository): Connection | undefined {
+export function currentRoute(
+  delivery: Delivery,
+  repository: DeliveryRepository,
+): Connection | undefined {
   const connection = repository.getConnection(delivery.connection_id);
   if (!connection?.enabled || connection.epoch !== delivery.connection_epoch) return undefined;
-  if (delivery.binding_id !== null) return currentBinding(delivery, repository) ? connection : undefined;
+  if (delivery.binding_id !== null)
+    return currentBinding(delivery, repository) ? connection : undefined;
   if (delivery.purpose !== 'explicit') return undefined;
   const route = delivery.destination;
   const verified = repository
@@ -67,7 +73,10 @@ export function supportedDelivery(delivery: Delivery, connection: Connection): b
       : delivery.operation === 'reaction_set';
   }
   if (!['explicit', 'action', 'information', 'reply'].includes(delivery.purpose)) return false;
-  return delivery.operation === 'send' || (delivery.operation === 'upload' && connection.provider === 'discord');
+  return (
+    delivery.operation === 'send' ||
+    (delivery.operation === 'upload' && connection.provider === 'discord')
+  );
 }
 
 export function recoverDeliveries(repository: DeliveryRepository, now: string): void {
@@ -76,7 +85,11 @@ export function recoverDeliveries(repository: DeliveryRepository, now: string): 
       if (delivery.purpose === 'conversation') continue;
       let changed = false;
       const parts = delivery.parts.map((part) => {
-        if (part.state !== 'sending' && !part.history.some((attempt) => attempt.state === 'sending')) return part;
+        if (
+          part.state !== 'sending' &&
+          !part.history.some((attempt) => attempt.state === 'sending')
+        )
+          return part;
         changed = true;
         return {
           ...part,
@@ -99,7 +112,10 @@ export function recoverDeliveries(repository: DeliveryRepository, now: string): 
   });
 }
 
-export function pendingPart(delivery: Delivery, repository: DeliveryRepository): DeliveryPart | undefined {
+export function pendingPart(
+  delivery: Delivery,
+  repository: DeliveryRepository,
+): DeliveryPart | undefined {
   const part = delivery.parts[delivery.current_part];
   if (!part) {
     repository.updateDelivery(delivery.id, { state: 'sent' });
@@ -107,7 +123,10 @@ export function pendingPart(delivery: Delivery, repository: DeliveryRepository):
   }
   if (part.state === 'sending') return undefined;
   if (part.state === 'uncertain' || part.state === 'rejected') {
-    repository.updateDelivery(delivery.id, { state: part.state, error: 'recorded_provider_outcome' });
+    repository.updateDelivery(delivery.id, {
+      state: part.state,
+      error: 'recorded_provider_outcome',
+    });
     return undefined;
   }
   if (part.state === 'sent') {
@@ -127,7 +146,10 @@ export function beginAttempt(part: DeliveryPart, now: string): DeliveryPart {
     state: 'sending',
     attempts: part.attempts + 1,
     updated_at: now,
-    history: [...part.history, { state: 'sending', error: null, inserted_at: now, updated_at: now }],
+    history: [
+      ...part.history,
+      { state: 'sending', error: null, inserted_at: now, updated_at: now },
+    ],
   };
 }
 
@@ -145,7 +167,10 @@ interface AttemptCompletion {
   now: Date;
 }
 
-function normalizeOutcome(input: AttemptCompletion): { outcome: DeliveryOutcome; until: string | null } {
+function normalizeOutcome(input: AttemptCompletion): {
+  outcome: DeliveryOutcome;
+  until: string | null;
+} {
   const { outcome, delivery, now } = input;
   if (outcome.state === 'sent' && !outcome.messageKey) {
     return { outcome: { state: 'uncertain', error: 'invalid_receipt' }, until: null };
@@ -181,7 +206,8 @@ function completedPart(part: DeliveryPart, outcome: DeliveryOutcome, now: string
 function extendCooldown(repository: DeliveryRepository, connectionId: number, until: string): void {
   const connection = repository.getConnection(connectionId);
   if (!connection) return;
-  if (connection.next_attempt_at && channelTime(connection.next_attempt_at) >= channelTime(until)) return;
+  if (connection.next_attempt_at && channelTime(connection.next_attempt_at) >= channelTime(until))
+    return;
   repository.updateConnection(connection.id, { next_attempt_at: until });
 }
 

@@ -11,8 +11,16 @@ export type { ChannelAction } from './messaging.js';
 /** One owner per database. Bootstrap injects output adapters; the domain never opens them. */
 export function createChannels(dependencies: ChannelsDependencies) {
   const { repository: repo } = dependencies;
-  const connections = createConnections({ ...dependencies, sink, revoked: (connection) => runtime.revoke(connection) });
-  const authority = new ChannelAuthority({ repository: repo, sessions: dependencies.sessions, connections });
+  const connections = createConnections({
+    ...dependencies,
+    sink,
+    revoked: (connection) => runtime.revoke(connection),
+  });
+  const authority = new ChannelAuthority({
+    repository: repo,
+    sessions: dependencies.sessions,
+    connections,
+  });
   const ingress = new ChannelIngress({
     repository: repo,
     authority,
@@ -33,7 +41,8 @@ export function createChannels(dependencies: ChannelsDependencies) {
       failed: () => {
         connections.fail(connection);
       },
-      answerInteraction: (token, event, answer) => ingress.answerInteraction(connection, token, event, answer),
+      answerInteraction: (token, event, answer) =>
+        ingress.answerInteraction(connection, token, event, answer),
     };
   }
   return {

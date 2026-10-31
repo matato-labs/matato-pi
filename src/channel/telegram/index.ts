@@ -1,5 +1,10 @@
 import { ChannelError } from '../types.js';
-import type { ChannelProvider, Connection, ProviderDeliveryRequest, ProviderSink } from '../types.js';
+import type {
+  ChannelProvider,
+  Connection,
+  ProviderDeliveryRequest,
+  ProviderSink,
+} from '../types.js';
 import { TelegramHttp } from './http.js';
 import type { TelegramFetch, TelegramResult } from './http.js';
 import { TelegramPoller } from './poller.js';
@@ -28,7 +33,11 @@ function safeFilePath(path: string): boolean {
 function validFile(file: TelegramRemoteFile, id: string): boolean {
   const size = file.file_size ?? 0;
   return (
-    file.file_id === id && safeFilePath(file.file_path) && Number.isSafeInteger(size) && size >= 0 && size <= 10_000_000
+    file.file_id === id &&
+    safeFilePath(file.file_path) &&
+    Number.isSafeInteger(size) &&
+    size >= 0 &&
+    size <= 10_000_000
   );
 }
 
@@ -73,16 +82,31 @@ export class TelegramProvider implements ChannelProvider {
 
   async getFile(token: string, fileId: string, signal: AbortSignal): Promise<TelegramRemoteFile> {
     if (!fileId || Buffer.byteLength(fileId) > 512) throw new ChannelError('invalid_provider_file');
-    const response = await this.http.request<TelegramRemoteFile>(token, 'getFile', { file_id: fileId }, signal);
+    const response = await this.http.request<TelegramRemoteFile>(
+      token,
+      'getFile',
+      { file_id: fileId },
+      signal,
+    );
     if (response.state !== 'ok')
       throw new ChannelError(response.state === 'rateLimited' ? 'rate_limited' : response.error);
     if (!validFile(response.value, fileId)) throw new ChannelError('invalid_provider_file');
     return response.value;
   }
 
-  async start(connection: Connection, token: string, sink: ProviderSink): Promise<() => Promise<void>> {
+  async start(
+    connection: Connection,
+    token: string,
+    sink: ProviderSink,
+  ): Promise<() => Promise<void>> {
     if (!connection.enabled) throw new ChannelError('connection_disabled');
-    return new TelegramPoller({ connection, token, sink, http: this.http, onError: this.options.onError }).start();
+    return new TelegramPoller({
+      connection,
+      token,
+      sink,
+      http: this.http,
+      onError: this.options.onError,
+    }).start();
   }
 }
 

@@ -46,12 +46,19 @@ it('recovery cleanup cannot block forever on an unavailable runtime', async () =
 it('adopts a recovered reserved session before orphan cleanup when its source already exists', async () => {
   const f = admissionFixture();
   const binding = f.binding();
-  const event = f.event(binding, {}, { state: 'admitting', admission_session_id: 'reservedSession' });
+  const event = f.event(
+    binding,
+    {},
+    { state: 'admitting', admission_session_id: 'reservedSession' },
+  );
   f.sources.set(`channel:${event.id}`, 'reservedTurn');
   f.turns.set('reservedTurn', { id: 'reservedTurn', status: 'queued' });
   await f.worker.recover();
   expect(f.repository.getBinding(binding.id)?.session_id).toBe('reservedSession');
-  expect(f.repository.getEvent(event.id)).toMatchObject({ state: 'running', turn_id: 'reservedTurn' });
+  expect(f.repository.getEvent(event.id)).toMatchObject({
+    state: 'running',
+    turn_id: 'reservedTurn',
+  });
   expect(f.sessions.delete).not.toHaveBeenCalled();
 });
 
@@ -83,7 +90,10 @@ it('a submit timeout never redispatches and can link a late durable source', asy
     gate.resolve({ id: 'lateTurn', status: 'queued' });
     await vi.advanceTimersByTimeAsync(0);
     await f.worker.flush();
-    expect(f.repository.getEvent(event.id)).toMatchObject({ state: 'running', turn_id: 'lateTurn' });
+    expect(f.repository.getEvent(event.id)).toMatchObject({
+      state: 'running',
+      turn_id: 'lateTurn',
+    });
     expect(f.sessions.submitTurn).toHaveBeenCalledTimes(1);
   } finally {
     vi.useRealTimers();
@@ -94,7 +104,9 @@ it('does not resurrect an event cancelled between authorization and the action m
   const f = admissionFixture();
   const event = f.event(f.binding());
   f.authorize.mockImplementationOnce(async () => {
-    queueMicrotask(() => queueMicrotask(() => f.repository.updateEvent(event.id, { state: 'cancelled' })));
+    queueMicrotask(() =>
+      queueMicrotask(() => f.repository.updateEvent(event.id, { state: 'cancelled' })),
+    );
     return true;
   });
   await f.worker.flush();
@@ -135,6 +147,8 @@ it('credential revocation during startup deletes the orphan but keeps the event 
   gate.resolve();
   await f.worker.flush();
   expect(f.repository.getEvent(event.id)?.state).toBe('cancelled');
-  expect(f.sessions.delete).toHaveBeenCalledWith(f.repository.getEvent(event.id)?.admission_session_id);
+  expect(f.sessions.delete).toHaveBeenCalledWith(
+    f.repository.getEvent(event.id)?.admission_session_id,
+  );
   expect(f.sessions.submitTurn).not.toHaveBeenCalled();
 });

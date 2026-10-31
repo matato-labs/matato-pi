@@ -29,7 +29,9 @@ test('repeated and concurrent creation returns the bot session without changing 
     expect((await fixture.sessions.createForAgent(agent.id, { start: false })).id).toBe(initial.id);
     expect(fixture.sessions.list({ archived: true })).toHaveLength(1);
     expect(fixture.sessions.list()).toHaveLength(1);
-    await expect(fixture.sessions.createForAgent(999, { start: false })).rejects.toThrow('Bot session not found');
+    await expect(fixture.sessions.createForAgent(999, { start: false })).rejects.toThrow(
+      'Bot session not found',
+    );
     expect(fixture.repository.forAgent(999)).toBeNull();
   } finally {
     await fixture.close();
@@ -43,12 +45,18 @@ test('initial turns use the same durable admission hook as later bot messages', 
     const agent = fixture.agents.create({ name: 'Initial queue' });
     const session = await fixture.sessions.createForAgent(agent.id, {
       start: false,
-      turn: { sourceKey: 'initial:web', sourceKind: 'web', input: { message: 'First queued message' } },
+      turn: {
+        sourceKey: 'initial:web',
+        sourceKind: 'web',
+        input: { message: 'First queued message' },
+      },
     });
     const turn = fixture.sessions.bySource('initial:web');
     expect(turn).toMatchObject({ session_id: session.id, status: 'queued' });
     expect(onTurn).toHaveBeenCalledExactlyOnceWith(turn);
-    expect(fixture.sessions.snapshot(session.id).view.queue.followUp).toEqual(['First queued message']);
+    expect(fixture.sessions.snapshot(session.id).view.queue.followUp).toEqual([
+      'First queued message',
+    ]);
   } finally {
     await fixture.close();
   }
@@ -83,7 +91,12 @@ test('an old failed automation does not overwrite a shared session running a web
   try {
     const session = await fixture.sessions.create();
     const run = () =>
-      fixture.sessions.runAutomationResult(session.agent_id, session.id, 'reject', 'automation:rejected');
+      fixture.sessions.runAutomationResult(
+        session.agent_id,
+        session.id,
+        'reject',
+        'automation:rejected',
+      );
     await expect(run()).rejects.toThrow('rejected');
     const web = fixture.sessions.submitTurn(session.id, 'web:active', 'web', { message: 'wait' });
     await expect.poll(() => fixture.sessions.getTurn(web.id)?.status).toBe('running');
@@ -103,13 +116,23 @@ test('UI and automation turns use the same conversation, preserving source-key d
     const web = fixture.sessions.submitTurn(session.id, 'web:one', 'web', {
       message: 'done',
     });
-    const automation = fixture.sessions.runAutomationResult(session.agent_id, session.id, 'done', 'automation:one');
+    const automation = fixture.sessions.runAutomationResult(
+      session.agent_id,
+      session.id,
+      'done',
+      'automation:one',
+    );
     expect((await fixture.sessions.waitTurn(web.id)).status).toBe('completed');
     const result = await automation;
     expect(result.session_id).toBe(session.id);
-    expect(await fixture.sessions.runAutomationResult(session.agent_id, session.id, 'done', 'automation:one')).toEqual(
-      result,
-    );
+    expect(
+      await fixture.sessions.runAutomationResult(
+        session.agent_id,
+        session.id,
+        'done',
+        'automation:one',
+      ),
+    ).toEqual(result);
     expect(
       fixture.repository
         .turns(session.id)

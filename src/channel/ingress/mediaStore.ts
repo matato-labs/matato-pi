@@ -66,7 +66,11 @@ export function createMediaStore(directory: string): MediaFiles {
     if (realpathSync(ancestor) !== ancestor) throw new MediaError('unsafe_media_root');
     mkdirSync(root, { recursive: true, mode: 0o700 });
     const stat = lstatSync(root);
-    if (!stat.isDirectory() || realpathSync(root) !== root || (process.getuid && stat.uid !== process.getuid())) {
+    if (
+      !stat.isDirectory() ||
+      realpathSync(root) !== root ||
+      (process.getuid && stat.uid !== process.getuid())
+    ) {
       throw new MediaError('unsafe_media_root');
     }
     chmodSync(root, 0o700);
@@ -91,7 +95,10 @@ export function createMediaStore(directory: string): MediaFiles {
   function read(id: string): { data: Buffer; artifact: MediaArtifact } {
     validId(id);
     prepareRoot();
-    const file = openSync(join(root, id), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const file = openSync(
+      join(root, id),
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
     try {
       const stat = fstatSync(file);
       if (

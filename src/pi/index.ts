@@ -23,13 +23,23 @@ export type PiOptions = {
   shutdownGraceMs?: number;
 };
 function argumentsFor(options: PiOptions, start: RuntimeStart): Array<string> {
-  const args = [...(options.executableArgs ?? []), '--mode', 'rpc', '--name', start.session.name, '--approve'];
+  const args = [
+    ...(options.executableArgs ?? []),
+    '--mode',
+    'rpc',
+    '--name',
+    start.session.name,
+    '--approve',
+  ];
   if (options.packageRoot) args.push('--extension', options.packageRoot);
   if (start.model) args.push('--model', start.model);
   args.push('--thinking', start.thinkingLevel);
   if (start.identity) args.push('--append-system-prompt', start.identity);
   if (start.profile?.instructions)
-    args.push('--append-system-prompt', `Agent ${start.profile.name}:\n${start.profile.instructions}`);
+    args.push(
+      '--append-system-prompt',
+      `Agent ${start.profile.name}:\n${start.profile.instructions}`,
+    );
   if (start.session.session_file) args.push('--session', start.session.session_file);
   return args;
 }
@@ -111,7 +121,10 @@ export function createPi(options: PiOptions): PiPort {
       cancel = () => reject(new Error('Pi model discovery is closing'));
     });
     try {
-      const response = await Promise.race([child.request({ type: 'get_available_models' }), cancelled]);
+      const response = await Promise.race([
+        child.request({ type: 'get_available_models' }),
+        cancelled,
+      ]);
       if (!response.success || !response.data?.models)
         throw new Error(response.error ?? 'Could not load available models from Pi.');
       return response.data.models;
@@ -124,7 +137,9 @@ export function createPi(options: PiOptions): PiPort {
     if (closed) return Promise.reject(new Error('Pi model discovery is closed'));
     if (discovering) return discovering;
     if (discovery)
-      return Promise.reject(new Error('Previous Pi discovery termination is unconfirmed; close to retry cleanup'));
+      return Promise.reject(
+        new Error('Previous Pi discovery termination is unconfirmed; close to retry cleanup'),
+      );
     discovery = new PiProcess({
       executable: options.executable ?? 'pi',
       args: [...(options.executableArgs ?? []), '--mode', 'rpc', '--no-session'],

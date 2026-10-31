@@ -4,10 +4,24 @@ import type { ApiServices } from './index.js';
 import { ApiError, numericId } from './errors.js';
 import { connectionBody, idParams } from './schema.js';
 
-type Input = { provider: Provider; bot_token?: string; allowed_sender_ids: Array<string>; target_channel_id: string };
+type Input = {
+  provider: Provider;
+  bot_token?: string;
+  allowed_sender_ids: Array<string>;
+  target_channel_id: string;
+};
 type Id = { id: string };
 function publicConnection(connection: Connection, services: ApiServices) {
-  const { id, provider, state, allowed_sender_ids, allowed_destination_ids, agent_id, bot_id, epoch } = connection;
+  const {
+    id,
+    provider,
+    state,
+    allowed_sender_ids,
+    allowed_destination_ids,
+    agent_id,
+    bot_id,
+    epoch,
+  } = connection;
   const credentials_configured =
     services.settings.secretsConfigured() &&
     services.settings.listSecrets().some((secret) => secret.key === connection.secret_ref);
@@ -31,19 +45,36 @@ function required(services: ApiServices, value: string): Connection {
 }
 export function registerConnections(app: FastifyInstance, services: ApiServices): void {
   app.get('/api/ui/connections', async () => ({
-    connections: services.channels.listConnections().map((connection) => publicConnection(connection, services)),
+    connections: services.channels
+      .listConnections()
+      .map((connection) => publicConnection(connection, services)),
   }));
-  app.post<{ Body: Input }>('/api/ui/connections', { schema: { body: connectionBody } }, async (request, reply) => {
-    const { provider, bot_token: token, allowed_sender_ids: senders, target_channel_id: target } = request.body;
-    const connection = await services.channels.saveIntegration(provider, token ?? '', senders, target);
-    return reply.code(201).send({ connection: publicConnection(connection, services) });
-  });
+  app.post<{ Body: Input }>(
+    '/api/ui/connections',
+    { schema: { body: connectionBody } },
+    async (request, reply) => {
+      const {
+        provider,
+        bot_token: token,
+        allowed_sender_ids: senders,
+        target_channel_id: target,
+      } = request.body;
+      const connection = await services.channels.saveIntegration(
+        provider,
+        token ?? '',
+        senders,
+        target,
+      );
+      return reply.code(201).send({ connection: publicConnection(connection, services) });
+    },
+  );
   app.patch<{ Params: Id; Body: Input }>(
     '/api/ui/connections/:id',
     { schema: { params: idParams, body: connectionBody } },
     async (request) => {
       const connection = required(services, request.params.id);
-      if (connection.provider !== request.body.provider) throw new ApiError(409, 'Provider cannot be changed');
+      if (connection.provider !== request.body.provider)
+        throw new ApiError(409, 'Provider cannot be changed');
       return {
         connection: publicConnection(
           await services.channels.saveIntegration(
@@ -67,11 +98,15 @@ export function registerConnections(app: FastifyInstance, services: ApiServices)
       },
     );
   }
-  app.delete<{ Params: Id }>('/api/ui/connections/:id', { schema: { params: idParams } }, async (request, reply) => {
-    const connection = required(services, request.params.id);
-    await services.channels.disconnect(connection.id);
-    services.channels.configureConnection({ id: connection.id, enabled: false });
-    services.settings.deleteSecret(connection.secret_ref);
-    return reply.code(204).send();
-  });
+  app.delete<{ Params: Id }>(
+    '/api/ui/connections/:id',
+    { schema: { params: idParams } },
+    async (request, reply) => {
+      const connection = required(services, request.params.id);
+      await services.channels.disconnect(connection.id);
+      services.channels.configureConnection({ id: connection.id, enabled: false });
+      services.settings.deleteSecret(connection.secret_ref);
+      return reply.code(204).send();
+    },
+  );
 }

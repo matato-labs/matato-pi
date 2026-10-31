@@ -6,7 +6,9 @@ async function diagnosticFailure(mode) {
   const bytes =
     mode === 'boundary'
       ? Buffer.from(credential + '.'.repeat(8193 - Buffer.byteLength(credential)))
-      : Buffer.from(`Connection refused: ${credential}\nAuthorization: Bearer ${credential}\nRetry unavailable`);
+      : Buffer.from(
+          `Connection refused: ${credential}\nAuthorization: Bearer ${credential}\nRetry unavailable`,
+        );
   for (const byte of bytes) {
     if (!process.stderr.write(Buffer.from([byte]))) await once(process.stderr, 'drain');
   }
@@ -19,5 +21,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     void diagnosticFailure(command.message);
     return;
   }
-  process.stdout.write(JSON.stringify({ type: 'response', id: command.id, success: true, data: {} }) + '\n');
+  process.stdout.write(
+    JSON.stringify({ type: 'response', id: command.id, success: true, data: {} }) + '\n',
+  );
 });

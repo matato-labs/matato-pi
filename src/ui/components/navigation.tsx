@@ -57,7 +57,13 @@ export function AgentRail({ state }: { state: WorkspaceState }) {
     </nav>
   );
 }
-function RowActions({ label, children }: { label: string; children: (close: () => void) => ReactNode }) {
+function RowActions({
+  label,
+  children,
+}: {
+  label: string;
+  children: (close: () => void) => ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -143,7 +149,12 @@ function InlineDelete({
       >
         <Check size={15} />
       </button>
-      <button className="iconButton" type="button" aria-label="Cancel deletion" onClick={() => setConfirm(false)}>
+      <button
+        className="iconButton"
+        type="button"
+        aria-label="Cancel deletion"
+        onClick={() => setConfirm(false)}
+      >
         <X size={15} />
       </button>
       <Feedback error={action.error} />
@@ -152,7 +163,10 @@ function InlineDelete({
 }
 function SessionRow({ session, state }: { session: SessionRecord; state: WorkspaceState }) {
   return (
-    <div id={`conversation-${session.id}`} className={`sessionRow ${state.id === session.id ? 'selected' : ''}`}>
+    <div
+      id={`conversation-${session.id}`}
+      className={`sessionRow ${state.id === session.id ? 'selected' : ''}`}
+    >
       <div className="sessionRowMain">
         <Link
           to={`/sessions/${encodeURIComponent(session.id)}`}
@@ -170,7 +184,10 @@ function SessionRow({ session, state }: { session: SessionRecord; state: Workspa
           </span>
           {session.updated_at && (
             <time dateTime={session.updated_at}>
-              {new Date(session.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+              {new Date(session.updated_at).toLocaleDateString(undefined, {
+                month: 'short',
+                day: 'numeric',
+              })}
             </time>
           )}
         </Link>
@@ -191,7 +208,9 @@ function ConversationList({ state }: { state: WorkspaceState }) {
       )}
       <div id="conversations">
         {!result && !error && <Loading label="Loading conversation…" />}
-        {result?.sessions.length === 0 && search && <p className="muted emptyList">No matching conversation.</p>}
+        {result?.sessions.length === 0 && search && (
+          <p className="muted emptyList">No matching conversation.</p>
+        )}
         {result?.sessions.map((session) => (
           <SessionRow key={session.id} session={session} state={state} />
         ))}
@@ -201,13 +220,18 @@ function ConversationList({ state }: { state: WorkspaceState }) {
 }
 export function Automations({ state }: { state: WorkspaceState }) {
   if (!state.selectedId) return null;
-  const owned = state.catalog.automations.filter((automation) => automation.agent_id === state.selectedId);
+  const owned = state.catalog.automations.filter(
+    (automation) => automation.agent_id === state.selectedId,
+  );
   return (
     <section className="automationNavigation">
       <h2>Automations</h2>
       <nav id="automation-session-groups" aria-label="Automations">
         {owned.map((automation) => (
-          <div key={automation.id} className={`sessionRow ${state.id === automation.session_id ? 'selected' : ''}`}>
+          <div
+            key={automation.id}
+            className={`sessionRow ${state.id === automation.session_id ? 'selected' : ''}`}
+          >
             <div className="sessionRowMain">
               <Link
                 id={`automation-${automation.id}`}
@@ -224,7 +248,9 @@ export function Automations({ state }: { state: WorkspaceState }) {
                 )}
                 <span className="sessionSummary">
                   <span className="sessionTitle">{automation.job_name}</span>
-                  <span className="sessionSubtitle">{automation.enabled ? automation.schedule : 'Paused'}</span>
+                  <span className="sessionSubtitle">
+                    {automation.enabled ? automation.schedule : 'Paused'}
+                  </span>
                 </span>
               </Link>
               {!state.selected?.archived_at && (
@@ -265,7 +291,12 @@ function SidebarSearch({ state }: { state: WorkspaceState }) {
           onChange={(event) => state.conversations.searchFor(event.target.value)}
         />
       </label>
-      <button className="iconButton mobileOnly" type="button" aria-label="Close menu" onClick={state.drawer.close}>
+      <button
+        className="iconButton mobileOnly"
+        type="button"
+        aria-label="Close menu"
+        onClick={state.drawer.close}
+      >
         <X size={18} />
       </button>
     </div>
@@ -273,7 +304,11 @@ function SidebarSearch({ state }: { state: WorkspaceState }) {
 }
 export function SessionSidebar({ state }: { state: WorkspaceState }) {
   return (
-    <aside id="session-sidebar" className={`sessionSidebar ${state.drawer.open ? 'open' : ''}`} aria-label="Sessions">
+    <aside
+      id="session-sidebar"
+      className={`sessionSidebar ${state.drawer.open ? 'open' : ''}`}
+      aria-label="Sessions"
+    >
       <div className="workspaceBrand">
         <span>Pi Bot</span>
         <Link className="textButton" to="/agents" aria-label="Manage agents">

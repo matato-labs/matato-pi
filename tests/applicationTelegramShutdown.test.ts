@@ -9,7 +9,8 @@ it('real Telegram poller held in ACK is retained through HTTP disconnect and app
   const entered = deferred<void>();
   const cancelled = deferred<void>();
   const transport = vi.fn<TelegramFetch>(async (url, options) => {
-    if (url.endsWith('/getMe')) return Response.json({ ok: true, result: { id: 123, is_bot: true } });
+    if (url.endsWith('/getMe'))
+      return Response.json({ ok: true, result: { id: 123, is_bot: true } });
     if (url.endsWith('/answerCallbackQuery')) {
       entered.resolve();
       await ack.promise;
@@ -45,7 +46,12 @@ it('real Telegram poller held in ACK is retained through HTTP disconnect and app
     }),
   );
   const { app, options } = await channelApplication(provider, () => ack.resolve());
-  const connection = await app.services.channels.saveIntegration('telegram', 'fixture', ['7'], '-9');
+  const connection = await app.services.channels.saveIntegration(
+    'telegram',
+    'fixture',
+    ['7'],
+    '-9',
+  );
   await entered.promise;
   const admittedCursor = app.services.channels.status(connection.id)?.cursor;
   expect(admittedCursor).toBe('101');
@@ -69,7 +75,9 @@ it('real Telegram poller held in ACK is retained through HTTP disconnect and app
   }
   const next = await assertNextOwner(options);
   const receipt = next.services.database.sqlite
-    .prepare<[], { interaction_ack_state: string }>('SELECT interaction_ack_state FROM channel_events')
+    .prepare<[], { interaction_ack_state: string }>(
+      'SELECT interaction_ack_state FROM channel_events',
+    )
     .get();
   expect(receipt?.interaction_ack_state).toBe('answered');
   expect(cursorUpdates).toEqual([]);

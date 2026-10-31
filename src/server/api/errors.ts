@@ -13,7 +13,8 @@ export class ApiError extends Error {
   }
 }
 export function numericId(id: string, label: string): number {
-  if (!/^[+-]?\d+$/.test(id) || !Number.isSafeInteger(Number(id))) throw new ApiError(404, `${label} not found`);
+  if (!/^[+-]?\d+$/.test(id) || !Number.isSafeInteger(Number(id)))
+    throw new ApiError(404, `${label} not found`);
   return Number(id);
 }
 const sessionErrors = new Map(
@@ -35,7 +36,11 @@ const sessionErrors = new Map(
     'Prompt rate limit exceeded': 422,
   }),
 );
-const validationErrors = new Set(['Invalid metadata timestamp', 'Prompt exceeds 100 KB', 'Empty turn input']);
+const validationErrors = new Set([
+  'Invalid metadata timestamp',
+  'Prompt exceeds 100 KB',
+  'Empty turn input',
+]);
 const operationalErrors = new Set([
   'Pi failed to start',
   'Pi failed to load messages',
@@ -58,9 +63,17 @@ function operationalFailure(error: Error): boolean {
     )
   );
 }
-const channelErrors = new Set(['unsupported_action', 'unbound_session', 'forbidden_or_stale', 'inactive_binding']);
+const channelErrors = new Set([
+  'unsupported_action',
+  'unbound_session',
+  'forbidden_or_stale',
+  'inactive_binding',
+]);
 function channelMessage(error: ChannelError, request: FastifyRequest): string {
-  if (request.routeOptions.url === '/api/internal/channel-actions' && error.code === 'unbound_session')
+  if (
+    request.routeOptions.url === '/api/internal/channel-actions' &&
+    error.code === 'unbound_session'
+  )
     return 'forbidden_or_stale';
   return channelErrors.has(error.code) ? error.code : 'channel_action_rejected';
 }
@@ -97,10 +110,15 @@ function domainFailure(error: DomainError, request: FastifyRequest, reply: Fasti
 function fallback(error: FastifyError, reply: FastifyReply, reportError: (error: Error) => void) {
   const status = sessionErrors.get(error.message);
   if (status) return reply.code(status).send({ error: error.message });
-  if (validationErrors.has(error.message)) return reply.code(422).send({ error: 'Operation failed' });
-  if (error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' || error.code === 'FST_ERR_CTP_EMPTY_JSON_BODY')
+  if (validationErrors.has(error.message))
+    return reply.code(422).send({ error: 'Operation failed' });
+  if (
+    error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' ||
+    error.code === 'FST_ERR_CTP_EMPTY_JSON_BODY'
+  )
     return reply.code(400).send({ error: 'Invalid JSON' });
-  if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return reply.code(413).send({ error: 'Request body too large' });
+  if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE')
+    return reply.code(413).send({ error: 'Request body too large' });
   try {
     reportError(error);
   } catch {

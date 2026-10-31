@@ -30,7 +30,9 @@ test.each([undefined, 'test', 'development', 'production', ''])(
     expect(paths.sessions).toBe(join(paths.data, 'sessions'));
     expect(existsSync(join(home, '.config', 'pi-bot'))).toBe(false);
     expect(existsSync(join(home, '.pi'))).toBe(false);
-    expect(paths.tools).toBe(resolve(existsSync(resolve('dist/piPackage')) ? 'dist/piPackage' : 'pi-package'));
+    expect(paths.tools).toBe(
+      resolve(existsSync(resolve('dist/piPackage')) ? 'dist/piPackage' : 'pi-package'),
+    );
     expect(existsSync(join(home, 'ignored-data'))).toBe(false);
     expect(existsSync(join(home, 'ignored-sessions'))).toBe(false);
   },

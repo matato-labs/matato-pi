@@ -27,9 +27,15 @@ test('archived history retains dialog and stop controls for already admitted wor
   expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
   await waitFor(() =>
-    expect(api.respond).toHaveBeenCalledWith('chat', { type: 'extension_ui_response', id: 'pending', confirmed: true }),
+    expect(api.respond).toHaveBeenCalledWith('chat', {
+      type: 'extension_ui_response',
+      id: 'pending',
+      confirmed: true,
+    }),
   );
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Stop' }).hasAttribute('disabled')).toBe(false));
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Stop' }).hasAttribute('disabled')).toBe(false),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
   await waitFor(() => expect(api.stopSession).toHaveBeenCalledWith('chat'));
   expect(api.command).not.toHaveBeenCalled();

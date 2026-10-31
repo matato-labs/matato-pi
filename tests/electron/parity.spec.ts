@@ -10,27 +10,46 @@ import {
   scrollFromBottom,
 } from './parityFixture.js';
 
-test.skip(!process.env.PI_BOT_ELECTRON_PATH, 'Parity evidence requires PI_BOT_ELECTRON_PATH, not a development shell');
+test.skip(
+  !process.env.PI_BOT_ELECTRON_PATH,
+  'Parity evidence requires PI_BOT_ELECTRON_PATH, not a development shell',
+);
 
-test('packaged settings save survives restart and supplies new conversation defaults', async ({ desktop }) => {
+test('packaged settings save survives restart and supplies new conversation defaults', async ({
+  desktop,
+}) => {
   const { page } = desktop;
   await page.getByRole('link', { name: 'Project settings', exact: true }).click();
   await page.getByRole('combobox', { name: 'Model', exact: true }).selectOption('test/fixture');
   await page.getByRole('combobox', { name: 'Thinking level', exact: true }).selectOption('high');
-  await expect(page.getByRole('textbox', { name: 'Timezone', exact: true })).toHaveValue('Europe/Berlin');
+  await expect(page.getByRole('textbox', { name: 'Timezone', exact: true })).toHaveValue(
+    'Europe/Berlin',
+  );
   await page.getByRole('textbox', { name: 'Timezone', exact: true }).fill('America/New_York');
   await page.getByRole('button', { name: 'Save defaults', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Project defaults saved' })).toBeVisible();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Project defaults saved' }),
+  ).toBeVisible();
   await desktop.restart();
   await desktop.page.getByRole('link', { name: 'Project settings', exact: true }).click();
-  await expect(desktop.page.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('test/fixture');
-  await expect(desktop.page.getByRole('combobox', { name: 'Thinking level', exact: true })).toHaveValue('high');
-  await expect(desktop.page.getByRole('textbox', { name: 'Timezone', exact: true })).toHaveValue('America/New_York');
+  await expect(desktop.page.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue(
+    'test/fixture',
+  );
+  await expect(
+    desktop.page.getByRole('combobox', { name: 'Thinking level', exact: true }),
+  ).toHaveValue('high');
+  await expect(desktop.page.getByRole('textbox', { name: 'Timezone', exact: true })).toHaveValue(
+    'America/New_York',
+  );
   await desktop.page.screenshot({ path: test.info().outputPath('settingsPersisted.png') });
   await desktop.page.goto(new URL('/', desktop.page.url()).href);
   await openConversation(desktop.page);
-  await expect(desktop.page.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('test/fixture');
-  await expect(desktop.page.getByRole('combobox', { name: 'Thinking level', exact: true })).toHaveValue('high');
+  await expect(desktop.page.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue(
+    'test/fixture',
+  );
+  await expect(
+    desktop.page.getByRole('combobox', { name: 'Thinking level', exact: true }),
+  ).toHaveValue('high');
 });
 
 test('packaged archived agent keeps its canonical conversation accessible as read-only history', async ({
@@ -39,34 +58,52 @@ test('packaged archived agent keeps its canonical conversation accessible as rea
   const { page } = desktop;
   await openConversation(page);
   await sendPrompt(page, 'Retained archived history');
-  await expect(page.getByText('Fixture reply: Retained archived history', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Fixture reply: Retained archived history', { exact: true }),
+  ).toBeVisible();
   const sessionUrl = page.url();
   const { metadata } = await snapshot(page);
   expect(metadata?.agent_id).toBeTruthy();
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
-  const archived = await page.request.post(new URL(`/api/ui/agents/${metadata!.agent_id}/archive`, page.url()).href);
+  const archived = await page.request.post(
+    new URL(`/api/ui/agents/${metadata!.agent_id}/archive`, page.url()).href,
+  );
   expect(archived.status()).toBe(204);
   await page.goto(new URL('/', page.url()).href);
   await expect(page).toHaveURL(sessionUrl);
   await expect(
     page.getByText('This agent is archived. Conversation history is read-only.', { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText('Fixture reply: Retained archived history', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Fixture reply: Retained archived history', { exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Rename conversation', exact: true })).toHaveCount(0);
-  expect(savedTurns(desktop)).toMatchObject([{ message: 'Retained archived history', status: 'completed' }]);
+  await expect(page.getByRole('button', { name: 'Rename conversation', exact: true })).toHaveCount(
+    0,
+  );
+  expect(savedTurns(desktop)).toMatchObject([
+    { message: 'Retained archived history', status: 'completed' },
+  ]);
   await page.screenshot({ path: test.info().outputPath('archivedHistory.png') });
 });
 
-test('packaged archived bot can finish its admitted dialog but cannot start another message', async ({ desktop }) => {
+test('packaged archived bot can finish its admitted dialog but cannot start another message', async ({
+  desktop,
+}) => {
   const { page } = desktop;
   await openConversation(page);
   await sendPrompt(page, 'Request input parity fixture');
-  await expect(page.getByRole('heading', { name: 'Fixture needs a decision', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Fixture needs a decision', exact: true }),
+  ).toBeVisible();
   const { metadata } = await snapshot(page);
   expect(
-    (await page.request.post(new URL(`/api/ui/agents/${metadata!.agent_id}/archive`, page.url()).href)).status(),
+    (
+      await page.request.post(
+        new URL(`/api/ui/agents/${metadata!.agent_id}/archive`, page.url()).href,
+      )
+    ).status(),
   ).toBe(204);
   await page.reload();
   await expect(
@@ -74,13 +111,19 @@ test('packaged archived bot can finish its admitted dialog but cannot start anot
   ).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
-  await page.getByRole('textbox', { name: 'Your response', exact: true }).fill('Finish admitted work');
+  await page
+    .getByRole('textbox', { name: 'Your response', exact: true })
+    .fill('Finish admitted work');
   await page.getByRole('button', { name: 'Submit', exact: true }).click();
-  await expect(page.getByText('Fixture decision: Finish admitted work', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Fixture decision: Finish admitted work', { exact: true }),
+  ).toBeVisible();
   expect(savedTurns(desktop)[0]?.status).toBe('completed');
 });
 
-test('packaged transcript renders intermediate RPC chunks before the settled reply', async ({ desktop }) => {
+test('packaged transcript renders intermediate RPC chunks before the settled reply', async ({
+  desktop,
+}) => {
   const { page } = desktop;
   await openConversation(page);
   await sendPrompt(page, 'Stream parity fixture');
@@ -93,30 +136,44 @@ test('packaged transcript renders intermediate RPC chunks before the settled rep
   await expect(page.locator('#messages')).not.toContainText('+ complete');
   await page.screenshot({ path: test.info().outputPath('streamingPartial.png') });
   await expect(partial).toContainText('Fixture stream: first chunk + second chunk');
-  await expect(page.getByText('Fixture stream: first chunk + second chunk + complete', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Fixture stream: first chunk + second chunk + complete', { exact: true }),
+  ).toBeVisible();
   await expect.poll(async () => (await snapshot(page)).view.status).toBe('settled');
   await expect(partial).toHaveCount(0);
-  expect(savedTurns(desktop)).toMatchObject([{ message: 'Stream parity fixture', status: 'completed' }]);
+  expect(savedTurns(desktop)).toMatchObject([
+    { message: 'Stream parity fixture', status: 'completed' },
+  ]);
 });
 
-test('packaged inline extension input reaches Pi and completes the waiting turn', async ({ desktop }) => {
+test('packaged inline extension input reaches Pi and completes the waiting turn', async ({
+  desktop,
+}) => {
   const { page } = desktop;
   await openConversation(page);
   await sendPrompt(page, 'Request input parity fixture');
   const dialog = page.locator('#agent-dialog');
-  await expect(dialog.getByRole('heading', { name: 'Fixture needs a decision', exact: true })).toBeVisible();
+  await expect(
+    dialog.getByRole('heading', { name: 'Fixture needs a decision', exact: true }),
+  ).toBeVisible();
   expect((await snapshot(page)).view.status).toBe('waiting_for_input');
   expect(savedTurns(desktop)[0]?.status).toBe('waiting');
-  await dialog.getByRole('textbox', { name: 'Your response', exact: true }).fill('Use the local fixture');
+  await dialog
+    .getByRole('textbox', { name: 'Your response', exact: true })
+    .fill('Use the local fixture');
   await page.screenshot({ path: test.info().outputPath('inlineDialog.png') });
   await dialog.getByRole('button', { name: 'Submit', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText('Fixture decision: Use the local fixture', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Fixture decision: Use the local fixture', { exact: true }),
+  ).toBeVisible();
   await expect.poll(async () => (await snapshot(page)).view.status).toBe('settled');
   expect(savedTurns(desktop)[0]?.status).toBe('completed');
 });
 
-test('packaged durable follow-up survives reload and abort restores it without dispatching', async ({ desktop }) => {
+test('packaged durable follow-up survives reload and abort restores it without dispatching', async ({
+  desktop,
+}) => {
   const { page } = desktop;
   await openConversation(page);
   await sendPrompt(page, 'Hold for peer fixture');
@@ -148,18 +205,24 @@ test('packaged durable follow-up survives reload and abort restores it without d
   await page.reload();
   await expect(input).toHaveValue(`${followUp}\n\nStill editing`);
   await sendPrompt(page, 'A fresh turn after abort');
-  await expect(page.getByText('Fixture reply: A fresh turn after abort', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Fixture reply: A fresh turn after abort', { exact: true }),
+  ).toBeVisible();
   await expect(page.locator('#messages')).not.toContainText(followUp);
   expect(savedTurns(desktop)[1]?.status).toBe('cancelled');
   const sessionPath = new URL(page.url()).pathname;
   await desktop.restart();
   await desktop.page.goto(new URL(sessionPath, desktop.page.url()).href);
-  await expect(desktop.page.getByText('Fixture reply: A fresh turn after abort', { exact: true })).toBeVisible();
+  await expect(
+    desktop.page.getByText('Fixture reply: A fresh turn after abort', { exact: true }),
+  ).toBeVisible();
   await expect(desktop.page.locator('#messages')).not.toContainText(followUp);
   expect(savedTurns(desktop)[1]?.status).toBe('cancelled');
 });
 
-test('packaged narrow CSS viewport keeps core controls reachable and keyboard focus visible', async ({ desktop }) => {
+test('packaged narrow CSS viewport keeps core controls reachable and keyboard focus visible', async ({
+  desktop,
+}) => {
   const { page } = desktop;
   await openConversation(page);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -177,7 +240,9 @@ test('packaged narrow CSS viewport keeps core controls reachable and keyboard fo
   ]) {
     await expectUnclipped(page, selector);
   }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
   await page.getByRole('textbox', { name: 'Message', exact: true }).press('Tab');
   await expect(page.getByRole('combobox', { name: 'Model', exact: true })).toBeFocused();
   const focus = await page.locator('#model-select').evaluate((node) => ({
@@ -196,10 +261,14 @@ test('packaged narrow CSS viewport keeps core controls reachable and keyboard fo
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Open menu', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(page.getByText('Fixture reply: Narrow desktop fixture', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Fixture reply: Narrow desktop fixture', { exact: true }),
+  ).toBeVisible();
 });
 
-test('packaged transcript follows at 95px but preserves reading position at the 96px boundary', async ({ desktop }) => {
+test('packaged transcript follows at 95px but preserves reading position at the 96px boundary', async ({
+  desktop,
+}) => {
   const { page } = desktop;
   await openConversation(page);
   const longPrompt = Array.from(
@@ -213,14 +282,20 @@ test('packaged transcript follows at 95px but preserves reading position at the 
   await scrollFromBottom(page, 95);
   expect(await scrollGap(page)).toBe(95);
   await sendPrompt(page, 'Inside follow boundary');
-  await expect(page.getByText('Fixture reply: Inside follow boundary', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Fixture reply: Inside follow boundary', { exact: true }),
+  ).toBeVisible();
   await expect.poll(() => scrollGap(page)).toBeLessThan(1);
   const readingPosition = await scrollFromBottom(page, 96);
   expect(await scrollGap(page)).toBe(96);
   await sendPrompt(page, 'Outside follow boundary');
-  await expect(page.getByText('Fixture reply: Outside follow boundary', { exact: true })).toHaveCount(1);
+  await expect(
+    page.getByText('Fixture reply: Outside follow boundary', { exact: true }),
+  ).toHaveCount(1);
   await expect.poll(async () => (await snapshot(page)).view.status).toBe('settled');
-  expect(await page.locator('#transcript').evaluate((node) => node.scrollTop)).toBe(readingPosition);
+  expect(await page.locator('#transcript').evaluate((node) => node.scrollTop)).toBe(
+    readingPosition,
+  );
   expect(await scrollGap(page)).toBeGreaterThan(96);
   await page.screenshot({ path: test.info().outputPath('followBoundary.png') });
 });

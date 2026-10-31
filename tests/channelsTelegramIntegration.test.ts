@@ -48,7 +48,12 @@ it('replies to a channel turn and forwards bot-session scheduled output to the c
         return saved;
       },
     });
-  const connection = await setup.channels.saveIntegration('telegram', 'privateCredential', ['7'], '-9');
+  const connection = await setup.channels.saveIntegration(
+    'telegram',
+    'privateCredential',
+    ['7'],
+    '-9',
+  );
   await admitted.promise;
   await setup.channels.flush();
   const event = setup.repository.listEvents()[0];
@@ -72,7 +77,12 @@ it('replies to a channel turn and forwards bot-session scheduled output to the c
   await setup.channels.completeTurn({ ...turn, status: 'completed', result: 'Scheduled output' });
   await setup.channels.flush();
   const destination = (await setup.channels.messageDestinations())[0];
-  const sent = await setup.channels.sendMessage('operator', 'chosen', destination, 'Chosen public answer');
+  const sent = await setup.channels.sendMessage(
+    'operator',
+    'chosen',
+    destination,
+    'Chosen public answer',
+  );
   await setup.channels.tick();
   const messageCalls = fetch.mock.calls.filter(([url]) => url.endsWith('/sendMessage'));
   expect(messageCalls).toHaveLength(3);

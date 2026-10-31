@@ -131,10 +131,15 @@ export class BotAdmission {
     if (current.generation !== initial.generation || current.agentId !== initial.agentId) {
       reject('Source session generation changed before admission');
     }
-    if (!busy.has(current.status)) reject('Bot messaging requires an active turn of a nonarchived bot');
+    if (!busy.has(current.status))
+      reject('Bot messaging requires an active turn of a nonarchived bot');
     const sourceTurn = await this.ledger.sessions.activeTurn(source);
-    const latest = this.ledger.sameGeneration(current, await this.ledger.sessions.peerContext(source));
-    if (!busy.has(latest.status)) reject('Bot messaging requires an active turn of a nonarchived bot');
+    const latest = this.ledger.sameGeneration(
+      current,
+      await this.ledger.sessions.peerContext(source),
+    );
+    if (!busy.has(latest.status))
+      reject('Bot messaging requires an active turn of a nonarchived bot');
     const executing = this.executing(source, sourceTurn);
     if (!sourceTurn && this.ledger.onMessageQueued && params.reply !== 'none') {
       reject('Bot messaging requires a durable active source turn');
@@ -180,7 +185,9 @@ export class BotAdmission {
     });
     return {
       messages: messages
-        .filter((message) => (params.id === undefined ? live.includes(message.status) : message.id === params.id))
+        .filter((message) =>
+          params.id === undefined ? live.includes(message.status) : message.id === params.id,
+        )
         .map(receipt),
     };
   }
@@ -189,7 +196,9 @@ export class BotAdmission {
     const peer = await this.ledger.context(source);
     const own = await this.ledger.sessions.listForAgent(peer.agentId!);
     const threads = new Map(own.map((session) => [session.id, session]));
-    const opened = new Set(this.ledger.repo.list({ sourceSessionId: source }).map((message) => message.sessionId));
+    const opened = new Set(
+      this.ledger.repo.list({ sourceSessionId: source }).map((message) => message.sessionId),
+    );
     for (const id of opened) {
       if (!id || threads.has(id)) continue;
       const session = await this.ledger.sessions.get(id);

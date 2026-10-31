@@ -36,7 +36,11 @@ describe('Discord interaction deadlines and one-shot ACKs', () => {
     expect(order).toEqual(['ack', 'receive']);
     expect(receiver.receive).toHaveBeenCalledWith(
       expect.objectContaining({
-        metadata: { interaction_id: payload().id, interaction_type: 2, gateway_ack_state: 'answered' },
+        metadata: {
+          interaction_id: payload().id,
+          interaction_type: 2,
+          gateway_ack_state: 'answered',
+        },
       }),
     );
     expect(JSON.stringify(vi.mocked(receiver.receive).mock.calls)).not.toContain('private');
@@ -56,9 +60,16 @@ describe('Discord interaction deadlines and one-shot ACKs', () => {
     now++;
     expect(await interactions.handle(connection(), payload(), receiver, signal)).toBe('uncertain');
     expect(await interactions.handle(connection(), payload(), receiver, signal)).toBe('duplicate');
-    expect(await interactions.handle(connection(), payload('status', base), receiver, signal)).toBe('expired');
+    expect(await interactions.handle(connection(), payload('status', base), receiver, signal)).toBe(
+      'expired',
+    );
     expect(
-      await interactions.handle(connection(), { ...payload(), member: { user: { id: '666' } } }, receiver, signal),
+      await interactions.handle(
+        connection(),
+        { ...payload(), member: { user: { id: '666' } } },
+        receiver,
+        signal,
+      ),
     ).toBe('forbidden');
     now += 3001;
     expect(await interactions.handle(connection(), payload(), receiver, signal)).toBe('expired');
@@ -68,16 +79,28 @@ describe('Discord interaction deadlines and one-shot ACKs', () => {
 
   it('acknowledges unsupported commands and autocomplete without admitting turns', async () => {
     let now = base;
-    const fetch = vi.fn<DiscordFetch>().mockImplementation(async () => new Response(null, { status: 204 }));
+    const fetch = vi
+      .fn<DiscordFetch>()
+      .mockImplementation(async () => new Response(null, { status: 204 }));
     const interactions = new DiscordInteractions(new DiscordHttp(fetch), () => now);
     const receiver = sink();
     now++;
-    expect(await interactions.handle(connection(), payload('unsupported'), receiver, signal)).toBe('unsupported');
-    now++;
-    expect(await interactions.handle(connection(), { ...payload('status', now), type: 4 }, receiver, signal)).toBe(
+    expect(await interactions.handle(connection(), payload('unsupported'), receiver, signal)).toBe(
       'unsupported',
     );
-    expect(JSON.parse(String(fetch.mock.calls[1]?.[1].body))).toEqual({ type: 8, data: { choices: [] } });
+    now++;
+    expect(
+      await interactions.handle(
+        connection(),
+        { ...payload('status', now), type: 4 },
+        receiver,
+        signal,
+      ),
+    ).toBe('unsupported');
+    expect(JSON.parse(String(fetch.mock.calls[1]?.[1].body))).toEqual({
+      type: 8,
+      data: { choices: [] },
+    });
     expect(receiver.receive).not.toHaveBeenCalled();
   });
 });

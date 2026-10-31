@@ -1,4 +1,9 @@
-import type { ContentBlock, DialogRequest, Message, SessionView } from '../../domain/sessions/index.js';
+import type {
+  ContentBlock,
+  DialogRequest,
+  Message,
+  SessionView,
+} from '../../domain/sessions/index.js';
 
 export type Hints = {
   editor_text?: { id: string; text: string };
@@ -9,17 +14,20 @@ function block(value: ContentBlock) {
   if (value.type !== 'toolCall') return value;
   return {
     ...value,
-    arguments: typeof value.arguments === 'string' ? value.arguments : JSON.stringify(value.arguments),
+    arguments:
+      typeof value.arguments === 'string' ? value.arguments : JSON.stringify(value.arguments),
   };
 }
 function message(value: Message) {
-  if (typeof value.content === 'string' || value.content === undefined) return { ...value, content: value.content };
+  if (typeof value.content === 'string' || value.content === undefined)
+    return { ...value, content: value.content };
   return { ...value, content: value.content.map(block) };
 }
 function dialog(value: DialogRequest | null) {
   if (!value) return null;
   const method = value.method;
-  if (method !== 'select' && method !== 'confirm' && method !== 'input' && method !== 'editor') return null;
+  if (method !== 'select' && method !== 'confirm' && method !== 'input' && method !== 'editor')
+    return null;
   return {
     id: value.id,
     method,
@@ -38,7 +46,12 @@ export function viewSnapshot(view: SessionView, hints: Hints) {
   const tools = Object.fromEntries(
     Object.entries(view.tools).map(([key, tool]) => [
       key,
-      { ...tool, result: tool.result ? { content: tool.result.content.filter((part) => part.type === 'text') } : null },
+      {
+        ...tool,
+        result: tool.result
+          ? { content: tool.result.content.filter((part) => part.type === 'text') }
+          : null,
+      },
     ]),
   );
   return {
@@ -48,7 +61,10 @@ export function viewSnapshot(view: SessionView, hints: Hints) {
     tools,
     dialog: dialog(view.dialog),
     notices: [
-      ...view.notices.map((notice) => ({ message: notice.message ?? notice.text ?? '', type: notice.notifyType })),
+      ...view.notices.map((notice) => ({
+        message: notice.message ?? notice.text ?? '',
+        type: notice.notifyType,
+      })),
       ...hints.notices.map((notice) => ({ message: notice.message })),
     ],
     editor_text: view.editor_text ?? hints.editor_text ?? null,

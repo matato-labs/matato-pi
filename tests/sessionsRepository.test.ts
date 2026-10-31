@@ -87,7 +87,9 @@ test('claim does not hide SQL failures and repository stores ISO UTC timestamps 
       started_at: timestamp,
     });
     const storedStarted = fixture.database.sqlite
-      .prepare<[], { started_at: string; updated_at: string }>('SELECT started_at, updated_at FROM session_turns')
+      .prepare<[], { started_at: string; updated_at: string }>(
+        'SELECT started_at, updated_at FROM session_turns',
+      )
       .get()!;
     expect(storedStarted.started_at).toBe(timestamp);
     expect(storedStarted.updated_at).toMatch(/T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);

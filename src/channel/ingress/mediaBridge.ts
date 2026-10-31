@@ -33,7 +33,11 @@ function mediaEvent(event: ChannelEvent): MediaEvent {
 
 function currentConnection(repo: ChannelsRepository, event: MediaEvent): Connection | null {
   const connection = repo.getConnection(event.connectionId);
-  if (!connection?.enabled || connection.state !== 'connected' || connection.epoch !== event.connectionEpoch)
+  if (
+    !connection?.enabled ||
+    connection.state !== 'connected' ||
+    connection.epoch !== event.connectionEpoch
+  )
     return null;
   return connection;
 }
@@ -68,7 +72,9 @@ export function createChannelMedia(dependencies: ChannelMediaDependencies): {
     listMediaEvents: () =>
       repo
         .listEvents()
-        .filter((event) => event.state === 'preparing' || Object.keys(event.media_artifacts).length > 0)
+        .filter(
+          (event) => event.state === 'preparing' || Object.keys(event.media_artifacts).length > 0,
+        )
         .map(mediaEvent),
     updateEvent(id, value) {
       const changes: Partial<NewRecord<ChannelEvent>> = {};
@@ -85,7 +91,8 @@ export function createChannelMedia(dependencies: ChannelMediaDependencies): {
     transport: createMediaTransport({
       async getToken(id, epoch) {
         const connection = repo.getConnection(id);
-        if (!connection?.enabled || connection.state !== 'connected' || connection.epoch !== epoch) return null;
+        if (!connection?.enabled || connection.state !== 'connected' || connection.epoch !== epoch)
+          return null;
         const token = await dependencies.token(connection);
         return sameCredential(repo.getConnection(id), connection) ? token : null;
       },

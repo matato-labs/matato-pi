@@ -2,11 +2,27 @@ import { randomBytes } from 'node:crypto';
 import { ChannelError } from '../types.js';
 import { channelResultText } from './admissionResult.js';
 import { orphanSession, sameConversation } from './admissionRouting.js';
-import { channelCommand, channelHelp, hasChannelAttachments, isControlCommand } from './admissionProtocol.js';
+import {
+  channelCommand,
+  channelHelp,
+  hasChannelAttachments,
+  isControlCommand,
+} from './admissionProtocol.js';
 import type { AdmissionDependencies, ChannelCommand } from './admissionProtocol.js';
 export { channelCommands, channelCommand, isControlCommand } from './admissionProtocol.js';
-export type { AdmissionDependencies, AdmissionReactionPhase, ChannelCommand } from './admissionProtocol.js';
-import type { Binding, ChannelEvent, ChannelSessions, ChannelsRepository, ChannelTurn, Delivery } from '../types.js';
+export type {
+  AdmissionDependencies,
+  AdmissionReactionPhase,
+  ChannelCommand,
+} from './admissionProtocol.js';
+import type {
+  Binding,
+  ChannelEvent,
+  ChannelSessions,
+  ChannelsRepository,
+  ChannelTurn,
+  Delivery,
+} from '../types.js';
 
 interface Job {
   eventId: number;
@@ -40,13 +56,19 @@ class AdmissionWorker {
     if (this.initialized) return;
     this.initialized = true;
     for (const event of this.repo.listEvents()) {
-      if (event.state === 'admitting' || orphanSession(this.repo, event)) this.recovery.add(event.id);
+      if (event.state === 'admitting' || orphanSession(this.repo, event))
+        this.recovery.add(event.id);
     }
   }
 
   private route(event: ChannelEvent): Binding | undefined {
     const connection = this.repo.getConnection(event.connection_id);
-    if (!connection?.enabled || connection.state !== 'connected' || connection.epoch !== event.connection_epoch) return;
+    if (
+      !connection?.enabled ||
+      connection.state !== 'connected' ||
+      connection.epoch !== event.connection_epoch
+    )
+      return;
     return this.binding(event);
   }
 
@@ -65,7 +87,8 @@ class AdmissionWorker {
 
   private required(job: Job, states: Array<string>): ChannelEvent {
     const event = this.repo.getEvent(job.eventId);
-    if (!job.active || !event || !states.includes(event.state)) throw new ChannelError('admission_interrupted');
+    if (!job.active || !event || !states.includes(event.state))
+      throw new ChannelError('admission_interrupted');
     return event;
   }
 
@@ -126,7 +149,11 @@ class AdmissionWorker {
     // Observation/authorization failures remain retryable; never turn them into a new dispatch.
   }
 
-  private launch(event: ChannelEvent, pool: Map<number, Job>, operation: (job: Job) => Promise<void>) {
+  private launch(
+    event: ChannelEvent,
+    pool: Map<number, Job>,
+    operation: (job: Job) => Promise<void>,
+  ) {
     let release = () => {};
     const interrupted = new Promise<void>((resolve) => {
       release = resolve;
@@ -179,7 +206,9 @@ class AdmissionWorker {
     return this.repo
       .listDeliveries()
       .find(
-        (delivery) => delivery.connection_id === event.connection_id && delivery.source_key === `command:${event.id}`,
+        (delivery) =>
+          delivery.connection_id === event.connection_id &&
+          delivery.source_key === `command:${event.id}`,
       );
   }
 
@@ -189,7 +218,12 @@ class AdmissionWorker {
     if (binding && !binding.session_id && event.admission_session_id) {
       this.repo.updateBinding(binding.id, { session_id: event.admission_session_id });
     }
-    this.repo.updateEvent(event.id, { state: 'running', turn_id: turn.id, prepared_input: null, error: null });
+    this.repo.updateEvent(event.id, {
+      state: 'running',
+      turn_id: turn.id,
+      prepared_input: null,
+      error: null,
+    });
   }
 
   private async reconcile(job: Job) {
@@ -204,7 +238,10 @@ class AdmissionWorker {
     event = this.live(job, ['admitting', 'uncertain']);
     if (turn) this.link(job, turn);
     else if (event.state === 'admitting')
-      this.repo.updateEvent(event.id, { state: 'uncertain', error: 'Admission interrupted; not replayed.' });
+      this.repo.updateEvent(event.id, {
+        state: 'uncertain',
+        error: 'Admission interrupted; not replayed.',
+      });
   }
 
   private conversationReady(event: ChannelEvent): boolean {
@@ -222,7 +259,8 @@ class AdmissionWorker {
       return false;
     }
     return (
-      delivery.state === 'sent' || (delivery.parts.length > 0 && delivery.parts.every((part) => part.state === 'sent'))
+      delivery.state === 'sent' ||
+      (delivery.parts.length > 0 && delivery.parts.every((part) => part.state === 'sent'))
     );
   }
 
@@ -233,21 +271,28 @@ class AdmissionWorker {
         (other) =>
           sameConversation(this.repo, event, other.binding_id) &&
           other.id < event.id &&
-          (admissionStates.includes(other.state) || (other.state === 'uncertain' && other.turn_id === null)),
+          (admissionStates.includes(other.state) ||
+            (other.state === 'uncertain' && other.turn_id === null)),
       );
   }
 
   private async cancelEarlier(event: ChannelEvent) {
     for (const earlier of this.repo.listEvents(admissionStates)) {
-      if (!sameConversation(this.repo, event, earlier.binding_id) || earlier.id >= event.id) continue;
-      this.repo.updateEvent(earlier.id, { state: 'cancelled', error: 'Cancelled by conversation control.' });
+      if (!sameConversation(this.repo, event, earlier.binding_id) || earlier.id >= event.id)
+        continue;
+      this.repo.updateEvent(earlier.id, {
+        state: 'cancelled',
+        error: 'Cancelled by conversation control.',
+      });
       this.jobs.get(earlier.id)?.interrupt();
     }
     // Promises cannot kill runtime calls. A stop must await bound open/submit before acknowledging;
     // its own deadline fails closed if the effect never settles.
     await Promise.all(
       [...this.effects]
-        .filter(([id, entry]) => id < event.id && sameConversation(this.repo, event, entry.bindingId))
+        .filter(
+          ([id, entry]) => id < event.id && sameConversation(this.repo, event, entry.bindingId),
+        )
         .map(([, entry]) => entry.done),
     );
   }
@@ -257,7 +302,11 @@ class AdmissionWorker {
     if (!this.route({ ...event, binding_id: binding.id, binding_epoch: binding.epoch }))
       throw new ChannelError('stale_binding_epoch');
     await this.dependencies.enqueue(
-      { key: `command:${job.eventId}`, purpose: 'information', expected_binding_epoch: binding.epoch },
+      {
+        key: `command:${job.eventId}`,
+        purpose: 'information',
+        expected_binding_epoch: binding.epoch,
+      },
       binding.id,
       text,
     );
@@ -292,7 +341,11 @@ class AdmissionWorker {
       return;
     }
     if (name === '/status') {
-      await this.reply(job, binding, `Route ${binding.id}: ${binding.state}; generation ${binding.epoch}.`);
+      await this.reply(
+        job,
+        binding,
+        `Route ${binding.id}: ${binding.state}; generation ${binding.epoch}.`,
+      );
       return;
     }
     if (name !== '/stop' && this.repo.getConnection(event.connection_id)?.agent_id !== null) {
@@ -308,19 +361,31 @@ class AdmissionWorker {
     binding = this.route(event)!;
     await this.stopRuntime(job, binding);
     if (name === '/stop') {
-      await this.reply(job, binding, "Stopped this conversation's runtime and queued turns. History is preserved.");
+      await this.reply(
+        job,
+        binding,
+        "Stopped this conversation's runtime and queued turns. History is preserved.",
+      );
       return;
     }
     this.live(job, ['admitting']);
     const replacement = this.dependencies.resetBinding(binding.id, binding.epoch);
-    await this.reply(job, replacement, 'Started a fresh conversation binding. Previous history is preserved.');
+    await this.reply(
+      job,
+      replacement,
+      'Started a fresh conversation binding. Previous history is preserved.',
+    );
   }
 
   private async mediaFailure(job: Job) {
     await this.current(job, ['media_failed']);
     const event = this.live(job, ['media_failed']);
     await this.dependencies.enqueue(
-      { key: `media-error:${event.id}`, purpose: 'information', expected_binding_epoch: event.binding_epoch! },
+      {
+        key: `media-error:${event.id}`,
+        purpose: 'information',
+        expected_binding_epoch: event.binding_epoch!,
+      },
       event.binding_id!,
       'I could not process the attachment. Ask the operator to check media limits and storage.',
     );
@@ -351,7 +416,8 @@ class AdmissionWorker {
 
   private supported(event: ChannelEvent, name: ChannelCommand | null): boolean {
     if (event.payload.kind === 'message') return true;
-    if (event.payload.kind === 'interaction' && (name === '/help' || name === '/status')) return true;
+    if (event.payload.kind === 'interaction' && (name === '/help' || name === '/status'))
+      return true;
     this.repo.updateEvent(event.id, { state: 'rejected', error: 'unsupported event kind' });
     return false;
   }
@@ -395,7 +461,8 @@ class AdmissionWorker {
         source: 'channel',
       });
       // Even a late alternate ID must be durable before readiness or orphan cleanup.
-      if (this.repo.getEvent(event.id)) this.repo.updateEvent(event.id, { admission_session_id: id });
+      if (this.repo.getEvent(event.id))
+        this.repo.updateEvent(event.id, { admission_session_id: id });
       sessionId = id;
     }
     await this.current(job, ['admitting']);
@@ -405,7 +472,8 @@ class AdmissionWorker {
     await this.current(job, ['admitting']);
     event = this.live(job, ['admitting']);
     binding = this.route(event)!;
-    if (binding.session_id && binding.session_id !== sessionId) throw new ChannelError('session_binding_changed');
+    if (binding.session_id && binding.session_id !== sessionId)
+      throw new ChannelError('session_binding_changed');
     this.repo.updateBinding(binding.id, { session_id: sessionId });
     await this.submit(job, event, sessionId);
   }
@@ -413,16 +481,23 @@ class AdmissionWorker {
   private async submit(job: Job, event: ChannelEvent, sessionId: string) {
     try {
       const turn = await this.effect(job, () =>
-        this.sessions.submitTurn(sessionId, event.prepared_input ?? { message: event.payload.text }, {
-          key: source(event),
-          kind: 'channel',
-        }),
+        this.sessions.submitTurn(
+          sessionId,
+          event.prepared_input ?? { message: event.payload.text },
+          {
+            key: source(event),
+            kind: 'channel',
+          },
+        ),
       );
       await this.current(job, ['admitting']);
       this.link(job, turn);
     } catch {
       if (!job.active || this.repo.getEvent(event.id)?.state !== 'admitting') return;
-      this.repo.updateEvent(event.id, { state: 'uncertain', error: 'Admission interrupted; not replayed.' });
+      this.repo.updateEvent(event.id, {
+        state: 'uncertain',
+        error: 'Admission interrupted; not replayed.',
+      });
       await this.reconcile(job);
     }
   }
@@ -509,7 +584,10 @@ class AdmissionWorker {
 
   private ordered(states: Array<string>, cursor: number): Array<ChannelEvent> {
     const events = this.repo.listEvents(states).sort((a, b) => a.id - b.id);
-    return [...events.filter((event) => event.id > cursor), ...events.filter((event) => event.id <= cursor)];
+    return [
+      ...events.filter((event) => event.id > cursor),
+      ...events.filter((event) => event.id <= cursor),
+    ];
   }
 
   private schedulePending() {
@@ -543,7 +621,9 @@ class AdmissionWorker {
 
   async recover(): Promise<void> {
     if (this.stopped) {
-      await Promise.all([...this.jobs.values(), ...this.observations.values()].map((job) => job.done));
+      await Promise.all(
+        [...this.jobs.values(), ...this.observations.values()].map((job) => job.done),
+      );
       this.stopped = false;
       this.initialized = false;
       this.recovery.clear();
@@ -557,7 +637,9 @@ class AdmissionWorker {
 
   private progress(): string {
     return JSON.stringify(
-      this.repo.listEvents().map((event) => [event.id, event.state, event.turn_id, event.prepared_input]),
+      this.repo
+        .listEvents()
+        .map((event) => [event.id, event.state, event.turn_id, event.prepared_input]),
     );
   }
 
@@ -566,9 +648,16 @@ class AdmissionWorker {
     while (!this.stopped) {
       const before = this.progress();
       await this.tick();
-      await Promise.all([...this.jobs.values(), ...this.observations.values()].map((job) => job.done));
+      await Promise.all(
+        [...this.jobs.values(), ...this.observations.values()].map((job) => job.done),
+      );
       idleScans = before === this.progress() ? idleScans + 1 : 0;
-      const pending = this.repo.listEvents(['pending', 'media_failed', 'running', 'uncertain']).length;
+      const pending = this.repo.listEvents([
+        'pending',
+        'media_failed',
+        'running',
+        'uncertain',
+      ]).length;
       if (idleScans >= Math.max(1, Math.ceil(pending / 4))) return;
     }
   }

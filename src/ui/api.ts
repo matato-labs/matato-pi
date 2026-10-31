@@ -23,7 +23,15 @@
  * /api/automations uses the EXISTING exact snake_case payload/envelopes, never /api/ui.
  */
 export type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-export const thinkingLevels: Array<ThinkingLevel> = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+export const thinkingLevels: Array<ThinkingLevel> = [
+  'off',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+];
 export interface Model {
   provider: string;
   id: string;
@@ -124,7 +132,9 @@ export type SessionStatus =
 export interface SessionView {
   status: SessionStatus;
   messages: Array<Message>;
-  partial?: { blocks: Record<string, { type: 'text' | 'thinking' | 'tool_call'; content: string }> };
+  partial?: {
+    blocks: Record<string, { type: 'text' | 'thinking' | 'tool_call'; content: string }>;
+  };
   tools?: Record<string, Tool>;
   tool_order?: Array<string>;
   queue?: { steering: Array<string>; followUp: Array<string> };
@@ -223,13 +233,25 @@ function responseError(text: string, status: number): ApiError {
   const message = Object.entries(fields)
     .map(([field, messages]) => `${field}: ${messages.join(', ')}`)
     .join('; ');
-  return new ApiError(detail.error || message || `Request failed (${status}). Please try again.`, status, fields);
+  return new ApiError(
+    detail.error || message || `Request failed (${status}). Please try again.`,
+    status,
+    fields,
+  );
 }
-async function request<T>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
+async function request<T>(
+  path: string,
+  method = 'GET',
+  body?: object,
+  signal?: AbortSignal,
+): Promise<T> {
   const response = await fetch(path, {
     method,
     credentials: 'same-origin',
-    headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    headers: {
+      Accept: 'application/json',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
     ...(body ? { body: JSON.stringify(body) } : {}),
     ...(signal ? { signal } : {}),
   });
@@ -240,7 +262,8 @@ async function request<T>(path: string, method = 'GET', body?: object, signal?: 
 const base = '/api/ui';
 const part = (id: string | number) => encodeURIComponent(String(id));
 export const api = {
-  agents: (archived = false) => request<{ agents: Array<Agent> }>(`${base}/agents?include_archived=${archived}`),
+  agents: (archived = false) =>
+    request<{ agents: Array<Agent> }>(`${base}/agents?include_archived=${archived}`),
   saveAgent: (value: AgentInput, id?: number) =>
     request<{ agent: Agent }>(`${base}/agents${id ? `/${id}` : ''}`, id ? 'PATCH' : 'POST', value),
   archiveAgent: (id: number) => request<void>(`${base}/agents/${id}/archive`, 'POST'),
@@ -262,27 +285,42 @@ export const api = {
     request<Snapshot>(`${base}/sessions/${part(id)}/snapshot`, 'GET', undefined, signal),
   openSession: (id: string) => request<void>(`${base}/sessions/${part(id)}/open`, 'POST'),
   stopSession: (id: string) => request<void>(`${base}/sessions/${part(id)}/stop`, 'POST'),
-  command: (id: string, value: Command) => request<void>(`${base}/sessions/${part(id)}/command`, 'POST', value),
-  respond: (id: string, value: DialogResponse) => request<void>(`${base}/sessions/${part(id)}/respond`, 'POST', value),
-  settings: () => request<{ configuration: Configuration; secrets_configured: boolean }>(`${base}/settings`),
+  command: (id: string, value: Command) =>
+    request<void>(`${base}/sessions/${part(id)}/command`, 'POST', value),
+  respond: (id: string, value: DialogResponse) =>
+    request<void>(`${base}/sessions/${part(id)}/respond`, 'POST', value),
+  settings: () =>
+    request<{ configuration: Configuration; secrets_configured: boolean }>(`${base}/settings`),
   saveSettings: (value: Configuration) => request<void>(`${base}/settings`, 'PATCH', value),
   models: (sessionId?: string) =>
     request<{ models: Array<Model>; thinking_levels?: Array<ThinkingLevel> }>(
       `${base}/models${sessionId ? `?session_id=${part(sessionId)}` : ''}`,
     ),
   secrets: () => request<{ secrets: Array<Secret>; configured: boolean }>(`${base}/secrets`),
-  putSecret: (key: string, value: string) => request<void>(`${base}/secrets/${part(key)}`, 'PUT', { value }),
+  putSecret: (key: string, value: string) =>
+    request<void>(`${base}/secrets/${part(key)}`, 'PUT', { value }),
   deleteSecret: (key: string) => request<void>(`${base}/secrets/${part(key)}`, 'DELETE'),
   connections: () => request<{ connections: Array<Connection> }>(`${base}/connections`),
   saveConnection: (value: ConnectionInput, id?: number) =>
-    request<{ connection: Connection }>(`${base}/connections${id ? `/${id}` : ''}`, id ? 'PATCH' : 'POST', value),
+    request<{ connection: Connection }>(
+      `${base}/connections${id ? `/${id}` : ''}`,
+      id ? 'PATCH' : 'POST',
+      value,
+    ),
   connect: (id: number) => request<void>(`${base}/connections/${id}/connect`, 'POST'),
   disconnect: (id: number) => request<void>(`${base}/connections/${id}/disconnect`, 'POST'),
   revokeConnection: (id: number) => request<void>(`${base}/connections/${id}`, 'DELETE'),
   diagnostics: () => request<Diagnostics>(`${base}/diagnostics`),
   automations: () => request<{ automations: Array<Automation> }>('/api/automations'),
-  saveAutomation: (value: AutomationInput | Partial<Omit<AutomationInput, 'agent_id'>>, id?: number) =>
-    request<{ automation: Automation }>(`/api/automations${id ? `/${id}` : ''}`, id ? 'PATCH' : 'POST', value),
+  saveAutomation: (
+    value: AutomationInput | Partial<Omit<AutomationInput, 'agent_id'>>,
+    id?: number,
+  ) =>
+    request<{ automation: Automation }>(
+      `/api/automations${id ? `/${id}` : ''}`,
+      id ? 'PATCH' : 'POST',
+      value,
+    ),
   deleteAutomation: (id: number) => request<void>(`/api/automations/${id}`, 'DELETE'),
 };
 export function eventsUrl(sessionId?: string): string {

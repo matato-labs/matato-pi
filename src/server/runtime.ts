@@ -1,9 +1,24 @@
 import { createAgentsService } from '../domain/agents/index.js';
-import { createSettingsService, thinkingLevels, type EncryptionPort } from '../domain/settings/index.js';
+import {
+  createSettingsService,
+  thinkingLevels,
+  type EncryptionPort,
+} from '../domain/settings/index.js';
 import { createAutomationsService, createAutomationRuntime } from '../domain/automations/index.js';
-import { createSessions, type PiPort, type PiEvent, type Turn, type Sessions } from '../domain/sessions/index.js';
+import {
+  createSessions,
+  type PiPort,
+  type PiEvent,
+  type Turn,
+  type Sessions,
+} from '../domain/sessions/index.js';
 import { createBotMessages, type BotMessages } from '../domain/botMessages/index.js';
-import { createChannels, type Channels, type ChannelProvider, type Provider } from '../channel/index.js';
+import {
+  createChannels,
+  type Channels,
+  type ChannelProvider,
+  type Provider,
+} from '../channel/index.js';
 import { DiscordProvider } from '../channel/discord/index.js';
 import { TelegramProvider } from '../channel/telegram/index.js';
 import { createChannelMedia } from '../channel/ingress/mediaBridge.js';
@@ -50,7 +65,12 @@ function notifyBot(
   const update =
     event.type === 'message_end'
       ? { type: 'message_end' as const, message: event.message }
-      : { type: event.type === 'agent_start' || event.type === 'agent_settled' ? event.type : ('activity' as const) };
+      : {
+          type:
+            event.type === 'agent_start' || event.type === 'agent_settled'
+              ? event.type
+              : ('activity' as const),
+        };
   void bots.onSessionEvent(sessionId, generation, update).catch(onError);
 }
 
@@ -66,7 +86,12 @@ function notifyChannel(
   void work.finally(() => pending.delete(work));
 }
 
-function reserveBotResult(channels: Channels | undefined, sessions: Sessions, messageId: string, turnId: string) {
+function reserveBotResult(
+  channels: Channels | undefined,
+  sessions: Sessions,
+  messageId: string,
+  turnId: string,
+) {
   const source = sessions.getTurn(turnId);
   if (!source) throw new Error('Source turn not found');
   channels?.reserveContinuation(`bot-result:${messageId}`, source);
@@ -92,9 +117,17 @@ export function createRuntime(options: RuntimeOptions) {
   }
 }
 
-function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption: EncryptionPort, pi: PiPort) {
+function wireRuntime(
+  options: RuntimeOptions,
+  database: AppDatabase,
+  encryption: EncryptionPort,
+  pi: PiPort,
+) {
   const { paths, bridge, onError } = options;
-  const settings = createSettingsService({ repository: createSettingsRepository(database), encryption });
+  const settings = createSettingsService({
+    repository: createSettingsRepository(database),
+    encryption,
+  });
   const agents = createAgentsService({ repository: createAgentsRepository(database) });
   let botMessages: BotMessages | undefined;
   let channels: Channels | undefined;
@@ -113,10 +146,15 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption:
     },
     autoStart: false,
     onError,
-    onEvent: (sessionId, generation, event) => notifyBot(botMessages, { sessionId, generation, event }, onError),
+    onEvent: (sessionId, generation, event) =>
+      notifyBot(botMessages, { sessionId, generation, event }, onError),
     onTurn: (turn) => notifyChannel(channels, turn, channelOutputs, onError),
   });
-  const automations = createAutomationsService({ repository: createAutomationsRepository(database), agents, sessions });
+  const automations = createAutomationsService({
+    repository: createAutomationsRepository(database),
+    agents,
+    sessions,
+  });
   const scheduler = createAutomationRuntime({
     timezone: () => settings.get().timezone,
     load: automations.list,
@@ -140,7 +178,9 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption:
           .listBindings(connectionId)
           .find(
             (binding) =>
-              binding.state === 'active' && binding.guild_key === guildKey && binding.thread_key === threadKey,
+              binding.state === 'active' &&
+              binding.guild_key === guildKey &&
+              binding.thread_key === threadKey,
           ),
       onError: (code) => onError(new Error(code)),
     }),
@@ -156,7 +196,15 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption:
     createMedia: (ports) => createChannelMedia({ ...ports, root: paths.media }),
   });
   channels = channelService;
-  const services = { agents, settings, automations, sessions, botMessages, channels: channelService, bridge };
+  const services = {
+    agents,
+    settings,
+    automations,
+    sessions,
+    botMessages,
+    channels: channelService,
+    bridge,
+  };
   let closed = false;
   return {
     ...services,

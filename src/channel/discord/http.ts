@@ -46,7 +46,11 @@ async function readBody(response: Response): Promise<DiscordResponse | null> {
   }
 }
 
-function requestOptions(token: string | null, method: string, options: DiscordRequestOptions): RequestInit {
+function requestOptions(
+  token: string | null,
+  method: string,
+  options: DiscordRequestOptions,
+): RequestInit {
   const headers: Record<string, string> = {};
   if (token !== null) headers.authorization = `Bot ${token}`;
   const { body, signal } = options;
@@ -71,7 +75,10 @@ export class DiscordHttp {
     options: DiscordRequestOptions = {},
   ): Promise<DiscordHttpResponse> {
     options.signal?.throwIfAborted();
-    const response = await this.fetch(`https://discord.com/api/v10${route}`, requestOptions(token, method, options));
+    const response = await this.fetch(
+      `https://discord.com/api/v10${route}`,
+      requestOptions(token, method, options),
+    );
     if (response.status === 204 || (response.status >= 400 && response.status !== 429)) {
       await response.body?.cancel();
       return { status: response.status, body: null };
@@ -87,7 +94,9 @@ function statusFailure(status: number): Exclude<DiscordResult, { state: 'sent' }
   return { state: rejected ? 'rejected' : 'uncertain', error: `http_status:${status}` };
 }
 
-export function discordFailure(response: DiscordHttpResponse): Exclude<DiscordResult, { state: 'sent' }> {
+export function discordFailure(
+  response: DiscordHttpResponse,
+): Exclude<DiscordResult, { state: 'sent' }> {
   const delay = response.body?.retry_after ?? -1;
   if (response.status === 429 && Number.isFinite(delay) && delay >= 0) {
     return { state: 'rateLimited', retryAfterMs: Math.ceil(delay * 1000) };

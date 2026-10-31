@@ -26,7 +26,8 @@ export class BotDelivery {
   handled(message: BotMessage): void {
     this.ledger.delivery(message, 'disabled');
     const owner = message.parentId ? this.ledger.repo.get(message.parentId) : null;
-    if (owner?.parentId) this.ledger.settle(owner, 'failed', 'Result prompt was handled without executing a turn');
+    if (owner?.parentId)
+      this.ledger.settle(owner, 'failed', 'Result prompt was handled without executing a turn');
   }
 
   async turn(message: BotMessage): Promise<BotTurn | null> {
@@ -94,7 +95,12 @@ export class BotDelivery {
   async deliverOne(message: BotMessage): Promise<void> {
     if (!(await this.openSource(message)) || !this.claim(message)) return;
     try {
-      const accepted = await this.execution.submit(message, message.sourceSessionId, resultPrompt(message), true);
+      const accepted = await this.execution.submit(
+        message,
+        message.sourceSessionId,
+        resultPrompt(message),
+        true,
+      );
       if ('disposition' in accepted) this.handled(message);
       else this.acknowledge(message, 'consumed');
     } catch (error) {

@@ -21,11 +21,14 @@ function buildSchedules(
   const schedules = new Map<string, Schedule>();
   try {
     for (const automation of automations) {
-      if (names.has(automation.jobName)) throw new Error(`Duplicate jobName: ${automation.jobName}`);
+      if (names.has(automation.jobName))
+        throw new Error(`Duplicate jobName: ${automation.jobName}`);
       names.add(automation.jobName);
       if (!automation.enabled) continue;
       if (automation.monitor)
-        throw new Error(`Job ${automation.jobName}: monitor is not supported by the standalone worker`);
+        throw new Error(
+          `Job ${automation.jobName}: monitor is not supported by the standalone worker`,
+        );
       schedules.set(
         automation.jobName,
         factory(automation.schedule, () => run(automation)),
@@ -64,7 +67,11 @@ export function createScheduler(options: SchedulerOptions): {
   return {
     replace(automations) {
       if (stopped) return;
-      const nextSchedules = buildSchedules(automations, options.createSchedule ?? createSchedule, run);
+      const nextSchedules = buildSchedules(
+        automations,
+        options.createSchedule ?? createSchedule,
+        run,
+      );
       for (const schedule of schedules.values()) schedule.stop();
       schedules = nextSchedules;
       for (const schedule of schedules.values()) schedule.resume();

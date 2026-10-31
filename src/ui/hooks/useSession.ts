@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, eventsUrl, type Snapshot, type SnapshotEvent } from '../api.js';
 
-export function sequenceAction(current: number, event: SnapshotEvent): 'ignore' | 'apply' | 'refetch' {
+export function sequenceAction(
+  current: number,
+  event: SnapshotEvent,
+): 'ignore' | 'apply' | 'refetch' {
   if (event.type === 'snapshot') return 'apply';
   if (event.sequence <= current) return 'ignore';
   return event.type !== 'resync' && event.sequence === current + 1 ? 'apply' : 'refetch';
@@ -20,7 +23,9 @@ function failureMessage(reason: Error | string): string {
 export function useSession(id: string) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState('');
-  const [connection, setConnection] = useState<'connecting' | 'live' | 'reconnecting'>('connecting');
+  const [connection, setConnection] = useState<'connecting' | 'live' | 'reconnecting'>(
+    'connecting',
+  );
   const reload = useRef<() => Promise<void>>(async () => {});
   const refresh = useCallback(() => reload.current(), []);
   useEffect(() => {

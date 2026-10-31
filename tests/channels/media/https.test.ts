@@ -98,9 +98,14 @@ it('rejects a socket whose address differs from the DNS pin', async () => {
 
 it('fetches bounded getFile JSON over verified Telegram HTTPS and closes responses', async () => {
   const fake = fakeHttps(
-    JSON.stringify({ ok: true, result: { file_id: 'opaque', file_path: 'docs/file.pdf', file_size: 5 } }),
+    JSON.stringify({
+      ok: true,
+      result: { file_id: 'opaque', file_path: 'docs/file.pdf', file_size: 5 },
+    }),
   );
-  await expect(transport(fake.request).getTelegramFile(1, 'opaque', new AbortController().signal, 1)).resolves.toEqual({
+  await expect(
+    transport(fake.request).getTelegramFile(1, 'opaque', new AbortController().signal, 1),
+  ).resolves.toEqual({
     file_id: 'opaque',
     file_path: 'docs/file.pdf',
     file_size: 5,
@@ -117,16 +122,16 @@ it.each([
   'x'.repeat(32_769),
 ])('rejects invalid/oversized Telegram JSON without persisting provider errors', async (body) => {
   const fake = fakeHttps(body);
-  await expect(transport(fake.request).getTelegramFile(1, 'opaque', new AbortController().signal, 1)).rejects.toThrow(
-    'invalid_provider_file',
-  );
+  await expect(
+    transport(fake.request).getTelegramFile(1, 'opaque', new AbortController().signal, 1),
+  ).rejects.toThrow('invalid_provider_file');
 });
 
 it('does not follow a redirect', async () => {
   const fake = fakeHttps('', '8.8.8.8', 302);
-  await expect(transport(fake.request).getTelegramFile(1, 'opaque', new AbortController().signal, 1)).rejects.toThrow(
-    'invalid_provider_file',
-  );
+  await expect(
+    transport(fake.request).getTelegramFile(1, 'opaque', new AbortController().signal, 1),
+  ).rejects.toThrow('invalid_provider_file');
   expect(fake.captured).toHaveLength(1);
 });
 

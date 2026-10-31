@@ -1,4 +1,10 @@
-export type JsonValue = null | boolean | number | string | Array<JsonValue> | { [key: string]: JsonValue };
+export type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | Array<JsonValue>
+  | { [key: string]: JsonValue };
 export type JsonObject = { [key: string]: JsonValue };
 export type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export type SessionStatus =
@@ -278,7 +284,9 @@ export type Turn = {
   inserted_at: string;
   updated_at: string;
 };
-export type TurnPatch = Partial<Pick<Turn, 'status' | 'result' | 'response' | 'error' | 'started_at'>>;
+export type TurnPatch = Partial<
+  Pick<Turn, 'status' | 'result' | 'response' | 'error' | 'started_at'>
+>;
 export type ToolView = {
   id: string;
   name: string;

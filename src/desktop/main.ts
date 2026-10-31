@@ -39,7 +39,9 @@ async function openWindow() {
     },
   });
   const origin = backend.url;
-  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
+    callback(false),
+  );
   window.webContents.session.setPermissionCheckHandler(() => false);
   window.webContents.on('will-attach-webview', (event) => event.preventDefault());
   window.webContents.on('will-navigate', (event, destination) => {

@@ -23,7 +23,10 @@ test('all durable queue readers break equal timestamps by turn ID, not insertion
     expect(fixture.repository.turns().map((turn) => turn.id)).toEqual(['aTurn', 'zTurn']);
     expect(fixture.repository.turns(session.id).map((turn) => turn.id)).toEqual(['aTurn', 'zTurn']);
     expect(fixture.repository.pendingTurns().map((turn) => turn.id)).toEqual(['aTurn', 'zTurn']);
-    expect(fixture.repository.pendingTurns(session.id).map((turn) => turn.id)).toEqual(['aTurn', 'zTurn']);
+    expect(fixture.repository.pendingTurns(session.id).map((turn) => turn.id)).toEqual([
+      'aTurn',
+      'zTurn',
+    ]);
     expect(fixture.repository.queuedWebMessages(session.id)).toEqual(['aTurn', 'zTurn']);
     const earlier = fixture.repository.getTurn('zTurn')!;
     fixture.repository.enqueue({
@@ -34,9 +37,21 @@ test('all durable queue readers break equal timestamps by turn ID, not insertion
       inserted_at: '2026-01-01T00:00:00.009Z',
       updated_at: '2026-01-01T00:00:00.009Z',
     });
-    expect(fixture.repository.turns(session.id).map((turn) => turn.id)).toEqual(['aTurn', 'zTurn', 'laterTurn']);
-    expect(fixture.repository.pendingTurns().map((turn) => turn.id)).toEqual(['aTurn', 'zTurn', 'laterTurn']);
-    expect(fixture.repository.queuedWebMessages(session.id)).toEqual(['aTurn', 'zTurn', 'laterTurn']);
+    expect(fixture.repository.turns(session.id).map((turn) => turn.id)).toEqual([
+      'aTurn',
+      'zTurn',
+      'laterTurn',
+    ]);
+    expect(fixture.repository.pendingTurns().map((turn) => turn.id)).toEqual([
+      'aTurn',
+      'zTurn',
+      'laterTurn',
+    ]);
+    expect(fixture.repository.queuedWebMessages(session.id)).toEqual([
+      'aTurn',
+      'zTurn',
+      'laterTurn',
+    ]);
   } finally {
     await fixture.close();
   }

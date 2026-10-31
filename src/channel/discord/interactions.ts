@@ -38,7 +38,10 @@ function response(payload: DiscordInteraction, accepted: boolean): JsonObject {
     },
   };
 }
-function authorized(connection: Connection, event: NormalizedEvent | null): event is NormalizedEvent {
+function authorized(
+  connection: Connection,
+  event: NormalizedEvent | null,
+): event is NormalizedEvent {
   return (
     event !== null &&
     connection.enabled &&
@@ -61,7 +64,8 @@ export class DiscordInteractions {
 
   private reserve(id: string): InteractionOutcome | null {
     const now = this.now();
-    for (const [key, attempt] of this.attempts) if (now - attempt.timestamp >= 3000) this.attempts.delete(key);
+    for (const [key, attempt] of this.attempts)
+      if (now - attempt.timestamp >= 3000) this.attempts.delete(key);
     if (this.attempts.has(id)) return 'duplicate';
     if (!fresh(id, this.started, now)) return 'expired';
     if (this.attempts.size >= 2048 || this.active >= 16) return 'capacity';
@@ -87,7 +91,8 @@ export class DiscordInteractions {
           timeout: Math.max(1, Math.min(2000, createdAt(payload.id) + 3000 - this.now())),
         },
       );
-      if (receipt.status === 200 || receipt.status === 204) return accepted ? 'answered' : 'unsupported';
+      if (receipt.status === 200 || receipt.status === 204)
+        return accepted ? 'answered' : 'unsupported';
       return receipt.status >= 400 && receipt.status < 500 ? 'rejected' : 'uncertain';
     } catch {
       return 'uncertain';
@@ -115,7 +120,11 @@ export class DiscordInteractions {
     const outcome = await this.callback(payload, supported(payload, event), signal);
     this.attempts.set(payload.id, { timestamp: this.now(), outcome });
     if (outcome !== 'answered' || !(await this.current(sink, signal))) return outcome;
-    event.metadata = { interaction_id: payload.id, interaction_type: payload.type, gateway_ack_state: 'answered' };
+    event.metadata = {
+      interaction_id: payload.id,
+      interaction_type: payload.type,
+      gateway_ack_state: 'answered',
+    };
     await sink.receive(event);
     return outcome;
   }

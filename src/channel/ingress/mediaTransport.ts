@@ -30,14 +30,21 @@ const privateV4: Array<[string, number]> = [
   ['203.0.113.0', 24],
   ['224.0.0.0', 3],
 ];
-const ipv4Number = (address: string) => address.split('.').reduce((value, part) => (value << 8) | Number(part), 0);
+const ipv4Number = (address: string) =>
+  address.split('.').reduce((value, part) => (value << 8) | Number(part), 0);
 
 function publicV6(address: string): boolean {
   const [first = '', second = '0'] = address.split(':');
   const a = parseInt(first, 16);
   const b = parseInt(second || '0', 16);
   // Only global unicast; exclude transition, benchmark and documentation ranges.
-  return a >= 0x2000 && a <= 0x3fff && a !== 0x2002 && a !== 0x3fff && !(a === 0x2001 && (b < 0x200 || b === 0xdb8));
+  return (
+    a >= 0x2000 &&
+    a <= 0x3fff &&
+    a !== 0x2002 &&
+    a !== 0x3fff &&
+    !(a === 0x2001 && (b < 0x200 || b === 0xdb8))
+  );
 }
 
 export function publicMediaAddress(address: string): boolean {
@@ -60,12 +67,18 @@ function providerPath(url: URL): boolean {
     /^\/attachments\/[^/]+\/[^/]+\/[^/]+$/.test(url.pathname);
   const telegram =
     url.hostname === 'api.telegram.org' &&
-    /^\/(?:file\/)?bot[0-9]+:[A-Za-z0-9_-]+\/(?:getFile|(?:[a-zA-Z0-9_-]+\/)+[a-zA-Z0-9_.-]+)$/.test(url.pathname);
+    /^\/(?:file\/)?bot[0-9]+:[A-Za-z0-9_-]+\/(?:getFile|(?:[a-zA-Z0-9_-]+\/)+[a-zA-Z0-9_.-]+)$/.test(
+      url.pathname,
+    );
   return discord || telegram;
 }
 
 function safeUrl(url: URL): void {
-  const origins = ['https://cdn.discordapp.com', 'https://media.discordapp.net', 'https://api.telegram.org'];
+  const origins = [
+    'https://cdn.discordapp.com',
+    'https://media.discordapp.net',
+    'https://api.telegram.org',
+  ];
   if (
     !origins.includes(url.origin) ||
     url.username ||
@@ -110,22 +123,31 @@ function telegramFile(data: Buffer): TelegramFile {
 }
 
 function checkJsonResponse(response: MediaResponse): void {
-  if (response.status !== 200 || (response.contentEncoding && response.contentEncoding !== 'identity')) {
+  if (
+    response.status !== 200 ||
+    (response.contentEncoding && response.contentEncoding !== 'identity')
+  ) {
     throw new MediaError('invalid_provider_file');
   }
   const size = response.contentLength ?? 0;
-  if (!Number.isSafeInteger(size) || size < 0 || size > 32_768) throw new MediaError('invalid_provider_file');
+  if (!Number.isSafeInteger(size) || size < 0 || size > 32_768)
+    throw new MediaError('invalid_provider_file');
 }
 
 export interface MediaTransportDependencies {
   getToken(connectionId: number, connectionEpoch: number): Promise<string | null>;
   // Injectable DNS for deterministic tests; HTTPS still pins and checks the socket.
   resolve?(hostname: string): Promise<Array<MediaAddress>>;
-  request?(url: URL, options: RequestOptions, response: (incoming: IncomingMessage) => void): ClientRequest;
+  request?(
+    url: URL,
+    options: RequestOptions,
+    response: (incoming: IncomingMessage) => void,
+  ): ClientRequest;
 }
 
 function createMediaConnection(dependencies: MediaTransportDependencies) {
-  const resolve = dependencies.resolve ?? ((hostname) => lookup(hostname, { all: true, verbatim: true }));
+  const resolve =
+    dependencies.resolve ?? ((hostname) => lookup(hostname, { all: true, verbatim: true }));
 
   async function open(url: URL, signal: AbortSignal, body?: string): Promise<MediaResponse> {
     safeUrl(url);
@@ -135,7 +157,9 @@ function createMediaConnection(dependencies: MediaTransportDependencies) {
     const pinned = addresses[0];
     if (
       !pinned ||
-      addresses.some((entry) => !publicMediaAddress(entry.address) || entry.family !== isIP(entry.address))
+      addresses.some(
+        (entry) => !publicMediaAddress(entry.address) || entry.family !== isIP(entry.address),
+      )
     )
       throw new MediaError('untrusted_media_address');
     return new Promise<MediaResponse>((resolveResponse, reject) => {
@@ -180,7 +204,9 @@ function createMediaConnection(dependencies: MediaTransportDependencies) {
           resolveResponse({
             status: incoming.statusCode ?? 0,
             body: incoming as AsyncIterable<Uint8Array>,
-            ...(length === undefined ? {} : { contentLength: /^\d+$/.test(length) ? Number(length) : NaN }),
+            ...(length === undefined
+              ? {}
+              : { contentLength: /^\d+$/.test(length) ? Number(length) : NaN }),
             ...(encoding === undefined ? {} : { contentEncoding: encoding }),
             close: () => incoming.destroy(),
           });
@@ -199,7 +225,9 @@ function createMediaConnection(dependencies: MediaTransportDependencies) {
         });
       });
       outgoing.on('error', fail);
-      outgoing.setTimeout(mediaLimits.downloadMilliseconds, () => outgoing.destroy(new MediaError('download_timeout')));
+      outgoing.setTimeout(mediaLimits.downloadMilliseconds, () =>
+        outgoing.destroy(new MediaError('download_timeout')),
+      );
       outgoing.end(body);
     });
   }
@@ -210,7 +238,11 @@ function createMediaConnection(dependencies: MediaTransportDependencies) {
 export function createMediaTransport(dependencies: MediaTransportDependencies): MediaTransport {
   const open = createMediaConnection(dependencies);
 
-  async function token(connectionId: number, connectionEpoch: number, signal: AbortSignal): Promise<string> {
+  async function token(
+    connectionId: number,
+    connectionEpoch: number,
+    signal: AbortSignal,
+  ): Promise<string> {
     const value = await awaitMedia(dependencies.getToken(connectionId, connectionEpoch), signal);
     assertMediaActive(signal);
     if (!value) throw new MediaError('forbidden_or_stale');
@@ -218,7 +250,8 @@ export function createMediaTransport(dependencies: MediaTransportDependencies): 
   }
 
   function telegramUrl(credential: string, path: string): URL {
-    if (!/^[0-9]+:[A-Za-z0-9_-]+$/.test(credential)) throw new MediaError('invalid_provider_credential');
+    if (!/^[0-9]+:[A-Za-z0-9_-]+$/.test(credential))
+      throw new MediaError('invalid_provider_credential');
     return new URL(`https://api.telegram.org/${path.replace('{token}', credential)}`);
   }
 
@@ -244,7 +277,8 @@ export function createMediaTransport(dependencies: MediaTransportDependencies): 
         let size = 0;
         for await (const chunk of response.body) {
           assertMediaActive(signal);
-          if (size + chunk.byteLength > data.byteLength) throw new MediaError('invalid_provider_file');
+          if (size + chunk.byteLength > data.byteLength)
+            throw new MediaError('invalid_provider_file');
           data.set(chunk, size);
           size += chunk.byteLength;
         }

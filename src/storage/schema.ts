@@ -1,6 +1,14 @@
 import { sql } from 'drizzle-orm';
 import type { ThinkingLevel } from '../domain/settings/index.js';
-import { blob, check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+  blob,
+  check,
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
 
 // Timestamps use ISO UTC strings; adapters decode JSON domain payloads.
 const timestamps = () => ({
@@ -119,7 +127,10 @@ export const botMessages = sqliteTable(
     ...timestamps(),
   },
   (table) => [
-    index('bot_messages_source_session_id_generation_index').on(table.source_session_id, table.generation),
+    index('bot_messages_source_session_id_generation_index').on(
+      table.source_session_id,
+      table.generation,
+    ),
     index('bot_messages_session_id_status_index').on(table.session_id, table.status),
     index('bot_messages_source_session_id_recipient_id_thread_mode_index').on(
       table.source_session_id,
@@ -201,7 +212,13 @@ export const channelBindings = sqliteTable(
   },
   (table) => [
     uniqueIndex('channel_route')
-      .on(table.connection_id, table.channel_key, table.guild_key, table.thread_key, table.scope_key)
+      .on(
+        table.connection_id,
+        table.channel_key,
+        table.guild_key,
+        table.thread_key,
+        table.scope_key,
+      )
       .where(sql`state = 'active'`),
     index('channel_bindings_session_id_index').on(table.session_id),
   ],
@@ -229,7 +246,12 @@ export const channelEvents = sqliteTable(
     error: text('error'),
     ...timestamps(),
   },
-  (table) => [uniqueIndex('channel_events_connection_id_event_key_index').on(table.connection_id, table.event_key)],
+  (table) => [
+    uniqueIndex('channel_events_connection_id_event_key_index').on(
+      table.connection_id,
+      table.event_key,
+    ),
+  ],
 );
 export const channelDeliveries = sqliteTable(
   'channel_deliveries',
@@ -252,7 +274,10 @@ export const channelDeliveries = sqliteTable(
     ...timestamps(),
   },
   (table) => [
-    uniqueIndex('channel_deliveries_source_key_binding_id_index').on(table.source_key, table.binding_id),
+    uniqueIndex('channel_deliveries_source_key_binding_id_index').on(
+      table.source_key,
+      table.binding_id,
+    ),
     uniqueIndex('channel_explicit_source')
       .on(table.source_key)
       .where(sql`binding_id IS NULL`),

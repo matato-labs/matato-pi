@@ -19,7 +19,10 @@ function input(operation = 'send', payload = {}) {
   };
 }
 function update(id: number) {
-  return { update_id: id, message: { from: { id: 7 }, chat: { id: -9 }, message_id: id, text: '/status' } };
+  return {
+    update_id: id,
+    message: { from: { id: 7 }, chat: { id: -9 }, message_id: id, text: '/status' },
+  };
 }
 
 describe('Telegram transport, rendering and normalization', () => {
@@ -31,13 +34,18 @@ describe('Telegram transport, rendering and normalization', () => {
       .mockResolvedValueOnce(json({ ok: true, result: true }));
     const provider = createTelegramProvider({ fetch });
     expect(await provider.verify('secret')).toEqual({ id: '123', name: 'bot' });
-    expect(await provider.send(input('send', { text: '<&hello' }))).toEqual({ state: 'sent', messageKey: '1' });
+    expect(await provider.send(input('send', { text: '<&hello' }))).toEqual({
+      state: 'sent',
+      messageKey: '1',
+    });
     expect(JSON.parse(String(fetch.mock.calls[1]?.[1].body))).toEqual({
       chat_id: '-9',
       message_thread_id: '8',
       text: '<&hello',
     });
-    expect(await provider.send(input('reaction_set', { emoji: '👍', external_message_key: '1' }))).toEqual({
+    expect(
+      await provider.send(input('reaction_set', { emoji: '👍', external_message_key: '1' })),
+    ).toEqual({
       state: 'sent',
       messageKey: '1',
     });
@@ -57,8 +65,14 @@ describe('Telegram transport, rendering and normalization', () => {
       .mockResolvedValueOnce(json({ ok: true, result: {} }));
     const provider = createTelegramProvider({ fetch });
     expect(await provider.send(input())).toEqual({ state: 'rateLimited', retryAfterMs: 3000 });
-    expect(await provider.send(input())).toEqual({ state: 'uncertain', error: 'transport_failure' });
-    expect(await provider.send(input())).toEqual({ state: 'uncertain', error: 'invalid_provider_receipt' });
+    expect(await provider.send(input())).toEqual({
+      state: 'uncertain',
+      error: 'transport_failure',
+    });
+    expect(await provider.send(input())).toEqual({
+      state: 'uncertain',
+      error: 'invalid_provider_receipt',
+    });
     expect(await provider.send(input('upload'))).toMatchObject({ error: 'unsupported_operation' });
     expect(fetch).toHaveBeenCalledTimes(3);
   });
@@ -68,13 +82,24 @@ describe('Telegram rendering and normalization', () => {
   it('uses authenticated actors, captions, channel identities and token-free callbacks', () => {
     const event = normalizeTelegram({
       update_id: 11,
-      message: { from: { id: 7 }, chat: { id: -9 }, message_id: 22, caption: 'caption', message_thread_id: 8 },
+      message: {
+        from: { id: 7 },
+        chat: { id: -9 },
+        message_id: 22,
+        caption: 'caption',
+        message_thread_id: 8,
+      },
     });
     expect(event).toMatchObject({ actor_key: '7', thread_key: '8', text: 'caption', cursor: '12' });
     expect(
       normalizeTelegram({
         update_id: 12,
-        channel_post: { sender_chat: { id: -9 }, from: { id: 99 }, chat: { id: -9 }, message_id: 23 },
+        channel_post: {
+          sender_chat: { id: -9 },
+          from: { id: 99 },
+          chat: { id: -9 },
+          message_id: 23,
+        },
       }),
     ).toMatchObject({ actor_key: '-9' });
     const callback = normalizeTelegram({
@@ -88,7 +113,9 @@ describe('Telegram rendering and normalization', () => {
     });
     expect(callback).toMatchObject({ actor_key: '7', text: '/help', kind: 'interaction' });
     expect(JSON.stringify(callback)).not.toContain('private');
-    expect(normalizeTelegram({ update_id: 14, message: { chat: { id: -9 }, message_id: 25 } })).toBeNull();
+    expect(
+      normalizeTelegram({ update_id: 14, message: { chat: { id: -9 }, message_id: 25 } }),
+    ).toBeNull();
   });
 
   it('projects largest photos, deduplicates documents and retains no provider paths', () => {
@@ -121,14 +148,27 @@ describe('Telegram rendering and normalization', () => {
     const fetch = vi
       .fn<TelegramFetch>()
       .mockResolvedValueOnce(
-        json({ ok: true, result: { file_id: 'file', file_path: 'documents/file.pdf', file_size: 10 } }),
+        json({
+          ok: true,
+          result: { file_id: 'file', file_path: 'documents/file.pdf', file_size: 10 },
+        }),
       )
-      .mockResolvedValueOnce(json({ ok: true, result: { file_id: 'file', file_path: '../secret' } }))
-      .mockResolvedValueOnce(json({ ok: true, result: { file_id: 'other', file_path: 'documents/file.pdf' } }));
+      .mockResolvedValueOnce(
+        json({ ok: true, result: { file_id: 'file', file_path: '../secret' } }),
+      )
+      .mockResolvedValueOnce(
+        json({ ok: true, result: { file_id: 'other', file_path: 'documents/file.pdf' } }),
+      );
     const provider = createTelegramProvider({ fetch });
-    expect(await provider.getFile('secret', 'file', signal)).toMatchObject({ file_path: 'documents/file.pdf' });
-    await expect(provider.getFile('secret', 'file', signal)).rejects.toThrow('invalid_provider_file');
-    await expect(provider.getFile('secret', 'file', signal)).rejects.toThrow('invalid_provider_file');
+    expect(await provider.getFile('secret', 'file', signal)).toMatchObject({
+      file_path: 'documents/file.pdf',
+    });
+    await expect(provider.getFile('secret', 'file', signal)).rejects.toThrow(
+      'invalid_provider_file',
+    );
+    await expect(provider.getFile('secret', 'file', signal)).rejects.toThrow(
+      'invalid_provider_file',
+    );
   });
 });
 
@@ -151,7 +191,9 @@ describe('Telegram durable poll offsets', () => {
       .mockImplementation(async () => json({ ok: true, result: [update(101), update(100)] }));
     const receiver = sink();
     vi.mocked(receiver.receive).mockRejectedValueOnce(new Error('storage_busy'));
-    stops.push(await createTelegramProvider({ fetch }).start(connection('telegram'), 'secret', receiver));
+    stops.push(
+      await createTelegramProvider({ fetch }).start(connection('telegram'), 'secret', receiver),
+    );
     await vi.advanceTimersByTimeAsync(0);
     expect(receiver.receive).toHaveBeenCalledTimes(1);
     expect(receiver.updateCursor).not.toHaveBeenCalled();
@@ -163,7 +205,10 @@ describe('Telegram durable poll offsets', () => {
     ]);
     expect(vi.mocked(receiver.updateCursor).mock.calls).toEqual([['101'], ['102']]);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(JSON.parse(String(fetch.mock.calls[2]?.[1].body))).toMatchObject({ offset: 102, timeout: 10 });
+    expect(JSON.parse(String(fetch.mock.calls[2]?.[1].body))).toMatchObject({
+      offset: 102,
+      timeout: 10,
+    });
   });
 
   it('retries cursor persistence failure without acknowledging a higher offset', async () => {
@@ -174,7 +219,9 @@ describe('Telegram durable poll offsets', () => {
     vi.mocked(receiver.updateCursor).mockImplementationOnce(() => {
       throw new Error('busy');
     });
-    stops.push(await createTelegramProvider({ fetch }).start(connection('telegram'), 'secret', receiver));
+    stops.push(
+      await createTelegramProvider({ fetch }).start(connection('telegram'), 'secret', receiver),
+    );
     await vi.advanceTimersByTimeAsync(5000);
     expect(JSON.parse(String(fetch.mock.calls[1]?.[1].body))).toMatchObject({ offset: 0 });
     expect(vi.mocked(receiver.receive).mock.calls.map(([event]) => event.event_key)).toEqual([
@@ -214,7 +261,9 @@ describe('Telegram durable polling lifecycle', () => {
     receiver.answerInteraction = vi.fn(async () => {
       order.push('reserveAck');
     });
-    stops.push(await createTelegramProvider({ fetch }).start(connection('telegram'), 'secret', receiver));
+    stops.push(
+      await createTelegramProvider({ fetch }).start(connection('telegram'), 'secret', receiver),
+    );
     await vi.advanceTimersByTimeAsync(0);
     expect(order).toEqual(['persist', 'reserveAck']);
     expect(receiver.answerInteraction).toHaveBeenCalledWith(
@@ -229,27 +278,36 @@ describe('Telegram durable polling lifecycle', () => {
 describe('Telegram polling cadence and cancellation', () => {
   const stops = pollingFixture();
 
-  it.each([401, 403, 409, 500])('preserves the five-second retry cadence for HTTP %s', async (status) => {
-    const fetch = vi.fn<TelegramFetch>().mockImplementation(async () => new Response('private detail', { status }));
-    const receiver = sink();
-    stops.push(await createTelegramProvider({ fetch }).start(connection('telegram'), 'secret', receiver));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(4999);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(fetch).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(fetch).toHaveBeenCalledTimes(3);
-    expect(receiver.failed).not.toHaveBeenCalled();
-  });
+  it.each([401, 403, 409, 500])(
+    'preserves the five-second retry cadence for HTTP %s',
+    async (status) => {
+      const fetch = vi
+        .fn<TelegramFetch>()
+        .mockImplementation(async () => new Response('private detail', { status }));
+      const receiver = sink();
+      stops.push(
+        await createTelegramProvider({ fetch }).start(connection('telegram'), 'secret', receiver),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(receiver.failed).not.toHaveBeenCalled();
+    },
+  );
 
   it('uses exact provider retry-after then the one-second successful-poll cadence', async () => {
     const fetch = vi
       .fn<TelegramFetch>()
       .mockResolvedValueOnce(json({ ok: false, parameters: { retry_after: 3 } }, 429))
       .mockImplementation(async () => json({ ok: true, result: [] }));
-    stops.push(await createTelegramProvider({ fetch }).start(connection('telegram'), 'secret', sink()));
+    stops.push(
+      await createTelegramProvider({ fetch }).start(connection('telegram'), 'secret', sink()),
+    );
     await vi.advanceTimersByTimeAsync(2999);
     expect(fetch).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
@@ -282,7 +340,9 @@ describe('Telegram polling cadence and cancellation', () => {
       .mockImplementation(
         (_url, options) =>
           new Promise((_resolve, reject) =>
-            options.signal?.addEventListener('abort', () => reject(new Error('cancelled')), { once: true }),
+            options.signal?.addEventListener('abort', () => reject(new Error('cancelled')), {
+              once: true,
+            }),
           ),
       );
     const stop = await createTelegramProvider({ fetch }).start(

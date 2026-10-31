@@ -1,15 +1,20 @@
 import { expect, it, vi } from 'vitest';
-import { createBotMessages, type BotMessagesDependencies } from '../src/domain/botMessages/index.js';
+import {
+  createBotMessages,
+  type BotMessagesDependencies,
+} from '../src/domain/botMessages/index.js';
 import { fixture } from './botMessagesFixture.js';
 
 it('keeps a running continuation attached when a newer child result is queued', async () => {
   const c = fixture();
-  for (const id of [4, 5]) c.profiles.set(id, { id, name: `Bot ${id}`, model: null, archivedAt: null });
+  for (const id of [4, 5])
+    c.profiles.set(id, { id, name: `Bot ${id}`, model: null, archivedAt: null });
   const parent = await c.send('parent', { reply: 'none' });
   await c.service.tick();
   c.sessions.startTurn(`bot-message:${parent.messageId}`);
   const source = c.repo.get(parent.messageId)!.sessionId!;
-  const children = (await c.service.sendMessage(source, { bot_ids: ['3', '4'], message: 'child' })).messages;
+  const children = (await c.service.sendMessage(source, { bot_ids: ['3', '4'], message: 'child' }))
+    .messages;
   c.sessions.finish(`bot-message:${parent.messageId}`);
   await c.service.tick();
   for (const child of children) await c.complete(child.messageId);
@@ -22,35 +27,51 @@ it('keeps a running continuation attached when a newer child result is queued', 
   const submitted = [...c.sessions.submitted];
   const onMessageQueued = vi.fn();
   const service = createBotMessages({ ...c.dependencies, onMessageQueued });
-  await expect(service.sendMessage(source, { bot_ids: ['1'], message: 'ancestor request' })).rejects.toThrow(
-    'ancestor',
-  );
+  await expect(
+    service.sendMessage(source, { bot_ids: ['1'], message: 'ancestor request' }),
+  ).rejects.toThrow('ancestor');
   expect(c.repo.list()).toEqual(before);
   expect(onMessageQueued).not.toHaveBeenCalled();
-  const descendant = (await service.sendMessage(source, { bot_ids: ['5'], message: 'new descendant' })).messages[0]!;
+  const descendant = (
+    await service.sendMessage(source, { bot_ids: ['5'], message: 'new descendant' })
+  ).messages[0]!;
   expect(onMessageQueued).toHaveBeenCalledExactlyOnceWith(c.repo.get(descendant.messageId), first);
   expect(descendant.parentId).toBe(parent.messageId);
   expect(c.repo.list({ parentId: null })).toHaveLength(1);
   expect(c.sessions.submitted).toEqual(submitted);
-  expect(c.sessions.turnBySource(first.sourceKey)).toMatchObject({ id: first.id, status: 'running' });
-  expect(c.sessions.turnBySource(later.sourceKey)).toMatchObject({ id: later.id, status: 'queued' });
+  expect(c.sessions.turnBySource(first.sourceKey)).toMatchObject({
+    id: first.id,
+    status: 'running',
+  });
+  expect(c.sessions.turnBySource(later.sourceKey)).toMatchObject({
+    id: later.id,
+    status: 'queued',
+  });
 });
 
 it('reserves only new reply-enabled children with the admitted source turn inside the transaction', async () => {
   const c = fixture();
-  c.sessions.submitTurn('source', { message: 'channel request' }, { key: 'channel:1', kind: 'channel' });
+  c.sessions.submitTurn(
+    'source',
+    { message: 'channel request' },
+    { key: 'channel:1', kind: 'channel' },
+  );
   c.sessions.startTurn('channel:1');
   c.sessions.submitTurn('source', { message: 'later request' }, { key: 'web:2', kind: 'web' });
   const activeTurn = vi.spyOn(c.sessions, 'activeTurn');
-  const onMessageQueued = vi.fn<NonNullable<BotMessagesDependencies['onMessageQueued']>>((message, sourceTurn) => {
-    expect(c.database.sqlite.inTransaction).toBe(true);
-    expect(c.repo.get(message.id)).toEqual(message);
-    expect(sourceTurn).toBe(c.sessions.turnBySource('channel:1'));
-  });
+  const onMessageQueued = vi.fn<NonNullable<BotMessagesDependencies['onMessageQueued']>>(
+    (message, sourceTurn) => {
+      expect(c.database.sqlite.inTransaction).toBe(true);
+      expect(c.repo.get(message.id)).toEqual(message);
+      expect(sourceTurn).toBe(c.sessions.turnBySource('channel:1'));
+    },
+  );
   const service = createBotMessages({ ...c.dependencies, onMessageQueued });
   const params = { bot_ids: ['2'], message: 'child' };
   const first = (await service.sendMessage('source', params)).messages[0]!;
-  expect((await service.sendMessage('source', params)).messages[0]!.messageId).toBe(first.messageId);
+  expect((await service.sendMessage('source', params)).messages[0]!.messageId).toBe(
+    first.messageId,
+  );
   await service.sendMessage('source', { bot_ids: ['3'], message: 'one way', reply: 'none' });
   expect(onMessageQueued).toHaveBeenCalledExactlyOnceWith(
     c.repo.get(first.messageId),
@@ -104,9 +125,9 @@ it.each(['missing', 'dispatching', 'uncertain', 'unowned'] as const)(
     const before = c.repo.list();
     const onMessageQueued = vi.fn();
     const service = createBotMessages({ ...c.dependencies, onMessageQueued });
-    await expect(service.sendMessage(turn.sessionId, { bot_ids: ['3'], message: 'child' })).rejects.toThrow(
-      'ownership',
-    );
+    await expect(
+      service.sendMessage(turn.sessionId, { bot_ids: ['3'], message: 'child' }),
+    ).rejects.toThrow('ownership');
     expect(c.repo.list()).toEqual(before);
     expect(onMessageQueued).not.toHaveBeenCalled();
   },
@@ -132,7 +153,9 @@ it.each(['wrong-source', 'parentless', 'inactive-owner', 'wrong-owner-session', 
     const before = c.repo.list();
     const onMessageQueued = vi.fn();
     const service = createBotMessages({ ...c.dependencies, onMessageQueued });
-    await expect(service.sendMessage('source', { bot_ids: ['3'], message: 'child' })).rejects.toThrow('ownership');
+    await expect(
+      service.sendMessage('source', { bot_ids: ['3'], message: 'child' }),
+    ).rejects.toThrow('ownership');
     expect(c.repo.list()).toEqual(before);
     expect(onMessageQueued).not.toHaveBeenCalled();
   },

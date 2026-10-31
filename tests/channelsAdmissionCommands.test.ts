@@ -11,7 +11,10 @@ it('recognizes only exact command names and replies without creating sessions', 
   await f.worker.flush();
   expect(f.repository.getEvent(help.id)?.state).toBe('completed');
   expect(f.repository.getEvent(status.id)?.state).toBe('completed');
-  expect(f.repository.listDeliveries().map((delivery) => delivery.purpose)).toEqual(['information', 'information']);
+  expect(f.repository.listDeliveries().map((delivery) => delivery.purpose)).toEqual([
+    'information',
+    'information',
+  ]);
   expect(f.sessions.create).not.toHaveBeenCalled();
   expect(f.sessions.submitTurn).not.toHaveBeenCalled();
 });
@@ -24,7 +27,9 @@ it('invalid control arguments do not cancel pending messages or stop the runtime
   await f.worker.flush();
   expect(f.repository.getEvent(command.id)?.state).toBe('completed');
   expect(f.repository.getEvent(ordinary.id)?.state).toBe('running');
-  expect(f.repository.listDeliveries()[0].parts[0].text).toBe('This command does not accept arguments.');
+  expect(f.repository.listDeliveries()[0].parts[0].text).toBe(
+    'This command does not accept arguments.',
+  );
   expect(f.sessions.stop).not.toHaveBeenCalled();
 });
 
@@ -49,7 +54,9 @@ it('stop bypasses held orphan startup, cancels earlier admissions, and lets late
   await nextTurn();
   expect(f.sources.has(`channel:${opening.id}`)).toBe(false);
   expect(f.sessions.delete).toHaveBeenCalledWith(orphan);
-  expect(f.sessions.delete).not.toHaveBeenCalledWith(f.repository.getBinding(binding.id)?.session_id);
+  expect(f.sessions.delete).not.toHaveBeenCalledWith(
+    f.repository.getBinding(binding.id)?.session_id,
+  );
 });
 
 it('reset stops the runtime, verifies shutdown, and replaces the binding without deleting history', async () => {
@@ -60,11 +67,17 @@ it('reset stops the runtime, verifies shutdown, and replaces the binding without
   expect(f.sessions.stop).toHaveBeenCalledWith('history');
   expect(f.sessions.peerContext).toHaveBeenCalledWith('history');
   expect(f.resetBinding).toHaveBeenCalledWith(binding.id, binding.epoch);
-  expect(f.repository.getBinding(binding.id)).toMatchObject({ state: 'retired', session_id: 'history' });
+  expect(f.repository.getBinding(binding.id)).toMatchObject({
+    state: 'retired',
+    session_id: 'history',
+  });
   const replacement = f.repository.listBindings().find((item) => item.state === 'active')!;
   expect(replacement).toMatchObject({ epoch: 2, session_id: null });
   expect(f.repository.getEvent(command.id)?.state).toBe('completed');
-  expect(f.repository.listDeliveries()[0]).toMatchObject({ binding_id: replacement.id, binding_epoch: 2 });
+  expect(f.repository.listDeliveries()[0]).toMatchObject({
+    binding_id: replacement.id,
+    binding_epoch: 2,
+  });
   expect(f.sessions.delete).not.toHaveBeenCalled();
 });
 
@@ -72,9 +85,16 @@ it('does not acknowledge stop or reset when the runtime still reports a live con
   const f = admissionFixture();
   const binding = f.binding({ session_id: 'history' });
   const command = f.event(binding, { text: '/new' });
-  f.sessions.peerContext.mockResolvedValue({ session_id: 'history', agent_id: null, generation: 'live' });
+  f.sessions.peerContext.mockResolvedValue({
+    session_id: 'history',
+    agent_id: null,
+    generation: 'live',
+  });
   await f.worker.flush();
-  expect(f.repository.getEvent(command.id)).toMatchObject({ state: 'failed', error: 'runtime_stop_not_confirmed' });
+  expect(f.repository.getEvent(command.id)).toMatchObject({
+    state: 'failed',
+    error: 'runtime_stop_not_confirmed',
+  });
   expect(f.resetBinding).not.toHaveBeenCalled();
   expect(f.enqueue).not.toHaveBeenCalled();
   expect(f.repository.getBinding(binding.id)?.state).toBe('active');
@@ -130,7 +150,11 @@ it('recovers a durable command reply without rerunning the command after binding
   const command = f.event(binding, { text: '/reset' }, { state: 'admitting' });
   const replacement = f.resetBinding(binding.id, binding.epoch);
   await f.enqueue(
-    { key: `command:${command.id}`, purpose: 'information', expected_binding_epoch: replacement.epoch },
+    {
+      key: `command:${command.id}`,
+      purpose: 'information',
+      expected_binding_epoch: replacement.epoch,
+    },
     replacement.id,
     'Reset',
   );

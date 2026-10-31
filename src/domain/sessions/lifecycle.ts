@@ -116,7 +116,11 @@ export class SessionLifecycle {
     }
   }
 
-  private spawnRuntime(metadata: Session, profile: AgentProfile | null, options: { identity?: string }): Runtime {
+  private spawnRuntime(
+    metadata: Session,
+    profile: AgentProfile | null,
+    options: { identity?: string },
+  ): Runtime {
     const generation = randomUUID();
     let runtime: Runtime;
     const process = this.dependencies.pi.start({
@@ -129,7 +133,13 @@ export class SessionLifecycle {
       onExit: (error) => this.hooks.exited(metadata.id, runtime, error),
       onFailure: (error) => this.hooks.runtimeFailure(metadata.id, runtime, error),
     });
-    runtime = { process, generation, view: newView(metadata.status === 'interrupted'), turnId: null, promptTimes: [] };
+    runtime = {
+      process,
+      generation,
+      view: newView(metadata.status === 'interrupted'),
+      turnId: null,
+      promptTimes: [],
+    };
     this.runtimes.set(metadata.id, runtime);
     return runtime;
   }
@@ -142,7 +152,8 @@ export class SessionLifecycle {
     const messagesPending = saved ? null : runtime.process.request({ type: 'get_messages' });
     void this.discoverCommands(metadata.id, runtime);
     const messages = await messagesPending;
-    if (messages && !messages.success) throw new Error(messages.error ?? 'Pi failed to load messages');
+    if (messages && !messages.success)
+      throw new Error(messages.error ?? 'Pi failed to load messages');
     runtime.view = hydrate(runtime.view, saved?.messages ?? messages?.data?.messages ?? [], {
       ...discovered,
       sessionFile: metadata.session_file,
@@ -153,10 +164,15 @@ export class SessionLifecycle {
   private validateDiscovery(metadata: Session, discovered: RpcData): void {
     if (
       discovered.sessionFile &&
-      this.dependencies.transcripts.validate(discovered.sessionFile, metadata.source) !== metadata.session_file
+      this.dependencies.transcripts.validate(discovered.sessionFile, metadata.source) !==
+        metadata.session_file
     )
       throw new Error('Pi changed the session transcript identity');
-    if (discovered.sessionId && metadata.pi_session_id && discovered.sessionId !== metadata.pi_session_id)
+    if (
+      discovered.sessionId &&
+      metadata.pi_session_id &&
+      discovered.sessionId !== metadata.pi_session_id
+    )
       throw new Error('Pi changed the session identity');
   }
 
@@ -164,11 +180,19 @@ export class SessionLifecycle {
     try {
       const response = await runtime.process.request({ type: 'get_commands' });
       if (!response.success) throw new Error(response.error ?? 'Pi rejected the request');
-      runtime.view = { ...runtime.view, commands: response.data?.commands ?? [], commands_error: null };
+      runtime.view = {
+        ...runtime.view,
+        commands: response.data?.commands ?? [],
+        commands_error: null,
+      };
       this.hooks.publish(id, { type: 'commands_ready', commands: runtime.view.commands });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Pi did not respond';
-      runtime.view = { ...runtime.view, commands: [], commands_error: `Command discovery failed: ${message}` };
+      runtime.view = {
+        ...runtime.view,
+        commands: [],
+        commands_error: `Command discovery failed: ${message}`,
+      };
       this.hooks.publish(id, { type: 'commands_failed', error: runtime.view.commands_error! });
     }
   }

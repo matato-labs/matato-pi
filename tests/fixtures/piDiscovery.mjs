@@ -17,6 +17,11 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   const response =
     mode === 'error'
       ? { type: 'response', id: command.id, success: false, error: 'Fixture discovery rejected' }
-      : { type: 'response', id: command.id, success: true, data: { models: [{ id: 'fixture', provider: 'fixture' }] } };
+      : {
+          type: 'response',
+          id: command.id,
+          success: true,
+          data: { models: [{ id: 'fixture', provider: 'fixture' }] },
+        };
   process.stdout.write(`${JSON.stringify(response)}\n`);
 });

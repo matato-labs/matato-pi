@@ -5,12 +5,22 @@ test('bot validation maps schema failures to legacy human-readable errors', asyn
   const { app, services } = await apiFixture();
   const agent = services.agents.create({ name: 'Sender' });
   const session = await services.sessions.createForAgent(agent.id);
-  const token = services.bridge.issue(session.id, agent.id, services.sessions.peerContext(session.id).generation);
+  const token = services.bridge.issue(
+    session.id,
+    agent.id,
+    services.sessions.peerContext(session.id).generation,
+  );
   const headers = { authorization: `Bearer ${token}`, 'x-pi-bot-session': session.id };
   const cases = [
-    { payload: { bot_ids: 'not-an-array', message: 'Hello' }, error: 'bot_ids must contain 1–4 targets' },
+    {
+      payload: { bot_ids: 'not-an-array', message: 'Hello' },
+      error: 'bot_ids must contain 1–4 targets',
+    },
     { payload: { bot_ids: ['2'], message: 42 }, error: 'message must contain 1–4000 characters' },
-    { payload: { bot_ids: ['2'], message: 'Hello', consult: 'true' }, error: 'Invalid boolean option' },
+    {
+      payload: { bot_ids: ['2'], message: 'Hello', consult: 'true' },
+      error: 'Invalid boolean option',
+    },
   ];
   for (const item of cases) {
     const response = await app.inject({
@@ -26,7 +36,9 @@ test('bot validation maps schema failures to legacy human-readable errors', asyn
 
 test('channel action schema rejects forged routing while finite native actions stay disabled', async () => {
   const { app, services } = await apiFixture();
-  const session = await services.sessions.createForAgent(services.agents.create({ name: 'Validation fixture' }).id);
+  const session = await services.sessions.createForAgent(
+    services.agents.create({ name: 'Validation fixture' }).id,
+  );
   const token = services.bridge.issue(
     session.id,
     session.agent_id,

@@ -6,8 +6,9 @@ export function usePanelFocus(panelId: string | null) {
     const panel = document.getElementById(panelId);
     const controls = () =>
       Array.from(
-        panel?.querySelectorAll<HTMLElement>(':is(a[href], button, input, select, textarea, summary):not(:disabled)') ??
-          [],
+        panel?.querySelectorAll<HTMLElement>(
+          ':is(a[href], button, input, select, textarea, summary):not(:disabled)',
+        ) ?? [],
       );
     controls()[0]?.focus();
     const trap = (event: KeyboardEvent) => {

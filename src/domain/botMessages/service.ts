@@ -32,7 +32,8 @@ class BotWorker {
   }
 
   event(id: string, generation: string, event: BotSessionEvent): Promise<void> {
-    if (event.type !== 'activity') return this.serial(() => this.execution.onSessionEvent(id, generation, event));
+    if (event.type !== 'activity')
+      return this.serial(() => this.execution.onSessionEvent(id, generation, event));
     const key = JSON.stringify([id, generation]);
     const pending = this.pendingActivity.get(key);
     if (pending) return pending;
@@ -61,7 +62,9 @@ class BotWorker {
     if (!this.active || token !== this.lifecycle) return;
     this.timer = setTimeout(() => {
       void this.serial(() => this.tick())
-        .catch((error) => this.report(error instanceof Error ? error : new Error('Bot messages worker failed')))
+        .catch((error) =>
+          this.report(error instanceof Error ? error : new Error('Bot messages worker failed')),
+        )
         .finally(() => this.schedule(token));
     }, 1000);
     this.timer.unref?.();

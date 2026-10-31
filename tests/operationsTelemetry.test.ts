@@ -6,7 +6,9 @@ import { createOperations } from '../src/server/operations.js';
 
 function telemetryFixture() {
   const directory = mkdtempSync(join(tmpdir(), 'piTelemetry'));
-  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => new Response(null, { status: 200 }));
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockImplementation(async () => new Response(null, { status: 200 }));
   vi.stubGlobal('fetch', fetch);
   const operations = createOperations(directory, 'http://collector.local/');
   onTestFinished(async () => {

@@ -92,7 +92,9 @@ export function response(data: Uint8Array | string, status = 200): MediaResponse
   };
 }
 
-export function fixture(download: MediaTransport['download'] = async () => response('private file')) {
+export function fixture(
+  download: MediaTransport['download'] = async () => response('private file'),
+) {
   const root = temporaryRoot();
   const files = createMediaStore(root);
   const repository = new MemoryMediaRepository();
@@ -129,7 +131,10 @@ export function fixture(download: MediaTransport['download'] = async () => respo
     },
     attach(items: Array<MediaAttachment>) {
       const event = repository.getEvent(1)!;
-      repository.events.set(1, { ...event, payload: { ...event.payload, metadata: { attachments: items } } });
+      repository.events.set(1, {
+        ...event,
+        payload: { ...event.payload, metadata: { attachments: items } },
+      });
     },
   };
 }

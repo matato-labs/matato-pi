@@ -21,8 +21,16 @@ it('uses snake_case columns and transactionally rolls back partially admitted tr
   const raw = c.database.sqlite
     .prepare<
       [string],
-      { parent_id: string; source_session_id: string; recipient_id: number; started: number; delivery_status: string }
-    >('SELECT parent_id,source_session_id,recipient_id,started,delivery_status FROM bot_messages WHERE id=?')
+      {
+        parent_id: string;
+        source_session_id: string;
+        recipient_id: number;
+        started: number;
+        delivery_status: string;
+      }
+    >(
+      'SELECT parent_id,source_session_id,recipient_id,started,delivery_status FROM bot_messages WHERE id=?',
+    )
     .get(message.id);
   expect(raw).toEqual({
     parent_id: root.id,

@@ -16,7 +16,10 @@ function blockedPreparation() {
     }
     return response('private file');
   });
-  state.attach([attachment(), attachment({ id: '51', url: 'https://cdn.discordapp.com/attachments/9/51/blocked' })]);
+  state.attach([
+    attachment(),
+    attachment({ id: '51', url: 'https://cdn.discordapp.com/attachments/9/51/blocked' }),
+  ]);
   return { ...state, blocked, pending };
 }
 
@@ -44,7 +47,11 @@ it('revocation aborts a blocked download, cleans registered files, and rejects l
   expect(Object.values(state.event().mediaArtifacts)).toEqual([false]);
   state.revoke();
   await state.worker.cleanup(1);
-  expect(state.event()).toMatchObject({ state: 'cancelled', preparedInput: null, mediaArtifacts: {} });
+  expect(state.event()).toMatchObject({
+    state: 'cancelled',
+    preparedInput: null,
+    mediaArtifacts: {},
+  });
   const closed = deferred<void>();
   const close = vi.fn(() => closed.resolve());
   state.pending.resolve({ ...response('late document'), close });
@@ -60,7 +67,11 @@ it('download deadlines reclaim earlier candidates and do not wait for an uncoope
   await state.blocked.promise;
   await vi.advanceTimersByTimeAsync(15_000);
   await state.worker.flush();
-  expect(state.event()).toMatchObject({ state: 'media_failed', preparedInput: null, mediaArtifacts: {} });
+  expect(state.event()).toMatchObject({
+    state: 'media_failed',
+    preparedInput: null,
+    mediaArtifacts: {},
+  });
   expect(readdirSync(state.root)).toEqual([]);
   state.pending.resolve(response('late'));
 });
@@ -81,7 +92,11 @@ it('caps the entire multi-attachment preparation at 45 seconds', async () => {
   state.worker.prepare(1);
   await vi.advanceTimersByTimeAsync(45_000);
   await state.worker.flush();
-  expect(state.event()).toMatchObject({ state: 'media_failed', preparedInput: null, mediaArtifacts: {} });
+  expect(state.event()).toMatchObject({
+    state: 'media_failed',
+    preparedInput: null,
+    mediaArtifacts: {},
+  });
   expect(readdirSync(state.root)).toEqual([]);
   await vi.advanceTimersByTimeAsync(14_000);
 });
@@ -89,7 +104,10 @@ it('caps the entire multi-attachment preparation at 45 seconds', async () => {
 it('owner recovery interrupts running jobs without replay and retains other successful documents', async () => {
   const state = blockedPreparation();
   const foreign = state.files.admit(Buffer.from('other event'), () => {});
-  state.repository.events.set(2, mediaEvent({ id: 2, state: 'queued', mediaArtifacts: { [foreign.id]: true } }));
+  state.repository.events.set(
+    2,
+    mediaEvent({ id: 2, state: 'queued', mediaArtifacts: { [foreign.id]: true } }),
+  );
   state.worker.prepare(1);
   await state.blocked.promise;
   await state.worker.recover();
@@ -108,7 +126,10 @@ it('restart recovers persisted false markers, including registrations without by
   const state = fixture();
   const artifact = state.files.admit(Buffer.from('interrupted'), () => {});
   const missing = 'a'.repeat(32);
-  state.repository.updateEvent(1, { state: 'preparing', mediaArtifacts: { [artifact.id]: false, [missing]: false } });
+  state.repository.updateEvent(1, {
+    state: 'preparing',
+    mediaArtifacts: { [artifact.id]: false, [missing]: false },
+  });
   const restarted = createMediaWorker(state.dependencies);
   await restarted.recover();
   expect(state.event()).toMatchObject({ state: 'media_failed', mediaArtifacts: {} });

@@ -31,7 +31,11 @@ export interface DiscordInteraction {
   token?: string;
   member?: { user?: DiscordUser };
   user?: DiscordUser;
-  data?: { name?: string; custom_id?: string; options?: Array<{ name: string; value?: JsonValue }> };
+  data?: {
+    name?: string;
+    custom_id?: string;
+    options?: Array<{ name: string; value?: JsonValue }>;
+  };
 }
 export interface DiscordReaction {
   channel_id: string;
@@ -78,7 +82,8 @@ function messageAttributes(message: DiscordMessage, kind: 'message' | 'edit'): A
 function interactionAttributes(interaction: DiscordInteraction): Attributes {
   const command = interaction.data;
   let text = (interaction.type === 2 ? '/' : '') + (command?.name ?? command?.custom_id ?? '');
-  for (const option of command?.options ?? []) text += ` ${option.name}:${JSON.stringify(option.value ?? null)}`;
+  for (const option of command?.options ?? [])
+    text += ` ${option.name}:${JSON.stringify(option.value ?? null)}`;
   return {
     actor: (interaction.user ?? interaction.member?.user)?.id ?? '',
     id: interaction.id,

@@ -7,15 +7,20 @@ import { apiFixture } from './apiFixture.js';
 
 function nextFrame(socket: WebSocket): Promise<SnapshotEvent> {
   return new Promise((resolve) =>
-    socket.once('message', (data: RawData) => resolve(JSON.parse(data.toString()) as SnapshotEvent)),
+    socket.once('message', (data: RawData) =>
+      resolve(JSON.parse(data.toString()) as SnapshotEvent),
+    ),
   );
 }
 
 test('WebSocket streams full monotonic snapshots, translates hints and unsubscribes on close', async () => {
   const { app, services } = await apiFixture();
-  const session = await services.sessions.createForAgent(services.agents.create({ name: 'Events fixture' }).id, {
-    start: false,
-  });
+  const session = await services.sessions.createForAgent(
+    services.agents.create({ name: 'Events fixture' }).id,
+    {
+      start: false,
+    },
+  );
   let snapshot = services.sessions.snapshot(session.id);
   vi.spyOn(services.sessions, 'snapshot').mockImplementation(() => snapshot);
   let listener: SessionListener = () => {};
@@ -47,7 +52,12 @@ test('WebSocket streams full monotonic snapshots, translates hints and unsubscri
     sequence: 1,
     update: {
       type: 'hint',
-      event: { type: 'extension_ui_request', id: 'editor', method: 'set_editor_text', text: 'Recovered draft' },
+      event: {
+        type: 'extension_ui_request',
+        id: 'editor',
+        method: 'set_editor_text',
+        text: 'Recovered draft',
+      },
     },
   });
   expect(await editor).toMatchObject({
@@ -72,7 +82,11 @@ test('WebSocket streams full monotonic snapshots, translates hints and unsubscri
   snapshot = { ...snapshot, sequence: 140 };
   const resync = nextFrame(socket);
   await listener({ sessionId: session.id, sequence: 140, update: { type: 'resync' } });
-  expect(await resync).toMatchObject({ type: 'snapshot', sequence: 140, view: { title: 'Renamed' } });
+  expect(await resync).toMatchObject({
+    type: 'snapshot',
+    sequence: 140,
+    view: { title: 'Renamed' },
+  });
   const closed = new Promise<void>((resolve) => socket.once('close', () => resolve()));
   const serverSocket = [...app.websocketServer.clients][0];
   socket.close();
@@ -100,9 +114,12 @@ test('WebSocket streams full monotonic snapshots, translates hints and unsubscri
 
 test('slow and oversized websocket consumers are closed rather than buffered without bounds', async () => {
   const { services } = await apiFixture();
-  const session = await services.sessions.createForAgent(services.agents.create({ name: 'Events fixture' }).id, {
-    start: false,
-  });
+  const session = await services.sessions.createForAgent(
+    services.agents.create({ name: 'Events fixture' }).id,
+    {
+      start: false,
+    },
+  );
   const snapshot = createSnapshots(services.sessions).get(session.id) satisfies Snapshot;
   const socket: LiveSocket = {
     readyState: 1,

@@ -8,7 +8,12 @@ function command(cmd) {
   }
   if (cmd.type === 'get_state') {
     send({ type: 'response', id: cmd.id, success: true, data: { sessionId: 'second' } });
-    send({ type: 'response', id: held.id, success: true, data: { models: [{ id: 'first', provider: 'fixture' }] } });
+    send({
+      type: 'response',
+      id: held.id,
+      success: true,
+      data: { models: [{ id: 'first', provider: 'fixture' }] },
+    });
     return;
   }
   if (cmd.type === 'get_commands') {

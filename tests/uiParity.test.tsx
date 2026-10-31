@@ -34,15 +34,21 @@ it('refreshes the archived agent list and preserves history navigation', async (
   mount('/agents/1/edit');
   const archive = await screen.findByRole('button', { name: 'Archive' });
   expect(archive.classList.contains('outline')).toBe(true);
-  expect(archive.parentElement).toBe(screen.getByRole('button', { name: 'Save agent' }).parentElement);
+  expect(archive.parentElement).toBe(
+    screen.getByRole('button', { name: 'Save agent' }).parentElement,
+  );
   fireEvent.click(archive);
   expect(api.archiveAgent).not.toHaveBeenCalled();
-  vi.mocked(api.agents).mockResolvedValue({ agents: [{ ...agent, archived_at: '2026-06-16T12:00:00Z' }] });
+  vi.mocked(api.agents).mockResolvedValue({
+    agents: [{ ...agent, archived_at: '2026-06-16T12:00:00Z' }],
+  });
   fireEvent.click(screen.getByRole('button', { name: 'Archive agent' }));
   await screen.findByText('Archived');
   await screen.findByRole('heading', { name: 'Create an agent' });
   expect(api.archiveAgent).toHaveBeenCalledWith(1);
-  expect(screen.getByRole('link', { name: /Support Agent.*Archived/ }).getAttribute('href')).toBe('/agents/1/edit');
+  expect(screen.getByRole('link', { name: /Support Agent.*Archived/ }).getAttribute('href')).toBe(
+    '/agents/1/edit',
+  );
 });
 
 it('requires a fresh credential for a retained revoked connection without echoing old values', async () => {
@@ -88,7 +94,9 @@ it('does not reconnect an integration that save already connected', async () => 
   });
   vi.spyOn(api, 'connect').mockResolvedValue();
   mount('/settings/channels');
-  fireEvent.change(await screen.findByLabelText(/Bot token/), { target: { value: 'private-token' } });
+  fireEvent.change(await screen.findByLabelText(/Bot token/), {
+    target: { value: 'private-token' },
+  });
   fireEvent.change(screen.getByLabelText('Target chat ID'), { target: { value: '-1234' } });
   fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '123' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));

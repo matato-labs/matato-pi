@@ -41,7 +41,12 @@ it('HTTP disconnect and application close share the pending stop even after the 
   const stop = vi.fn(() => gate.promise);
   const provider = { verify: async () => ({ id: '123' }), start: async () => stop };
   const { app, options } = await channelApplication(provider, () => gate.resolve());
-  const connection = await app.services.channels.saveIntegration('telegram', 'fixture', ['7'], '99');
+  const connection = await app.services.channels.saveIntegration(
+    'telegram',
+    'fixture',
+    ['7'],
+    '99',
+  );
   const request = expect(
     fetch(`${app.url}/api/ui/connections/${connection.id}/disconnect`, { method: 'POST' }),
   ).rejects.toThrow();
@@ -70,8 +75,9 @@ it('HTTP provider start that resolves after shutdown is still owned, stopped and
     await gate.promise;
     return stop;
   });
-  const { app, options } = await channelApplication({ verify: async () => ({ id: '123' }), start }, () =>
-    gate.resolve(),
+  const { app, options } = await channelApplication(
+    { verify: async () => ({ id: '123' }), start },
+    () => gate.resolve(),
   );
   stop.mockImplementation(async () => {
     expect(app.services.database.sqlite.open).toBe(true);
@@ -110,10 +116,12 @@ it('non-HTTP verification is drained and cannot launch a new provider after shut
   const gate = deferred<{ id: string }>();
   const verify = vi.fn(() => gate.promise);
   const start = vi.fn(async () => async () => {});
-  const { app, options } = await channelApplication({ verify, start }, () => gate.resolve({ id: '123' }));
-  const saving = expect(app.services.channels.saveIntegration('telegram', 'fixture', ['7'], '99')).rejects.toThrow(
-    'connection_closed',
+  const { app, options } = await channelApplication({ verify, start }, () =>
+    gate.resolve({ id: '123' }),
   );
+  const saving = expect(
+    app.services.channels.saveIntegration('telegram', 'fixture', ['7'], '99'),
+  ).rejects.toThrow('connection_closed');
   await expect.poll(() => verify.mock.calls.length).toBe(1);
   let closed = false;
   const closing = app.close().then(() => {
@@ -147,7 +155,9 @@ it('a late start with rejected stop remains retryable instead of disappearing fr
     fail = false;
     gate.resolve();
   });
-  const saving = expect(app.services.channels.saveIntegration('telegram', 'fixture', ['7'], '99')).rejects.toThrow();
+  const saving = expect(
+    app.services.channels.saveIntegration('telegram', 'fixture', ['7'], '99'),
+  ).rejects.toThrow();
   await expect.poll(() => start.mock.calls.length).toBe(1);
   const closing = expect(app.close()).rejects.toThrow('background worker did not stop');
   gate.resolve();

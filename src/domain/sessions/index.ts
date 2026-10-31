@@ -42,7 +42,15 @@ export type {
   CreateSessionOptions,
   RegisterSession,
 } from './types.js';
-export { applyEvent, capEvent, capMessage, capText, hydrate, newView, partialText } from './state.js';
+export {
+  applyEvent,
+  capEvent,
+  capMessage,
+  capText,
+  hydrate,
+  newView,
+  partialText,
+} from './state.js';
 export { validateTurn } from './turns.js';
 
 export function createSessions(dependencies: SessionsDependencies) {
@@ -50,7 +58,8 @@ export function createSessions(dependencies: SessionsDependencies) {
   return {
     get: (id: string) => service.repo.get(id),
     list: (filters?: SessionFilters) => service.repo.list(filters),
-    createForAgent: (agentId: number, options: CreateSessionOptions = {}) => service.create(options, agentId),
+    createForAgent: (agentId: number, options: CreateSessionOptions = {}) =>
+      service.create(options, agentId),
     register: service.register,
     open: service.open,
     stop: service.stop,
@@ -62,7 +71,8 @@ export function createSessions(dependencies: SessionsDependencies) {
     peerContext: service.peerContext,
     updateMetadata: service.updateMetadata,
     rename: (id: string, name: string) => service.updateMetadata(id, { name }),
-    pin: (id: string, pinned = true) => service.updateMetadata(id, { pinned_at: pinned ? service.now() : null }),
+    pin: (id: string, pinned = true) =>
+      service.updateMetadata(id, { pinned_at: pinned ? service.now() : null }),
     archive: (id: string, archived = true) =>
       service.updateMetadata(id, {
         archived_at: archived ? service.now() : null,
@@ -83,7 +93,12 @@ export function createSessions(dependencies: SessionsDependencies) {
     scan: service.scan,
     availableModels: service.availableModels,
     runAutomationResult: service.runAutomationResult,
-    runAutomation: async (agentId: number, sessionId: string, prompt: string, sourceKey?: string): Promise<void> => {
+    runAutomation: async (
+      agentId: number,
+      sessionId: string,
+      prompt: string,
+      sourceKey?: string,
+    ): Promise<void> => {
       await service.runAutomationResult(agentId, sessionId, prompt, sourceKey);
     },
     start: service.startScanner,

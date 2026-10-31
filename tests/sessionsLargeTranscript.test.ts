@@ -10,11 +10,15 @@ test('a permanent session with 680 large assistant messages resumes through fixt
   let restarted: ReturnType<typeof createSessions> | undefined;
   try {
     const session = await fixture.sessions.create();
-    const turn = fixture.sessions.submitTurn(session.id, 'before-restart', 'web', { message: 'done' });
+    const turn = fixture.sessions.submitTurn(session.id, 'before-restart', 'web', {
+      message: 'done',
+    });
     expect((await fixture.sessions.waitTurn(turn.id)).status).toBe('completed');
     await fixture.sessions.close();
     const file = session.session_file!;
-    const last = JSON.parse(readFileSync(file, 'utf8').trim().split('\n').at(-1)!) as { id: string };
+    const last = JSON.parse(readFileSync(file, 'utf8').trim().split('\n').at(-1)!) as {
+      id: string;
+    };
     let parentId = last.id;
     for (let index = 0; index < 680; index++) {
       const id = `assistant-${index}`;
@@ -68,20 +72,33 @@ test('a permanent session with 680 large assistant messages resumes through fixt
     const offline = restarted.snapshot(session.id).view;
     expect(offline.messages).toHaveLength(682);
     expect(offline.messages[0]?.content).toBe('done');
-    expect(offline.messages[2]?.content).toEqual([{ type: 'text', text: '0:' + 'x'.repeat(23_998) }]);
-    expect(offline.messages.at(-1)?.content).toEqual([{ type: 'text', text: '679:' + 'x'.repeat(23_996) }]);
+    expect(offline.messages[2]?.content).toEqual([
+      { type: 'text', text: '0:' + 'x'.repeat(23_998) },
+    ]);
+    expect(offline.messages.at(-1)?.content).toEqual([
+      { type: 'text', text: '679:' + 'x'.repeat(23_996) },
+    ]);
     const read = vi.spyOn(fixture.transcripts, 'read');
     const opened = await restarted.open(session.id);
     expect(read).toHaveBeenCalledTimes(1);
-    expect(requested.mock.calls.map(([command]) => command.type)).toEqual(['get_state', 'get_commands']);
+    expect(requested.mock.calls.map(([command]) => command.type)).toEqual([
+      'get_state',
+      'get_commands',
+    ]);
     expect(opened.view.messages).toEqual(offline.messages);
     expect(opened.view.session_id).toBe(session.pi_session_id);
     expect(opened.view.session_file).toBe(file);
-    expect(restarted.submitTurn(session.id, 'before-restart', 'web', { message: 'done' }).id).toBe(turn.id);
+    expect(restarted.submitTurn(session.id, 'before-restart', 'web', { message: 'done' }).id).toBe(
+      turn.id,
+    );
     expect((await restarted.waitTurn(turn.id)).status).toBe('completed');
     await restarted.stop(session.id);
     expect(readFileSync(prompts, 'utf8')).toBe(sent);
-    expect(statSync(file)).toMatchObject({ size: before.size, mtimeMs: before.mtimeMs, ino: before.ino });
+    expect(statSync(file)).toMatchObject({
+      size: before.size,
+      mtimeMs: before.mtimeMs,
+      ino: before.ino,
+    });
     expect(digest()).toBe(unchanged);
     expect(restarted.snapshot(session.id).view.messages).toEqual(offline.messages);
     restarted.start();
@@ -91,7 +108,10 @@ test('a permanent session with 680 large assistant messages resumes through fixt
     expect(requested.mock.calls.some(([command]) => command.type === 'get_messages')).toBe(false);
     expect(readFileSync(prompts, 'utf8').trim().split('\n')).toHaveLength(2);
     expect(restarted.list()).toHaveLength(1);
-    expect(restarted.get(session.id)).toMatchObject({ session_file: file, pi_session_id: session.pi_session_id });
+    expect(restarted.get(session.id)).toMatchObject({
+      session_file: file,
+      pi_session_id: session.pi_session_id,
+    });
   } finally {
     await restarted?.close();
     await fixture.close();

@@ -22,7 +22,9 @@ test('durable dedup accepts identical images, rejects conflicting sources, prese
   };
   const first = sessions.submitTurn(session.id, 'dedup', 'test', input);
   expect(sessions.submitTurn(session.id, 'dedup', 'test', input)).toEqual(first);
-  expect(() => sessions.submitTurn(session.id, 'dedup', 'test', { message: 'different' })).toThrow('already used');
+  expect(() => sessions.submitTurn(session.id, 'dedup', 'test', { message: 'different' })).toThrow(
+    'already used',
+  );
   const completed = await sessions.waitTurn(first.id);
   expect(completed.status).toBe('completed');
   expect(JSON.stringify(completed.result).length).toBeGreaterThan(50_000);

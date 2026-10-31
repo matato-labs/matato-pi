@@ -16,7 +16,8 @@ function resumeState(cursor: string | null): ResumeState | null {
   if (!cursor) return null;
   try {
     const value = JSON.parse(cursor) as ResumeState;
-    if (!value.sessionId || !Number.isSafeInteger(value.sequence) || value.sequence < 0) return null;
+    if (!value.sessionId || !Number.isSafeInteger(value.sequence) || value.sequence < 0)
+      return null;
     gatewayUrl(value.resumeUrl);
     return value;
   } catch {
@@ -42,7 +43,11 @@ export class DiscordGateway {
     private readonly interactions: DiscordInteractions,
   ) {}
 
-  async start(connection: Connection, token: string, sink: ProviderSink): Promise<() => Promise<void>> {
+  async start(
+    connection: Connection,
+    token: string,
+    sink: ProviderSink,
+  ): Promise<() => Promise<void>> {
     const abort = new AbortController();
     const running = this.run({ connection, token, sink, signal: abort.signal }).catch(() => {
       if (!abort.signal.aborted) this.fail(sink, 'gateway_failure');
@@ -88,7 +93,10 @@ export class DiscordGateway {
         this.fail(input.sink, 'gateway_reconnect_exhausted');
         return;
       }
-      await pause(result.delay ?? Math.min(60_000, 1000 * 2 ** failures) + Math.floor(random() * 1000), input.signal);
+      await pause(
+        result.delay ?? Math.min(60_000, 1000 * 2 ** failures) + Math.floor(random() * 1000),
+        input.signal,
+      );
     }
   }
 }

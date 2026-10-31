@@ -11,8 +11,12 @@ export class JsonlFramer {
     const records = text.split('\n');
     this.buffer = records.pop()!;
     const newline = chunk.lastIndexOf(10);
-    this.bufferedBytes = newline < 0 ? this.bufferedBytes + chunk.length : chunk.length - newline - 1;
-    if (this.bufferedBytes > this.maxBytes || records.some((record) => Buffer.byteLength(record) > this.maxBytes))
+    this.bufferedBytes =
+      newline < 0 ? this.bufferedBytes + chunk.length : chunk.length - newline - 1;
+    if (
+      this.bufferedBytes > this.maxBytes ||
+      records.some((record) => Buffer.byteLength(record) > this.maxBytes)
+    )
       throw new Error('Pi emitted an overlong protocol record');
     return records.map(stripCr);
   }

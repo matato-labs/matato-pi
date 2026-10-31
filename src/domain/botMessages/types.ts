@@ -79,7 +79,15 @@ export interface BotTurn {
   sourceKey: string;
   sourceKind: string;
   input: TurnInput;
-  status: 'queued' | 'dispatching' | 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled' | 'uncertain';
+  status:
+    | 'queued'
+    | 'dispatching'
+    | 'running'
+    | 'waiting'
+    | 'completed'
+    | 'failed'
+    | 'cancelled'
+    | 'uncertain';
   result: AssistantReply | null;
   error: string | null;
   response: { success?: boolean; data?: { disposition?: string } | null } | null;
@@ -174,8 +182,14 @@ export interface ThreadListing {
 
 export interface BotMessages {
   listBots(sourceSessionId: string): Promise<{ bots: Array<BotListing> }>;
-  sendMessage(sourceSessionId: string, params: SendMessageParams): Promise<{ messages: Array<MessageReceipt> }>;
-  messageStatus(sourceSessionId: string, params?: MessageStatusParams): Promise<{ messages: Array<MessageReceipt> }>;
+  sendMessage(
+    sourceSessionId: string,
+    params: SendMessageParams,
+  ): Promise<{ messages: Array<MessageReceipt> }>;
+  messageStatus(
+    sourceSessionId: string,
+    params?: MessageStatusParams,
+  ): Promise<{ messages: Array<MessageReceipt> }>;
   listThreads(sourceSessionId: string): Promise<{ threads: Array<ThreadListing> }>;
   recover(): Promise<void>;
   tick(): Promise<void>;

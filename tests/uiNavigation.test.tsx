@@ -28,7 +28,9 @@ it('opens the first agent automatically and reuses one conversation when switchi
   expect(screen.getByRole('link', { name: 'Review' }).getAttribute('href')).toBe('/sessions/chat');
   fireEvent.click(screen.getByRole('link', { name: 'Other Agent' }));
   await waitFor(() => expect(api.snapshot).toHaveBeenCalledWith('other', expect.any(AbortSignal)));
-  expect(screen.getByRole('link', { name: 'Other Agent' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.getByRole('link', { name: 'Other Agent' }).getAttribute('aria-current')).toBe(
+    'page',
+  );
   fireEvent.click(screen.getByRole('link', { name: 'Support Agent' }));
   await screen.findByRole('heading', { name: 'Review' });
   expect(vi.mocked(api.createSession).mock.calls).toEqual([[1], [2], [1]]);
@@ -72,15 +74,21 @@ it('ignores a late response from the previous selected agent', async () => {
   fireEvent.click(await screen.findByRole('link', { name: 'Other Agent' }));
   await screen.findByRole('heading', { name: 'Other conversation' });
   finish?.({ session });
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Other conversation' })).toBeTruthy());
+  await waitFor(() =>
+    expect(screen.getByRole('heading', { name: 'Other conversation' })).toBeTruthy(),
+  );
   expect(api.snapshot).not.toHaveBeenCalledWith('chat', expect.any(AbortSignal));
 });
 
 it('keeps archived agents in the rail and opens read-only history without Pi controls', async () => {
-  vi.mocked(api.agents).mockResolvedValue({ agents: [{ ...agent, archived_at: '2026-06-16T12:00:00Z' }] });
+  vi.mocked(api.agents).mockResolvedValue({
+    agents: [{ ...agent, archived_at: '2026-06-16T12:00:00Z' }],
+  });
   mount('/');
   await screen.findByText('This agent is archived. Conversation history is read-only.');
-  expect(screen.getByRole('link', { name: 'Support Agent' }).getAttribute('title')).toBe('Support Agent (archived)');
+  expect(screen.getByRole('link', { name: 'Support Agent' }).getAttribute('title')).toBe(
+    'Support Agent (archived)',
+  );
   expect(screen.getByText('First reply')).toBeTruthy();
   expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
@@ -110,7 +118,9 @@ it('keeps rename and preserves its input after failure', async () => {
 
 it('dismisses automation actions with Escape, outside clicks and keyboard focus', async () => {
   mount();
-  const trigger = await screen.findByRole('button', { name: 'Actions for automation Daily review' });
+  const trigger = await screen.findByRole('button', {
+    name: 'Actions for automation Daily review',
+  });
   fireEvent.click(trigger);
   expect(screen.getByRole('button', { name: 'Delete automation Daily review' })).toBeTruthy();
   fireEvent.keyDown(document, { key: 'Escape' });
@@ -131,7 +141,9 @@ it('opens/closes the mobile drawer and retains avatar initials', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
   expect(document.getElementById('mobile-menu-button')?.getAttribute('aria-expanded')).toBe('true');
   fireEvent.keyDown(document, { key: 'Escape' });
-  expect(document.getElementById('mobile-menu-button')?.getAttribute('aria-expanded')).toBe('false');
+  expect(document.getElementById('mobile-menu-button')?.getAttribute('aria-expanded')).toBe(
+    'false',
+  );
   expect(agentInitials({ name: 'Renamed Agent Extra', avatar_ref: null })).toBe('RA');
   expect(agentInitials({ name: 'New', avatar_ref: 'Pi' })).toBe('PI');
 });

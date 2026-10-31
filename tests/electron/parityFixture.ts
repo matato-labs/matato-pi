@@ -1,4 +1,10 @@
-import { expect, test as base, type Electron, type ElectronApplication, type Page } from '@playwright/test';
+import {
+  expect,
+  test as base,
+  type Electron,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test';
 import Database from 'better-sqlite3';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -16,7 +22,8 @@ type SavedTurn = { message: string; status: string; error: string | null };
 
 async function launch(directory: string, launcher: Electron) {
   const executablePath = process.env.PI_BOT_ELECTRON_PATH;
-  if (!executablePath) throw new Error('Set PI_BOT_ELECTRON_PATH to the packaged native executable');
+  if (!executablePath)
+    throw new Error('Set PI_BOT_ELECTRON_PATH to the packaged native executable');
   const env = await desktopEnvironment(directory);
   const app = await launcher.launch({ executablePath, args: [], env });
   try {
@@ -77,15 +84,20 @@ export async function sendPrompt(page: Page, message: string) {
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('');
 }
 export async function snapshot(page: Page): Promise<Snapshot> {
-  const response = await page.request.get(new URL(`/api/ui${new URL(page.url()).pathname}/snapshot`, page.url()).href);
+  const response = await page.request.get(
+    new URL(`/api/ui${new URL(page.url()).pathname}/snapshot`, page.url()).href,
+  );
   expect(response.ok()).toBe(true);
   return response.json() as Promise<Snapshot>;
 }
 export function savedTurns(desktop: Desktop): Array<SavedTurn> {
-  const database = new Database(join(desktop.directory, '.config', 'pi-bot-dev', 'pi-bot.sqlite3'), {
-    readonly: true,
-    fileMustExist: true,
-  });
+  const database = new Database(
+    join(desktop.directory, '.config', 'pi-bot-dev', 'pi-bot.sqlite3'),
+    {
+      readonly: true,
+      fileMustExist: true,
+    },
+  );
   try {
     return database
       .prepare<[], SavedTurn>(
@@ -107,7 +119,10 @@ export async function expectUnclipped(page: Page, selector: string) {
           const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
           return {
             withinViewport:
-              rect.left >= 0 && rect.top >= 0 && rect.right <= window.innerWidth && rect.bottom <= window.innerHeight,
+              rect.left >= 0 &&
+              rect.top >= 0 &&
+              rect.right <= window.innerWidth &&
+              rect.bottom <= window.innerHeight,
             reachable: hit !== null && node.contains(hit),
             clipped: node.scrollWidth > node.clientWidth + 1,
           };
@@ -117,7 +132,9 @@ export async function expectUnclipped(page: Page, selector: string) {
     .toEqual({ withinViewport: true, reachable: true, clipped: false });
 }
 export async function scrollGap(page: Page) {
-  return page.locator('#transcript').evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight);
+  return page
+    .locator('#transcript')
+    .evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight);
 }
 export async function scrollFromBottom(page: Page, gap: number) {
   return page.locator('#transcript').evaluate(

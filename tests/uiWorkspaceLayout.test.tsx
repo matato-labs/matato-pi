@@ -31,9 +31,13 @@ it('groups agents and sessions on the left and scopes details and automations to
   expect(within(sessions).getByRole('link', { name: 'Review' })).toBeTruthy();
   expect(within(sessions).getByRole('link', { name: 'Project settings' })).toBeTruthy();
   expect(within(sessions).queryByRole('navigation', { name: 'Automations' })).toBeNull();
-  expect(within(context).getByRole('link', { name: 'Daily review' }).getAttribute('href')).toBe('/sessions/chat');
+  expect(within(context).getByRole('link', { name: 'Daily review' }).getAttribute('href')).toBe(
+    '/sessions/chat',
+  );
   expect(within(context).getByText('Paused')).toBeTruthy();
-  expect(within(context).getByRole('link', { name: 'Edit agent' }).getAttribute('href')).toBe('/agents/1/edit');
+  expect(within(context).getByRole('link', { name: 'Edit agent' }).getAttribute('href')).toBe(
+    '/agents/1/edit',
+  );
   expect(within(context).queryByRole('link', { name: 'Other job' })).toBeNull();
   fireEvent.click(within(sessions).getByRole('link', { name: 'Other Agent' }));
   await within(context).findByRole('link', { name: 'Other job' });
@@ -42,15 +46,25 @@ it('groups agents and sessions on the left and scopes details and automations to
 });
 
 it('keeps automation deletion confirmation and failure recovery in the details panel', async () => {
-  vi.spyOn(api, 'deleteAutomation').mockRejectedValueOnce(new Error('Delete failed')).mockResolvedValue();
+  vi.spyOn(api, 'deleteAutomation')
+    .mockRejectedValueOnce(new Error('Delete failed'))
+    .mockResolvedValue();
   mount();
-  fireEvent.click(await screen.findByRole('button', { name: 'Actions for automation Daily review' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Actions for automation Daily review' }),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Delete automation Daily review' }));
   expect(api.deleteAutomation).not.toHaveBeenCalled();
-  expect(screen.getByText('Delete this automation? The conversation will be preserved.')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }));
+  expect(
+    screen.getByText('Delete this automation? The conversation will be preserved.'),
+  ).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }),
+  );
   await screen.findByText('Delete failed');
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Confirm deletion of automation Daily review' }),
+  );
   await waitFor(() => expect(api.deleteAutomation).toHaveBeenCalledTimes(2));
   expect(api.deleteAutomation).toHaveBeenLastCalledWith(7);
   expect(api.updateSession).not.toHaveBeenCalled();
@@ -61,7 +75,9 @@ it('shows the automatically selected agent’s profile and automations on entry'
   const context = screen.getByRole('complementary', { name: 'Agent details' });
   await within(context).findByRole('link', { name: 'Daily review' });
   expect(within(context).getByText('Personal agent')).toBeTruthy();
-  expect(within(context).getByRole('link', { name: 'Edit agent' }).getAttribute('href')).toBe('/agents/1/edit');
+  expect(within(context).getByRole('link', { name: 'Edit agent' }).getAttribute('href')).toBe(
+    '/agents/1/edit',
+  );
   expect(within(context).queryByRole('link', { name: 'Other job' })).toBeNull();
 });
 
@@ -69,7 +85,9 @@ it('does not close agent details when the composer handles Escape', async () => 
   mount('/sessions/chat');
   const draft = await screen.findByRole('textbox', { name: 'Message' });
   fireEvent.keyDown(draft, { key: 'Escape' });
-  expect(screen.getByRole('button', { name: 'Agent details' }).getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Agent details' }).getAttribute('aria-expanded')).toBe(
+    'true',
+  );
 });
 
 it('collapses panels on narrow windows, contains focus, and restores focus without losing the draft', async () => {

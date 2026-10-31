@@ -7,7 +7,9 @@ import { temporaryDirectory } from './storageFixtures.js';
 
 function fixture(onQuery?: QueryObserver) {
   const measurements: Array<QueryMeasurement> = [];
-  const database = openDatabase(':memory:', { onQuery: onQuery ?? ((measurement) => measurements.push(measurement)) });
+  const database = openDatabase(':memory:', {
+    onQuery: onQuery ?? ((measurement) => measurements.push(measurement)),
+  });
   onTestFinished(() => {
     database.close();
   });
@@ -22,7 +24,9 @@ test('the optional observer preserves the database factory interface and exclude
     database.close();
   });
   expect(Object.keys(database)).toEqual(['db', 'sqlite', 'close']);
-  expect(database.sqlite.prepare<[], { value: number }>('SELECT 1 AS value').get()).toEqual({ value: 1 });
+  expect(database.sqlite.prepare<[], { value: number }>('SELECT 1 AS value').get()).toEqual({
+    value: 1,
+  });
   expect(fixture().measurements).toEqual([]);
 });
 
@@ -31,7 +35,9 @@ test('Drizzle and raw queries share execution observations without SQL, paramete
   const value = 'private token never publish';
   const row = { key: 'private key', value, inserted_at: '2026-10-29', updated_at: '2026-10-29' };
   expect(db.insert(configuration).values(row).run().changes).toBe(1);
-  expect(sqlite.prepare<[string], typeof row>('SELECT * FROM configuration WHERE key = ?').get(row.key)).toEqual(row);
+  expect(
+    sqlite.prepare<[string], typeof row>('SELECT * FROM configuration WHERE key = ?').get(row.key),
+  ).toEqual(row);
   expect(db.select().from(configuration).all()).toEqual([row]);
   expect(() => db.insert(configuration).values(row).run()).toThrow();
   expect(measurements.map(({ operation, failed }) => ({ operation, failed }))).toEqual([
@@ -93,7 +99,9 @@ test('SQL compilation failures are reported once without recording successful pr
   const { sqlite, measurements } = fixture();
   sqlite.prepare('SELECT 1');
   expect(() => sqlite.prepare('SELECT privateColumn FROM privateMissingTable')).toThrow();
-  expect(measurements).toEqual([{ operation: 'prepare', elapsedMs: expect.any(Number), failed: true }]);
+  expect(measurements).toEqual([
+    { operation: 'prepare', elapsedMs: expect.any(Number), failed: true },
+  ]);
 });
 
 test('native statement identity, bindings, fluent modes, and receiver semantics remain intact', () => {
@@ -117,7 +125,9 @@ test('native statement identity, bindings, fluent modes, and receiver semantics 
   const integers = sqlite.prepare<[], { value: bigint }>('SELECT 9007199254740993 AS value');
   expect(integers.safeIntegers()).toBe(integers);
   expect(integers.get()).toEqual({ value: 9007199254740993n });
-  const other = sqlite.prepare<{ value: string }, { value: string }>('SELECT upper(@value) AS value');
+  const other = sqlite.prepare<{ value: string }, { value: string }>(
+    'SELECT upper(@value) AS value',
+  );
   expect(named.get.call(other, { value: 'receiver' })).toEqual({ value: 'RECEIVER' });
 });
 
@@ -143,9 +153,9 @@ test('raw transaction variants preserve arguments, return values, nested savepoi
   expect(sqlite.inTransaction).toBe(false);
   expect(measurements.filter((measurement) => measurement.operation === 'run')).toHaveLength(6);
   expect(measurements.filter((measurement) => measurement.failed)).toHaveLength(1);
-  expect(sqlite.prepare<[], { value: string }>('SELECT value FROM observedRows ORDER BY rowid').all()).toEqual(
-    ['default', 'deferred', 'immediate', 'exclusive'].map((value) => ({ value })),
-  );
+  expect(
+    sqlite.prepare<[], { value: string }>('SELECT value FROM observedRows ORDER BY rowid').all(),
+  ).toEqual(['default', 'deferred', 'immediate', 'exclusive'].map((value) => ({ value })));
 });
 
 test('Drizzle transactions and cached statements retain all committed records and observations', () => {
@@ -155,7 +165,9 @@ test('Drizzle transactions and cached statements retain all committed records an
     .values({ key: 'drizzle', value: 'preserved', inserted_at: 'now', updated_at: 'now' })
     .prepare();
   expect(db.transaction(() => insert.run()).changes).toBe(1);
-  const update = sqlite.prepare<[string]>("UPDATE configuration SET value = ? WHERE key = 'drizzle'");
+  const update = sqlite.prepare<[string]>(
+    "UPDATE configuration SET value = ? WHERE key = 'drizzle'",
+  );
   for (let index = 0; index < 100; index++) expect(update.run(String(index)).changes).toBe(1);
   expect(() =>
     db.transaction(() => {
@@ -165,7 +177,9 @@ test('Drizzle transactions and cached statements retain all committed records an
   ).toThrow();
   expect(measurements).toHaveLength(103);
   expect(measurements.filter((measurement) => measurement.failed)).toHaveLength(1);
-  expect(db.select({ value: configuration.value }).from(configuration).all()).toEqual([{ value: '99' }]);
+  expect(db.select({ value: configuration.value }).from(configuration).all()).toEqual([
+    { value: '99' },
+  ]);
 });
 
 test('iterator timing sums native steps, excludes consumer delays, and emits only at completion', () => {
@@ -228,12 +242,16 @@ test('iteration retains native early-return cleanup, empty results, and executio
 
 test('exec and pragma retain returns and failures and count each public execution once', () => {
   const { sqlite, measurements } = fixture();
-  expect(sqlite.exec("CREATE TEMP TABLE observedRows (value TEXT); INSERT INTO observedRows VALUES ('kept')")).toBe(
-    sqlite,
-  );
+  expect(
+    sqlite.exec(
+      "CREATE TEMP TABLE observedRows (value TEXT); INSERT INTO observedRows VALUES ('kept')",
+    ),
+  ).toBe(sqlite);
   expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1);
   expect(sqlite.pragma('foreign_keys')).toEqual([{ foreign_keys: 1 }]);
-  expect(() => sqlite.exec("INSERT INTO observedRows VALUES ('also kept'); SELECT privateMissingColumn")).toThrow();
+  expect(() =>
+    sqlite.exec("INSERT INTO observedRows VALUES ('also kept'); SELECT privateMissingColumn"),
+  ).toThrow();
   expect(() => sqlite.pragma('privateMissingPragma =')).toThrow();
   expect(measurements.map(({ operation, failed }) => ({ operation, failed }))).toEqual([
     { operation: 'exec', failed: false },
@@ -242,7 +260,10 @@ test('exec and pragma retain returns and failures and count each public executio
     { operation: 'exec', failed: true },
     { operation: 'pragma', failed: true },
   ]);
-  expect(sqlite.prepare('SELECT value FROM observedRows').all()).toEqual([{ value: 'kept' }, { value: 'also kept' }]);
+  expect(sqlite.prepare('SELECT value FROM observedRows').all()).toEqual([
+    { value: 'kept' },
+    { value: 'also kept' },
+  ]);
 });
 
 test('observer failures cannot roll back writes or replace native errors', () => {
@@ -250,7 +271,10 @@ test('observer failures cannot roll back writes or replace native errors', () =>
     throw new Error('diagnostics offline');
   });
   sqlite.exec('CREATE TEMP TABLE observedRows (value TEXT)');
-  expect(sqlite.transaction(() => sqlite.prepare('INSERT INTO observedRows VALUES (?)').run('kept'))().changes).toBe(1);
+  expect(
+    sqlite.transaction(() => sqlite.prepare('INSERT INTO observedRows VALUES (?)').run('kept'))()
+      .changes,
+  ).toBe(1);
   expect(sqlite.prepare('SELECT value FROM observedRows').get()).toEqual({ value: 'kept' });
   const failure = new Error('original failure');
   sqlite.function('queryFailure', () => {
@@ -267,8 +291,12 @@ test('observer failures cannot roll back writes or replace native errors', () =>
 test('opening an existing database with diagnostics preserves data and adopted table roots', () => {
   const path = join(temporaryDirectory(), 'observed.sqlite3');
   const original = openDatabase(path);
-  original.sqlite.prepare("INSERT INTO configuration VALUES (?, ?, 'now', 'now')").run('retained', 'private value');
-  const roots = original.sqlite.prepare('SELECT name, rootpage FROM sqlite_master ORDER BY name').all();
+  original.sqlite
+    .prepare("INSERT INTO configuration VALUES (?, ?, 'now', 'now')")
+    .run('retained', 'private value');
+  const roots = original.sqlite
+    .prepare('SELECT name, rootpage FROM sqlite_master ORDER BY name')
+    .all();
   original.close();
   const measurements: Array<QueryMeasurement> = [];
   const adopted = openDatabase(path, { onQuery: (measurement) => measurements.push(measurement) });
@@ -276,7 +304,9 @@ test('opening an existing database with diagnostics preserves data and adopted t
     adopted.close();
   });
   expect(measurements).toEqual([]);
-  expect(adopted.sqlite.prepare('SELECT name, rootpage FROM sqlite_master ORDER BY name').all()).toEqual(roots);
+  expect(
+    adopted.sqlite.prepare('SELECT name, rootpage FROM sqlite_master ORDER BY name').all(),
+  ).toEqual(roots);
   expect(adopted.db.select({ value: configuration.value }).from(configuration).all()).toEqual([
     { value: 'private value' },
   ]);

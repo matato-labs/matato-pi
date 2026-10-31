@@ -1,4 +1,10 @@
-export type JsonValue = null | boolean | number | string | Array<JsonValue> | { [key: string]: JsonValue };
+export type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | Array<JsonValue>
+  | { [key: string]: JsonValue };
 export type JsonObject = { [key: string]: JsonValue };
 export type Provider = 'discord' | 'telegram';
 export interface Connection {
@@ -51,7 +57,11 @@ export interface NormalizedEvent {
 }
 export interface PreparedInput {
   message: string;
-  images?: Array<{ type: 'image'; data: string; mimeType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' }>;
+  images?: Array<{
+    type: 'image';
+    data: string;
+    mimeType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
+  }>;
 }
 export interface ChannelEvent {
   id: number;
@@ -163,10 +173,19 @@ export interface CompletedChannelTurn {
 }
 export interface ChannelSessions {
   activeTurn(id: string): Promise<ChannelSourceTurn | null>;
-  create(input: { id: string; name: string; agent_id: number | null; source: 'channel' }): Promise<string>;
+  create(input: {
+    id: string;
+    name: string;
+    agent_id: number | null;
+    source: 'channel';
+  }): Promise<string>;
   open(id: string): Promise<void>;
   peerContext(id: string): Promise<SessionContext | null>;
-  submitTurn(id: string, input: PreparedInput, source: { key: string; kind: 'channel' }): Promise<ChannelTurn>;
+  submitTurn(
+    id: string,
+    input: PreparedInput,
+    source: { key: string; kind: 'channel' },
+  ): Promise<ChannelTurn>;
   getTurn(id: string): Promise<ChannelTurn | null>;
   turnBySource(key: string): Promise<ChannelTurn | null>;
   stop(id: string): Promise<void>;
@@ -197,7 +216,11 @@ export interface ProviderDeliveryRequest {
 }
 export interface ChannelProvider {
   verify(token: string): Promise<{ id: string; name?: string }>;
-  start?(connection: Connection, token: string, sink: ProviderSink): Promise<() => void | Promise<void>>;
+  start?(
+    connection: Connection,
+    token: string,
+    sink: ProviderSink,
+  ): Promise<() => void | Promise<void>>;
   prepare?(connection: Connection, token: string, event: NormalizedEvent): Promise<NormalizedEvent>;
   send?(request: ProviderDeliveryRequest): Promise<ProviderResult>;
   ensureConversation?(request: ProviderDeliveryRequest): Promise<ProviderResult>;

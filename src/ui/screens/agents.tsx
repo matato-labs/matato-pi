@@ -2,10 +2,24 @@ import { useEffect, useState } from 'react';
 import { Archive, Plus } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api, thinkingLevels, type Agent, type AgentInput, type ThinkingLevel } from '../api.js';
-import { Feedback, Field, Loading, ModelOptions, Page, useAction, useResource } from '../components/common.js';
+import {
+  Feedback,
+  Field,
+  Loading,
+  ModelOptions,
+  Page,
+  useAction,
+  useResource,
+} from '../components/common.js';
 
 const loadAgents = () => api.agents(true);
-const emptyAgent: AgentInput = { name: '', instructions: '', avatar_ref: null, model: null, thinking_level: null };
+const emptyAgent: AgentInput = {
+  name: '',
+  instructions: '',
+  avatar_ref: null,
+  model: null,
+  thinking_level: null,
+};
 export function AgentsScreen() {
   const { id } = useParams();
   const location = useLocation();
@@ -103,7 +117,11 @@ function AgentOverrides({
             value={value.model || ''}
             onChange={(event) => setValue({ ...value, model: event.target.value || null })}
           >
-            <ModelOptions models={models} current={value.model || ''} defaultLabel="Project default" />
+            <ModelOptions
+              models={models}
+              current={value.model || ''}
+              defaultLabel="Project default"
+            />
           </select>
         </Field>
         <Field label="Thinking level" errors={errors.thinking_level}>
@@ -112,7 +130,10 @@ function AgentOverrides({
             id="agent-thinking"
             value={value.thinking_level || ''}
             onChange={(event) =>
-              setValue({ ...value, thinking_level: (event.target.value || null) as ThinkingLevel | null })
+              setValue({
+                ...value,
+                thinking_level: (event.target.value || null) as ThinkingLevel | null,
+              })
             }
           >
             <option value="">Project default</option>
@@ -134,7 +155,12 @@ function ArchiveAgent({ profile, reload }: { profile: Agent; reload: () => void 
   if (profile.archived_at) return null;
   if (!confirm)
     return (
-      <button id="archive-agent" className="button outline" type="button" onClick={() => setConfirm(true)}>
+      <button
+        id="archive-agent"
+        className="button outline"
+        type="button"
+        onClick={() => setConfirm(true)}
+      >
         <Archive size={16} /> Archive
       </button>
     );
@@ -206,7 +232,10 @@ function AgentForm({
             return;
           }
           void action.run(async () => {
-            const { agent } = await api.saveAgent({ ...value, name: value.name.trim() }, profile?.id);
+            const { agent } = await api.saveAgent(
+              { ...value, name: value.name.trim() },
+              profile?.id,
+            );
             navigate(`/?agent=${agent.id}`);
           });
         }}

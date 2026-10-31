@@ -53,7 +53,8 @@ export class ChannelRuntime {
     this.conversations = createConversationWorker({
       repository: deps.repository,
       authorize: (delivery) => authority.authorizeDelivery(delivery),
-      ensure: (connection, delivery, part, signal) => this.ensure({ connection, delivery, part, signal }),
+      ensure: (connection, delivery, part, signal) =>
+        this.ensure({ connection, delivery, part, signal }),
       now: deps.now,
     });
     this.admission = createAdmissionWorker({
@@ -70,7 +71,11 @@ export class ChannelRuntime {
   private get repo() {
     return this.ports.dependencies.repository;
   }
-  private async send(delivery: Delivery, part: DeliveryPart, signal: AbortSignal): Promise<ProviderResult> {
+  private async send(
+    delivery: Delivery,
+    part: DeliveryPart,
+    signal: AbortSignal,
+  ): Promise<ProviderResult> {
     const connection = this.ports.authority.deliveryCurrent(delivery);
     if (!connection) return { state: 'rejected', error: 'stale or revoked route' };
     const token = await this.ports.connections.token(connection);
@@ -95,7 +100,10 @@ export class ChannelRuntime {
     if (!token || !this.ports.authority.deliveryCurrent(delivery) || signal.aborted)
       return { state: 'rejected', error: 'credential_unavailable' };
     return (
-      this.ports.dependencies.providers[connection.provider].ensureConversation?.({ ...request, token }) ?? {
+      this.ports.dependencies.providers[connection.provider].ensureConversation?.({
+        ...request,
+        token,
+      }) ?? {
         state: 'rejected',
         error: 'thread_transport_unavailable',
       }
@@ -105,11 +113,21 @@ export class ChannelRuntime {
     this.credentials.delete(connection.id);
     this.conversations.revoke(connection.id);
     for (const delivery of this.repo.listDeliveries(['awaiting_result', 'awaiting_continuation']))
-      if (delivery.connection_id === connection.id && delivery.connection_epoch === connection.epoch)
-        this.repo.updateDelivery(delivery.id, { state: 'cancelled', error: 'stale_or_revoked_route' });
+      if (
+        delivery.connection_id === connection.id &&
+        delivery.connection_epoch === connection.epoch
+      )
+        this.repo.updateDelivery(delivery.id, {
+          state: 'cancelled',
+          error: 'stale_or_revoked_route',
+        });
     for (const event of this.repo.listEvents()) {
       if (event.connection_id !== connection.id) continue;
-      if (['pending', 'preparing', 'admitting', 'running', 'uncertain', 'media_failed'].includes(event.state)) {
+      if (
+        ['pending', 'preparing', 'admitting', 'running', 'uncertain', 'media_failed'].includes(
+          event.state,
+        )
+      ) {
         this.repo.updateEvent(event.id, { state: 'cancelled', error: 'stale or revoked route' });
       }
       this.cleanupMedia(event.id);
@@ -119,8 +137,12 @@ export class ChannelRuntime {
   retireBinding(bindingId: number) {
     for (const delivery of this.repo.listDeliveries(['awaiting_result', 'awaiting_continuation']))
       if (delivery.binding_id === bindingId)
-        this.repo.updateDelivery(delivery.id, { state: 'cancelled', error: 'stale_or_revoked_route' });
-    for (const event of this.repo.listEvents()) if (event.binding_id === bindingId) this.cleanupMedia(event.id);
+        this.repo.updateDelivery(delivery.id, {
+          state: 'cancelled',
+          error: 'stale_or_revoked_route',
+        });
+    for (const event of this.repo.listEvents())
+      if (event.binding_id === bindingId) this.cleanupMedia(event.id);
   }
   private cleanupMedia(eventId: number) {
     void this.media?.cleanup?.(eventId).catch(() => this.report('channel_cleanup_failed'));
@@ -208,7 +230,8 @@ export class ChannelRuntime {
   }
   private async shutdown() {
     const results = await Promise.allSettled([this.ports.connections.close(), this.stopWorkers()]);
-    if (results.some((result) => result.status === 'rejected')) throw new Error('channel_stop_unconfirmed');
+    if (results.some((result) => result.status === 'rejected'))
+      throw new Error('channel_stop_unconfirmed');
     this.credentials.clear();
     this.starting = undefined;
     this.cleanupConfirmed = true;
@@ -222,7 +245,8 @@ export class ChannelRuntime {
       this.delivery.stop(),
       this.media?.stop(),
     ]);
-    if (results.some((result) => result.status === 'rejected')) throw new Error('channel_worker_stop_unconfirmed');
+    if (results.some((result) => result.status === 'rejected'))
+      throw new Error('channel_worker_stop_unconfirmed');
   }
   async flush() {
     await this.tick();

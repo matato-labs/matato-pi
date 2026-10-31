@@ -25,7 +25,8 @@ export type AutomationRuntimeOptions = {
 
 export function createAutomationRuntime(options: AutomationRuntimeOptions) {
   const getTimezone = () =>
-    (typeof options.timezone === 'function' ? options.timezone() : options.timezone) ?? 'Europe/Berlin';
+    (typeof options.timezone === 'function' ? options.timezone() : options.timezone) ??
+    'Europe/Berlin';
   let timezone = getTimezone();
   // Validate the timezone before touching existing schedules, including an empty configuration.
   new Intl.DateTimeFormat('en', { timeZone: timezone }).format();

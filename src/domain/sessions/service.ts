@@ -112,7 +112,11 @@ export class SessionsService {
     this.notifications.notifyTurn(turn);
     if (turn) this.dependencies.onTurn?.(turn);
   };
-  changeTurn = (id: string, patch: TurnPatch, expected: Array<TurnStatus> = admittedStatuses): Turn | null => {
+  changeTurn = (
+    id: string,
+    patch: TurnPatch,
+    expected: Array<TurnStatus> = admittedStatuses,
+  ): Turn | null => {
     const turn = this.repo.changeTurn(id, patch, expected);
     this.notifyTurn(turn);
     return turn;
@@ -145,7 +149,8 @@ export class SessionsService {
     const hintId = `${(this.sequences.get(id) ?? 0) + 1}:${event.id}`;
     if (event.method === 'set_editor_text')
       runtime.view = { ...runtime.view, editor_text: { id: hintId, text: event.text ?? '' } };
-    if (event.method === 'setTitle') runtime.view = { ...runtime.view, title: event.title ?? event.text ?? '' };
+    if (event.method === 'setTitle')
+      runtime.view = { ...runtime.view, title: event.title ?? event.text ?? '' };
     this.publish(id, { type: 'hint', event });
   };
   notifyEvent = (id: string, generation: string, event: PiEvent): void => {
@@ -156,8 +161,10 @@ export class SessionsService {
     }
   };
   trackEvent = (id: string, runtime: Runtime, event: PiEvent): void => {
-    if (event.type === 'extension_ui_request' && runtime.view.dialog === event) this.dialogTimer(id, runtime);
-    if (event.type === 'session_info_changed' && event.name?.trim()) this.repo.update(id, { name: event.name.trim() });
+    if (event.type === 'extension_ui_request' && runtime.view.dialog === event)
+      this.dialogTimer(id, runtime);
+    if (event.type === 'session_info_changed' && event.name?.trim())
+      this.repo.update(id, { name: event.name.trim() });
     if (event.type === 'agent_settled') {
       clearTimeout(runtime.dialogTimer);
       this.scheduleDispatch(id);
@@ -179,8 +186,12 @@ export class SessionsService {
     const id = runtime.turnId!;
     if (event.type === 'message_end' && event.message.role === 'assistant')
       this.changeTurn(id, { result: event.message });
-    if (event.type === 'agent_start') this.changeTurn(id, { status: 'running', started_at: this.now() });
-    if (event.type === 'extension_ui_request' && ['select', 'confirm', 'input', 'editor'].includes(event.method))
+    if (event.type === 'agent_start')
+      this.changeTurn(id, { status: 'running', started_at: this.now() });
+    if (
+      event.type === 'extension_ui_request' &&
+      ['select', 'confirm', 'input', 'editor'].includes(event.method)
+    )
       this.changeTurn(id, { status: 'waiting' });
     if (event.type === 'agent_settled') this.settleTurn(runtime);
   };
@@ -195,7 +206,9 @@ export class SessionsService {
     if (runtime.turnId) this.changeTurn(runtime.turnId, { status: 'uncertain', error });
     runtime.view = {
       ...runtime.view,
-      status: [...activeStatuses, 'interrupted'].includes(runtime.view.status) ? 'interrupted' : 'failed',
+      status: [...activeStatuses, 'interrupted'].includes(runtime.view.status)
+        ? 'interrupted'
+        : 'failed',
       error,
     };
     this.status(id, runtime);
@@ -204,7 +217,8 @@ export class SessionsService {
   exited = (id: string, runtime: Runtime, error: string): void => {
     if (this.runtimes.get(id) !== runtime) return;
     clearTimeout(runtime.dialogTimer);
-    if (runtime.turnId && !this.stopping.has(id)) this.changeTurn(runtime.turnId, { status: 'uncertain', error });
+    if (runtime.turnId && !this.stopping.has(id))
+      this.changeTurn(runtime.turnId, { status: 'uncertain', error });
     try {
       this.dependencies.onExit?.(id, runtime.generation, error);
     } catch (failure) {
@@ -212,7 +226,9 @@ export class SessionsService {
     }
     runtime.view = {
       ...runtime.view,
-      status: [...activeStatuses, 'interrupted'].includes(runtime.view.status) ? 'interrupted' : 'failed',
+      status: [...activeStatuses, 'interrupted'].includes(runtime.view.status)
+        ? 'interrupted'
+        : 'failed',
       error,
     };
     this.status(id, runtime);
@@ -224,8 +240,15 @@ export class SessionsService {
     const session = this.repo.forAgent(agentId);
     if (!session) throw new Error('Bot session not found');
     if (options.start !== false || options.turn) this.profileFor(session);
-    if (options.turn) this.submitTurn(session.id, options.turn.sourceKey, options.turn.sourceKind, options.turn.input);
-    if (options.start !== false) await this.open(session.id, options.identity ? { identity: options.identity } : {});
+    if (options.turn)
+      this.submitTurn(
+        session.id,
+        options.turn.sourceKey,
+        options.turn.sourceKind,
+        options.turn.input,
+      );
+    if (options.start !== false)
+      await this.open(session.id, options.identity ? { identity: options.identity } : {});
     return this.required(session.id);
   };
   register = (params: RegisterSession): Session => {
@@ -240,7 +263,11 @@ export class SessionsService {
       await this.stopRuntime(id);
       for (const turn of this.repo.pendingTurns(id))
         if (unfinishedStatuses.includes(turn.status))
-          this.changeTurn(turn.id, { status: 'cancelled', error: 'Session stopped' }, unfinishedStatuses);
+          this.changeTurn(
+            turn.id,
+            { status: 'cancelled', error: 'Session stopped' },
+            unfinishedStatuses,
+          );
       this.repo.update(id, { status: 'stopped' });
       this.publish(id, { type: 'resync' });
       this.changed();
@@ -254,7 +281,10 @@ export class SessionsService {
   interruptSession = (id: string): void => {
     for (const turn of this.repo.pendingTurns(id)) {
       if (admittedStatuses.includes(turn.status))
-        this.changeTurn(turn.id, { status: 'uncertain', error: 'Stopping runtime was not confirmed' });
+        this.changeTurn(turn.id, {
+          status: 'uncertain',
+          error: 'Stopping runtime was not confirmed',
+        });
       if (turn.status === 'queued')
         this.changeTurn(turn.id, { status: 'cancelled', error: 'Session stopped' }, ['queued']);
     }
@@ -287,13 +317,17 @@ export class SessionsService {
     }
     runtime.view = commandView(runtime.view, cmd, response.data ?? {});
     if (cmd.type === 'set_session_name') this.updateMetadata(id, { name: cmd.name });
-    if (['set_model', 'set_thinking_level', 'cycle_model', 'cycle_thinking_level'].includes(cmd.type))
+    if (
+      ['set_model', 'set_thinking_level', 'cycle_model', 'cycle_thinking_level'].includes(cmd.type)
+    )
       this.publish(id, { type: 'snapshot', snapshot: this.snapshot(id) });
     return response;
   };
   abortWebQueue = async (id: string, runtime: Runtime): Promise<RpcResponse> => {
     if (this.abortBarriers.has(id)) throw new Error('Abort is already pending');
-    const queued = this.repo.pendingTurns(id).filter((turn) => turn.status === 'queued' && turn.source_kind === 'web');
+    const queued = this.repo
+      .pendingTurns(id)
+      .filter((turn) => turn.status === 'queued' && turn.source_kind === 'web');
     this.abortBarriers.add(id);
     try {
       const response = await runtime.process.request({ type: 'abort' });
@@ -302,12 +336,18 @@ export class SessionsService {
         return response;
       }
       queued.forEach((turn) =>
-        this.changeTurn(turn.id, { status: 'cancelled', error: 'Aborted and restored to editor' }, ['queued']),
+        this.changeTurn(turn.id, { status: 'cancelled', error: 'Aborted and restored to editor' }, [
+          'queued',
+        ]),
       );
       this.publish(id, { type: 'snapshot', snapshot: this.snapshot(id) });
       return response;
     } catch (error) {
-      this.commandError(id, runtime, error instanceof Error ? error.message : 'Abort delivery is uncertain');
+      this.commandError(
+        id,
+        runtime,
+        error instanceof Error ? error.message : 'Abort delivery is uncertain',
+      );
       throw error;
     } finally {
       this.abortBarriers.delete(id);
@@ -320,7 +360,11 @@ export class SessionsService {
   };
   validateCommand = (id: string, runtime: Runtime, cmd: RpcCommand): void => {
     if (cmd.type !== 'prompt' && cmd.type !== 'follow_up' && cmd.type !== 'steer') return;
-    validateTurn({ message: cmd.message, ...(cmd.images ? { images: cmd.images } : {}) }, 'command', 'web');
+    validateTurn(
+      { message: cmd.message, ...(cmd.images ? { images: cmd.images } : {}) },
+      'command',
+      'web',
+    );
     const time = Date.now();
     runtime.promptTimes = runtime.promptTimes.filter((value) => time - value < 1000);
     if (runtime.promptTimes.length >= 10) throw new Error('Prompt rate limit exceeded');
@@ -341,7 +385,11 @@ export class SessionsService {
   peerContext = (id: string): PeerContext => {
     const runtime = this.runtimes.get(id);
     if (!runtime) throw new Error('Peer session is not active');
-    return { agent_id: this.required(id).agent_id, generation: runtime.generation, status: runtime.view.status };
+    return {
+      agent_id: this.required(id).agent_id,
+      generation: runtime.generation,
+      status: runtime.view.status,
+    };
   };
   enqueue = (id: string, sourceKey: string, sourceKind: string, input: TurnInput): Turn => {
     this.assertOpen();
@@ -405,7 +453,8 @@ export class SessionsService {
     if (this.dispatchBlocked(id)) return;
     this.admit(next);
   };
-  dispatchBlocked = (id: string): boolean => this.closed || this.stopping.has(id) || this.abortBarriers.has(id);
+  dispatchBlocked = (id: string): boolean =>
+    this.closed || this.stopping.has(id) || this.abortBarriers.has(id);
   admissionFailed = (turn: Turn, error: string): void => {
     const failed = this.changeTurn(turn.id, { status: 'failed', error }, ['queued']);
     if (failed?.status !== 'failed' || turn.source_kind !== 'web') return;
@@ -437,7 +486,8 @@ export class SessionsService {
   };
   admit = (next: Turn): void => {
     const runtime = this.runtimes.get(next.session_id);
-    if (!runtime || runtime.turnId || !['settled', 'interrupted'].includes(runtime.view.status)) return;
+    if (!runtime || runtime.turnId || !['settled', 'interrupted'].includes(runtime.view.status))
+      return;
     const claimed = this.repo.claim(next.id);
     if (!claimed) return;
     runtime.turnId = claimed.id;
@@ -490,7 +540,8 @@ export class SessionsService {
     this.notifications.waitTurn(this.requiredTurn(id), options);
   cancelTurn = async (id: string): Promise<Turn> => {
     const turn = this.requiredTurn(id);
-    if (turn.status === 'queued') return this.changeTurn(id, { status: 'cancelled', error: 'Cancelled' }, ['queued'])!;
+    if (turn.status === 'queued')
+      return this.changeTurn(id, { status: 'cancelled', error: 'Cancelled' }, ['queued'])!;
     if (!admittedStatuses.includes(turn.status)) return turn;
     if (this.stopping.has(turn.session_id)) throw new Error('Session is stopping');
     this.stopping.add(turn.session_id);
@@ -535,15 +586,20 @@ export class SessionsService {
   availableModels = async (id?: string, current?: Model | null): Promise<Array<Model>> => {
     this.assertOpen();
     const response = id ? await this.command(id, { type: 'get_available_models' }) : null;
-    if (response && !response.success) throw new Error(response.error ?? 'Could not load available models from Pi.');
-    const models = response ? (response.data?.models ?? []) : await this.dependencies.pi.discoverModels();
-    return current && !models.some((model) => model.id === current.id && model.provider === current.provider)
+    if (response && !response.success)
+      throw new Error(response.error ?? 'Could not load available models from Pi.');
+    const models = response
+      ? (response.data?.models ?? [])
+      : await this.dependencies.pi.discoverModels();
+    return current &&
+      !models.some((model) => model.id === current.id && model.provider === current.provider)
       ? [current, ...models]
       : models;
   };
   availableThinkingLevels = async (id: string) => {
     const response = await this.command(id, { type: 'get_available_thinking_levels' });
-    if (!response.success) throw new Error(response.error ?? 'Could not load thinking levels from Pi');
+    if (!response.success)
+      throw new Error(response.error ?? 'Could not load thinking levels from Pi');
     return response.data?.levels ?? ['off' as const];
   };
   runAutomationResult = async (
@@ -553,7 +609,8 @@ export class SessionsService {
     sourceKey = `automation:${randomUUID()}`,
   ) => {
     const session = this.required(sessionId);
-    if (session.agent_id !== agentId) throw new Error('Automation session is missing or belongs to a different agent');
+    if (session.agent_id !== agentId)
+      throw new Error('Automation session is missing or belongs to a different agent');
     this.profileFor(session);
     const receipt = this.submitTurn(sessionId, sourceKey, 'automation', { message: prompt });
     const turn = await this.waitTurn(receipt.id);

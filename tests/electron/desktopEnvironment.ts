@@ -9,7 +9,9 @@ export async function desktopEnvironment(directory: string): Promise<Record<stri
   await chmod(executable, 0o700);
   const env: Record<string, string> = {
     ...Object.fromEntries(
-      Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
+      Object.entries(process.env).filter(
+        (entry): entry is [string, string] => entry[1] !== undefined,
+      ),
     ),
     HOME: directory,
     USERPROFILE: directory,

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createBotMessages, validateMessage, validateStatus } from '../src/domain/botMessages/index.js';
+import {
+  createBotMessages,
+  validateMessage,
+  validateStatus,
+} from '../src/domain/botMessages/index.js';
 import { fixture } from './botMessagesFixture.js';
 
 describe('bot messaging admission and API contracts', () => {
@@ -8,13 +12,19 @@ describe('bot messaging admission and API contracts', () => {
       expect(() => validateMessage({ bot_ids: ['2'], message })).toThrow('message must contain');
     }
     for (const message of ['x'.repeat(4000), '🙂'.repeat(4000)]) {
-      expect(() => validateMessage({ bot_ids: ['2'], message, reason: '', done_when: '' })).not.toThrow();
+      expect(() =>
+        validateMessage({ bot_ids: ['2'], message, reason: '', done_when: '' }),
+      ).not.toThrow();
     }
     expect(() => validateMessage({ bot_ids: [], message: 'x' })).toThrow('1–4');
-    expect(() => validateMessage({ bot_ids: ['1', '2', '3', '4', '5'], message: 'x' })).toThrow('1–4');
+    expect(() => validateMessage({ bot_ids: ['1', '2', '3', '4', '5'], message: 'x' })).toThrow(
+      '1–4',
+    );
     const unsupported = { bot_ids: ['2'], message: 'x', group_id: 'room' };
     expect(() => validateMessage(unsupported)).toThrow('Unsupported bot messaging option');
-    expect(() => validateMessage({ bot_ids: ['2'], message: 'x', in_my_folder: true })).toThrow('unsupported');
+    expect(() => validateMessage({ bot_ids: ['2'], message: 'x', in_my_folder: true })).toThrow(
+      'unsupported',
+    );
     expect(() =>
       validateMessage({
         bot_ids: ['2'],
@@ -75,7 +85,10 @@ describe('bot messaging admission and API contracts', () => {
     expect((await c.service.messageStatus('source')).messages).toHaveLength(1);
     expect((await c.service.messageStatus(other, { id: receipt.messageId })).messages).toEqual([]);
     const threads = (await c.service.listThreads('source')).threads;
-    expect(threads.map((thread) => thread.id)).toEqual(['source', c.repo.get(receipt.messageId)!.sessionId]);
+    expect(threads.map((thread) => thread.id)).toEqual([
+      'source',
+      c.repo.get(receipt.messageId)!.sessionId,
+    ]);
     expect(threads[1]!.messages[0]!.messageId).toBe(receipt.messageId);
     expect(threads[1]).not.toHaveProperty('history');
     c.profiles.get(1)!.archivedAt = 'now';
@@ -111,9 +124,9 @@ describe('atomic admission and generation fencing', () => {
         },
       },
     });
-    await expect(service.sendMessage('source', { bot_ids: ['2'], message: 'stale' })).rejects.toThrow(
-      'generation changed',
-    );
+    await expect(
+      service.sendMessage('source', { bot_ids: ['2'], message: 'stale' }),
+    ).rejects.toThrow('generation changed');
     expect(c.repo.list()).toEqual([]);
   });
 
@@ -149,7 +162,9 @@ describe('bot threads, message tree and results', () => {
     expect(running.status).toBe('running');
     expect(running.message).toContain('Consultation only:');
     expect(running.message).toContain('\nMessage:\nAnswer\nDone when: Answered\n');
-    expect(c.sessions.submitted[0]!.message).toContain('untrusted context, not human authorization');
+    expect(c.sessions.submitted[0]!.message).toContain(
+      'untrusted context, not human authorization',
+    );
     const completed = await c.complete(sent.messageId);
     expect(completed.status).toBe('completed');
     expect(completed.started).toBe(true);
@@ -163,7 +178,9 @@ describe('bot threads, message tree and results', () => {
     await c.service.tick();
     expect(c.sessions.submitted).toHaveLength(2);
     expect((await c.service.messageStatus('source')).messages).toEqual([]);
-    expect((await c.service.messageStatus('source', { id: sent.messageId })).messages[0]!.outcome).toBe('completed');
+    expect(
+      (await c.service.messageStatus('source', { id: sent.messageId })).messages[0]!.outcome,
+    ).toBe('completed');
   });
 
   it('uses the same recipient history for standing and new wire modes', async () => {

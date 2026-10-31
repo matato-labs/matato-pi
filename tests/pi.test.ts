@@ -13,9 +13,12 @@ test('framing supports byte-split UTF8, CRLF and literal Unicode separators, bou
   expect(() => parseRecord('{')).toThrow('malformed');
 });
 
-test.each(['', ' ', '\t', '\r', ' \t\r'])('whitespace-only protocol record %j is malformed, not ignored', (line) => {
-  expect(() => parseRecord(line)).toThrow('malformed JSON');
-});
+test.each(['', ' ', '\t', '\r', ' \t\r'])(
+  'whitespace-only protocol record %j is malformed, not ignored',
+  (line) => {
+    expect(() => parseRecord(line)).toThrow('malformed JSON');
+  },
+);
 
 test('child env removes server/channel/previous bridge secrets but retains model credentials and parent unchanged', () => {
   const parent = {
@@ -39,7 +42,9 @@ test('child env removes server/channel/previous bridge secrets but retains model
     WEB_APP_URL: 'http://127.0.0.1',
   });
   expect(parent.API_TOKEN).toBe('server');
-  expect(redactDiagnostics('scoped providerKey Bearer hidden', env)).toBe('[redacted] [redacted] Bearer [redacted]');
+  expect(redactDiagnostics('scoped providerKey Bearer hidden', env)).toBe(
+    '[redacted] [redacted] Bearer [redacted]',
+  );
 });
 
 test('model discovery is prompt-free and uses RPC no-session', async () => {

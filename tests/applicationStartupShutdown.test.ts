@@ -2,7 +2,11 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { createApplication, startApplication, type ApplicationOptions } from '../src/server/bootstrap.js';
+import {
+  createApplication,
+  startApplication,
+  type ApplicationOptions,
+} from '../src/server/bootstrap.js';
 import { controlledShutdownPi } from './applicationShutdownFixture.js';
 
 const cleanup: Array<() => Promise<void>> = [];
@@ -47,7 +51,9 @@ async function heldStartup() {
     seed.services.agents.create({ name: 'Startup fixture' }).id,
     { start: false },
   );
-  seed.services.sessions.submitTurn(session.id, 'queuedAtStartup', 'test', { message: 'Fixture queued work' });
+  seed.services.sessions.submitTurn(session.id, 'queuedAtStartup', 'test', {
+    message: 'Fixture queued work',
+  });
   await seed.services.channels.saveIntegration('telegram', 'fixtureTelegram', ['42'], '99');
   await seed.services.channels.saveIntegration('discord', 'fixtureDiscord', ['42'], '99');
   await seed.close();
@@ -101,7 +107,8 @@ it('quit during held provider startup stops Pi admission immediately and does no
 });
 
 it('failed pending-startup cleanup preserves ownership, and its early owner can explicitly retry', async () => {
-  const { owner, failed, release, control, providerControl, options, session } = await heldStartup();
+  const { owner, failed, release, control, providerControl, options, session } =
+    await heldStartup();
   control.failStop = true;
   const rejected = expect(owner.close()).rejects.toThrow('shutdown was not confirmed');
   await expect.poll(() => control.stops).toBe(1);

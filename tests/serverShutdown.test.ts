@@ -77,8 +77,12 @@ it('server handles cleanup rejection without unhandled errors or forced exit and
   });
   backend.close.mockRejectedValueOnce(new Error('Sensitive fixture failure'));
   await import('../src/server/main.js');
-  const interrupt = process.listeners('SIGINT').find((listener) => !signals.get('SIGINT')!.includes(listener))!;
-  const terminate = process.listeners('SIGTERM').find((listener) => !signals.get('SIGTERM')!.includes(listener))!;
+  const interrupt = process
+    .listeners('SIGINT')
+    .find((listener) => !signals.get('SIGINT')!.includes(listener))!;
+  const terminate = process
+    .listeners('SIGTERM')
+    .find((listener) => !signals.get('SIGTERM')!.includes(listener))!;
   interrupt('SIGINT');
   terminate('SIGTERM');
   await expect.poll(() => errors.mock.calls.length).toBe(1);

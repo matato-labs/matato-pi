@@ -1,20 +1,34 @@
 import { closeSync, constants, fstatSync, openSync } from 'node:fs';
 import { capMessage, hydrate, newView } from '../domain/sessions/index.js';
 import type { Message, SessionView } from '../domain/sessions/index.js';
-import { readRecord, scanRecords, type RecordPosition, type TranscriptEntry } from './transcriptRecords.js';
+import {
+  readRecord,
+  scanRecords,
+  type RecordPosition,
+  type TranscriptEntry,
+} from './transcriptRecords.js';
 
 type Header = TranscriptEntry & { id: string };
 type IndexedEntry = RecordPosition & Pick<TranscriptEntry, 'type' | 'id' | 'parentId'>;
 type TranscriptIndex = { header?: Header; entries: Array<IndexedEntry> };
 
-export function readTranscript(path: string, expected: string | null, interrupted: boolean): SessionView {
+export function readTranscript(
+  path: string,
+  expected: string | null,
+  interrupted: boolean,
+): SessionView {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile()) throw new Error('Invalid transcript file');
     const { header, entries } = indexTranscript(fd, stat.size, expected);
     const view = restoreBranch(fd, savedBranch(entries, header.version ?? 1), interrupted);
-    return { ...view, status: interrupted ? 'interrupted' : 'stopped', session_file: path, session_id: header.id };
+    return {
+      ...view,
+      status: interrupted ? 'interrupted' : 'stopped',
+      session_file: path,
+      session_id: header.id,
+    };
   } finally {
     closeSync(fd);
   }
@@ -62,13 +76,20 @@ function indexTree(entries: Array<IndexedEntry>): Map<string, IndexedEntry> {
   }
   return byId;
 }
-function parentEntry(entry: IndexedEntry, byId: Map<string, IndexedEntry>): IndexedEntry | undefined {
+function parentEntry(
+  entry: IndexedEntry,
+  byId: Map<string, IndexedEntry>,
+): IndexedEntry | undefined {
   if (entry.parentId === undefined || entry.parentId === null) return undefined;
   const parent = byId.get(entry.parentId);
   if (!parent) throw new Error('Invalid transcript branch');
   return parent;
 }
-function validateAncestors(entry: IndexedEntry, byId: Map<string, IndexedEntry>, checked: Set<string>): void {
+function validateAncestors(
+  entry: IndexedEntry,
+  byId: Map<string, IndexedEntry>,
+  checked: Set<string>,
+): void {
   const pending = new Set<string>();
   let current: IndexedEntry | undefined = entry;
   while (current && !checked.has(current.id!)) {
@@ -92,6 +113,7 @@ function restoreBranch(fd: number, branch: Array<IndexedEntry>, interrupted: boo
 function restoreModel(view: SessionView, entry: TranscriptEntry): SessionView {
   if (entry.type === 'model_change' && entry.provider && entry.modelId)
     view.model = { provider: entry.provider, id: entry.modelId };
-  if (entry.type === 'thinking_level_change' && entry.thinkingLevel) view.thinking_level = entry.thinkingLevel;
+  if (entry.type === 'thinking_level_change' && entry.thinkingLevel)
+    view.thinking_level = entry.thinkingLevel;
   return view;
 }

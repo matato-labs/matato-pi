@@ -11,7 +11,8 @@ export function decodeEncryptionKey(encoded: string): Buffer {
 }
 
 function decodePart(part: string): Buffer {
-  if (!/^[A-Za-z0-9_-]*$/.test(part) || part.length % 4 === 1) throw new Error('Invalid encrypted envelope');
+  if (!/^[A-Za-z0-9_-]*$/.test(part) || part.length % 4 === 1)
+    throw new Error('Invalid encrypted envelope');
   const value = Buffer.from(part, 'base64url');
   if (value.toString('base64url') !== part) throw new Error('Invalid encrypted envelope');
   return value;
@@ -30,7 +31,9 @@ export function createEncryption(key: Uint8Array | null): EncryptionPort {
       cipher.setAAD(Buffer.from(JSON.stringify(['pi-bot-secret', name])));
       const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
       // v1: base64url(nonce[12] || tag[16] || ciphertext).
-      return Buffer.from(`v1.${Buffer.concat([nonce, cipher.getAuthTag(), ciphertext]).toString('base64url')}`);
+      return Buffer.from(
+        `v1.${Buffer.concat([nonce, cipher.getAuthTag(), ciphertext]).toString('base64url')}`,
+      );
     },
     decrypt(name, encrypted) {
       try {
@@ -39,10 +42,14 @@ export function createEncryption(key: Uint8Array | null): EncryptionPort {
         if (!token.startsWith('v1.')) throw new Error('Invalid encrypted envelope');
         const bytes = decodePart(token.slice(3));
         if (bytes.length < 28) throw new Error('Invalid encrypted envelope');
-        const decipher = createDecipheriv('aes-256-gcm', secret, bytes.subarray(0, 12), { authTagLength: 16 });
+        const decipher = createDecipheriv('aes-256-gcm', secret, bytes.subarray(0, 12), {
+          authTagLength: 16,
+        });
         decipher.setAAD(Buffer.from(JSON.stringify(['pi-bot-secret', name])));
         decipher.setAuthTag(bytes.subarray(12, 28));
-        return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString('utf8');
+        return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString(
+          'utf8',
+        );
       } catch {
         throw new DomainError('unavailable');
       }

@@ -27,7 +27,13 @@ export async function cronFixture(
   const run = vi.fn<(job: Automation) => Promise<void>>().mockResolvedValue();
   const onError = vi.fn();
   let records = [{ ...cronRecord, schedule }, ...additional];
-  const runtime = createAutomationRuntime({ load: () => records, run, onError, timezone, pollMs: 3_600_000 });
+  const runtime = createAutomationRuntime({
+    load: () => records,
+    run,
+    onError,
+    timezone,
+    pollMs: 3_600_000,
+  });
   onTestFinished(() => {
     runtime.stop();
     expect(vi.getTimerCount()).toBe(0);

@@ -1,15 +1,27 @@
 import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { ArrowUp, Square } from 'lucide-react';
-import type { ExtensionDialog, DialogResponse, Model, SessionView, SlashCommand, ThinkingLevel } from '../api.js';
+import type {
+  ExtensionDialog,
+  DialogResponse,
+  Model,
+  SessionView,
+  SlashCommand,
+  ThinkingLevel,
+} from '../api.js';
 import { activeStatus } from './transcript.js';
 
 export function restoreQueue(view: SessionView, draft: string): string {
-  return [...(view.queue?.steering ?? []), ...(view.queue?.followUp ?? []), draft].filter(Boolean).join('\n\n');
+  return [...(view.queue?.steering ?? []), ...(view.queue?.followUp ?? []), draft]
+    .filter(Boolean)
+    .join('\n\n');
 }
 export function promptError(text: string): string | null {
   return new TextEncoder().encode(text.trim()).length > 100000 ? 'Prompt exceeds 100 KB' : null;
 }
-export function matchingCommands(commands: Array<SlashCommand>, draft: string): Array<SlashCommand> {
+export function matchingCommands(
+  commands: Array<SlashCommand>,
+  draft: string,
+): Array<SlashCommand> {
   const query = draft.match(/^\/(\S*)/)?.[1]?.toLowerCase();
   if (query === undefined) return [];
   return commands.filter((command) =>
@@ -107,7 +119,12 @@ function useComposerKeyboard(props: ComposerProps, input: RefObject<HTMLTextArea
 function CommandPicker({ picker }: { picker: PickerState }) {
   if (!picker.open) return null;
   return (
-    <div id="slash-command-picker" className="commandPicker" role="listbox" aria-label="Slash commands">
+    <div
+      id="slash-command-picker"
+      className="commandPicker"
+      role="listbox"
+      aria-label="Slash commands"
+    >
       {picker.options.map((command, index) => (
         <button
           id={`slash-command-${command.name}`}
@@ -136,7 +153,12 @@ function Queue({ view }: { view: SessionView }) {
   return (
     <>
       {!!view.queue?.steering.length && (
-        <section id="queued-steering" className="queue" aria-label="Queued steering message" role="status">
+        <section
+          id="queued-steering"
+          className="queue"
+          aria-label="Queued steering message"
+          role="status"
+        >
           {view.queue.steering.map((text, index) => (
             <p key={index}>{text}</p>
           ))}
@@ -258,7 +280,9 @@ export function Composer(props: ComposerProps) {
               aria-label="Message"
               aria-controls={picker.open ? 'slash-command-picker' : undefined}
               aria-expanded={picker.open}
-              aria-activedescendant={picker.open && selected ? `slash-command-${selected.name}` : undefined}
+              aria-activedescendant={
+                picker.open && selected ? `slash-command-${selected.name}` : undefined
+              }
               rows={2}
               placeholder={`Message ${props.name || 'Pi'}…`}
               value={props.draft}

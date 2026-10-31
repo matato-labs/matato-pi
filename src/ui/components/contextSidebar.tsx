@@ -12,7 +12,11 @@ function AgentProfile({ agent }: { agent: WorkspaceState['selected'] }) {
       </span>
       <h3>{agent?.name || 'No agent selected'}</h3>
       <p className="muted">
-        {agent ? (agent.archived_at ? 'Archived agent' : 'Personal agent') : 'Create an agent to start a conversation'}
+        {agent
+          ? agent.archived_at
+            ? 'Archived agent'
+            : 'Personal agent'
+          : 'Create an agent to start a conversation'}
       </p>
       {agent && (
         <Link className="textButton" to={`/agents/${agent.id}/edit`}>
@@ -33,7 +37,12 @@ export function ContextSidebar({ state }: { state: WorkspaceState }) {
     >
       <header className="contextHeader">
         <h2>Agent details</h2>
-        <button type="button" className="iconButton" aria-label="Close agent details" onClick={state.details.close}>
+        <button
+          type="button"
+          className="iconButton"
+          aria-label="Close agent details"
+          onClick={state.details.close}
+        >
           <X size={18} />
         </button>
       </header>
@@ -55,7 +64,9 @@ export function ContextSidebar({ state }: { state: WorkspaceState }) {
           </>
         )}
         {!agent && !state.catalog.error && (
-          <p className="contextHint muted">Select an agent to see its instructions and automations.</p>
+          <p className="contextHint muted">
+            Select an agent to see its instructions and automations.
+          </p>
         )}
       </div>
     </aside>

@@ -155,31 +155,36 @@ test('packaged archived bot can finish its admitted dialog but cannot start anot
   expect(savedTurns(desktop)[0]?.status).toBe('completed');
 });
 
-test('packaged transcript renders intermediate RPC chunks before the settled reply', async ({
+test('packaged transcript replaces latest thinking and working dots with the settled reply', async ({
   desktop,
 }) => {
   const { page } = desktop;
 
   await openConversation(page);
   await sendPrompt(page, 'Stream parity fixture');
-  await page.locator('#messages details.work > summary').click();
+  const working = page.getByRole('status', { name: 'Agent is working' });
+  const thinking = page.getByText('Checking the response before sending the final answer.', {
+    exact: true,
+  });
 
-  const partial = page.locator('#partial-0');
-
-  await expect(partial).toBeVisible();
-  await expect(partial).toContainText('Fixture stream: first chunk');
+  await expect(working).toBeVisible();
+  await expect(thinking).toBeVisible();
+  await expect(page.locator('#messages details')).toHaveCount(0);
+  await expect(page.locator('#messages')).not.toContainText('Fixture stream: first chunk');
   expect((await snapshot(page)).view.status).toBe('working');
   expect(savedTurns(desktop)[0]?.status).toBe('running');
   await expect(page.locator('#messages')).not.toContainText('+ complete');
 
   await page.screenshot({ path: test.info().outputPath('streamingPartial.png') });
 
-  await expect(partial).toContainText('Fixture stream: first chunk + second chunk');
+  await expect(working).toBeVisible();
   await expect(
     page.getByText('Fixture stream: first chunk + second chunk + complete', { exact: true }),
   ).toBeVisible();
   await expect.poll(async () => (await snapshot(page)).view.status).toBe('settled');
-  await expect(partial).toHaveCount(0);
+  await expect(working).toHaveCount(0);
+  await expect(thinking).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('finalAnswer.png') });
   expect(savedTurns(desktop)).toMatchObject([
     { message: 'Stream parity fixture', status: 'completed' },
   ]);

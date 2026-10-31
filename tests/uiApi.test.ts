@@ -13,6 +13,27 @@ it('encodes filters and session/secret paths rather than interpolating unsafe ch
   expect(fetcher.mock.calls[1]?.[0]).toBe('/api/ui/secrets/a%2Fb');
 });
 
+it('sends the bot ID to resolve its canonical session and sends an exact channel destination', async () => {
+  const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => new Response('{}'));
+  vi.stubGlobal('fetch', fetcher);
+  await api.createSession(2);
+  expect(fetcher).toHaveBeenCalledWith(
+    '/api/ui/sessions',
+    expect.objectContaining({ method: 'POST', body: JSON.stringify({ agent_id: 2 }) }),
+  );
+  const input = { provider: 'discord' as const, target_channel_id: '987654', allowed_sender_ids: ['123'] };
+  await api.saveConnection(input);
+  expect(fetcher).toHaveBeenLastCalledWith(
+    '/api/ui/connections',
+    expect.objectContaining({ method: 'POST', body: JSON.stringify(input) }),
+  );
+  await api.saveConnection(input, 3);
+  expect(fetcher).toHaveBeenLastCalledWith(
+    '/api/ui/connections/3',
+    expect.objectContaining({ method: 'PATCH', body: JSON.stringify(input) }),
+  );
+});
+
 it('preserves automation payload/envelopes and uses existing REST paths', async () => {
   const input = {
     job_name: 'Daily',

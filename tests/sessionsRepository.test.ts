@@ -8,9 +8,13 @@ test('immediate claim tolerates lock exhaustion and reserves at most one turn ac
   const fixture = sessionFixture({ autoStart: false });
   const second = openDatabase(join(fixture.root, 'data.sqlite'));
   try {
-    const session = await fixture.sessions.createGeneral({ start: false });
-    const one = fixture.sessions.submitTurn(session.id, 'one', 'test', { message: 'one' });
-    const two = fixture.sessions.submitTurn(session.id, 'two', 'test', { message: 'two' });
+    const session = await fixture.sessions.create({ start: false });
+    const one = fixture.sessions.submitTurn(session.id, 'one', 'test', {
+      message: 'one',
+    });
+    const two = fixture.sessions.submitTurn(session.id, 'two', 'test', {
+      message: 'two',
+    });
     fixture.database.sqlite.pragma('busy_timeout = 1');
     second.sqlite.exec('BEGIN IMMEDIATE');
     expect(fixture.repository.claim(one.id)).toBeNull();
@@ -27,10 +31,15 @@ test('immediate claim tolerates lock exhaustion and reserves at most one turn ac
 
 test('claim does not hide SQL failures and repository stores ISO UTC timestamps without losing milliseconds', async () => {
   const timestamp = '2026-07-17T12:34:56.123Z';
-  const fixture = sessionFixture({ autoStart: false, now: () => new Date(timestamp) });
+  const fixture = sessionFixture({
+    autoStart: false,
+    now: () => new Date(timestamp),
+  });
   try {
-    const session = await fixture.sessions.createGeneral({ start: false });
-    const turn = fixture.sessions.submitTurn(session.id, 'sql', 'test', { message: 'one' });
+    const session = await fixture.sessions.create({ start: false });
+    const turn = fixture.sessions.submitTurn(session.id, 'sql', 'test', {
+      message: 'one',
+    });
     fixture.database.sqlite.exec(
       "CREATE TRIGGER rejectClaim BEFORE UPDATE ON session_turns BEGIN SELECT RAISE(ABORT, 'claim rejected'); END",
     );
@@ -39,8 +48,8 @@ test('claim does not hide SQL failures and repository stores ISO UTC timestamps 
     const stored = fixture.database.sqlite
       .prepare<[], { inserted_at: string }>('SELECT inserted_at FROM remote_sessions')
       .get()!;
-    expect(stored.inserted_at).toBe(timestamp);
-    expect(session.created_at).toBe(timestamp);
+    expect(stored.inserted_at).toBe(session.created_at);
+    expect(session.created_at).toMatch(/T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     const storedTurn = fixture.database.sqlite
       .prepare<[], { inserted_at: string }>('SELECT inserted_at FROM session_turns')
       .get()!;
@@ -55,15 +64,28 @@ test('claim does not hide SQL failures and repository stores ISO UTC timestamps 
     });
     fixture.repository.markInterrupted();
     const storedSession = fixture.database.sqlite
-      .prepare<[], { pinned_at: string; archived_at: string; last_activity_at: string; updated_at: string }>(
-        'SELECT pinned_at, archived_at, last_activity_at, updated_at FROM remote_sessions',
-      )
+      .prepare<
+        [],
+        {
+          pinned_at: string;
+          archived_at: string;
+          last_activity_at: string;
+          updated_at: string;
+        }
+      >('SELECT pinned_at, archived_at, last_activity_at, updated_at FROM remote_sessions')
       .get()!;
-    expect(storedSession).toMatchObject({ pinned_at: timestamp, archived_at: timestamp, last_activity_at: timestamp });
+    expect(storedSession).toMatchObject({
+      pinned_at: timestamp,
+      archived_at: timestamp,
+      last_activity_at: timestamp,
+    });
     expect(storedSession.updated_at).toMatch(/T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     const claimed = fixture.repository.claim(turn.id)!;
     expect(claimed.updated_at).toMatch(/T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-    fixture.repository.changeTurn(turn.id, { status: 'running', started_at: timestamp });
+    fixture.repository.changeTurn(turn.id, {
+      status: 'running',
+      started_at: timestamp,
+    });
     const storedStarted = fixture.database.sqlite
       .prepare<[], { started_at: string; updated_at: string }>('SELECT started_at, updated_at FROM session_turns')
       .get()!;

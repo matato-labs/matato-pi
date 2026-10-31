@@ -305,7 +305,7 @@ export const messageSendTool = {
   name: "messageSend",
   label: "Send message",
   description:
-    "Send text to an explicit verified destination from messageDestinations or channelStatus. Works in automation sessions and unbound sessions with bridge credentials. Preserve connection/channel/guild/thread fields exactly. Returns {id,state}, an admission receipt, not proof of delivery; the tool result is not auto-forwarded. Host tool-call ID supplies request identity; never invent a request key. No automatic retries. After ambiguity inspect messageStatus with the known receipt ID; otherwise reconcile before sending again, since a new tool call can duplicate delivery.",
+    "Send text to an explicit verified destination from messageDestinations or channelStatus. Works in bot conversations with bridge credentials. Channel bots automatically deliver ordinary assistant replies and automation output to their bound target; do not use this tool to duplicate that output. Use explicit sends only when requested for a different destination. Preserve connection/channel/guild/thread fields exactly. Returns {id,state}, an admission receipt, not proof of delivery; the tool result is not auto-forwarded. Host tool-call ID supplies request identity; never invent a request key. No automatic retries. After ambiguity inspect messageStatus with the known receipt ID; otherwise reconcile before sending again, since a new tool call can duplicate delivery.",
   parameters: sendSchema,
   execute: async (id, params, signal?: AbortSignal) => {
     if (!id || id.length > 200) throw new Error("Invalid host tool-call ID. No request sent.");

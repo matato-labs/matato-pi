@@ -118,7 +118,7 @@ test.each(['boundary', 'split'])(
       },
     });
     try {
-      const session = await fixture.sessions.createGeneral();
+      const session = await fixture.sessions.create();
       const turn = fixture.sessions.submitTurn(session.id, mode, 'test', { message: mode });
       const settled = await fixture.sessions.waitTurn(turn.id);
       expect(settled.status).toBe('uncertain');

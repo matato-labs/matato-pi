@@ -15,9 +15,11 @@ afterEach(async () => {
 
 test('offline snapshots read only saved leaf, restore model/thinking and reject damaged trees or mismatched identities', async () => {
   const { sessions } = fixture();
-  const session = await sessions.createGeneral();
+  const session = await sessions.create();
   await sessions.stop(session.id);
-  const header = JSON.parse(readFileSync(session.session_file!, 'utf8')) as { id: string };
+  const header = JSON.parse(readFileSync(session.session_file!, 'utf8')) as {
+    id: string;
+  };
   const entry = (id: string, parentId: string | null, content: string) => ({
     type: 'message',
     id,
@@ -29,8 +31,19 @@ test('offline snapshots read only saved leaf, restore model/thinking and reject 
     entry('root', null, 'root'),
     entry('abandoned', 'root', 'abandoned'),
     entry('leaf', 'root', 'selected'),
-    { type: 'model_change', id: 'model', parentId: 'leaf', provider: 'fixture', modelId: 'test' },
-    { type: 'thinking_level_change', id: 'thinking', parentId: 'model', thinkingLevel: 'high' },
+    {
+      type: 'model_change',
+      id: 'model',
+      parentId: 'leaf',
+      provider: 'fixture',
+      modelId: 'test',
+    },
+    {
+      type: 'thinking_level_change',
+      id: 'thinking',
+      parentId: 'model',
+      thinkingLevel: 'high',
+    },
   ];
   const save = (values: Array<JsonValue>) =>
     writeFileSync(session.session_file!, values.map((value) => JSON.stringify(value)).join('\n') + '\n');
@@ -58,11 +71,12 @@ test('archived agents retain history and running session but cannot restart; aut
     thinking_level: 'off',
     archived_at: null,
   };
-  const { sessions, database } = fixture({ getAgent: () => profile });
-  database.sqlite.exec(
-    "INSERT INTO agents(id,name,inserted_at,updated_at) VALUES(1,'Agent','2026-01-01','2026-01-01')",
-  );
-  const session = await sessions.createForAgent(1, { source: 'automation', start: false });
+  const { sessions, agents } = fixture({ getAgent: () => profile });
+  agents.create({ name: 'Agent' });
+  const session = await sessions.createForAgent(1, {
+    source: 'automation',
+    start: false,
+  });
   expect(session.session_file).toBeNull();
   const first = await sessions.runAutomationResult(1, session.id, 'done', 'job:1');
   expect(await sessions.runAutomationResult(1, session.id, 'done', 'job:1')).toEqual(first);
@@ -76,8 +90,10 @@ test('archived agents retain history and running session but cannot restart; aut
 
 test('deferred scanner preserves queued turns until bootstrap starts it', async () => {
   const { sessions } = fixture({ autoStart: false });
-  const session = await sessions.createGeneral({ start: false });
-  const turn = sessions.submitTurn(session.id, 'deferredStart', 'test', { message: 'done' });
+  const session = await sessions.create({ start: false });
+  const turn = sessions.submitTurn(session.id, 'deferredStart', 'test', {
+    message: 'done',
+  });
   await Promise.resolve();
   sessions.scan();
   expect(sessions.getTurn(turn.id)?.status).toBe('queued');
@@ -97,7 +113,10 @@ test('unconfirmed tree termination keeps runtime ownership and durable admission
           return {
             type: 'response',
             success: true,
-            data: { sessionFile: options.session.session_file, sessionId: options.session.pi_session_id! },
+            data: {
+              sessionFile: options.session.session_file,
+              sessionId: options.session.pi_session_id!,
+            },
           };
         if (command.type === 'get_messages') return { type: 'response', success: true, data: { messages: [] } };
         if (command.type === 'prompt') queueMicrotask(() => options.onEvent({ type: 'agent_start' }));
@@ -113,10 +132,14 @@ test('unconfirmed tree termination keeps runtime ownership and durable admission
   };
   const value = fixture({ pi });
   try {
-    const session = await value.sessions.createGeneral();
-    const first = value.sessions.submitTurn(session.id, 'failedStop', 'test', { message: 'wait' });
+    const session = await value.sessions.create();
+    const first = value.sessions.submitTurn(session.id, 'failedStop', 'test', {
+      message: 'wait',
+    });
     await expect.poll(() => value.sessions.getTurn(first.id)?.status).toBe('running');
-    const next = value.sessions.submitTurn(session.id, 'reserved', 'test', { message: 'later' });
+    const next = value.sessions.submitTurn(session.id, 'reserved', 'test', {
+      message: 'later',
+    });
     await expect(value.sessions.cancelTurn(first.id)).rejects.toThrow('taskkill denied');
     expect(value.sessions.getTurn(first.id)?.status).toBe('uncertain');
     expect(value.sessions.getTurn(next.id)?.status).toBe('queued');
@@ -128,28 +151,36 @@ test('unconfirmed tree termination keeps runtime ownership and durable admission
 
 test('successive durable runs dispatch without depending on the periodic scanner', async () => {
   const { sessions } = fixture({ scanIntervalMs: 3_600_000 });
-  const session = await sessions.createGeneral();
+  const session = await sessions.create();
   for (const key of ['first', 'second', 'third']) {
-    const turn = sessions.submitTurn(session.id, key, 'test', { message: 'done' });
+    const turn = sessions.submitTurn(session.id, key, 'test', {
+      message: 'done',
+    });
     expect((await sessions.waitTurn(turn.id)).status).toBe('completed');
   }
 });
 
-test('deleting queued session releases durable waiters', async () => {
+test('deletion rejection preserves queued turns and their durable waiters', async () => {
   const { sessions } = fixture({ autoStart: false });
-  const session = await sessions.createGeneral({ start: false });
-  const turn = sessions.submitTurn(session.id, 'deleted', 'test', { message: 'done' });
-  const waiter = expect(sessions.waitTurn(turn.id)).rejects.toThrow('deleted');
-  await sessions.delete(session.id);
-  await waiter;
+  const session = await sessions.create({ start: false });
+  const turn = sessions.submitTurn(session.id, 'retained', 'test', {
+    message: 'done',
+  });
+  const waiter = sessions.waitTurn(turn.id);
+  await expect(sessions.delete(session.id)).rejects.toThrow('Bot sessions cannot be deleted');
+  expect(sessions.getTurn(turn.id)?.status).toBe('queued');
+  sessions.start();
+  expect((await waiter).status).toBe('completed');
 });
 
 test.skipIf(process.platform !== 'linux')(
   'cancellation kills descendant tools even after Pi exits, then resolves waiting turn as cancelled',
   async () => {
     const { sessions, root } = fixture();
-    const session = await sessions.createGeneral();
-    const turn = sessions.submitTurn(session.id, 'tree', 'test', { message: 'child' });
+    const session = await sessions.create();
+    const turn = sessions.submitTurn(session.id, 'tree', 'test', {
+      message: 'child',
+    });
     const waiting = sessions.waitTurn(turn.id);
     await expect.poll(() => existsSync(join(root, 'childPid'))).toBe(true);
     const pid = Number(readFileSync(join(root, 'childPid'), 'utf8'));
@@ -178,9 +209,11 @@ test('events observe durable completion before uncapped hook; snapshots and noti
       observed = true;
     },
   });
-  const session = await value.sessions.createGeneral();
+  const session = await value.sessions.create();
   const before = value.sessions.peerContext(session.id).generation;
-  const turn = value.sessions.submitTurn(session.id, 'hook', 'test', { message: 'done' });
+  const turn = value.sessions.submitTurn(session.id, 'hook', 'test', {
+    message: 'done',
+  });
   await value.sessions.waitTurn(turn.id);
   expect(observed).toBe(true);
   expect(value.sessions.peerContext(session.id).generation).not.toBe(before);

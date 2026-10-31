@@ -83,22 +83,93 @@ it('keeps validation failures visible without navigating away from an agent form
   );
 });
 
+it('opens the agent’s canonical conversation immediately after saving', async () => {
+  mount('/agents/new');
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Support Agent' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save agent' }));
+  await screen.findByRole('textbox', { name: 'Message' });
+  expect(api.createSession).toHaveBeenCalledExactlyOnceWith(agent.id);
+  expect(api.snapshot).toHaveBeenCalledWith('chat', expect.any(AbortSignal));
+  expect(screen.queryByRole('button', { name: 'New conversation' })).toBeNull();
+});
+
+it('retries conversation lookup without creating the saved agent again', async () => {
+  vi.mocked(api.createSession).mockRejectedValueOnce(new Error('Conversation unavailable'));
+  mount('/agents/new');
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Support Agent' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save agent' }));
+  await screen.findByText('Conversation unavailable');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry conversation' }));
+  await screen.findByRole('textbox', { name: 'Message' });
+  expect(api.saveAgent).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(api.createSession).mock.calls).toEqual([[agent.id], [agent.id]]);
+});
+
+it.each(['telegram', 'discord'] as const)(
+  'displays the saved %s destination and sends it when editing without a new token',
+  async (provider) => {
+    const destination = provider === 'discord' ? '987654' : '-1234';
+    const connection: Connection = {
+      id: 3,
+      provider,
+      state: 'connected',
+      allowed_sender_ids: ['123'],
+      allowed_destination_ids: [destination],
+      credentials_configured: true,
+    };
+    vi.mocked(api.connections).mockResolvedValue({ connections: [connection] });
+    vi.spyOn(api, 'saveConnection').mockResolvedValue({ connection });
+    mount(`/settings/channels?integration=${provider}`);
+    const input = await screen.findByLabelText(provider === 'discord' ? 'Target channel ID' : 'Target chat ID');
+    expect((input as HTMLInputElement).value).toBe(destination);
+    expect((input as HTMLInputElement).required).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
+    await waitFor(() =>
+      expect(api.saveConnection).toHaveBeenCalledExactlyOnceWith(
+        { provider, target_channel_id: destination, allowed_sender_ids: ['123'] },
+        3,
+      ),
+    );
+    expect(api.saveAgent).not.toHaveBeenCalled();
+    expect(api.connect).not.toHaveBeenCalled();
+  },
+);
+
+it('requires a target destination and rejects a blank destination without saving', async () => {
+  vi.spyOn(api, 'saveConnection').mockRejectedValue(new Error('Should not be called'));
+  mount('/settings/channels?integration=discord');
+  const target = await screen.findByLabelText('Target channel ID');
+  fireEvent.change(screen.getByLabelText(/Bot token/), { target: { value: 'private-token' } });
+  fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '123' } });
+  fireEvent.change(target, { target: { value: '   ' } });
+  fireEvent.submit(document.getElementById('channel-connection-form')!);
+  await screen.findByText('Enter a target channel ID.');
+  expect(api.saveConnection).not.toHaveBeenCalled();
+});
+
 it('deduplicates exact channel senders and never echoes credentials after a failed connect', async () => {
   const connection: Connection = {
     id: 3,
     provider: 'telegram',
     allowed_sender_ids: ['123', '456'],
+    allowed_destination_ids: ['-1234'],
     state: 'disconnected',
   };
   vi.spyOn(api, 'saveConnection').mockResolvedValue({ connection });
   vi.mocked(api.connect).mockRejectedValue(new Error('Provider unavailable. Try again.'));
   mount('/settings/channels');
   fireEvent.change(await screen.findByLabelText(/Bot token/), { target: { value: 'private-token' } });
+  fireEvent.change(screen.getByLabelText('Target chat ID'), { target: { value: ' -1234 ' } });
   fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '123, 456\n123' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
   await screen.findByText('Provider unavailable. Try again.');
   expect(api.saveConnection).toHaveBeenCalledWith(
-    { provider: 'telegram', bot_token: 'private-token', allowed_sender_ids: ['123', '456'] },
+    {
+      provider: 'telegram',
+      bot_token: 'private-token',
+      target_channel_id: '-1234',
+      allowed_sender_ids: ['123', '456'],
+    },
     undefined,
   );
   expect((screen.getByLabelText(/Bot token/) as HTMLInputElement).value).toBe('');
@@ -110,6 +181,7 @@ it('rejects wildcard and empty channel allow lists without sending tokens', asyn
   vi.spyOn(api, 'saveConnection').mockRejectedValue(new Error('Should not be called'));
   mount('/settings/channels');
   fireEvent.change(await screen.findByLabelText(/Bot token/), { target: { value: 'private-token' } });
+  fireEvent.change(screen.getByLabelText('Target chat ID'), { target: { value: '-1234' } });
   fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '*' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
   await screen.findByText('Enter at least one exact user ID. Wildcards are not allowed.');

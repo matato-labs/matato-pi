@@ -2,10 +2,9 @@ import { expect, it } from 'vitest';
 import { createBotMessages } from '../src/domain/botMessages/index.js';
 import { fixture } from './botMessagesFixture.js';
 
-it("honors the session port's archived/pinned own-thread selection before opened peers", async () => {
+it('lists the one owned session before recipient sessions', async () => {
   const c = fixture();
-  const archived = c.sessions.createForAgent(1);
-  const pinned = c.sessions.createForAgent(1);
+  expect(c.sessions.createForAgent(1)).toBe('source');
   const sent = await c.send();
   await c.service.tick();
   const service = createBotMessages({
@@ -13,18 +12,18 @@ it("honors the session port's archived/pinned own-thread selection before opened
     sessions: {
       get: (id) => c.sessions.get(id),
       list: () => c.sessions.list(),
-      listForAgent: () => [c.sessions.get(pinned)!, c.sessions.get('source')!],
+      listForAgent: () => [c.sessions.get('source')!],
       createForAgent: (id) => c.sessions.createForAgent(id),
       open: (id) => c.sessions.open(id),
       peerContext: (id) => c.sessions.peerContext(id),
+      activeTurn: (id) => c.sessions.activeTurn(id),
       submitTurn: (id, input, source) => c.sessions.submitTurn(id, input, source),
       turnBySource: (key) => c.sessions.turnBySource(key),
       retryRejectedTurn: (id) => c.sessions.retryRejectedTurn(id),
     },
   });
   const ids = (await service.listThreads('source')).threads.map((thread) => thread.id);
-  expect(ids).toEqual([pinned, 'source', c.repo.get(sent.messageId)!.sessionId]);
-  expect(ids).not.toContain(archived);
+  expect(ids).toEqual(['source', c.repo.get(sent.messageId)!.sessionId]);
 });
 
 it('waits for unrelated busy recipient sessions before dispatch and fences ownership changes', async () => {
@@ -49,8 +48,13 @@ it('does not wait for one-way children and rejects archived participants at comp
   await c.service.tick();
   c.sessions.startTurn(`bot-message:${parent.messageId}`);
   const source = c.repo.get(parent.messageId)!.sessionId!;
-  const child = (await c.service.sendMessage(source, { bot_ids: ['3'], message: 'one way', reply: 'none' }))
-    .messages[0]!;
+  const child = (
+    await c.service.sendMessage(source, {
+      bot_ids: ['3'],
+      message: 'one way',
+      reply: 'none',
+    })
+  ).messages[0]!;
   await c.complete(parent.messageId);
   expect(c.repo.get(parent.messageId)!.status).toBe('completed');
   expect(c.repo.get(child.messageId)!.status).toBe('running');
@@ -68,7 +72,11 @@ it('preserves receipt stopReason mapping and grapheme-safe result truncation', a
   await c.service.tick();
   await c.complete(
     sent.messageId,
-    { role: 'assistant', content: 'e\u0301'.repeat(25000), stopReason: 'length' },
+    {
+      role: 'assistant',
+      content: 'e\u0301'.repeat(25000),
+      stopReason: 'length',
+    },
     'failed',
   );
   const row = c.repo.get(sent.messageId)!;

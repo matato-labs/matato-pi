@@ -75,7 +75,7 @@ it('runs automations through real RPC using one durable session, preserving hist
   expect(
     sessions.snapshot(automation.session_id).view.messages.filter((message) => message.role === 'assistant'),
   ).toHaveLength(2);
-  await expect(sessions.delete(automation.session_id)).rejects.toThrow('Delete the automation');
+  await expect(sessions.delete(automation.session_id)).rejects.toThrow('Bot sessions cannot be deleted');
   automations.delete(automation.id);
   expect(sessions.get(automation.session_id)).not.toBeNull();
   await sessions.stop(automation.session_id);
@@ -84,13 +84,13 @@ it('runs automations through real RPC using one durable session, preserving hist
   ).toHaveLength(2);
 });
 
-it('delivers bot messages into a separate agent thread through the integrated durable runtime', async () => {
+it('delivers bot messages into the recipient conversation through the integrated durable runtime', async () => {
   const { services } = await application();
   const source = services.agents.create({ name: 'Source' });
   const recipient = services.agents.create({ name: 'Recipient' });
   const session = await services.sessions.createForAgent(source.id);
   await services.botMessages.start();
-  await services.sessions.command(session.id, { type: 'prompt', message: 'Hold for peer fixture' });
+  services.sessions.submitTurn(session.id, 'peer:source', 'web', { message: 'Hold for peer fixture' });
   await expect.poll(() => services.sessions.peerContext(session.id).status).toBe('working');
   const result = await services.botMessages.sendMessage(session.id, {
     bot_ids: [String(recipient.id)],
@@ -124,7 +124,7 @@ it('ordinary channel conversations produce one durable assistant reply through t
     providers: { telegram: provider, discord: provider },
     encryptionKey: Buffer.alloc(32, 7).toString('base64'),
   });
-  const connection = await services.channels.saveIntegration('telegram', 'fixture-token', ['42']);
+  const connection = await services.channels.saveIntegration('telegram', 'fixture-token', ['42'], '99');
   await services.channels.receiveEvent(connection.id, connection.epoch, {
     event_key: 'event1',
     kind: 'message',
@@ -145,4 +145,235 @@ it('ordinary channel conversations produce one durable assistant reply through t
   expect(sent[0]).toContain('Channel parity');
   await services.channels.tick();
   expect(sent).toHaveLength(1);
+});
+
+it('delivers delegated final answers to the originating Discord thread after another thread queues work', async () => {
+  const sent: Array<{ text: string; thread: string }> = [];
+  const provider = {
+    verify: async () => ({ id: '100' }),
+    send: async ({ delivery, part }: import('../src/channel/index.js').ProviderDeliveryRequest) => {
+      if (delivery.purpose === 'reply')
+        sent.push({ text: part.text, thread: String(delivery.destination.thread_key ?? '') });
+      return { state: 'sent' as const, messageKey: `reply${sent.length}` };
+    },
+  };
+  const app = await application({
+    providers: { telegram: provider, discord: provider },
+    encryptionKey: Buffer.alloc(32, 7).toString('base64'),
+  });
+  const { channels, sessions, botMessages, agents } = app.services;
+  const connection = await channels.saveIntegration('discord', 'fixture-token', ['42'], '99');
+  const helper = agents.create({ name: 'Channel helper' });
+  const session = sessions.list({ agentId: connection.agent_id! })[0]!;
+  await botMessages.start();
+  await channels.receiveEvent(connection.id, connection.epoch, {
+    event_key: 'delegated',
+    kind: 'message',
+    actor_key: '42',
+    channel_key: '99',
+    guild_key: '88',
+    thread_key: '201',
+    text: 'Hold for peer fixture',
+  });
+  await expect
+    .poll(async () => {
+      await channels.flush();
+      return sessions.get(session.id)?.status;
+    })
+    .toBe('working');
+  const result = await botMessages.sendMessage(session.id, {
+    bot_ids: [String(helper.id)],
+    message: 'Final delegated answer',
+  });
+  await channels.receiveEvent(connection.id, connection.epoch, {
+    event_key: 'different-thread',
+    kind: 'message',
+    actor_key: '42',
+    channel_key: '99',
+    guild_key: '88',
+    thread_key: '202',
+    text: 'Other thread',
+  });
+  await channels.flush();
+  await expect
+    .poll(() => sessions.turns(session.id).find((turn) => turn.source_kind === 'bot_result')?.status, { timeout: 5000 })
+    .toBe('queued');
+  expect(
+    (await botMessages.messageStatus(session.id, { id: result.messages[0]!.messageId })).messages[0]?.outcome,
+  ).toBe('completed');
+  await sessions.command(session.id, { type: 'abort' });
+  await expect
+    .poll(
+      async () => {
+        await channels.flush();
+        return sent.length;
+      },
+      { timeout: 5000 },
+    )
+    .toBe(2);
+  expect(sent.find((reply) => reply.text.includes('Harness bot message result'))).toMatchObject({ thread: '201' });
+  expect(sent.find((reply) => reply.text === 'Fixture reply: Other thread')).toMatchObject({ thread: '202' });
+  await channels.flush();
+  expect(sent).toHaveLength(2);
+});
+
+it('never sends a running turn into a replacement channel target', async () => {
+  const sent: Array<string> = [];
+  const provider = {
+    verify: async () => ({ id: '100' }),
+    send: async ({ delivery }: import('../src/channel/index.js').ProviderDeliveryRequest) => {
+      if (delivery.purpose === 'reply') sent.push(String(delivery.destination.channel_key));
+      return { state: 'sent' as const, messageKey: 'fixture' };
+    },
+  };
+  const app = await application({
+    providers: { telegram: provider, discord: provider },
+    encryptionKey: Buffer.alloc(32, 7).toString('base64'),
+  });
+  const { channels, sessions } = app.services;
+  const connection = await channels.saveIntegration('telegram', 'fixture-token', ['42'], '99');
+  const session = sessions.list({ agentId: connection.agent_id! })[0]!;
+  const first = sessions.submitTurn(session.id, 'replacement-target', 'web', {
+    message: 'Request input parity fixture',
+  });
+  await expect.poll(() => sessions.snapshot(session.id).view.dialog?.method).toBe('input');
+  await channels.saveIntegration('telegram', '', ['42'], '101');
+  const dialog = sessions.snapshot(session.id).view.dialog!;
+  await sessions.respond(session.id, {
+    type: 'extension_ui_response',
+    id: dialog.id,
+    value: 'Private old channel reply',
+  });
+  await sessions.waitTurn(first.id);
+  await channels.flush();
+  expect(sent).toEqual([]);
+  const fresh = sessions.submitTurn(session.id, 'new-target', 'web', { message: 'New target message' });
+  await sessions.waitTurn(fresh.id);
+  await channels.flush();
+  expect(sent).toEqual(['101']);
+});
+
+it('serializes UI messages and multiple automations in the same bot conversation', async () => {
+  const app = await application();
+  const { agents, automations, sessions } = app.services;
+  const agent = agents.create({ name: 'Shared queue' });
+  const session = sessions.list({ agentId: agent.id })[0]!;
+  const jobs = ['First', 'Second'].map((name) =>
+    automations.create({
+      agent_id: agent.id,
+      job_name: name,
+      schedule: '0 0 1 1 *',
+      user_prompt: name,
+      enabled: false,
+    }),
+  );
+  expect(jobs.map((job) => job.session_id)).toEqual([session.id, session.id]);
+  const first = await fetch(`${app.url}/api/ui/sessions/${session.id}/command`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ type: 'prompt', message: 'Request input parity fixture' }),
+  });
+  expect(first.status).toBe(204);
+  await expect.poll(() => sessions.snapshot(session.id).view.dialog?.method).toBe('input');
+  const runs = Promise.all(jobs.map((job) => automations.run(job.id)));
+  const second = await fetch(`${app.url}/api/ui/sessions/${session.id}/command`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ type: 'prompt', message: 'UI follow-up' }),
+  });
+  expect(second.status).toBe(204);
+  expect(
+    sessions
+      .turns(session.id)
+      .map((turn) => turn.status)
+      .sort(),
+  ).toEqual(['queued', 'queued', 'queued', 'waiting']);
+  const dialog = sessions.snapshot(session.id).view.dialog!;
+  await sessions.respond(session.id, { type: 'extension_ui_response', id: dialog.id, value: 'Continue' });
+  await runs;
+  await expect.poll(() => sessions.turns(session.id).filter((turn) => turn.status === 'completed').length).toBe(4);
+  expect(sessions.list()).toHaveLength(1);
+  const messages = sessions.snapshot(session.id).view.messages.filter((message) => message.role === 'assistant');
+  expect(messages).toHaveLength(4);
+  await app.close();
+  const restarted = await startApplication(app.options);
+  cleanup.push(restarted.close);
+  expect(restarted.services.sessions.list()[0]!.id).toBe(session.id);
+  expect(
+    restarted.services.sessions.snapshot(session.id).view.messages.filter((message) => message.role === 'assistant'),
+  ).toHaveLength(4);
+});
+
+it('binds channel bot UI and automation output to the target and Discord replies to their original threads', async () => {
+  const sent: Array<{ text: string; channel: string; thread: string }> = [];
+  const provider = {
+    verify: async () => ({ id: '100' }),
+    send: async ({ delivery, part }: import('../src/channel/index.js').ProviderDeliveryRequest) => {
+      if (delivery.purpose === 'reply')
+        sent.push({
+          text: part.text,
+          channel: String(delivery.destination.channel_key),
+          thread: String(delivery.destination.thread_key ?? ''),
+        });
+      return { state: 'sent' as const, messageKey: `reply${sent.length}` };
+    },
+  };
+  const app = await application({
+    providers: { telegram: provider, discord: provider },
+    encryptionKey: Buffer.alloc(32, 7).toString('base64'),
+  });
+  const { channels, sessions, automations } = app.services;
+  const connection = await channels.saveIntegration('discord', 'fixture-token', ['42'], '99');
+  const session = sessions.list({ agentId: connection.agent_id! })[0]!;
+  expect(app.services.agents.get(connection.agent_id)).not.toBeNull();
+  const ui = await fetch(`${app.url}/api/ui/sessions/${session.id}/command`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ type: 'prompt', message: 'From UI' }),
+  });
+  expect(ui.status).toBe(204);
+  const job = automations.create({
+    agent_id: connection.agent_id!,
+    job_name: 'Channel job',
+    schedule: '0 0 1 1 *',
+    user_prompt: 'From automation',
+    enabled: false,
+  });
+  await automations.run(job.id);
+  for (const thread of ['201', '202']) {
+    await channels.receiveEvent(connection.id, connection.epoch, {
+      event_key: `thread${thread}`,
+      external_message_key: `message${thread}`,
+      kind: 'message',
+      actor_key: '42',
+      channel_key: '99',
+      guild_key: '88',
+      thread_key: thread,
+      text: `From thread ${thread}`,
+    });
+  }
+  await expect
+    .poll(
+      async () => {
+        await channels.flush();
+        return sent.length;
+      },
+      { timeout: 5000 },
+    )
+    .toBe(4);
+  expect(sent).toEqual(
+    expect.arrayContaining([
+      { channel: '99', thread: '', text: 'Fixture reply: From UI' },
+      { channel: '99', thread: '', text: 'Fixture reply: From automation' },
+      { channel: '99', thread: '201', text: 'Fixture reply: From thread 201' },
+      { channel: '99', thread: '202', text: 'Fixture reply: From thread 202' },
+    ]),
+  );
+  expect(sessions.list()).toHaveLength(1);
+  expect(channels.listBindings().every((binding) => binding.session_id === session.id)).toBe(true);
+  await channels.flush();
+  expect(sent).toHaveLength(4);
+  const resaved = await channels.saveIntegration('discord', '', ['42'], '99');
+  expect(resaved.agent_id).toBe(connection.agent_id);
+  expect(sessions.list()).toHaveLength(1);
 });

@@ -1,7 +1,9 @@
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { createSessions, type SessionsDependencies } from '../src/domain/sessions/index.js';
+import { createAgentsService } from '../src/domain/agents/index.js';
+import { createSessions, type CreateSessionOptions, type SessionsDependencies } from '../src/domain/sessions/index.js';
+import { createAgentsRepository } from '../src/storage/agentsRepository.js';
 import { openDatabase } from '../src/storage/database.js';
 import { createSessionsRepository } from '../src/storage/sessionsRepository.js';
 import { createTranscripts } from '../src/storage/transcripts.js';
@@ -12,14 +14,24 @@ export function sessionFixture(overrides: Partial<SessionsDependencies> = {}) {
   mkdirSync(join(root, 'history'));
   const database = openDatabase(join(root, 'data.sqlite'));
   const repository = createSessionsRepository(database.sqlite);
-  const transcripts = createTranscripts({ sessionRoot: join(root, 'history'), storageRoot: root });
+  const agents = createAgentsService({
+    repository: createAgentsRepository(database),
+  });
+  const transcripts = createTranscripts({
+    sessionRoot: join(root, 'history'),
+    storageRoot: root,
+  });
   const pi =
     overrides.pi ??
     createPi({
       executable: process.execPath,
       executableArgs: [resolve('tests/piFixture.mjs')],
       workingDirectory: root,
-      environment: { ...process.env, FIXTURE_LOG: join(root, 'prompts.jsonl'), FIXTURE_CHILD: join(root, 'childPid') },
+      environment: {
+        ...process.env,
+        FIXTURE_LOG: join(root, 'prompts.jsonl'),
+        FIXTURE_CHILD: join(root, 'childPid'),
+      },
       commandTimeoutMs: 500,
       shutdownGraceMs: 30,
     });
@@ -27,7 +39,7 @@ export function sessionFixture(overrides: Partial<SessionsDependencies> = {}) {
     repository,
     transcripts,
     pi,
-    getAgent: () => null,
+    getAgent: (id) => agents.get(id),
     resolveSettings: () => ({ model: null, thinkingLevel: 'off' }),
     scanIntervalMs: 10,
     ...overrides,
@@ -38,7 +50,16 @@ export function sessionFixture(overrides: Partial<SessionsDependencies> = {}) {
     repository,
     transcripts,
     pi,
-    sessions,
+    agents,
+    sessions: {
+      ...sessions,
+      create: (options: CreateSessionOptions = {}) => {
+        const agent = agents.create({
+          name: options.name ?? `Bot ${agents.list({ includeArchived: true }).length + 1}`,
+        });
+        return sessions.createForAgent(agent.id, options);
+      },
+    },
     async close() {
       await Promise.all([sessions.close(), pi.close()]);
       database.close();

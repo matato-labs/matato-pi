@@ -18,7 +18,7 @@ test('cold-start browser prompts fail visibly before consuming a durable draft',
 
 test('session model options use Pi-supported thinking levels, including rejection', async () => {
   const { app, services } = await apiFixture();
-  const session = await services.sessions.createGeneral();
+  const session = await services.sessions.createForAgent(services.agents.create({ name: 'Models fixture' }).id);
   const command = vi
     .spyOn(services.sessions, 'command')
     .mockResolvedValue({ type: 'response', success: true, data: { levels: ['off', 'low'] } });
@@ -34,7 +34,7 @@ test('saving connects once and revoked connection metadata no longer claims save
   const response = await app.inject({
     method: 'POST',
     url: '/api/ui/connections',
-    payload: { provider: 'telegram', bot_token: 'fixture-token', allowed_sender_ids: ['42'] },
+    payload: { provider: 'telegram', bot_token: 'fixture-token', allowed_sender_ids: ['42'], target_channel_id: '99' },
   });
   expect(response.statusCode).toBe(201);
   const saved = response.json<{ connection: { id: number; state: string; credentials_configured: boolean } }>()

@@ -11,7 +11,9 @@ afterEach(() => {
 test('disabled Fastify logging still reports startup and unexpected repository failures through redacted operations', async () => {
   vi.stubEnv('PI_BOT_TEST_TOKEN', 'privateApiToken');
   const { app, sessions, repository, operations, root, services } = await apiFixture();
-  const session = await sessions.createGeneral({ start: false });
+  const session = await sessions.createForAgent(services.agents.create({ name: 'Diagnostics fixture' }).id, {
+    start: false,
+  });
   const startup = new Error('Could not start Pi: spawn /private/missingPi ENOENT Bearer privateApiToken');
   const open = vi.spyOn(sessions, 'open').mockRejectedValue(startup);
   const report = vi.spyOn(services.diagnostics, 'reportError');
@@ -64,8 +66,10 @@ test('a broken diagnostic sink and inherited object-key error cannot leak intern
 });
 
 test('known session validation and not-found errors keep their status and safe payload without operational failures', async () => {
-  const { app, sessions, operations } = await apiFixture();
-  const session = await sessions.createGeneral({ start: false });
+  const { app, sessions, operations, services } = await apiFixture();
+  const session = await sessions.createForAgent(services.agents.create({ name: 'Diagnostics fixture' }).id, {
+    start: false,
+  });
   const invalid = await app.inject({
     method: 'PATCH',
     url: `/api/ui/sessions/${session.id}`,

@@ -4,10 +4,10 @@ import type { ApiServices } from './index.js';
 import { ApiError, numericId } from './errors.js';
 import { connectionBody, idParams } from './schema.js';
 
-type Input = { provider: Provider; bot_token?: string; allowed_sender_ids: Array<string> };
+type Input = { provider: Provider; bot_token?: string; allowed_sender_ids: Array<string>; target_channel_id: string };
 type Id = { id: string };
 function publicConnection(connection: Connection, services: ApiServices) {
-  const { id, provider, state, allowed_sender_ids, bot_id, epoch } = connection;
+  const { id, provider, state, allowed_sender_ids, allowed_destination_ids, agent_id, bot_id, epoch } = connection;
   const credentials_configured =
     services.settings.secretsConfigured() &&
     services.settings.listSecrets().some((secret) => secret.key === connection.secret_ref);
@@ -16,6 +16,8 @@ function publicConnection(connection: Connection, services: ApiServices) {
     provider,
     state,
     allowed_sender_ids,
+    allowed_destination_ids,
+    agent_id,
     bot_id,
     epoch,
     credentials_configured,
@@ -32,8 +34,8 @@ export function registerConnections(app: FastifyInstance, services: ApiServices)
     connections: services.channels.listConnections().map((connection) => publicConnection(connection, services)),
   }));
   app.post<{ Body: Input }>('/api/ui/connections', { schema: { body: connectionBody } }, async (request, reply) => {
-    const { provider, bot_token: token, allowed_sender_ids: senders } = request.body;
-    const connection = await services.channels.saveIntegration(provider, token ?? '', senders);
+    const { provider, bot_token: token, allowed_sender_ids: senders, target_channel_id: target } = request.body;
+    const connection = await services.channels.saveIntegration(provider, token ?? '', senders, target);
     return reply.code(201).send({ connection: publicConnection(connection, services) });
   });
   app.patch<{ Params: Id; Body: Input }>(
@@ -48,6 +50,7 @@ export function registerConnections(app: FastifyInstance, services: ApiServices)
             connection.provider,
             request.body.bot_token ?? '',
             request.body.allowed_sender_ids,
+            request.body.target_channel_id,
           ),
           services,
         ),

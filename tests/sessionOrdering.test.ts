@@ -4,7 +4,7 @@ import { sessionFixture } from './sessionsFixture.js';
 test('all durable queue readers break equal timestamps by turn ID, not insertion order', async () => {
   const fixture = sessionFixture({ autoStart: false });
   try {
-    const session = await fixture.sessions.createGeneral({ start: false });
+    const session = await fixture.sessions.create({ start: false });
     for (const id of ['zTurn', 'aTurn'])
       fixture.repository.enqueue({
         id,

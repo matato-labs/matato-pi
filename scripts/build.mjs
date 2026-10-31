@@ -12,6 +12,7 @@ await build({
   packages: 'external',
   sourcemap: true,
 });
+await cp('src/storage/migrations', 'dist/storage/migrations', { recursive: true });
 await mkdir('dist/piPackage', { recursive: true });
 await build({
   entryPoints: [

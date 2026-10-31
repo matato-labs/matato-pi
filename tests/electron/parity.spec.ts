@@ -1,7 +1,7 @@
 import {
   test,
   expect,
-  newConversation,
+  openConversation,
   sendPrompt,
   snapshot,
   savedTurns,
@@ -25,43 +25,61 @@ test('packaged settings save survives restart and supplies new conversation defa
   await expect(desktop.page.getByRole('combobox', { name: 'Thinking level', exact: true })).toHaveValue('high');
   await desktop.page.screenshot({ path: test.info().outputPath('settingsPersisted.png') });
   await desktop.page.goto(new URL('/', desktop.page.url()).href);
-  await newConversation(desktop.page);
+  await openConversation(desktop.page);
   await expect(desktop.page.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('test/fixture');
   await expect(desktop.page.getByRole('combobox', { name: 'Thinking level', exact: true })).toHaveValue('high');
 });
 
-test('packaged cold-start rejection keeps the unsent draft and does not admit a turn', async ({ desktop }) => {
+test('packaged archived agent keeps its canonical conversation accessible as read-only history', async ({
+  desktop,
+}) => {
   const { page } = desktop;
-  await page.getByRole('link', { name: 'Create agent', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Temporary rejection fixture');
-  await page.getByRole('button', { name: 'Save agent', exact: true }).click();
-  await newConversation(page);
+  await openConversation(page);
+  await sendPrompt(page, 'Retained archived history');
+  await expect(page.getByText('Fixture reply: Retained archived history', { exact: true })).toBeVisible();
+  const sessionUrl = page.url();
   const { metadata } = await snapshot(page);
   expect(metadata?.agent_id).toBeTruthy();
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
   const archived = await page.request.post(new URL(`/api/ui/agents/${metadata!.agent_id}/archive`, page.url()).href);
   expect(archived.status()).toBe(204);
-  const draft = 'Keep this draft when the archived agent cannot cold-start.';
-  await page.getByRole('textbox', { name: 'Message', exact: true }).fill(draft);
-  const rejected = page.waitForResponse(
-    (response) => response.url().endsWith('/command') && response.request().method() === 'POST',
-  );
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-  expect((await rejected).ok()).toBe(false);
-  await expect(page.locator('#session-error').getByRole('alert')).toContainText('Agent is archived or missing');
-  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue(draft);
-  expect(savedTurns(desktop)).toEqual([]);
-  expect((await snapshot(page)).view.messages).toEqual([]);
-  await page.screenshot({ path: test.info().outputPath('coldStartDraft.png') });
+  await page.goto(new URL('/', page.url()).href);
+  await expect(page).toHaveURL(sessionUrl);
+  await expect(
+    page.getByText('This agent is archived. Conversation history is read-only.', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('Fixture reply: Retained archived history', { exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Rename conversation', exact: true })).toHaveCount(0);
+  expect(savedTurns(desktop)).toMatchObject([{ message: 'Retained archived history', status: 'completed' }]);
+  await page.screenshot({ path: test.info().outputPath('archivedHistory.png') });
+});
+
+test('packaged archived bot can finish its admitted dialog but cannot start another message', async ({ desktop }) => {
+  const { page } = desktop;
+  await openConversation(page);
+  await sendPrompt(page, 'Request input parity fixture');
+  await expect(page.getByRole('heading', { name: 'Fixture needs a decision', exact: true })).toBeVisible();
+  const { metadata } = await snapshot(page);
+  expect(
+    (await page.request.post(new URL(`/api/ui/agents/${metadata!.agent_id}/archive`, page.url()).href)).status(),
+  ).toBe(204);
   await page.reload();
-  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue(draft);
-  await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
+  await expect(
+    page.getByText('This agent is archived. Conversation history is read-only.', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+  await page.getByRole('textbox', { name: 'Your response', exact: true }).fill('Finish admitted work');
+  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  await expect(page.getByText('Fixture decision: Finish admitted work', { exact: true })).toBeVisible();
+  expect(savedTurns(desktop)[0]?.status).toBe('completed');
 });
 
 test('packaged transcript renders intermediate RPC chunks before the settled reply', async ({ desktop }) => {
   const { page } = desktop;
-  await newConversation(page);
+  await openConversation(page);
   await sendPrompt(page, 'Stream parity fixture');
   await page.locator('#messages details.work > summary').click();
   const partial = page.locator('#partial-0');
@@ -80,7 +98,7 @@ test('packaged transcript renders intermediate RPC chunks before the settled rep
 
 test('packaged inline extension input reaches Pi and completes the waiting turn', async ({ desktop }) => {
   const { page } = desktop;
-  await newConversation(page);
+  await openConversation(page);
   await sendPrompt(page, 'Request input parity fixture');
   const dialog = page.locator('#agent-dialog');
   await expect(dialog.getByRole('heading', { name: 'Fixture needs a decision', exact: true })).toBeVisible();
@@ -97,7 +115,7 @@ test('packaged inline extension input reaches Pi and completes the waiting turn'
 
 test('packaged durable follow-up survives reload and abort restores it without dispatching', async ({ desktop }) => {
   const { page } = desktop;
-  await newConversation(page);
+  await openConversation(page);
   await sendPrompt(page, 'Hold for peer fixture');
   await expect.poll(async () => (await snapshot(page)).view.status).toBe('working');
   const followUp = 'This follow-up must stay queued until explicitly sent';
@@ -140,7 +158,7 @@ test('packaged durable follow-up survives reload and abort restores it without d
 
 test('packaged narrow CSS viewport keeps core controls reachable and keyboard focus visible', async ({ desktop }) => {
   const { page } = desktop;
-  await newConversation(page);
+  await openConversation(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(390);
   await expect(page.locator('#session-sidebar')).toBeHidden();
@@ -180,7 +198,7 @@ test('packaged narrow CSS viewport keeps core controls reachable and keyboard fo
 
 test('packaged transcript follows at 95px but preserves reading position at the 96px boundary', async ({ desktop }) => {
   const { page } = desktop;
-  await newConversation(page);
+  await openConversation(page);
   const longPrompt = Array.from(
     { length: 45 },
     (_, index) => `Paragraph ${index + 1}: local transcript scrolling fixture.`,

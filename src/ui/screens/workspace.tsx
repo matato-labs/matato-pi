@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Check, Menu, MessageSquare, PanelRight, Pencil, Plus, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { api } from '../api.js';
-import { Feedback, useAction } from '../components/common.js';
+import { Feedback, Loading, useAction } from '../components/common.js';
 import { agentInitials, SessionSidebar } from '../components/navigation.js';
 import { ContextSidebar } from '../components/contextSidebar.js';
 import { useWorkspace, type WorkspaceState } from '../hooks/useWorkspace.js';
@@ -51,8 +52,8 @@ function ChatHeading({ current, agentName }: { current: WorkspaceState['record']
     <div className="chatHeading">
       <h1>{current?.name || agentName || 'Pi Bot'}</h1>
       <p>
-        {agentName || 'Unassigned'}
-        {current ? ` · ${current.status.replaceAll('_', ' ')}` : ' · New conversation'}
+        {agentName || 'Select an agent'}
+        {current ? ` · ${current.status.replaceAll('_', ' ')}` : ''}
       </p>
     </div>
   );
@@ -84,7 +85,7 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
       ) : (
         <>
           <ChatHeading current={current} agentName={state.selected?.name} />
-          {current && (
+          {current && !state.selected?.archived_at && (
             <button
               className="iconButton"
               type="button"
@@ -110,24 +111,26 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
     </header>
   );
 }
-function NewConversation({ state }: { state: WorkspaceState }) {
+function EmptyWorkspace({ state }: { state: WorkspaceState }) {
   return (
     <div className="newConversation">
       <div>
-        <button
-          id="start-general-button"
-          className="button primary"
-          type="button"
-          disabled={state.action.pending || !!state.selected?.archived_at}
-          onClick={state.start}
-        >
-          <Plus size={16} />
-          {state.action.pending ? 'Creating…' : 'New conversation'}
-        </button>
-        {state.selected?.archived_at && (
-          <p className="feedback warning">This agent is archived. Existing conversations are preserved.</p>
+        {state.error ? (
+          <>
+            <Feedback error={state.error} />
+            <button className="button outline" type="button" onClick={state.refresh}>
+              Retry conversation
+            </button>
+          </>
+        ) : state.opening || state.selectedId ? (
+          <Loading label="Opening conversation…" />
+        ) : (
+          !state.catalog.error && (
+            <Link id="start-agent-link" className="button primary" to="/agents/new">
+              <Plus size={16} /> Create agent
+            </Link>
+          )
         )}
-        <Feedback error={state.action.error} />
       </div>
     </div>
   );
@@ -166,9 +169,15 @@ export function Workspace() {
       <main className="conversationMain" aria-hidden={state.narrow && !!panel ? true : undefined}>
         <ChatHeader state={state} />
         {state.id ? (
-          <Conversation key={state.id} id={state.id} name={state.selected?.name} onMetadata={state.onMetadata} />
+          <Conversation
+            key={state.id}
+            id={state.id}
+            name={state.selected?.name}
+            readOnly={!!state.selected?.archived_at}
+            onMetadata={state.onMetadata}
+          />
         ) : (
-          <NewConversation state={state} />
+          <EmptyWorkspace state={state} />
         )}
       </main>
       <ContextSidebar state={state} />

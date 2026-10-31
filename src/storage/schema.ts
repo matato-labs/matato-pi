@@ -3,7 +3,10 @@ import type { ThinkingLevel } from '../domain/settings/index.js';
 import { blob, check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 // Timestamps use ISO UTC strings; adapters decode JSON domain payloads.
-const timestamps = () => ({ inserted_at: text('inserted_at').notNull(), updated_at: text('updated_at').notNull() });
+const timestamps = () => ({
+  inserted_at: text('inserted_at').notNull(),
+  updated_at: text('updated_at').notNull(),
+});
 const id = () => integer('id').primaryKey({ autoIncrement: true });
 
 export const settings = sqliteTable(
@@ -50,7 +53,9 @@ export const remoteSessions = sqliteTable(
     name: text('name').notNull(),
     session_file: text('session_file'),
     pi_session_id: text('pi_session_id'),
-    agent_id: integer('agent_id').references(() => agents.id, { onDelete: 'restrict' }),
+    agent_id: integer('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'restrict' }),
     pinned_at: text('pinned_at'),
     archived_at: text('archived_at'),
     last_activity_at: text('last_activity_at'),
@@ -62,6 +67,7 @@ export const remoteSessions = sqliteTable(
     index('remote_sessions_updated_at_index').on(table.updated_at),
     index('remote_sessions_status_index').on(table.status),
     uniqueIndex('remote_sessions_session_file_index').on(table.session_file),
+    uniqueIndex('remote_sessions_agent_id_index').on(table.agent_id),
     index('remote_sessions_agent_id_archived_at_pinned_at_last_activity_at_id_index').on(
       table.agent_id,
       table.archived_at,
@@ -91,7 +97,7 @@ export const automations = sqliteTable(
   (table) => [
     uniqueIndex('automations_job_name_index').on(table.job_name),
     index('automations_agent_id_index').on(table.agent_id),
-    uniqueIndex('automations_session_id_index').on(table.session_id),
+    index('automations_session_id_index').on(table.session_id),
   ],
 );
 export const botMessages = sqliteTable(
@@ -196,7 +202,7 @@ export const channelBindings = sqliteTable(
     uniqueIndex('channel_route')
       .on(table.connection_id, table.channel_key, table.guild_key, table.thread_key, table.scope_key)
       .where(sql`state = 'active'`),
-    uniqueIndex('channel_bindings_session_id_index').on(table.session_id),
+    index('channel_bindings_session_id_index').on(table.session_id),
   ],
 );
 export const channelEvents = sqliteTable(

@@ -43,10 +43,13 @@ async function heldStartup() {
   };
   const options = { ...fixture.options, pi, providers: { telegram: provider, discord: provider } };
   const seed = await startApplication({ ...options, startWorkers: false });
-  const session = await seed.services.sessions.createGeneral({ start: false });
+  const session = await seed.services.sessions.createForAgent(
+    seed.services.agents.create({ name: 'Startup fixture' }).id,
+    { start: false },
+  );
   seed.services.sessions.submitTurn(session.id, 'queuedAtStartup', 'test', { message: 'Fixture queued work' });
-  await seed.services.channels.saveIntegration('telegram', 'fixtureTelegram', ['42']);
-  await seed.services.channels.saveIntegration('discord', 'fixtureDiscord', ['42']);
+  await seed.services.channels.saveIntegration('telegram', 'fixtureTelegram', ['42'], '99');
+  await seed.services.channels.saveIntegration('discord', 'fixtureDiscord', ['42'], '99');
   await seed.close();
   providerControl.hold = true;
   providerControl.starts = 0;

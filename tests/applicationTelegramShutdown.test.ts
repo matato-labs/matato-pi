@@ -45,7 +45,7 @@ it('real Telegram poller held in ACK is retained through HTTP disconnect and app
     }),
   );
   const { app, options } = await channelApplication(provider, () => ack.resolve());
-  const connection = await app.services.channels.saveIntegration('telegram', 'fixture', ['7']);
+  const connection = await app.services.channels.saveIntegration('telegram', 'fixture', ['7'], '-9');
   await entered.promise;
   const admittedCursor = app.services.channels.status(connection.id)?.cursor;
   expect(admittedCursor).toBe('101');

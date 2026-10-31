@@ -23,6 +23,7 @@ async function launch(directory: string, launcher: Electron) {
     HOME: directory,
     XDG_CONFIG_HOME: join(directory, 'config'),
     XDG_CACHE_HOME: join(directory, 'cache'),
+    PORT: '0',
     PI_BOT_CONFIG: directory,
     PI_CODING_AGENT_SESSION_DIR: join(directory, 'sessions'),
     PI_BOT_EXECUTABLE: resolve('tests/fixtures/piRpc.mjs'),
@@ -67,9 +68,20 @@ export const test = base.extend<{ desktop: Desktop }>({
 });
 export { expect };
 
-export async function newConversation(page: Page) {
-  await page.getByRole('button', { name: 'New conversation', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: 'Model', exact: true })).toBeVisible();
+export async function openConversation(page: Page) {
+  if (!new URL(page.url()).pathname.startsWith('/sessions/')) {
+    await page
+      .getByRole('navigation', { name: 'Agents', exact: true })
+      .getByRole('link', { name: 'Create agent', exact: true })
+      .click();
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Parity Agent');
+    await page.getByRole('button', { name: 'Save agent', exact: true }).click();
+  }
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New conversation', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'New session', exact: true })).toHaveCount(0);
   await expect(page.locator('#connection-status')).toHaveCount(0);
 }
 export async function sendPrompt(page: Page, message: string) {

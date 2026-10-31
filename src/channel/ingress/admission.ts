@@ -1,19 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { ChannelError } from '../types.js';
 import { channelResultText } from './admissionResult.js';
-import { channelCommand, channelHelp, isControlCommand } from './admissionProtocol.js';
+import { orphanSession, sameConversation } from './admissionRouting.js';
+import { channelCommand, channelHelp, hasChannelAttachments, isControlCommand } from './admissionProtocol.js';
 import type { AdmissionDependencies, ChannelCommand } from './admissionProtocol.js';
 export { channelCommands, channelCommand, isControlCommand } from './admissionProtocol.js';
 export type { AdmissionDependencies, AdmissionReactionPhase, ChannelCommand } from './admissionProtocol.js';
-import type {
-  Binding,
-  ChannelEvent,
-  ChannelSessions,
-  ChannelsRepository,
-  ChannelTurn,
-  Delivery,
-  JsonObject,
-} from '../types.js';
+import type { Binding, ChannelEvent, ChannelSessions, ChannelsRepository, ChannelTurn, Delivery } from '../types.js';
 
 interface Job {
   eventId: number;
@@ -47,15 +40,8 @@ class AdmissionWorker {
     if (this.initialized) return;
     this.initialized = true;
     for (const event of this.repo.listEvents()) {
-      if (event.state === 'admitting' || this.orphan(event)) this.recovery.add(event.id);
+      if (event.state === 'admitting' || orphanSession(this.repo, event)) this.recovery.add(event.id);
     }
-  }
-
-  private orphan(event: ChannelEvent): boolean {
-    return (
-      event.admission_session_id !== null &&
-      !this.repo.listBindings().some((binding) => binding.session_id === event.admission_session_id)
-    );
   }
 
   private route(event: ChannelEvent): Binding | undefined {
@@ -108,7 +94,7 @@ class AdmissionWorker {
     if (!event) return;
     const sessionId = event.admission_session_id;
     // Retired bindings retain history, too. Only unattached startup sessions are disposable.
-    if (sessionId && this.orphan(event)) {
+    if (sessionId && orphanSession(this.repo, event)) {
       try {
         await this.sessions.delete(sessionId);
       } catch {
@@ -245,7 +231,7 @@ class AdmissionWorker {
       .listEvents()
       .some(
         (other) =>
-          other.binding_id === event.binding_id &&
+          sameConversation(this.repo, event, other.binding_id) &&
           other.id < event.id &&
           (admissionStates.includes(other.state) || (other.state === 'uncertain' && other.turn_id === null)),
       );
@@ -253,7 +239,7 @@ class AdmissionWorker {
 
   private async cancelEarlier(event: ChannelEvent) {
     for (const earlier of this.repo.listEvents(admissionStates)) {
-      if (earlier.binding_id !== event.binding_id || earlier.id >= event.id) continue;
+      if (!sameConversation(this.repo, event, earlier.binding_id) || earlier.id >= event.id) continue;
       this.repo.updateEvent(earlier.id, { state: 'cancelled', error: 'Cancelled by conversation control.' });
       this.jobs.get(earlier.id)?.interrupt();
     }
@@ -261,7 +247,7 @@ class AdmissionWorker {
     // its own deadline fails closed if the effect never settles.
     await Promise.all(
       [...this.effects]
-        .filter(([id, entry]) => id < event.id && entry.bindingId === event.binding_id)
+        .filter(([id, entry]) => id < event.id && sameConversation(this.repo, event, entry.bindingId))
         .map(([, entry]) => entry.done),
     );
   }
@@ -309,6 +295,14 @@ class AdmissionWorker {
       await this.reply(job, binding, `Route ${binding.id}: ${binding.state}; generation ${binding.epoch}.`);
       return;
     }
+    if (name !== '/stop' && this.repo.getConnection(event.connection_id)?.agent_id !== null) {
+      await this.reply(
+        job,
+        binding,
+        'This bot uses one shared conversation. History is preserved. Use /stop to stop its work.',
+      );
+      return;
+    }
     await this.cancelEarlier(event);
     event = await this.current(job, ['admitting']);
     binding = this.route(event)!;
@@ -320,11 +314,6 @@ class AdmissionWorker {
     this.live(job, ['admitting']);
     const replacement = this.dependencies.resetBinding(binding.id, binding.epoch);
     await this.reply(job, replacement, 'Started a fresh conversation binding. Previous history is preserved.');
-  }
-
-  private attachments(event: ChannelEvent): boolean {
-    const metadata = event.payload.metadata as { attachments?: Array<JsonObject> } | undefined;
-    return (event.payload.attachments ?? metadata?.attachments ?? []).length > 0;
   }
 
   private async mediaFailure(job: Job) {
@@ -342,7 +331,7 @@ class AdmissionWorker {
 
   private async prepare(job: Job, event: ChannelEvent): Promise<boolean> {
     event = this.live(job, ['pending']);
-    if (event.prepared_input || !this.attachments(event)) return true;
+    if (event.prepared_input || !hasChannelAttachments(event)) return true;
     if (!this.dependencies.media) {
       this.repo.updateEvent(event.id, {
         state: 'media_failed',
@@ -509,7 +498,11 @@ class AdmissionWorker {
   private available(event: ChannelEvent): boolean {
     if (this.jobs.has(event.id) || this.observations.has(event.id)) return false;
     const control = isControlCommand(event.payload.text);
-    if ([...this.jobs.values()].some((job) => job.bindingId === event.binding_id && (!control || job.control)))
+    if (
+      [...this.jobs.values()].some(
+        (job) => sameConversation(this.repo, event, job.bindingId) && (!control || job.control),
+      )
+    )
       return false;
     return control || !this.earlierAdmission(event);
   }

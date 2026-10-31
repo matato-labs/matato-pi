@@ -54,8 +54,10 @@ function createSessionRecords(sqlite: Database.Database) {
   const transaction = <T>(work: () => T): T => sqlite.transaction(work).immediate();
   const insert = (session: Session): Session => {
     sqlite
-      .prepare(`INSERT INTO remote_sessions (id,name,session_file,pi_session_id,agent_id,source,status,pinned_at,archived_at,last_activity_at,inserted_at,updated_at)
-      VALUES (@id,@name,@session_file,@pi_session_id,@agent_id,@source,@status,@pinned_at,@archived_at,@last_activity_at,@created_at,@updated_at)`)
+      .prepare(
+        `INSERT INTO remote_sessions (id,name,session_file,pi_session_id,agent_id,source,status,pinned_at,archived_at,last_activity_at,inserted_at,updated_at)
+      VALUES (@id,@name,@session_file,@pi_session_id,@agent_id,@source,@status,@pinned_at,@archived_at,@last_activity_at,@created_at,@updated_at)`,
+      )
       .run(session);
     return get(session.id)!;
   };
@@ -96,37 +98,23 @@ function createSessionRecords(sqlite: Database.Database) {
         .all(parameters)
         .map(sessionRecord);
     },
-    register(session: Session) {
-      return transaction(() => {
-        const row = sqlite
-          .prepare<[string | null], SessionRow>('SELECT * FROM remote_sessions WHERE session_file = ?')
-          .get(session.session_file);
-        if (!row) return insert(session);
-        if (row.agent_id !== null) throw new Error('Agent session cannot be externally registered');
-        return update(row.id, {
-          name: session.name,
-          pi_session_id: session.pi_session_id,
-          source: 'extension',
-          status: 'stopped',
-        });
-      });
+    forAgent(agentId: number) {
+      const row = sqlite.prepare<[number], SessionRow>('SELECT * FROM remote_sessions WHERE agent_id = ?').get(agentId);
+      return row ? sessionRecord(row) : null;
+    },
+    byTranscript(path: string) {
+      const row = sqlite
+        .prepare<[string], SessionRow>('SELECT * FROM remote_sessions WHERE session_file = ?')
+        .get(path);
+      return row ? sessionRecord(row) : null;
     },
     assertDeletable(id: string) {
       if (!get(id)) throw new Error('Session not found');
-      const reference = sqlite
-        .prepare<[string], { id: number }>('SELECT id FROM automations WHERE session_id=?')
-        .get(id);
-      if (reference) throw new Error('Delete the automation before deleting its session');
+      throw new Error('Bot sessions cannot be deleted; archive the bot instead');
     },
     delete(id: string) {
       if (!get(id)) throw new Error('Session not found');
-      try {
-        sqlite.prepare('DELETE FROM remote_sessions WHERE id = ?').run(id);
-      } catch (error) {
-        if (error instanceof Error && error.message.includes('FOREIGN KEY'))
-          throw new Error('Delete the automation before deleting its session');
-        throw error;
-      }
+      throw new Error('Bot sessions cannot be deleted; archive the bot instead');
     },
     markInterrupted() {
       sqlite
@@ -156,8 +144,10 @@ export function createSessionsRepository(sqlite: Database.Database): SessionsRep
     enqueue(turn) {
       return transaction(() => {
         sqlite
-          .prepare(`INSERT INTO session_turns (id,session_id,source_key,source_kind,input,status,result,response,error,started_at,inserted_at,updated_at)
-          VALUES (@id,@session_id,@source_key,@source_kind,@input,@status,NULL,NULL,NULL,NULL,@inserted_at,@updated_at) ON CONFLICT(source_key) DO NOTHING`)
+          .prepare(
+            `INSERT INTO session_turns (id,session_id,source_key,source_kind,input,status,result,response,error,started_at,inserted_at,updated_at)
+          VALUES (@id,@session_id,@source_key,@source_kind,@input,@status,NULL,NULL,NULL,NULL,@inserted_at,@updated_at) ON CONFLICT(source_key) DO NOTHING`,
+          )
           .run({
             ...turn,
             input: JSON.stringify(turn.input),
@@ -208,7 +198,11 @@ export function createSessionsRepository(sqlite: Database.Database): SessionsRep
       return transaction(() => {
         const turn = getTurn(id);
         if (!turn || !expected.includes(turn.status)) return turn;
-        const next = { ...turn, ...patch, updated_at: new Date().toISOString() };
+        const next = {
+          ...turn,
+          ...patch,
+          updated_at: new Date().toISOString(),
+        };
         sqlite
           .prepare(
             `UPDATE session_turns SET status=@status,result=@result,response=@response,error=@error,started_at=@started_at,updated_at=@updated_at WHERE id=@id`,

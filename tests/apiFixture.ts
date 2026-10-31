@@ -52,6 +52,7 @@ export async function apiFixture() {
     repository: channelRepository,
     sessions: channelSessions(sessions),
     secrets: channelSecrets(settings),
+    provisionBot: (provider) => agents.create({ name: `${provider} bot` }).id,
     providers: {
       telegram: { verify: async () => ({ id: 'telegramBot' }) },
       discord: { verify: async () => ({ id: 'discordBot' }) },

@@ -53,6 +53,7 @@ it('requires a fresh credential for a retained revoked connection without echoin
         provider: 'telegram',
         state: 'disconnected',
         allowed_sender_ids: ['123'],
+        allowed_destination_ids: ['-1234'],
         credentials_configured: false,
       },
     ],
@@ -68,8 +69,8 @@ it('unsubscribes the old live session when navigating away', async () => {
   mount('/sessions/chat');
   await screen.findByRole('textbox', { name: 'Message' });
   const socket = TestSocket.instances[0]!;
-  fireEvent.click(screen.getByRole('link', { name: 'Unassigned conversations' }));
-  await screen.findByRole('button', { name: 'New conversation' });
+  fireEvent.click(screen.getByRole('link', { name: 'Manage agents' }));
+  await screen.findByRole('heading', { name: 'Agent settings' });
   await waitFor(() => expect(socket.closed).toBe(true));
   expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
 });
@@ -77,11 +78,18 @@ it('unsubscribes the old live session when navigating away', async () => {
 it('does not reconnect an integration that save already connected', async () => {
   vi.spyOn(api, 'connections').mockResolvedValue({ connections: [] });
   vi.spyOn(api, 'saveConnection').mockResolvedValue({
-    connection: { id: 3, provider: 'telegram', state: 'connected', allowed_sender_ids: ['123'] },
+    connection: {
+      id: 3,
+      provider: 'telegram',
+      state: 'connected',
+      allowed_sender_ids: ['123'],
+      allowed_destination_ids: ['-1234'],
+    },
   });
   vi.spyOn(api, 'connect').mockResolvedValue();
   mount('/settings/channels');
   fireEvent.change(await screen.findByLabelText(/Bot token/), { target: { value: 'private-token' } });
+  fireEvent.change(screen.getByLabelText('Target chat ID'), { target: { value: '-1234' } });
   fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '123' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
   await screen.findByText('Integration connected.');

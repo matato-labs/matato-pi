@@ -73,10 +73,10 @@ export class SessionLifecycle {
   private async start(id: string, options: { identity?: string }): Promise<Snapshot> {
     const original = this.hooks.required(id);
     const profile = this.hooks.profileFor(original);
-    const metadata = this.prepareTranscript(original);
+    const { metadata, saved } = this.prepareTranscript(original);
     try {
       const runtime = this.spawnRuntime(metadata, profile, options);
-      await this.discover(metadata, runtime);
+      await this.discover(metadata, runtime, saved);
       this.offlineFeedback.delete(id);
       this.hooks.status(id, runtime);
       this.hooks.publish(id, { type: 'snapshot', snapshot: this.snapshot(id) });
@@ -87,19 +87,22 @@ export class SessionLifecycle {
     }
   }
 
-  private prepareTranscript(metadata: Session): Session {
+  private prepareTranscript(metadata: Session): { metadata: Session; saved?: SessionView } {
     if (!/^[A-Za-z0-9_-]{12}$/.test(metadata.id)) throw new Error('Invalid session metadata');
-    if (!metadata.session_file) return this.createTranscript(metadata.id);
+    if (!metadata.session_file) return { metadata: this.createTranscript(metadata.id) };
     const file = this.dependencies.transcripts.validate(metadata.session_file, metadata.source);
     const saved = this.dependencies.transcripts.read({ ...metadata, session_file: file });
     const busy = [...this.runtimes.keys()].some(
       (id) => id !== metadata.id && this.dependencies.repository.get(id)?.session_file === file,
     );
     if (busy) throw new Error('Session file is already open');
-    return this.dependencies.repository.update(metadata.id, {
-      session_file: file,
-      pi_session_id: metadata.pi_session_id ?? saved.session_id,
-    });
+    return {
+      metadata: this.dependencies.repository.update(metadata.id, {
+        session_file: file,
+        pi_session_id: metadata.pi_session_id ?? saved.session_id,
+      }),
+      saved,
+    };
   }
 
   private createTranscript(id: string): Session {
@@ -131,16 +134,16 @@ export class SessionLifecycle {
     return runtime;
   }
 
-  private async discover(metadata: Session, runtime: Runtime): Promise<void> {
+  private async discover(metadata: Session, runtime: Runtime, saved?: SessionView): Promise<void> {
     const state = await runtime.process.request({ type: 'get_state' });
     if (!state.success) throw new Error(state.error ?? 'Pi failed to start');
     const discovered = state.data ?? {};
     this.validateDiscovery(metadata, discovered);
-    const messagesPending = runtime.process.request({ type: 'get_messages' });
+    const messagesPending = saved ? null : runtime.process.request({ type: 'get_messages' });
     void this.discoverCommands(metadata.id, runtime);
     const messages = await messagesPending;
-    if (!messages.success) throw new Error(messages.error ?? 'Pi failed to load messages');
-    runtime.view = hydrate(runtime.view, messages.data?.messages ?? [], {
+    if (messages && !messages.success) throw new Error(messages.error ?? 'Pi failed to load messages');
+    runtime.view = hydrate(runtime.view, saved?.messages ?? messages?.data?.messages ?? [], {
       ...discovered,
       sessionFile: metadata.session_file,
       sessionId: metadata.pi_session_id ?? discovered.sessionId,

@@ -5,8 +5,10 @@ import { apiFixture } from './apiFixture.js';
 const wireLimit = 8 * 1024 * 1024;
 
 test('oversized views use bounded invalidations, but a full wire queue still closes the consumer', async () => {
-  const { sessions } = await apiFixture();
-  const session = await sessions.createGeneral({ start: false });
+  const { sessions, services } = await apiFixture();
+  const session = await sessions.createForAgent(services.agents.create({ name: 'Snapshot fixture' }).id, {
+    start: false,
+  });
   const snapshot = createSnapshots(sessions).get(session.id);
   snapshot.view.messages = [{ role: 'assistant', content: 'x'.repeat(wireLimit + 1) }];
   const frames: Array<string> = [];
@@ -34,8 +36,10 @@ test('oversized views use bounded invalidations, but a full wire queue still clo
 });
 
 test('resynchronization prefers retained editor and title hints over older API hints', async () => {
-  const { sessions } = await apiFixture();
-  const session = await sessions.createGeneral({ start: false });
+  const { sessions, services } = await apiFixture();
+  const session = await sessions.createForAgent(services.agents.create({ name: 'Snapshot fixture' }).id, {
+    start: false,
+  });
   const snapshots = createSnapshots(sessions);
   snapshots.update({
     sessionId: session.id,

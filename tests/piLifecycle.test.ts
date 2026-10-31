@@ -58,11 +58,11 @@ test('protocol failure rejects pending callers and stops child; missing executab
   await missing.stop();
 });
 
-test('failed startup removes only its newly created metadata and exclusive header', async () => {
+test('failed startup preserves the canonical bot conversation and removes its exclusive header', async () => {
   const fixture = sessionFixture({ pi: createPi({ executable: '/missing/pi', workingDirectory: process.cwd() }) });
   try {
-    await expect(fixture.sessions.createGeneral()).rejects.toThrow('Could not start Pi');
-    expect(fixture.sessions.list()).toEqual([]);
+    await expect(fixture.sessions.create()).rejects.toThrow('Could not start Pi');
+    expect(fixture.sessions.list()).toMatchObject([{ agent_id: 1, session_file: null, status: 'failed' }]);
     expect(readdirSync(join(fixture.root, 'history'))).toEqual([]);
   } finally {
     await fixture.close();
@@ -96,7 +96,7 @@ test('bridge issues one process credential, advances generation at each turn and
   });
   const fixture = sessionFixture({ pi });
   try {
-    const session = await fixture.sessions.createGeneral();
+    const session = await fixture.sessions.create();
     const initial = scopes.get(session.id)!.generation;
     const capture = JSON.parse(readFileSync(join(root, 'env.json'), 'utf8')) as {
       environment: Record<string, string>;
@@ -107,7 +107,7 @@ test('bridge issues one process credential, advances generation at each turn and
     expect(capture.environment.PI_BOT_BRIDGE_TOKEN).toBe('scoped');
     expect(capture.environment.PI_BOT_SESSION_ID).toBe(session.id);
     expect(capture.environment.SECRET_KEY_BASE).toBeUndefined();
-    expect(capture.environment.PI_BOT_AGENT_ID).toBeUndefined();
+    expect(capture.environment.PI_BOT_AGENT_ID).toBe(String(session.agent_id));
     expect(capture.arguments).toContain('/fixture/package');
     expect(capture.arguments).toContain('--approve');
     const turn = fixture.sessions.submitTurn(session.id, 'generation', 'test', { message: 'done' });

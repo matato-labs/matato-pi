@@ -2,6 +2,7 @@ import type {
   BotMessage,
   BotPeerContext,
   BotProfile,
+  BotTurn,
   MessageReceipt,
   MessageStatusParams,
   SendMessageParams,
@@ -10,16 +11,65 @@ import type {
 import { BotLedger } from './ledger.js';
 import { busy, content, live, receipt, reject, validateStatus } from './validation.js';
 
-type Admission = { owner: BotMessage; source: string; peer: BotPeerContext; params: SendMessageParams };
+type Admission = {
+  owner: BotMessage;
+  source: string;
+  peer: BotPeerContext;
+  params: SendMessageParams;
+  sourceTurn: BotTurn | null;
+};
 
 export class BotAdmission {
   constructor(readonly ledger: BotLedger) {}
 
-  parent(source: string, peer: BotPeerContext): BotMessage {
-    const running = this.ledger.repo.list({ sessionId: source, statuses: ['running'], childrenOnly: true });
+  executing(source: string, turn: BotTurn | null): BotMessage | null {
+    const running = this.ledger.repo.list({
+      sessionId: source,
+      statuses: ['running'],
+      childrenOnly: true,
+    });
     if (running.length > 1) reject('Source session has multiple running bot messages');
-    if (running[0]) return running[0];
-    const root = this.ledger.repo.list({ sourceSessionId: source, generation: peer.generation, parentId: null })[0];
+    if (!turn) {
+      if (running.length) reject('Source turn ownership is uncertain');
+      return null;
+    }
+    return this.admittedOwner(source, turn);
+  }
+
+  admittedOwner(source: string, turn: BotTurn): BotMessage | null {
+    if (turn.sessionId !== source || !['running', 'waiting'].includes(turn.status)) {
+      reject('Bot messaging requires a running source turn with certain ownership');
+    }
+    if (!['bot_message', 'bot_result'].includes(turn.sourceKind)) return null;
+    const owner = this.turnOwner(turn);
+    if (!owner || owner.sessionId !== source || owner.status !== 'running') {
+      reject('Source turn ownership is uncertain');
+    }
+    return owner;
+  }
+
+  turnOwner(turn: BotTurn): BotMessage | null {
+    const prefix = turn.sourceKind === 'bot_message' ? 'bot-message:' : 'bot-result:';
+    if (!turn.sourceKey.startsWith(prefix)) return null;
+    const message = this.ledger.repo.get(turn.sourceKey.slice(prefix.length));
+    if (!message || turn.sourceKind === 'bot_message') return message;
+    if (message.sourceSessionId !== turn.sessionId || !message.parentId) return null;
+    return this.ledger.repo.get(message.parentId);
+  }
+
+  parent(source: string, peer: BotPeerContext, executing: BotMessage | null): BotMessage {
+    if (executing) {
+      const owner = this.ledger.repo.get(executing.id);
+      if (owner?.status !== 'running' || owner.recipientId !== peer.agentId) {
+        reject('Source turn ownership changed before admission');
+      }
+      return owner;
+    }
+    const root = this.ledger.repo.list({
+      sourceSessionId: source,
+      generation: peer.generation,
+      parentId: null,
+    })[0];
     return (
       root ??
       this.ledger.insert({
@@ -48,7 +98,7 @@ export class BotAdmission {
   }
 
   enqueue(admission: Admission, bot: BotProfile): BotMessage {
-    const { owner, source, peer, params } = admission;
+    const { owner, source, peer, params, sourceTurn } = admission;
     const siblings = this.ledger.repo.list({ parentId: owner.id, recipientId: bot.id }).reverse();
     const text = content(params);
     const existing = siblings.find((message) => message.message === text);
@@ -57,15 +107,18 @@ export class BotAdmission {
       reject('Recipient already completed work; use rework=true for concrete additional work');
     }
     if (this.ledger.tree(owner).length >= 65) reject('Message budget (64)');
-    return this.ledger.insert({
-      parentId: owner.id,
-      sourceSessionId: source,
-      recipientId: bot.id,
-      generation: peer.generation,
-      message: text,
-      threadMode: params.thread ?? 'standing',
-      deliveryStatus: params.reply === 'none' ? 'disabled' : 'pending',
-    });
+    return this.ledger.insert(
+      {
+        parentId: owner.id,
+        sourceSessionId: source,
+        recipientId: bot.id,
+        generation: peer.generation,
+        message: text,
+        threadMode: params.thread ?? 'standing',
+        deliveryStatus: params.reply === 'none' ? 'disabled' : 'pending',
+      },
+      sourceTurn,
+    );
   }
 
   async send(
@@ -79,10 +132,17 @@ export class BotAdmission {
       reject('Source session generation changed before admission');
     }
     if (!busy.has(current.status)) reject('Bot messaging requires an active turn of a nonarchived bot');
+    const sourceTurn = await this.ledger.sessions.activeTurn(source);
+    const latest = this.ledger.sameGeneration(current, await this.ledger.sessions.peerContext(source));
+    if (!busy.has(latest.status)) reject('Bot messaging requires an active turn of a nonarchived bot');
+    const executing = this.executing(source, sourceTurn);
+    if (!sourceTurn && this.ledger.onMessageQueued && params.reply !== 'none') {
+      reject('Bot messaging requires a durable active source turn');
+    }
     return this.ledger.repo.transaction(() => {
-      const owner = this.parent(source, current);
+      const owner = this.parent(source, current, executing);
       this.validateAncestors(owner, bots);
-      const admission = { owner, source, peer: current, params };
+      const admission = { owner, source, peer: current, params, sourceTurn };
       return { messages: bots.map((bot) => receipt(this.enqueue(admission, bot))) };
     });
   }
@@ -114,7 +174,10 @@ export class BotAdmission {
   async messageStatus(source: string, params: MessageStatusParams = {}) {
     await this.ledger.context(source);
     validateStatus(params);
-    const messages = this.ledger.repo.list({ sourceSessionId: source, childrenOnly: true });
+    const messages = this.ledger.repo.list({
+      sourceSessionId: source,
+      childrenOnly: true,
+    });
     return {
       messages: messages
         .filter((message) => (params.id === undefined ? live.includes(message.status) : message.id === params.id))
@@ -132,7 +195,10 @@ export class BotAdmission {
       const session = await this.ledger.sessions.get(id);
       if (session) threads.set(id, session);
     }
-    const messages = this.ledger.repo.list({ sourceSessionId: source, childrenOnly: true });
+    const messages = this.ledger.repo.list({
+      sourceSessionId: source,
+      childrenOnly: true,
+    });
     return {
       threads: [...threads.values()].map((session) => ({
         id: session.id,

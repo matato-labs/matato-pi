@@ -15,10 +15,20 @@ describe('bot messaging admission and API contracts', () => {
     const unsupported = { bot_ids: ['2'], message: 'x', group_id: 'room' };
     expect(() => validateMessage(unsupported)).toThrow('Unsupported bot messaging option');
     expect(() => validateMessage({ bot_ids: ['2'], message: 'x', in_my_folder: true })).toThrow('unsupported');
-    expect(() => validateMessage({ bot_ids: ['2'], message: 'x', reason: 'x'.repeat(201) })).toThrow('Invalid reason');
-    expect(() => validateMessage({ bot_ids: ['2'], message: 'x', done_when: 'x'.repeat(1001) })).toThrow(
-      'Invalid reason',
-    );
+    expect(() =>
+      validateMessage({
+        bot_ids: ['2'],
+        message: 'x',
+        reason: 'x'.repeat(201),
+      }),
+    ).toThrow('Invalid reason');
+    expect(() =>
+      validateMessage({
+        bot_ids: ['2'],
+        message: 'x',
+        done_when: 'x'.repeat(1001),
+      }),
+    ).toThrow('Invalid reason');
     expect(() => validateStatus({ wait_ms: '0' })).not.toThrow();
     expect(() => validateStatus({ wait_ms: 1 })).toThrow('long polling');
     const invalidStatus = { id: '1', room: 'private' };
@@ -43,7 +53,13 @@ describe('bot messaging admission and API contracts', () => {
     c.sessions.contexts.get(other)!.status = 'working';
     const listing = await c.service.listBots('source');
     expect(listing.bots).toEqual([
-      { id: '2', name: 'Recipient', model: 'targetModel', team: null, status: 'idle' },
+      {
+        id: '2',
+        name: 'Recipient',
+        model: 'targetModel',
+        team: null,
+        status: 'idle',
+      },
       { id: '3', name: 'Third', model: null, team: null, status: 'busy' },
     ]);
     const receipt = await c.send();
@@ -124,7 +140,10 @@ describe('atomic admission and generation fencing', () => {
 describe('bot threads, message tree and results', () => {
   it('executes once and returns its durable result to the originating session', async () => {
     const c = fixture();
-    const sent = await c.send('Answer', { consult: true, done_when: 'Answered' });
+    const sent = await c.send('Answer', {
+      consult: true,
+      done_when: 'Answered',
+    });
     await c.service.tick();
     const running = c.repo.get(sent.messageId)!;
     expect(running.status).toBe('running');
@@ -136,7 +155,10 @@ describe('bot threads, message tree and results', () => {
     expect(completed.started).toBe(true);
     expect(completed.deliveryStatus).toBe('consumed');
     expect(completed.result).toContain('specialist answer');
-    expect(c.sessions.submitted[1]).toMatchObject({ sessionId: 'source', key: `bot-result:${sent.messageId}` });
+    expect(c.sessions.submitted[1]).toMatchObject({
+      sessionId: 'source',
+      key: `bot-result:${sent.messageId}`,
+    });
     expect(c.sessions.submitted[1]!.message).toContain(`"messageId":"${sent.messageId}"`);
     await c.service.tick();
     expect(c.sessions.submitted).toHaveLength(2);
@@ -144,24 +166,24 @@ describe('bot threads, message tree and results', () => {
     expect((await c.service.messageStatus('source', { id: sent.messageId })).messages[0]!.outcome).toBe('completed');
   });
 
-  it('preserves standing history across fresh threads and replaces deleted destinations', async () => {
+  it('uses the same recipient history for standing and new wire modes', async () => {
     const c = fixture();
     const first = await c.send('Question', { reply: 'none' });
     await c.service.tick();
     const standing = (await c.complete(first.messageId)).sessionId!;
     expect((await c.send('Question')).messageId).toBe(first.messageId);
     await expect(c.send('Additional')).rejects.toThrow('rework=true');
-    const second = await c.send('Question', { rework: true, thread: 'new', reply: 'none' });
+    const second = await c.send('Question', {
+      rework: true,
+      thread: 'new',
+      reply: 'none',
+    });
     await c.service.tick();
-    expect((await c.complete(second.messageId)).sessionId).not.toBe(standing);
+    expect((await c.complete(second.messageId)).sessionId).toBe(standing);
     const third = await c.send('Question', { rework: true, reply: 'none' });
     await c.service.tick();
     expect((await c.complete(third.messageId)).sessionId).toBe(standing);
-    c.sessions.sessions.delete(standing);
-    c.sessions.contexts.delete(standing);
-    const fourth = await c.send('Question', { rework: true, reply: 'none' });
-    await c.service.tick();
-    expect((await c.complete(fourth.messageId)).sessionId).not.toBe(standing);
+    expect(c.sessions.listForAgent(2).map((session) => session.id)).toEqual([standing]);
     expect(c.sessions.submitted.filter((call) => call.key.startsWith('bot-result:'))).toEqual([]);
   });
 
@@ -199,22 +221,41 @@ describe('nested messages and limits', () => {
     await c.service.tick();
     c.sessions.startTurn(`bot-message:${sent.messageId}`);
     const parentSession = c.repo.get(sent.messageId)!.sessionId!;
-    await expect(c.service.sendMessage(parentSession, { bot_ids: ['1'], message: 'cycle' })).rejects.toThrow(
-      'ancestor',
-    );
-    const child = (await c.service.sendMessage(parentSession, { bot_ids: ['3'], message: 'child' })).messages[0]!;
+    await expect(
+      c.service.sendMessage(parentSession, {
+        bot_ids: ['1'],
+        message: 'cycle',
+      }),
+    ).rejects.toThrow('ancestor');
+    const child = (
+      await c.service.sendMessage(parentSession, {
+        bot_ids: ['3'],
+        message: 'child',
+      })
+    ).messages[0]!;
     expect(child.parentId).toBe(sent.messageId);
     c.sessions.finish(`bot-message:${sent.messageId}`);
     await c.service.tick();
     expect(c.repo.get(sent.messageId)!.status).toBe('waiting');
     await c.complete(child.messageId);
     expect(c.repo.get(child.messageId)!.deliveryStatus).toBe('consumed');
-    expect(c.repo.get(sent.messageId)).toMatchObject({ status: 'running', started: false, result: null });
+    expect(c.repo.get(sent.messageId)).toMatchObject({
+      status: 'running',
+      started: false,
+      result: null,
+    });
     const continuation = c.sessions.turnBySource(`bot-result:${child.messageId}`)!;
     expect(continuation.sessionId).toBe(parentSession);
-    c.sessions.finish(continuation.sourceKey, { role: 'assistant', content: 'parent synthesis', stopReason: 'stop' });
+    c.sessions.finish(continuation.sourceKey, {
+      role: 'assistant',
+      content: 'parent synthesis',
+      stopReason: 'stop',
+    });
     await c.service.tick();
-    expect(c.repo.get(sent.messageId)).toMatchObject({ status: 'completed', deliveryStatus: 'disabled' });
+    expect(c.repo.get(sent.messageId)).toMatchObject({
+      status: 'completed',
+      deliveryStatus: 'disabled',
+    });
     expect(c.repo.get(sent.messageId)!.result).toContain('parent synthesis');
   });
 
@@ -222,7 +263,13 @@ describe('nested messages and limits', () => {
     const c = fixture();
     const sent = await c.send('original', { reply: 'none' });
     c.repo.update(sent.messageId, { status: 'failed' });
-    for (let i = 0; i < 63; i++) c.row({ parentId: sent.parentId, recipientId: 2, status: 'failed', sessionId: null });
+    for (let i = 0; i < 63; i++)
+      c.row({
+        parentId: sent.parentId,
+        recipientId: 2,
+        status: 'failed',
+        sessionId: null,
+      });
     expect((await c.send('original')).messageId).toBe(sent.messageId);
     await expect(c.send('overflow')).rejects.toThrow('Message budget (64)');
     expect(c.repo.list({ childrenOnly: true })).toHaveLength(64);
@@ -235,6 +282,9 @@ describe('nested messages and limits', () => {
         sessionId: i === 3 ? 'source' : null,
         status: i === 3 ? 'running' : 'waiting',
       });
+    const key = `bot-message:${owner.id}`;
+    c.sessions.submitTurn('source', { message: 'active owner' }, { key, kind: 'bot_message' });
+    c.sessions.startTurn(key);
     await expect(c.send('too deep')).rejects.toThrow('Message depth limit (4)');
   });
 
@@ -247,7 +297,12 @@ describe('nested messages and limits', () => {
     expect(c.repo.get(sent.messageId)!.deliveryStatus).toBe('disabled');
     expect(c.sessions.opened.filter((id) => id === 'source')).toEqual([]);
     const root = c.row();
-    const queued = c.row({ parentId: root.id, sessionId: null, recipientId: 3, status: 'queued' });
+    const queued = c.row({
+      parentId: root.id,
+      sessionId: null,
+      recipientId: 3,
+      status: 'queued',
+    });
     c.sessions.sessions.delete('source');
     await c.service.tick();
     expect(c.repo.get(queued.id)!.status).toBe('failed');

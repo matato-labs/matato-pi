@@ -3,8 +3,10 @@ import { ChannelError } from './types.js';
 import type {
   Binding,
   ChannelEvent,
+  ChannelTurn,
   ChannelsRepository,
   Connection,
+  CompletedChannelTurn,
   Delivery,
   Destination,
   Provider,
@@ -13,6 +15,13 @@ import type {
 import { buildDelivery, destinationSnapshot } from './outbox.js';
 import type { DeliverySource, Route } from './outbox.js';
 import type { ChannelAuthority } from './authority.js';
+import { channelResultText } from './ingress/admissionResult.js';
+
+type ReplyRoute = Pick<Delivery, 'connection_id' | 'binding_id' | 'connection_epoch' | 'binding_epoch' | 'destination'>;
+const defaultReplyKinds = ['web', 'automation', 'bot_message'];
+function turnKey(turn: CompletedChannelTurn) {
+  return turn.source_kind === 'bot_result' ? turn.source_key : `turn:${turn.id}`;
+}
 
 export type ChannelAction =
   | { action: 'status' }
@@ -64,7 +73,7 @@ export class ChannelMessaging {
       () =>
         this.repo
           .listDeliveries()
-          .find((delivery) => delivery.source_key === source.key && delivery.binding_id === bindingId) ??
+          .find((delivery) => delivery.source_key === source.key && delivery.connection_id === connection.id) ??
         this.repo.insertDelivery(buildDelivery(source, connection, binding, ['send', { text }])),
     );
   }
@@ -73,6 +82,133 @@ export class ChannelMessaging {
       throw new ChannelError('stale_binding_epoch');
     if (!this.ports.authority.bindingCurrent(connection, this.repo.getBinding(binding.id), binding.epoch))
       throw new ChannelError('inactive_binding');
+  }
+  async completeTurn(turn: CompletedChannelTurn): Promise<void> {
+    if (![...defaultReplyKinds, 'channel', 'bot_result'].includes(turn.source_kind)) return;
+    const key = turnKey(turn);
+    if (!key) return;
+    // Reserve synchronously before the session dispatcher can start Pi.
+    if (turn.status === 'queued' && defaultReplyKinds.includes(turn.source_kind)) this.reserveTurn(turn, key);
+    const delivery = this.repo.listDeliveries().find((item) => item.source_key === key);
+    if (delivery) this.settleTurn(delivery.id, turn);
+  }
+  private reserveTurn(turn: CompletedChannelTurn, key: string) {
+    this.repo.transaction(() => {
+      if (this.repo.listDeliveries().some((delivery) => delivery.source_key === key)) return;
+      const binding = this.ports.authority.defaultBinding(turn.session_id);
+      const connection = binding && this.repo.getConnection(binding.connection_id);
+      if (!binding || !connection) return;
+      this.reserveReply(key, {
+        connection_id: connection.id,
+        binding_id: binding.id,
+        connection_epoch: connection.epoch,
+        binding_epoch: binding.epoch,
+        destination: destinationSnapshot(connection.provider, binding),
+      });
+    });
+  }
+  reserveContinuation(key: string, sourceTurn: CompletedChannelTurn): void {
+    this.repo.transaction(() => {
+      if (this.repo.listDeliveries().some((delivery) => delivery.source_key === key)) return;
+      const route = this.continuationRoute(sourceTurn);
+      if (route) this.reserveReply(key, route, 'awaiting_continuation');
+    });
+  }
+  private continuationRoute(turn: CompletedChannelTurn): ReplyRoute | undefined {
+    if (turn.source_kind === 'channel') return this.channelRoute(turn);
+    if (![...defaultReplyKinds, 'bot_result'].includes(turn.source_kind)) return;
+    return this.repo.listDeliveries().find((delivery) => delivery.source_key === turnKey(turn));
+  }
+  private channelRoute(turn: CompletedChannelTurn): ReplyRoute | undefined {
+    const event = this.repo.listEvents().find((item) => `channel:${item.id}` === turn.source_key);
+    if (!event || (event.turn_id !== null && event.turn_id !== turn.id)) return;
+    const binding = this.ports.authority.bindingFor(event);
+    const connection = this.repo.getConnection(event.connection_id);
+    if (!binding || !connection || binding.session_id !== turn.session_id) return;
+    const route = {
+      connection_id: event.connection_id,
+      binding_id: event.binding_id,
+      connection_epoch: event.connection_epoch,
+      binding_epoch: event.binding_epoch,
+      destination: destinationSnapshot(connection.provider, binding),
+    };
+    // Pin the active source reply first so its continuation cannot block it.
+    if (['queued', 'dispatching', 'running', 'waiting'].includes(turn.status))
+      this.reserveReply(`turn:${turn.id}`, route);
+    return route;
+  }
+  private reserveReply(
+    key: string,
+    route: ReplyRoute,
+    state: 'awaiting_result' | 'awaiting_continuation' = 'awaiting_result',
+  ) {
+    if (this.repo.listDeliveries().some((delivery) => delivery.source_key === key)) return;
+    this.repo.insertDelivery({
+      connection_id: route.connection_id,
+      binding_id: route.binding_id,
+      connection_epoch: route.connection_epoch,
+      binding_epoch: route.binding_epoch,
+      destination: route.destination,
+      source_key: key,
+      purpose: 'reply',
+      state,
+      operation: 'send',
+      error: null,
+      parts: [],
+      current_part: 0,
+    });
+  }
+  private cancelTurn(delivery: Delivery, error: string) {
+    this.repo.updateDelivery(delivery.id, { state: 'cancelled', error });
+  }
+  private resultText(turn: ChannelTurn): string | null {
+    const result = turn.result;
+    if (result && typeof result !== 'string' && result.role && result.role !== 'assistant') return null;
+    try {
+      return channelResultText(result);
+    } catch (error) {
+      if (error instanceof ChannelError && error.code === 'unsupported_result') return null;
+      throw error;
+    }
+  }
+  private settleTurn(id: number, turn: ChannelTurn | null) {
+    const delivery = this.repo.getDelivery(id);
+    if (!delivery || !['awaiting_result', 'awaiting_continuation'].includes(delivery.state)) return;
+    const connection = this.ports.authority.deliveryCurrent(delivery);
+    if (!connection) return this.cancelTurn(delivery, 'stale_or_revoked_route');
+    if (!turn) return this.cancelTurn(delivery, 'turn_missing');
+    if (['failed', 'cancelled'].includes(turn.status)) return this.cancelTurn(delivery, turn.status);
+    if (turn.status !== 'completed') return this.awaitTurn(delivery);
+    const text = this.resultText(turn);
+    if (text === null) return this.cancelTurn(delivery, 'unsupported_result');
+    this.fillTurn(delivery, connection, text);
+  }
+  private awaitTurn(delivery: Delivery) {
+    if (delivery.state === 'awaiting_continuation') this.repo.updateDelivery(delivery.id, { state: 'awaiting_result' });
+  }
+  private fillTurn(delivery: Delivery, connection: Connection, text: string) {
+    const binding = this.repo.getBinding(delivery.binding_id!)!;
+    let payload: ReturnType<typeof buildDelivery>;
+    try {
+      payload = buildDelivery({ key: delivery.source_key, purpose: 'reply' }, connection, binding, ['send', { text }]);
+    } catch (error) {
+      this.repo.updateDelivery(delivery.id, { state: 'rejected', error: 'reply_enqueue_failed' });
+      throw error;
+    }
+    this.repo.updateDelivery(delivery.id, { state: 'pending', parts: payload.parts });
+  }
+  async refreshTurns(): Promise<void> {
+    for (const delivery of this.repo.listDeliveries(['awaiting_result', 'awaiting_continuation'])) {
+      const sessions = this.ports.authority.ports.sessions;
+      const continuation = delivery.source_key.startsWith('bot-result:');
+      const turn = await (continuation
+        ? sessions.turnBySource(delivery.source_key)
+        : sessions.getTurn(delivery.source_key.slice('turn:'.length)));
+      // A delegated child can still be running before its continuation exists.
+      if (delivery.state === 'awaiting_continuation' && !turn && this.ports.authority.deliveryCurrent(delivery))
+        continue;
+      this.settleTurn(delivery.id, turn);
+    }
   }
   async reaction(event: ChannelEvent, phase: 'start' | 'success' | 'failure'): Promise<void> {
     if (event.payload.kind !== 'message' || !event.payload.external_message_key) return;

@@ -24,7 +24,7 @@ interface ComposerProps {
   draft: string;
   setDraft: (text: string) => void;
   pending: boolean;
-  send: (steer: boolean) => void;
+  send: () => void;
   stop: () => void;
   abort: () => void;
   models: Array<Model>;
@@ -56,7 +56,7 @@ function submitKey(event: KeyboardEvent<HTMLTextAreaElement>, props: ComposerPro
   if (event.key !== 'Enter' || event.shiftKey) return;
   event.preventDefault();
   if (props.pending) return;
-  props.send(['working', 'retrying', 'compacting'].includes(props.view.status) && !event.altKey);
+  props.send();
 }
 function useComposerKeyboard(props: ComposerProps, input: RefObject<HTMLTextAreaElement | null>) {
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -140,7 +140,7 @@ function Queue({ view }: { view: SessionView }) {
           {view.queue.steering.map((text, index) => (
             <p key={index}>{text}</p>
           ))}
-          <small>Enter to steer · Alt + Enter to follow up · Esc to undo</small>
+          <small>Esc to abort and restore queue</small>
         </section>
       )}
       {!!view.queue?.followUp.length && (
@@ -246,7 +246,7 @@ export function Composer(props: ComposerProps) {
           id="composer-form"
           onSubmit={(event) => {
             event.preventDefault();
-            props.send(false);
+            props.send();
           }}
         >
           <CommandPicker picker={picker} />
@@ -270,7 +270,7 @@ export function Composer(props: ComposerProps) {
           <div className="composerHelp">
             <small>
               {active
-                ? 'Enter to steer · Alt + Enter to follow up · Shift + Enter for a new line'
+                ? 'Enter to queue · Shift + Enter for a new line'
                 : 'Enter to send · Shift + Enter for a new line'}
             </small>
             {active && (

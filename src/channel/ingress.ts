@@ -1,4 +1,5 @@
 import { ChannelError } from './types.js';
+import { targetBinding } from './routing.js';
 import type {
   ChannelEvent,
   ChannelProvider,
@@ -37,6 +38,8 @@ export class ChannelIngress {
     const connection = await this.authorize(id, epoch, incoming);
     const event = await this.ports.authority.ports.connections.prepare(connection, incoming);
     await this.authorize(id, epoch, incoming);
+    const target = connection.config.target_channel_id;
+    if (typeof target === 'string' && event.channel_key !== target) throw new ChannelError('forbidden_or_stale');
     if (!event.event_key || !event.actor_key || !event.channel_key) throw new ChannelError('invalid_event');
     if (!['message', 'interaction', 'reaction', 'edit', 'delete'].includes(event.kind))
       throw new ChannelError('invalid_event');
@@ -84,6 +87,8 @@ export class ChannelIngress {
     return saved;
   }
   private resolveBinding(connection: Connection, event: NormalizedEvent) {
+    const target = targetBinding(this.repo, connection);
+    if (target && !event.thread_key) return target;
     const shared = connection.provider === 'discord' && event.guild_key && event.thread_key;
     const route = {
       connection_id: connection.id,
@@ -99,7 +104,10 @@ export class ChannelIngress {
           item.state === 'active' &&
           Object.entries(route).every(([key, value]) => item[key as keyof typeof route] === value),
       );
-    return binding ?? this.repo.insertBinding({ ...route, session_id: null, state: 'active', epoch: 1 });
+    return (
+      binding ??
+      this.repo.insertBinding({ ...route, session_id: target?.session_id ?? null, state: 'active', epoch: 1 })
+    );
   }
   resetBinding(id: number, expectedEpoch: number) {
     const replacement = this.repo.transaction(() => {
@@ -113,7 +121,7 @@ export class ChannelIngress {
         guild_key: binding.guild_key,
         thread_key: binding.thread_key,
         scope_key: binding.scope_key,
-        session_id: null,
+        session_id: this.repo.getConnection(binding.connection_id)?.agent_id === null ? null : binding.session_id,
         state: 'active',
         epoch: binding.epoch + 1,
       });

@@ -120,6 +120,42 @@ const cases = [
   },
 ] as const;
 
+it('uses the admitted continuation for ancestry and reservation instead of the latest queued report', async () => {
+  const c = await completionFixture(cases[1]!.order);
+  try {
+    const [active, queued] = c.repository.pendingTurns(c.destination.id);
+    c.repository.claim(active!.id);
+    c.repository.changeTurn(active!.id, { status: 'running' });
+    const peerContext = c.sessions.peerContext;
+    vi.spyOn(c.sessions, 'peerContext').mockImplementation((id) => ({
+      ...peerContext(id),
+      ...(id === c.destination.id ? { status: 'working' as const } : {}),
+    }));
+    const onMessageQueued = vi.fn();
+    const service = createBotMessages({ ...c.dependencies, onMessageQueued });
+    const before = c.botRepository.list();
+    const sourceBot = c.sessions.get(c.source.id)!.agent_id;
+    await expect(
+      service.sendMessage(c.destination.id, { bot_ids: [String(sourceBot)], message: 'ancestor request' }),
+    ).rejects.toThrow('ancestor');
+    expect(c.botRepository.list()).toEqual(before);
+    expect(onMessageQueued).not.toHaveBeenCalled();
+    const child = (await service.sendMessage(c.destination.id, { bot_ids: ['3'], message: 'new child', rework: true }))
+      .messages[0]!;
+    expect(child.parentId).toBe(c.parent.id);
+    expect(c.botRepository.list({ parentId: null })).toHaveLength(1);
+    expect(onMessageQueued).toHaveBeenCalledExactlyOnceWith(
+      c.botRepository.get(child.messageId),
+      expect.objectContaining({ id: active!.id, sourceKey: active!.source_key, status: 'running' }),
+    );
+    expect(c.sessions.getTurn(queued!.id)?.status).toBe('queued');
+    expect(c.sessions.turns(c.destination.id)).toHaveLength(3);
+    expect(c.errors).toEqual([]);
+  } finally {
+    await c.close();
+  }
+});
+
 for (const observer of ['tick', 'recover', 'agent_settled'] as const) {
   it.each(cases)(`${observer} waits for the last continuation: $name`, async ({ order }) => {
     const c = await completionFixture(order);

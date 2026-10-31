@@ -1,19 +1,12 @@
 import type { FastifyInstance } from 'fastify';
-import type {
-  DialogResponse,
-  JsonValue,
-  RegisterSession,
-  RpcCommand,
-  SessionFilters,
-} from '../../domain/sessions/index.js';
+import type { DialogResponse, RpcCommand, SessionFilters } from '../../domain/sessions/index.js';
 import { thinkingLevels } from '../../domain/settings/index.js';
 import type { ApiServices } from './index.js';
 import { ApiError } from './errors.js';
-import { commandBody, idParams, nullableText, object, registrationBody, responseBody, text } from './schema.js';
+import { commandBody, idParams, nullableText, object, responseBody, text } from './schema.js';
 import type { Snapshots } from './events.js';
 
 type Id = { id: string };
-type Registration = Omit<RegisterSession, 'session_file' | 'name'> & { session_file?: string | null; name?: JsonValue };
 type Metadata = { name?: string | null; pinned_at?: string | null; archived_at?: string | null };
 type ListQuery = { agent_id?: string; search?: string; archived?: 'true' | 'false'; page?: string };
 type Command =
@@ -28,7 +21,7 @@ function filters(query: ListQuery): SessionFilters {
   const agentId = query.agent_id ? Number(query.agent_id) : null;
   if (agentId !== null && (!/^\d+$/.test(query.agent_id!) || !Number.isSafeInteger(agentId)))
     throw new ApiError(422, 'Invalid agent');
-  return { agentId, search: query.search ?? '', archived: query.archived === 'true' };
+  return { ...(agentId === null ? {} : { agentId }), search: query.search ?? '', archived: query.archived === 'true' };
 }
 function pageNumber(value = '1'): number {
   const page = Number(value);
@@ -44,19 +37,8 @@ function sessionCount(services: ApiServices, selection: SessionFilters): number 
   }
 }
 export function registerSessions(app: FastifyInstance, services: ApiServices, snapshots: Snapshots): void {
-  app.post<{ Body: Registration }>('/api/sessions', { schema: { body: registrationBody } }, async (request, reply) => {
-    const input = request.body;
-    if (Object.keys(input).length === 0)
-      return reply.code(201).send({ session: await services.sessions.createGeneral() });
-    if (input.session_file === undefined) throw new ApiError(422, 'session_file is required to register a session');
-    if (input.session_file === null) throw new ApiError(422, 'Session file not found');
-    return reply.code(201).send({
-      session: services.sessions.register({
-        session_file: input.session_file,
-        pi_session_id: input.pi_session_id,
-        name: typeof input.name === 'string' ? input.name : undefined,
-      }),
-    });
+  app.post('/api/sessions', async () => {
+    throw new ApiError(422, 'Sessions belong to bots. Create a bot to start a conversation.');
   });
   app.get<{ Querystring: ListQuery }>(
     '/api/ui/sessions',
@@ -77,13 +59,12 @@ export function registerSessions(app: FastifyInstance, services: ApiServices, sn
       };
     },
   );
-  app.post<{ Body: { agent_id?: number | null } }>(
+  app.post<{ Body: { agent_id: number } }>(
     '/api/ui/sessions',
-    { schema: { body: object({ agent_id: { type: ['integer', 'null'] } }) } },
+    { schema: { body: object({ agent_id: { type: 'integer', minimum: 1 } }, ['agent_id']) } },
     async (request, reply) => {
-      const id = request.body.agent_id;
-      const session = id == null ? await services.sessions.createGeneral() : await services.sessions.createForAgent(id);
-      return reply.code(201).send({ session });
+      const session = await services.sessions.createForAgent(request.body.agent_id, { start: false });
+      return reply.code(200).send({ session });
     },
   );
   registerMetadata(app, services);
@@ -110,10 +91,9 @@ function registerMetadata(app: FastifyInstance, services: ApiServices): void {
       };
     },
   );
-  app.delete<{ Params: Id }>('/api/ui/sessions/:id', { schema: { params: idParams } }, async (request, reply) => {
+  app.delete<{ Params: Id }>('/api/ui/sessions/:id', { schema: { params: idParams } }, async (request) => {
     required(services, request.params.id);
-    await services.sessions.delete(request.params.id);
-    return reply.code(204).send();
+    throw new ApiError(409, 'Bot conversations are permanent. Archive the bot to preserve its history.');
   });
   for (const action of ['open', 'stop'] as const) {
     app.post<{ Params: Id }>(
@@ -135,7 +115,7 @@ function registerCommands(app: FastifyInstance, services: ApiServices): void {
       const id = request.params.id;
       required(services, id);
       const command = request.body;
-      if (command.type === 'prompt' || command.type === 'follow_up') {
+      if (command.type === 'prompt' || command.type === 'follow_up' || command.type === 'steer') {
         await services.sessions.open(id);
         services.sessions.submitTurn(id, `web:${crypto.randomUUID()}`, 'web', { message: command.message });
         return reply.code(204).send();

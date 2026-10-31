@@ -104,6 +104,9 @@ export class ChannelRuntime {
   revoke(connection: Connection) {
     this.credentials.delete(connection.id);
     this.conversations.revoke(connection.id);
+    for (const delivery of this.repo.listDeliveries(['awaiting_result', 'awaiting_continuation']))
+      if (delivery.connection_id === connection.id && delivery.connection_epoch === connection.epoch)
+        this.repo.updateDelivery(delivery.id, { state: 'cancelled', error: 'stale_or_revoked_route' });
     for (const event of this.repo.listEvents()) {
       if (event.connection_id !== connection.id) continue;
       if (['pending', 'preparing', 'admitting', 'running', 'uncertain', 'media_failed'].includes(event.state)) {
@@ -114,6 +117,9 @@ export class ChannelRuntime {
     void this.delivery.tick().catch(() => this.report('channel_send_stop_failed'));
   }
   retireBinding(bindingId: number) {
+    for (const delivery of this.repo.listDeliveries(['awaiting_result', 'awaiting_continuation']))
+      if (delivery.binding_id === bindingId)
+        this.repo.updateDelivery(delivery.id, { state: 'cancelled', error: 'stale_or_revoked_route' });
     for (const event of this.repo.listEvents()) if (event.binding_id === bindingId) this.cleanupMedia(event.id);
   }
   private cleanupMedia(eventId: number) {
@@ -136,6 +142,7 @@ export class ChannelRuntime {
   async tick(): Promise<void> {
     if (this.stopped) return;
     await this.preflight();
+    await this.ports.messaging.refreshTurns();
     await Promise.all([this.conversations.tick(), this.admission.tick(), this.delivery.tick()]);
   }
   private async scan() {
@@ -143,6 +150,7 @@ export class ChannelRuntime {
     this.scanning = true;
     try {
       await this.preflight();
+      await this.ports.messaging.refreshTurns();
       // Worker pools own in-flight requests. A stalled send must not hold the next admission scan.
       void this.conversations.tick().catch(() => this.report('channel_thread_failed'));
       void this.admission.tick().catch(() => this.report('channel_admission_failed'));
@@ -158,6 +166,7 @@ export class ChannelRuntime {
     await this.media?.recover();
     await this.admission.recover();
     this.delivery.recover();
+    await this.ports.messaging.refreshTurns();
   }
   private async resume() {
     await this.recover();

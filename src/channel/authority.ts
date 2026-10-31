@@ -1,9 +1,11 @@
 import { ChannelError } from './types.js';
+import { targetBinding } from './routing.js';
 import type { createConnections } from './connections.js';
 import type {
   Binding,
   ChannelEvent,
   ChannelSessions,
+  ChannelSourceTurn,
   ChannelsRepository,
   Connection,
   Delivery,
@@ -61,15 +63,40 @@ export class ChannelAuthority {
   }
   async actionBinding(context: SessionContext): Promise<{ binding: Binding; connection: Connection }> {
     await this.validateContext(context);
-    const binding = this.ports.repository.listBindings().find((item) => item.session_id === context.session_id);
-    if (!binding) throw new ChannelError('unbound_session');
+    const turn = await this.ports.sessions.activeTurn(context.session_id);
+    const binding = this.turnBinding(context.session_id, turn);
     const connection = this.ports.repository.getConnection(binding.connection_id);
     if (!connection || connection.agent_id !== context.agent_id) throw new ChannelError('forbidden_or_stale');
     if (!(await this.ports.connections.token(connection))) throw new ChannelError('forbidden_or_stale');
     if (!this.bindingCurrent(connection, this.ports.repository.getBinding(binding.id), binding.epoch))
       throw new ChannelError('forbidden_or_stale');
     await this.validateContext(context);
+    const currentTurn = await this.ports.sessions.activeTurn(context.session_id);
+    if (currentTurn?.id !== turn?.id) throw new ChannelError('forbidden_or_stale');
     return { binding, connection };
+  }
+  private turnBinding(sessionId: string, turn: ChannelSourceTurn | null): Binding {
+    const channel = turn?.source_kind === 'channel';
+    const binding = channel ? this.sourceBinding(turn.id, turn.source_key) : this.defaultBinding(sessionId);
+    if (!binding) throw new ChannelError(channel ? 'forbidden_or_stale' : 'unbound_session');
+    if (binding.session_id !== sessionId) throw new ChannelError('forbidden_or_stale');
+    return binding;
+  }
+  private sourceBinding(turnId: string, sourceKey: string): Binding | undefined {
+    const event = this.ports.repository.listEvents().find((item) => `channel:${item.id}` === sourceKey);
+    if (!event || (event.turn_id !== null && event.turn_id !== turnId)) return;
+    const connection = this.ports.repository.getConnection(event.connection_id);
+    if (!this.connectionCurrent(connection, event.connection_epoch)) return;
+    const binding = this.bindingFor(event);
+    return this.bindingCurrent(connection, binding, event.binding_epoch) ? binding : undefined;
+  }
+  defaultBinding(sessionId: string): Binding | undefined {
+    const bindings = this.ports.repository
+      .listConnections()
+      .filter((connection) => connection.enabled && connection.state === 'connected')
+      .map((connection) => targetBinding(this.ports.repository, connection))
+      .filter((binding) => binding?.session_id === sessionId);
+    return bindings.length === 1 ? bindings[0] : undefined;
   }
   private async validateContext(context: SessionContext): Promise<void> {
     const peer = await this.ports.sessions.peerContext(context.session_id);

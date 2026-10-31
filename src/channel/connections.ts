@@ -1,8 +1,10 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { ChannelError } from './types.js';
+import { targetBinding } from './routing.js';
 import type {
   ChannelProvider,
   ChannelSecrets,
+  ChannelSessions,
   ChannelsRepository,
   Connection,
   NewRecord,
@@ -34,6 +36,8 @@ interface ConnectionsDependencies {
   repository: ChannelsRepository;
   secrets: ChannelSecrets;
   providers: Record<Provider, ChannelProvider>;
+  sessions: ChannelSessions;
+  provisionBot?(provider: Provider): number;
   sink(connection: Connection): ProviderSink;
   revoked?(connection: Connection): void;
 }
@@ -67,12 +71,13 @@ function validateConnection(value: NewRecord<Connection>, current?: Connection) 
   exactIds(value.allowed_sender_ids);
   exactIds(value.allowed_destination_ids);
 }
-function validSave(provider: Provider, token: string, ids: Array<string>, configured: boolean) {
+function validSave(provider: Provider, token: string, ids: Array<string>, target: string) {
   if (!['telegram', 'discord'].includes(provider)) throw new ChannelError('invalid_integration');
   exactIds(ids);
   if (!ids.length) throw new ChannelError('invalid_allowlist');
+  if (!(provider === 'telegram' ? /^-?\d+$/ : /^\d+$/).test(target) || target.length > 200)
+    throw new ChannelError('invalid_target_channel');
   if (token.trim().length > 16_384) throw new ChannelError('invalid_token');
-  if (!configured) throw new ChannelError('not_configured');
 }
 interface OwnedAdapter {
   id: number;
@@ -217,6 +222,7 @@ export class ConnectionsManager {
     await previous?.catch(() => {});
     const credential = await this.resumeToken(connection);
     this.assertOpen();
+    await this.bindTarget(connection);
     const active = [...this.adapters].some(
       (adapter) => adapter.id === connection.id && adapter.epoch === connection.epoch,
     );
@@ -228,7 +234,7 @@ export class ConnectionsManager {
   }
   private async resumeToken(connection: Connection): Promise<string> {
     const credential = await this.token(connection);
-    if (!credential || !connection.allowed_sender_ids.length) this.block(connection);
+    if (!credential || !connection.allowed_sender_ids.length || connection.agent_id === null) this.block(connection);
     if (connection.mode !== (connection.provider === 'telegram' ? 'polling' : 'gateway')) this.block(connection);
     return credential;
   }
@@ -267,10 +273,16 @@ export class ConnectionsManager {
   async connect(id: number): Promise<Connection> {
     return this.track(() => this.connectConnection(id));
   }
+  private connectable(id: number): Connection {
+    const connection = this.required(id);
+    if (connection.state === 'connected') throw new ChannelError('already_connected');
+    if (!connection.enabled || !connection.allowed_sender_ids.length)
+      throw new ChannelError('disabled_or_missing_allowlist');
+    if (connection.agent_id === null) throw new ChannelError('bot_required');
+    return connection;
+  }
   private async connectConnection(id: number): Promise<Connection> {
-    const before = this.required(id);
-    if (before.state === 'connected') throw new ChannelError('already_connected');
-    if (!before.enabled || !before.allowed_sender_ids.length) throw new ChannelError('disabled_or_missing_allowlist');
+    const before = this.connectable(id);
     const identity = await this.verify(before);
     if (before.bot_id !== null && before.bot_id !== identity.id)
       throw new ChannelError('bot_identity_changed_requires_new_connection');
@@ -304,11 +316,50 @@ export class ConnectionsManager {
       });
     });
   }
-  async save(provider: Provider, suppliedToken: string, ids: Array<string>): Promise<Connection> {
-    return this.track(() => this.saveIntegration(provider, suppliedToken, ids));
+  private async bindTarget(connection: Connection): Promise<void> {
+    const target = connection.config.target_channel_id;
+    if (typeof target !== 'string' || targetBinding(this.repo, connection)) return;
+    const sessionId = await this.ports.sessions.create({
+      id: randomUUID(),
+      name: connection.label,
+      agent_id: connection.agent_id,
+      source: 'channel',
+    });
+    this.assertOpen();
+    this.repo.transaction(() => {
+      const current = this.required(connection.id);
+      if (current.epoch !== connection.epoch || current.state !== 'connected')
+        throw new ChannelError('forbidden_or_stale');
+      if (targetBinding(this.repo, current)) return;
+      this.repo.insertBinding({
+        connection_id: connection.id,
+        channel_key: target,
+        guild_key: '',
+        thread_key: '',
+        scope_key: 'target',
+        session_id: sessionId,
+        state: 'active',
+        epoch: connection.epoch,
+      });
+    });
   }
-  private async saveIntegration(provider: Provider, suppliedToken: string, ids: Array<string>): Promise<Connection> {
-    validSave(provider, suppliedToken, ids, this.ports.secrets.configured());
+  async save(
+    provider: Provider,
+    suppliedToken: string,
+    ids: Array<string>,
+    targetChannelId: string,
+  ): Promise<Connection> {
+    return this.track(() => this.saveIntegration(provider, suppliedToken, ids, targetChannelId));
+  }
+  private async saveIntegration(
+    provider: Provider,
+    suppliedToken: string,
+    ids: Array<string>,
+    targetChannelId: string,
+  ): Promise<Connection> {
+    const target = targetChannelId?.trim() ?? '';
+    validSave(provider, suppliedToken, ids, target);
+    if (!this.ports.secrets.configured()) throw new ChannelError('not_configured');
     const previous = this.saving.get(provider) ?? Promise.resolve();
     let release = () => {};
     const lock = new Promise<void>((resolve) => {
@@ -317,13 +368,18 @@ export class ConnectionsManager {
     this.saving.set(provider, lock);
     await previous;
     try {
-      return await this.saveProvider(provider, suppliedToken, ids);
+      return await this.saveProvider(provider, suppliedToken, ids, target);
     } finally {
       release();
       if (this.saving.get(provider) === lock) this.saving.delete(provider);
     }
   }
-  private async saveProvider(provider: Provider, suppliedToken: string, ids: Array<string>): Promise<Connection> {
+  private async saveProvider(
+    provider: Provider,
+    suppliedToken: string,
+    ids: Array<string>,
+    target: string,
+  ): Promise<Connection> {
     this.assertOpen();
     const existing = this.repo.listConnections().find((connection) => connection.provider === provider);
     const value = suppliedToken.trim() || (existing ? await this.ports.secrets.get(existing.secret_ref) : null);
@@ -333,17 +389,22 @@ export class ConnectionsManager {
     this.assertOpen();
     const key = `channels.${provider}.botToken`;
     await this.ports.secrets.put(key, value);
-    const saved = this.configure({
-      ...(existing ? { id: existing.id } : {}),
-      provider,
-      label: provider === 'telegram' ? 'Telegram' : 'Discord',
-      secret_ref: key,
-      mode: provider === 'telegram' ? 'polling' : 'gateway',
-      enabled: true,
-      agent_id: null,
-      allowed_sender_ids: [...new Set(ids)],
-      allowed_destination_ids: [],
-      config: {},
+    this.assertOpen();
+    const saved = this.repo.transaction(() => {
+      const agentId = existing?.agent_id ?? this.ports.provisionBot?.(provider);
+      if (agentId === undefined) throw new ChannelError('bot_provisioning_unavailable');
+      return this.configure({
+        ...(existing ? { id: existing.id } : {}),
+        provider,
+        label: provider === 'telegram' ? 'Telegram' : 'Discord',
+        secret_ref: key,
+        mode: provider === 'telegram' ? 'polling' : 'gateway',
+        enabled: true,
+        agent_id: agentId,
+        allowed_sender_ids: [...new Set(ids)],
+        allowed_destination_ids: [target],
+        config: { target_channel_id: target },
+      });
     });
     this.repo.updateConnection(saved.id, { ...this.rotation(saved, value), last_error: null, next_attempt_at: null });
     return this.connect(saved.id);

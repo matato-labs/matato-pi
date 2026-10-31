@@ -148,7 +148,21 @@ export interface ChannelTurn {
   result?: ChannelTurnResult;
   error?: string | null;
 }
+export interface ChannelSourceTurn {
+  id: string;
+  source_kind: string;
+  source_key: string;
+}
+export interface CompletedChannelTurn {
+  id: string;
+  session_id: string;
+  source_kind: string;
+  source_key?: string;
+  status: string;
+  result: ChannelTurnResult;
+}
 export interface ChannelSessions {
+  activeTurn(id: string): Promise<ChannelSourceTurn | null>;
   create(input: { id: string; name: string; agent_id: number | null; source: 'channel' }): Promise<string>;
   open(id: string): Promise<void>;
   peerContext(id: string): Promise<SessionContext | null>;
@@ -206,6 +220,7 @@ export interface ChannelsDependencies {
   sessions: ChannelSessions;
   secrets: ChannelSecrets;
   providers: Record<Provider, ChannelProvider>;
+  provisionBot?(provider: Provider): number;
   createMedia?(ports: {
     repository: ChannelsRepository;
     token(connection: Connection): Promise<string | null>;

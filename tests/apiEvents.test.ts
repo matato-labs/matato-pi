@@ -13,7 +13,9 @@ function nextFrame(socket: WebSocket): Promise<SnapshotEvent> {
 
 test('WebSocket streams full monotonic snapshots, translates hints and unsubscribes on close', async () => {
   const { app, services } = await apiFixture();
-  const session = await services.sessions.createGeneral({ start: false });
+  const session = await services.sessions.createForAgent(services.agents.create({ name: 'Events fixture' }).id, {
+    start: false,
+  });
   let snapshot = services.sessions.snapshot(session.id);
   vi.spyOn(services.sessions, 'snapshot').mockImplementation(() => snapshot);
   let listener: SessionListener = () => {};
@@ -98,7 +100,9 @@ test('WebSocket streams full monotonic snapshots, translates hints and unsubscri
 
 test('slow and oversized websocket consumers are closed rather than buffered without bounds', async () => {
   const { services } = await apiFixture();
-  const session = await services.sessions.createGeneral({ start: false });
+  const session = await services.sessions.createForAgent(services.agents.create({ name: 'Events fixture' }).id, {
+    start: false,
+  });
   const snapshot = createSnapshots(services.sessions).get(session.id) satisfies Snapshot;
   const socket: LiveSocket = {
     readyState: 1,

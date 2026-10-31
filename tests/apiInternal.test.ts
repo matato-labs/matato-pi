@@ -37,26 +37,16 @@ test('internal tools require live bridge ownership, exact source and generation'
 });
 
 test('message endpoints enforce bridge caller receipts, strict shapes and legacy errors', async () => {
-  const { app, services, channelRepository } = await apiFixture();
-  const connection = await services.channels.saveIntegration('telegram', 'secret', ['sender']);
-  channelRepository.insertBinding({
-    connection_id: connection.id,
-    channel_key: 'chat',
-    guild_key: '',
-    thread_key: '',
-    scope_key: 'sender',
-    session_id: null,
-    state: 'active',
-    epoch: 1,
-  });
+  const { app, services } = await apiFixture();
+  const connection = await services.channels.saveIntegration('telegram', 'secret', ['sender'], '99');
   const token = services.bridge.issue('', null, 'standalone');
   const headers = { authorization: `Bearer ${token}` };
   const destinations = await app.inject({ url: '/api/internal/message-destinations', headers });
   expect(destinations.statusCode).toBe(200);
-  expect(destinations.json()).toMatchObject({ destinations: [{ connection_id: connection.id, channel_key: 'chat' }] });
+  expect(destinations.json()).toMatchObject({ destinations: [{ connection_id: connection.id, channel_key: '99' }] });
   expect(destinations.body).not.toContain('secret');
   const payload = {
-    destination: { connection_id: connection.id, channel_key: 'chat' },
+    destination: { connection_id: connection.id, channel_key: '99' },
     text: 'Hello',
     request_key: 'once',
   };
@@ -80,7 +70,7 @@ test('message endpoints enforce bridge caller receipts, strict shapes and legacy
     method: 'POST',
     url: '/api/internal/message-send',
     headers,
-    payload: { ...payload, destination: { connection_id: String(connection.id), channel_key: 'chat' } },
+    payload: { ...payload, destination: { connection_id: String(connection.id), channel_key: '99' } },
   });
   expect(invalid.json()).toEqual({ error: 'invalid_message' });
   expect(
@@ -110,7 +100,7 @@ test('UI connections expose safe fields and deletion revokes credentials and aut
   const response = await app.inject({
     method: 'POST',
     url: '/api/ui/connections',
-    payload: { provider: 'discord', bot_token: 'PRIVATE', allowed_sender_ids: ['sender'] },
+    payload: { provider: 'discord', bot_token: 'PRIVATE', allowed_sender_ids: ['sender'], target_channel_id: '99' },
   });
   expect(response.statusCode).toBe(201);
   const id = response.json<{ connection: { id: number } }>().connection.id;

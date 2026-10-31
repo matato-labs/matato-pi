@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createAgentsService, type AgentsService } from '../src/domain/agents/index.js';
 import { createBotMessages, type BotMessages, type BotSessionEvent } from '../src/domain/botMessages/index.js';
 import { createAgentsRepository } from '../src/storage/agentsRepository.js';
@@ -31,7 +31,13 @@ it('delivers through real durable sessions and the fake Pi process, queued until
   });
   agents = createAgentsService({ repository: createAgentsRepository(c.database) });
   const repository = createBotMessagesRepository(c.database);
-  messages = createBotMessages({ repository, agents: botAgents(agents), sessions: botSessions(c.sessions) });
+  const onMessageQueued = vi.fn();
+  messages = createBotMessages({
+    repository,
+    agents: botAgents(agents),
+    sessions: botSessions(c.sessions),
+    onMessageQueued,
+  });
   try {
     const sender = agents.create({ name: 'Source' });
     const target = agents.create({ name: 'Recipient' });
@@ -42,6 +48,10 @@ it('delivers through real durable sessions and the fake Pi process, queued until
     const sent = (
       await messages.sendMessage(sourceId, { bot_ids: [String(target.id)], message: 'Answer this question' })
     ).messages[0]!;
+    expect(onMessageQueued).toHaveBeenCalledExactlyOnceWith(
+      repository.get(sent.messageId),
+      expect.objectContaining({ id: sourceTurn.id, sessionId: sourceId, sourceKind: 'web', status: 'running' }),
+    );
     await messages.tick();
     const execution = c.sessions.bySource(`bot-message:${sent.messageId}`)!;
     await c.sessions.scan();

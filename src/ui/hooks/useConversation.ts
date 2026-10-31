@@ -83,7 +83,7 @@ export function useConversation(id: string, onMetadata: (metadata: SessionRecord
       document.title = 'Pi Bot';
     };
   }, [view?.title, session.snapshot?.metadata?.name]);
-  const send = (steer: boolean) => {
+  const send = () => {
     const message = draft.current.current.trim();
     if (!message || !view) return;
     const validation = promptError(message);
@@ -93,7 +93,7 @@ export function useConversation(id: string, onMetadata: (metadata: SessionRecord
     }
     const original = draft.current.current;
     void action.run(async () => {
-      const type = steer ? 'steer' : activeStatus(view.status) ? 'follow_up' : 'prompt';
+      const type = activeStatus(view.status) ? 'follow_up' : 'prompt';
       await api.command(id, { type, message });
       if (draft.current.current === original) draft.setDraft('');
       await session.refresh();

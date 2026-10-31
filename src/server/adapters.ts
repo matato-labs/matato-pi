@@ -8,7 +8,15 @@ import {
   type BotSessionsPort,
   type BotTurn,
 } from '../domain/botMessages/index.js';
-import type { ChannelSecrets, ChannelSessions, ChannelTurn } from '../channel/types.js';
+import type { ChannelSecrets, ChannelSessions, ChannelTurn, Provider } from '../channel/types.js';
+
+export function provisionChannelBot(agents: AgentsService, provider: Provider): number {
+  const base = provider === 'telegram' ? 'Telegram bot' : 'Discord bot';
+  const names = new Set(agents.list({ includeArchived: true }).map((agent) => agent.name));
+  let name = base;
+  for (let suffix = 2; names.has(name); suffix++) name = `${base} ${suffix}`;
+  return agents.create({ name }).id;
+}
 
 export function sessionAgent(agents: AgentsService, id: number): AgentProfile | null {
   const agent = agents.get(id);
@@ -76,6 +84,12 @@ export function botSessions(sessions: Sessions): BotSessionsPort {
         throw error;
       }
     },
+    activeTurn: (id) => {
+      const turn = sessions
+        .turns(id)
+        .find((turn) => ['dispatching', 'running', 'waiting', 'uncertain'].includes(turn.status));
+      return turn ? botTurn(turn) : null;
+    },
     turnBySource: (key) => {
       const turn = sessions.bySource(key);
       return turn ? botTurn(turn) : null;
@@ -94,13 +108,12 @@ function channelTurn(turn: Turn | null): ChannelTurn | null {
 
 export function channelSessions(sessions: Sessions): ChannelSessions {
   return {
+    activeTurn: async (id) =>
+      sessions.turns(id).find((turn) => ['dispatching', 'running', 'waiting', 'uncertain'].includes(turn.status)) ??
+      null,
     create: async (input) => {
-      const options = { id: input.id, name: input.name, source: input.source, start: false };
-      const session =
-        input.agent_id === null
-          ? await sessions.createGeneral(options)
-          : await sessions.createForAgent(input.agent_id, options);
-      return session.id;
+      if (input.agent_id === null) throw new Error('A channel requires a bot');
+      return (await sessions.createForAgent(input.agent_id, { start: false })).id;
     },
     open: async (id) => {
       await sessions.open(id);

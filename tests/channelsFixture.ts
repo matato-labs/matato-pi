@@ -8,24 +8,28 @@ import type {
   ChannelSessions,
   ChannelsDependencies,
   ChannelTurn,
+  ChannelSourceTurn,
   NormalizedEvent,
   Provider,
   SessionContext,
 } from '../src/channel/types.js';
+import { createAgentsRepository } from '../src/storage/agentsRepository.js';
 import { createChannelsRepository } from '../src/storage/channelsRepository.js';
 import { openDatabase } from '../src/storage/database.js';
 
-export function channelsFixture(options: Pick<ChannelsDependencies, 'createMedia'> = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'channelsTest'));
-  const database = openDatabase(join(root, 'channels.sqlite'));
-  const repository = createChannelsRepository(database);
-  const secrets = new Map<string, string>();
+function sessionFixture() {
   const contexts = new Map<string, SessionContext>();
   const turns = new Map<string, ChannelTurn>();
   const sources = new Map<string, ChannelTurn>();
-  const create = vi.fn<ChannelSessions['create']>(async (input) => input.id);
+  const sessionAgents = new Map<string, number | null>();
+  const activeTurns = new Map<string, ChannelSourceTurn>();
+  const create = vi.fn<ChannelSessions['create']>(async (input) => {
+    const id = input.agent_id === null ? input.id : `bot${input.agent_id}`;
+    sessionAgents.set(id, input.agent_id);
+    return id;
+  });
   const open = vi.fn<ChannelSessions['open']>(async (id) => {
-    contexts.set(id, { session_id: id, agent_id: null, generation: 'generation' });
+    contexts.set(id, { session_id: id, agent_id: sessionAgents.get(id) ?? null, generation: 'generation' });
   });
   const submitTurn = vi.fn<ChannelSessions['submitTurn']>(async (id, input, source) => {
     const existing = sources.get(source.key);
@@ -33,9 +37,11 @@ export function channelsFixture(options: Pick<ChannelsDependencies, 'createMedia
     const turn: ChannelTurn = { id: `turn${turns.size + 1}`, status: 'queued' };
     turns.set(turn.id, turn);
     sources.set(source.key, turn);
+    activeTurns.set(id, { id: turn.id, source_kind: source.kind, source_key: source.key });
     return turn;
   });
   const sessions: ChannelSessions = {
+    activeTurn: async (id) => activeTurns.get(id) ?? null,
     create,
     open,
     submitTurn,
@@ -49,6 +55,15 @@ export function channelsFixture(options: Pick<ChannelsDependencies, 'createMedia
       contexts.delete(id);
     },
   };
+  return { sessions, contexts, activeTurns, turns, sources, create, open, submitTurn };
+}
+
+export function channelsFixture(options: Pick<ChannelsDependencies, 'createMedia' | 'provisionBot'> = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'channelsTest'));
+  const database = openDatabase(join(root, 'channels.sqlite'));
+  const repository = createChannelsRepository(database);
+  const secrets = new Map<string, string>();
+  const session = sessionFixture();
   const verify = vi.fn<ChannelProvider['verify']>(async () => ({ id: '123' }));
   const send = vi.fn<NonNullable<ChannelProvider['send']>>(async () => ({ state: 'sent', messageKey: '42' }));
   const stopAdapter = vi.fn(async () => {});
@@ -59,9 +74,20 @@ export function channelsFixture(options: Pick<ChannelsDependencies, 'createMedia
     messageKey: request.part.payload.external_message_key as string,
   }));
   const provider: ChannelProvider = { verify, send, start, answerInteraction, ensureConversation };
+  const provisionBot = vi.fn(
+    (kind: Provider) =>
+      createAgentsRepository(database).create({
+        name: `${kind} ${repository.listConnections().length + 1}`,
+        avatar_ref: null,
+        instructions: '',
+        model: null,
+        thinking_level: null,
+      }).id,
+  );
   const channels = createChannels({
     repository,
-    sessions,
+    sessions: session.sessions,
+    provisionBot,
     ...options,
     secrets: {
       configured: () => true,
@@ -80,6 +106,7 @@ export function channelsFixture(options: Pick<ChannelsDependencies, 'createMedia
       secret_ref: 'channel.token',
       mode: kind === 'telegram' ? 'polling' : 'gateway',
       enabled: true,
+      agent_id: provisionBot(kind),
       allowed_sender_ids: ['7', '8'],
     });
     return channels.connect(configured.id);
@@ -95,13 +122,8 @@ export function channelsFixture(options: Pick<ChannelsDependencies, 'createMedia
     repository,
     channels,
     secrets,
-    sessions,
-    contexts,
-    turns,
-    sources,
-    create,
-    open,
-    submitTurn,
+    ...session,
+    provisionBot,
     provider,
     verify,
     send,

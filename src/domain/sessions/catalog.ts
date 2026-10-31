@@ -1,6 +1,5 @@
-import { randomBytes } from 'node:crypto';
 import { activeStatuses } from './state.js';
-import type { AgentProfile, CreateSessionOptions, RegisterSession, Session, SessionsDependencies } from './types.js';
+import type { AgentProfile, RegisterSession, Session, SessionsDependencies } from './types.js';
 
 function metadataDate(value: string | null): string | null {
   if (value === null) return null;
@@ -33,43 +32,16 @@ export class SessionCatalog {
   };
 
   profileFor = (session: Session): AgentProfile | null => {
-    if (session.agent_id === null) return null;
     const profile = this.dependencies.getAgent(session.agent_id);
     if (!profile || profile.archived_at !== null) throw new Error('Agent is archived or missing');
     return profile;
   };
 
-  makeSession = (options: CreateSessionOptions, agentId: number | null): Session => {
-    const id = options.id ?? this.dependencies.newId?.() ?? randomBytes(9).toString('base64url');
-    if (!/^[A-Za-z0-9_-]{12}$/.test(id)) throw new Error('Invalid session metadata');
-    const timestamp = this.now();
-    return {
-      id,
-      name: options.name?.trim() || 'New session',
-      agent_id: agentId,
-      source: options.source ?? 'general',
-      status: options.start === false ? 'idle' : 'starting',
-      session_file: null,
-      pi_session_id: null,
-      pinned_at: null,
-      archived_at: null,
-      last_activity_at: null,
-      created_at: timestamp,
-      updated_at: timestamp,
-    };
-  };
-
   register = (params: RegisterSession): Session => {
     if (!params.session_file) throw new Error('Session file not found');
     const file = this.dependencies.transcripts.validate(params.session_file, 'extension');
-    const metadata = this.makeSession({ name: params.name, source: 'extension', start: false }, null);
-    const record = this.dependencies.repository.register({
-      ...metadata,
-      session_file: file,
-      pi_session_id: params.pi_session_id ?? null,
-      status: 'stopped',
-    });
-    this.changed();
+    const record = this.dependencies.repository.byTranscript(file);
+    if (!record) throw new Error('Session transcript must already belong to a bot');
     return record;
   };
 
@@ -78,7 +50,10 @@ export class SessionCatalog {
     if (!previous) return;
     const completed =
       activeStatuses.includes(previous.status) && ['settled', 'idle', 'completed', 'failed', 'error'].includes(status);
-    this.dependencies.repository.update(id, { status, ...(completed ? { last_activity_at: this.now() } : {}) });
+    this.dependencies.repository.update(id, {
+      status,
+      ...(completed ? { last_activity_at: this.now() } : {}),
+    });
     this.changed();
   }
 
@@ -94,9 +69,17 @@ export class SessionCatalog {
 
   updateMetadata = (
     id: string,
-    patch: { name?: string; pinned_at?: string | null; archived_at?: string | null },
+    patch: {
+      name?: string;
+      pinned_at?: string | null;
+      archived_at?: string | null;
+    },
   ): Session => {
-    const clean: { name?: string; pinned_at?: string | null; archived_at?: string | null } = {};
+    const clean: {
+      name?: string;
+      pinned_at?: string | null;
+      archived_at?: string | null;
+    } = {};
     if (patch.name !== undefined) {
       if (!patch.name.trim()) throw new Error('Name is required');
       clean.name = patch.name.trim();

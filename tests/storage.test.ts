@@ -1,8 +1,8 @@
 import Database from 'better-sqlite3';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import { migrateDatabase } from '../scripts/migrateDatabase.js';
-import { openDatabase, schemaSql, sqlTimestamp } from '../src/storage/database.js';
+import { openDatabase, sqlTimestamp } from '../src/storage/database.js';
 import { storageFixture, temporaryDirectory } from './storageFixtures.js';
 
 const normalize = (sql: string) => sql.replaceAll('"', '').replace(/\s+/g, '').toLowerCase();
@@ -24,6 +24,7 @@ test('fresh database matches the application schema, indexes and constraints', (
       .all(),
   ).toEqual(
     [
+      '__drizzle_migrations',
       'agents',
       'automations',
       'bot_messages',
@@ -49,13 +50,20 @@ test('migrate creates a database in the configured directory and preserves data 
   const root = temporaryDirectory();
   vi.stubEnv('PI_BOT_CONFIG', join(root, 'data'));
   vi.stubEnv('PI_CODING_AGENT_SESSION_DIR', join(root, 'sessions'));
-  const path = migrateDatabase();
-  expect(path).toBe(join(root, 'data', 'pi-bot.sqlite3'));
+  execFileSync('npm', ['run', 'db:migrate'], { env: process.env });
+  const path = join(root, 'data', 'pi-bot.sqlite3');
+  const migrated = new Database(path, { readonly: true });
+  try {
+    expect(migrated.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(1);
+    expect(migrated.prepare('SELECT * FROM configuration').all()).toEqual([]);
+  } finally {
+    migrated.close();
+  }
   const app = openDatabase(path);
   const expected = snapshot(app.sqlite);
   app.sqlite.exec("INSERT INTO configuration VALUES ('keep','value',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
   app.close();
-  expect(migrateDatabase()).toBe(path);
+  execFileSync('npm', ['run', 'db:migrate'], { env: process.env });
   const reopened = openDatabase(path);
   try {
     expect(snapshot(reopened.sqlite)).toEqual(expected);
@@ -67,27 +75,38 @@ test('migrate creates a database in the configured directory and preserves data 
   }
 });
 
-test('unrecognized databases are rejected without modifying data', () => {
-  const path = join(temporaryDirectory(), 'unrecognized.sqlite3');
+test('databases without migration history fail without replacing data or partially applying the migration', () => {
+  const path = join(temporaryDirectory(), 'legacy.sqlite3');
   const original = new Database(path);
-  original.exec("CREATE TABLE notes (body TEXT); INSERT INTO notes VALUES ('keep')");
+  original.exec("CREATE TABLE configuration (value TEXT); INSERT INTO configuration VALUES ('keep')");
   original.close();
-  expect(() => openDatabase(path)).toThrow(/Unsupported database tables/);
+  expect(() => openDatabase(path)).toThrow(/configuration/);
   const unchanged = new Database(path);
   try {
-    expect(unchanged.prepare('SELECT * FROM notes').all()).toEqual([{ body: 'keep' }]);
+    expect(unchanged.prepare('SELECT * FROM configuration').all()).toEqual([{ value: 'keep' }]);
+    expect(unchanged.prepare('SELECT * FROM __drizzle_migrations').all()).toEqual([]);
+    expect(unchanged.prepare("SELECT name FROM sqlite_master WHERE name = 'agents'").all()).toEqual([]);
   } finally {
     unchanged.close();
   }
 });
 
-test('fails closed on schema drift and never replaces existing tables', () => {
-  const path = join(temporaryDirectory(), 'drift.sqlite3');
-  const altered = new Database(path);
-  altered.exec(schemaSql);
-  altered.exec('DROP INDEX session_turns_admitted');
-  altered.close();
-  expect(() => openDatabase(path)).toThrow(/indexes: session_turns/);
+test('startup records the initial migration once and does not synchronize schema drift', () => {
+  const path = join(temporaryDirectory(), 'migrated.sqlite3');
+  const app = openDatabase(path);
+  const history = app.sqlite.prepare('SELECT * FROM __drizzle_migrations').all();
+  expect(history).toHaveLength(1);
+  app.sqlite.exec('DROP INDEX session_turns_admitted');
+  app.close();
+  const reopened = openDatabase(path);
+  try {
+    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toEqual(history);
+    expect(
+      reopened.sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'session_turns_admitted'").all(),
+    ).toEqual([]);
+  } finally {
+    reopened.close();
+  }
 });
 
 test('stored timestamps use ISO UTC with millisecond precision', () => {

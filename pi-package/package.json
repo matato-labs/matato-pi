@@ -10,7 +10,8 @@
     "extensions": [
       "./extensions/automations.ts",
       "./extensions/bot-messages.ts",
-      "./extensions/channels.ts"
+      "./extensions/channels.ts",
+      "./extensions/browser.ts"
     ],
     "skills": [
       "./skills"
@@ -37,6 +38,10 @@
     "format": "oxfmt extensions tests",
     "format:check": "npm run format -- --check",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.ts"
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test:browser": "node --experimental-strip-types tests/browserSmoke.ts"
+  },
+  "dependencies": {
+    "@playwright/mcp": "0.0.84"
   }
 }

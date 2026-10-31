@@ -37,7 +37,7 @@ async function sandbox(page: Page) {
 
 async function createAgent(page: Page) {
   await page
-    .getByRole('navigation', { name: 'Agents', exact: true })
+    .getByRole('navigation', { name: 'Bots', exact: true })
     .getByRole('link', { name: 'Create agent', exact: true })
     .click();
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Desktop Agent');
@@ -48,15 +48,13 @@ async function createAgent(page: Page) {
 
   await expect(
     page
-      .getByRole('navigation', { name: 'Agents', exact: true })
+      .getByRole('navigation', { name: 'Bots', exact: true })
       .getByRole('link', { name: 'Desktop Agent', exact: true }),
   ).toBeVisible();
 }
 
 async function converse(page: Page) {
-  await page.getByRole('button', { name: 'Resume', exact: true }).click();
-
-  await expect(page.getByRole('combobox', { name: 'Model', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'New conversation', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'New session', exact: true })).toHaveCount(0);
 
@@ -75,9 +73,17 @@ async function converse(page: Page) {
     page.getByRole('heading', { name: 'Retained desktop conversation', exact: true }),
   ).toBeVisible();
 
-  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  expect(
+    (
+      await page.request.post(
+        new URL(`/api/ui${new URL(page.url()).pathname}/stop`, page.url()).href,
+      )
+    ).ok(),
+  ).toBe(true);
+  await page.reload();
 
-  await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
 }
 
 test('packaged sandboxed desktop retains agent conversations across restart', async () => {
@@ -96,12 +102,16 @@ test('packaged sandboxed desktop retains agent conversations across restart', as
     const sessionUrl = page.url();
 
     await page
-      .getByRole('navigation', { name: 'Agents', exact: true })
+      .getByRole('navigation', { name: 'Bots', exact: true })
       .getByRole('link', { name: 'Desktop Agent', exact: true })
       .click();
 
     await expect(page).toHaveURL(sessionUrl);
-    await expect(page.locator('#conversations .conversationLink')).toHaveCount(1);
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Bots' })
+        .getByRole('link', { name: 'Desktop Agent', exact: true }),
+    ).toHaveCount(1);
 
     await app.close();
     running = undefined;
@@ -112,9 +122,12 @@ test('packaged sandboxed desktop retains agent conversations across restart', as
       running.page.getByText('Fixture reply: Desktop parity', { exact: true }),
     ).toBeVisible();
 
-    await running.page.getByRole('button', { name: 'Resume', exact: true }).click();
+    await running.page.getByRole('textbox', { name: 'Message', exact: true }).fill('After restart');
+    await running.page.getByRole('button', { name: 'Send', exact: true }).click();
 
-    await expect(running.page.getByRole('combobox', { name: 'Model', exact: true })).toBeVisible();
+    await expect(
+      running.page.getByText('Fixture reply: After restart', { exact: true }),
+    ).toBeVisible();
 
     await running.page.screenshot({ path: test.info().outputPath('desktop.png') });
   } finally {
@@ -144,7 +157,7 @@ test('desktop and web share the default data location and reject concurrent owne
 
     await expect(
       desktop.page
-        .getByRole('navigation', { name: 'Agents', exact: true })
+        .getByRole('navigation', { name: 'Bots', exact: true })
         .getByRole('link', { name: 'Adopted workspace', exact: true }),
     ).toBeVisible();
     await expect(startApplication(options)).rejects.toThrow('Lock file is already being held');

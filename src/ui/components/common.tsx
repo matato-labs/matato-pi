@@ -123,15 +123,25 @@ export function Loading({ label = 'Loading…' }: { label?: string }) {
 
 /**
  * Render a settings page with a return link and heading.
- * @param props - Page title, main element ID, and page content.
+ * @param props - Page title, main element ID, return destination, and page content.
  * @returns The shared page layout.
  */
-export function Page({ title, id, children }: { title: string; id: string; children: ReactNode }) {
+export function Page({
+  title,
+  id,
+  children,
+  back = { to: '/', label: 'Conversations' },
+}: {
+  title: string;
+  id: string;
+  children: ReactNode;
+  back?: { to: string; label: string };
+}) {
   return (
     <main id={id} className="page">
       <div className="pageInner">
-        <Link className="backLink" to="/">
-          <ArrowLeft size={16} aria-hidden="true" /> Conversations
+        <Link className="backLink" to={back.to}>
+          <ArrowLeft size={16} aria-hidden="true" /> {back.label}
         </Link>
         <h1>{title}</h1>
         {children}

@@ -49,7 +49,7 @@ it('hides informational extension notices but keeps warnings, errors and chat hi
   expect(screen.getByText('Extension warning').getAttribute('role')).toBe('status');
   expect(screen.getByRole('alert').textContent).toBe('Extension failed');
   expect(screen.getByText('First prompt')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
 
   act(() =>
     TestSocket.instances[0]!.emit({
@@ -63,13 +63,38 @@ it('hides informational extension notices but keeps warnings, errors and chat hi
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
+it.each(['stopped', 'interrupted', 'failed'] as const)(
+  'allows sending from %s without an offline banner or Resume button',
+  async (status) => {
+    vi.mocked(api.snapshot).mockResolvedValue({
+      sequence: 1,
+      view: sessionView({ status, notices: [{ type: 'error', message: 'Retained error detail' }] }),
+    });
+    mount();
+
+    const input = await screen.findByRole('textbox', { name: 'Message' });
+
+    expect(document.getElementById('offline-session')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe('Retained error detail');
+    if (status === 'interrupted') expect(document.getElementById('interrupted-run')).not.toBeNull();
+
+    fireEvent.change(input, { target: { value: 'Continue' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() =>
+      expect(api.command).toHaveBeenCalledWith('chat', { type: 'prompt', message: 'Continue' }),
+    );
+  },
+);
+
 it('reads offline history without starting Pi, preserves drafts and keeps rejected input', async () => {
   const rendered = mount();
   const input = await screen.findByRole('textbox', { name: 'Message' });
 
   expect(api.openSession).not.toHaveBeenCalled();
   expect(api.models).not.toHaveBeenCalled();
-  expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+  expect(document.getElementById('offline-session')).toBeNull();
 
   fireEvent.change(input, { target: { value: 'Reject this' } });
 
@@ -188,7 +213,7 @@ it('resynchronizes gaps, ignores duplicate changes and applies editor/title hint
   expect((messageInput() as HTMLTextAreaElement).value).toBe('Edited suggestion');
 });
 
-it('submits extension editor responses and changes model/thinking through typed commands', async () => {
+it('submits extension editor responses without composer model or thinking overrides', async () => {
   vi.mocked(api.snapshot).mockResolvedValue({
     sequence: 1,
     view: sessionView({
@@ -212,13 +237,10 @@ it('submits extension editor responses and changes model/thinking through typed 
     }),
   );
 
-  const select = await screen.findByRole('combobox', { name: 'Thinking level' });
-
-  await waitFor(() => expect((select as HTMLSelectElement).disabled).toBe(false));
-  fireEvent.change(select, { target: { value: 'high' } });
-  await waitFor(() =>
-    expect(api.command).toHaveBeenCalledWith('chat', { type: 'set_thinking_level', level: 'high' }),
-  );
+  expect(screen.queryByRole('combobox', { name: 'Model' })).toBeNull();
+  expect(screen.queryByRole('combobox', { name: 'Thinking level' })).toBeNull();
+  expect(api.models).not.toHaveBeenCalled();
+  expect(api.command).not.toHaveBeenCalled();
 });
 
 it('cancels automation deletion and preserves its session after confirmed deletion', async () => {
@@ -254,7 +276,9 @@ it('cancels automation deletion and preserves its session after confirmed deleti
 
   expect(remove).toHaveBeenCalledExactlyOnceWith(7);
   expect(api.updateSession).not.toHaveBeenCalled();
-  expect(screen.getByRole('link', { name: 'Review' }).getAttribute('href')).toBe('/sessions/chat');
+  expect(screen.getByRole('link', { name: 'Support Agent' }).getAttribute('aria-current')).toBe(
+    'page',
+  );
 });
 
 it('keeps a failed automation deletion visible and allows retry', async () => {
@@ -300,17 +324,6 @@ it('scopes automations to the selected agent and links them to the same canonica
 
   expect(api.snapshot).toHaveBeenCalledWith('chat', expect.any(AbortSignal));
 
-  const search = screen.getByRole('searchbox', { name: 'Search' });
-
-  expect(search.getAttribute('placeholder')).toBe('Search');
-  expect(search.closest('.sidebarHeader')).not.toBeNull();
-  expect(screen.getAllByRole('searchbox')).toHaveLength(1);
-
-  fireEvent.change(search, { target: { value: 'needle' } });
-  await waitFor(() =>
-    expect(api.sessions).toHaveBeenCalledWith(
-      { agentId: 1, search: 'needle', archived: false, page: 1 },
-      expect.any(AbortSignal),
-    ),
-  );
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(api.sessions).not.toHaveBeenCalled();
 });

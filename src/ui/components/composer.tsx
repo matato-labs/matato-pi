@@ -1,15 +1,8 @@
 import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
-import { ArrowUp, Square } from 'lucide-react';
+import { ArrowUp, ListPlus, LoaderCircle, Square } from 'lucide-react';
 
-import type {
-  ExtensionDialog,
-  DialogResponse,
-  Model,
-  SessionView,
-  SlashCommand,
-  ThinkingLevel,
-} from '../api.js';
+import type { ExtensionDialog, DialogResponse, SessionView, SlashCommand } from '../api.js';
 
 import { activeStatus } from './transcript.js';
 
@@ -83,21 +76,6 @@ interface ComposerProps {
    * @returns Nothing.
    */
   abort: () => void;
-  models: Array<Model>;
-  levels: Array<ThinkingLevel>;
-  /**
-   * Select the session model.
-   * @param value - Provider/model ID from the model choices.
-   * @returns Nothing.
-   */
-  setModel: (value: string) => void;
-
-  /**
-   * Select the session's thinking level.
-   * @param level - Level supported by the selected model.
-   * @returns Nothing.
-   */
-  setThinking: (level: ThinkingLevel) => void;
 }
 
 interface PickerState {
@@ -259,88 +237,41 @@ function Queue({ view }: { view: SessionView }) {
   );
 }
 
-function ModelControls({ props }: { props: ComposerProps }) {
-  if (['stopped', 'interrupted', 'failed'].includes(props.view.status)) return null;
+function composerAction(active: boolean, hasDraft: boolean) {
+  if (!active) return { label: 'Send', icon: ArrowUp };
+  if (hasDraft) return { label: 'Queue', icon: ListPlus };
 
-  const modelValue = props.view.model ? `${props.view.model.provider}/${props.view.model.id}` : '';
-
-  return (
-    <div className="modelControls">
-      {props.models.length > 0 && (
-        <select
-          id="model-select"
-          aria-label="Model"
-          value={modelValue}
-          onChange={(event) => props.setModel(event.target.value)}
-          disabled={props.pending}
-        >
-          <option value="" disabled>
-            Select model
-          </option>
-          {props.models.map((model) => (
-            <option key={`${model.provider}/${model.id}`} value={`${model.provider}/${model.id}`}>
-              {model.name || model.id}
-            </option>
-          ))}
-        </select>
-      )}
-      {props.levels.length > 0 && (
-        <select
-          id="thinking-level-select"
-          aria-label="Thinking level"
-          value={props.view.thinking_level || ''}
-          disabled={props.pending}
-          onChange={(event) => props.setThinking(event.target.value as ThinkingLevel)}
-        >
-          <option value="" disabled>
-            Thinking
-          </option>
-          {props.levels.map((level) => (
-            <option key={level} value={level}>
-              {level[0]!.toUpperCase() + level.slice(1)}
-            </option>
-          ))}
-        </select>
-      )}
-    </div>
-  );
+  return { label: 'Stop', icon: Square };
 }
 
 function ComposerToolbar({ props }: { props: ComposerProps }) {
-  const offline = ['stopped', 'interrupted', 'failed'].includes(props.view.status);
+  const active = activeStatus(props.view.status);
+  const hasDraft = Boolean(props.draft.trim());
+  const { label, icon } = composerAction(active, hasDraft);
+  const stopping = label === 'Stop';
+  const Icon = props.pending ? LoaderCircle : icon;
 
   return (
     <div className="composerToolbar">
-      <ModelControls props={props} />
-      <div className="composerActions">
-        <button
-          id="composer-send"
-          className="button primary small"
-          disabled={props.pending || !props.draft.trim()}
-          type="submit"
-        >
-          <ArrowUp size={15} aria-hidden="true" />
-          {props.pending ? 'Sending…' : 'Send'}
-        </button>
-        {!offline && (
-          <button
-            id="stop-button"
-            className="button ghost small danger"
-            type="button"
-            disabled={props.pending}
-            onClick={props.stop}
-          >
-            <Square size={13} aria-hidden="true" /> Stop
-          </button>
-        )}
-      </div>
+      <button
+        id="composer-action"
+        className="button primary composerAction"
+        aria-label={label}
+        aria-busy={props.pending}
+        title={label}
+        disabled={props.pending || (!active && !hasDraft)}
+        type={stopping ? 'button' : 'submit'}
+        onClick={stopping ? props.stop : undefined}
+      >
+        <Icon size={18} aria-hidden="true" />
+      </button>
     </div>
   );
 }
 
 /**
  * Render the message editor, command picker, queue, and session controls.
- * @param props - Session state, draft, model choices, and action callbacks.
+ * @param props - Session state, draft, and action callbacks.
  * @returns The conversation composer footer.
  */
 export function Composer(props: ComposerProps) {
@@ -383,20 +314,9 @@ export function Composer(props: ComposerProps) {
           <div className="composerHelp">
             <small>
               {active
-                ? 'Enter to queue · Shift + Enter for a new line'
+                ? 'Enter to queue · Esc to abort and restore queue · Shift + Enter for a new line'
                 : 'Enter to send · Shift + Enter for a new line'}
             </small>
-            {active && (
-              <button
-                id="abort-button"
-                type="button"
-                disabled={props.pending}
-                className="textButton"
-                onClick={props.abort}
-              >
-                Abort and restore queue
-              </button>
-            )}
           </div>
         </form>
       </div>

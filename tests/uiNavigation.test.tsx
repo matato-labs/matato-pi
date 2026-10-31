@@ -29,7 +29,13 @@ it('opens the first agent automatically and reuses one conversation when switchi
   await screen.findByRole('textbox', { name: 'Message' });
 
   expect(api.createSession).toHaveBeenCalledExactlyOnceWith(1);
-  expect(screen.getByRole('link', { name: 'Review' }).getAttribute('href')).toBe('/sessions/chat');
+  expect(screen.getByRole('navigation', { name: 'Bots' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Support Agent' }).textContent).toContain(
+    'Support Agent',
+  );
+  expect(screen.getByRole('link', { name: 'Other Agent' }).textContent).toContain('Other Agent');
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(api.sessions).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole('link', { name: 'Other Agent' }));
   await waitFor(() => expect(api.snapshot).toHaveBeenCalledWith('other', expect.any(AbortSignal)));
@@ -95,7 +101,7 @@ it('ignores a late response from the previous selected agent', async () => {
   expect(api.snapshot).not.toHaveBeenCalledWith('chat', expect.any(AbortSignal));
 });
 
-it('keeps archived agents in the rail and opens read-only history without Pi controls', async () => {
+it('keeps archived agents in the bot list and opens read-only history without Pi controls', async () => {
   vi.mocked(api.agents).mockResolvedValue({
     agents: [{ ...agent, archived_at: '2026-06-16T12:00:00Z' }],
   });
@@ -159,7 +165,7 @@ it('dismisses automation actions with Escape, outside clicks and keyboard focus'
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
 
   fireEvent.click(trigger);
-  fireEvent.blur(trigger, { relatedTarget: screen.getByRole('searchbox', { name: 'Search' }) });
+  fireEvent.blur(trigger, { relatedTarget: screen.getByRole('link', { name: 'Other Agent' }) });
 
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
   expect(api.updateSession).not.toHaveBeenCalled();

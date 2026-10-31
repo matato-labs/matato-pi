@@ -40,6 +40,23 @@ function mount(path: string) {
   );
 }
 
+it('returns from Channels to Settings without an Agents menu entry', async () => {
+  mount('/settings/channels');
+  await screen.findByRole('heading', { name: 'Channels' });
+
+  const back = screen.getByRole('link', { name: 'Settings' });
+
+  expect(back.getAttribute('href')).toBe('/settings');
+  expect(screen.queryByRole('link', { name: 'Conversations' })).toBeNull();
+
+  fireEvent.click(back);
+  await screen.findByRole('button', { name: 'Save defaults' });
+
+  expect(screen.getByRole('navigation', { name: 'Settings' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Agents' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Conversations' }).getAttribute('href')).toBe('/');
+});
+
 it('retains an unavailable saved model and discards unsaved defaults across sections', async () => {
   mount('/settings');
 
@@ -80,6 +97,8 @@ it('saves the labelled timezone and exposes server validation without losing the
   const timezone = await screen.findByRole('textbox', { name: 'Timezone' });
 
   expect((timezone as HTMLInputElement).value).toBe('Europe/Berlin');
+  expect(timezone.getAttribute('placeholder')).toBe('Europe/Berlin');
+  expect(document.getElementById('configuration-timezone-help')).toBeNull();
 
   fireEvent.change(timezone, { target: { value: 'Invalid/Timezone' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
@@ -117,6 +136,20 @@ it('lists secret metadata in UTC without an entry form and confirms deletion', a
 
   expect(api.putSecret).not.toHaveBeenCalled();
 });
+
+it.each(['/agents/new', '/agents/1/edit'])(
+  'always shows avatar and model overrides on %s',
+  async (path) => {
+    mount(path);
+
+    const section = await screen.findByRole('region', { name: 'Avatar and model overrides' });
+
+    expect(section.tagName).toBe('SECTION');
+    expect(screen.getByRole('textbox', { name: /^Avatar initials/ }).closest('details')).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Model' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Thinking level' })).toBeTruthy();
+  },
+);
 
 it('keeps validation failures visible without navigating away from an agent form', async () => {
   vi.mocked(api.saveAgent).mockRejectedValueOnce(

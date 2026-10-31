@@ -42,6 +42,15 @@ export function SettingsLayout({ section, children }: { section: string; childre
               {link.label}
             </Link>
           ))}
+          {window.desktop?.openRemote && (
+            <button
+              id="settings-nav-remote"
+              type="button"
+              onClick={() => window.desktop?.openRemote()}
+            >
+              Remote
+            </button>
+          )}
         </nav>
         <div>{children}</div>
       </div>

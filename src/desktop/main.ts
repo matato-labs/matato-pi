@@ -1,135 +1,272 @@
-import { app, BrowserWindow, Menu, shell, dialog } from 'electron';
+import { app, BrowserWindow, Menu, dialog, type MenuItemConstructorOptions } from 'electron';
 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createApplication } from '../server/bootstrap.js';
 
-const application = createApplication({ port: Number(process.env.PORT ?? 3000) });
-let backend: Awaited<ReturnType<typeof application.start>> | undefined;
+import { RemoteConnections } from './remoteConnections.js';
+import type { RemoteManagerBridge, RemoteState } from './remoteContract.js';
+import { RemoteManager } from './remoteManager.js';
+import { WorkspaceWindow } from './workspaceWindow.js';
+
+const directory = dirname(fileURLToPath(import.meta.url));
+let application: ReturnType<typeof createApplication> | undefined;
+let backend: Awaited<ReturnType<ReturnType<typeof createApplication>['start']>> | undefined;
+let localStarting: ReturnType<ReturnType<typeof createApplication>['start']> | undefined;
+let connections: RemoteConnections;
+let manager: RemoteManager;
+let workspace: WorkspaceWindow;
+let loadedId: string | null = null;
+let pendingId: string | null = null;
+let error: string | null = null;
+let registryError: string | null = null;
+let generation = 0;
 let quitting = false;
 let closing = false;
 let shutdownRequested = false;
 
-const directory = dirname(fileURLToPath(import.meta.url));
+function state(): RemoteState {
+  return {
+    ...connections.value,
+    loadedId,
+    pendingId,
+    localRunning: Boolean(backend),
+    error: registryError ?? error,
+  };
+}
 
-function openExternal(value: string) {
+function ensureWritable() {
+  if (shutdownRequested) throw new Error('Pi Bot is shutting down.');
+  if (registryError) throw new Error(registryError);
+}
+
+function refreshMenu() {
+  const targets = [
+    { id: 'local', name: 'Local' },
+    ...connections.value.remotes.map(({ id, name }) => ({ id, name })),
+  ];
+  const targetItems: Array<MenuItemConstructorOptions> = targets.map((target) => ({
+    label: target.name,
+    type: 'radio',
+    checked: loadedId === target.id,
+    enabled: !shutdownRequested && !registryError,
+    click: () => void connect(target.id),
+  }));
+
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
+      { role: 'editMenu' },
+      { role: 'viewMenu' },
+      { role: 'windowMenu' },
+      {
+        label: 'Remote',
+        submenu: [
+          ...targetItems,
+          { type: 'separator' },
+          { label: 'Manage connections…', click: () => void openManager() },
+          {
+            label: 'Retry selected connection',
+            enabled: !shutdownRequested && !registryError,
+            click: () => void connect(connections.value.activeId),
+          },
+        ],
+      },
+      { label: 'File', submenu: [{ role: 'quit' }] },
+    ]),
+  );
+}
+
+async function openManager() {
+  if (shutdownRequested) return;
   try {
-    const url = new URL(value);
-    if (url.protocol === 'https:' || url.protocol === 'http:') void shell.openExternal(url.href);
+    await manager.open();
   } catch {
-    /* Invalid links are not executable destinations. */
+    dialog.showErrorBox('Remote settings unavailable', 'Restart Pi Bot to reopen Remote settings.');
   }
 }
 
-async function openWindow() {
-  if (!backend || shutdownRequested) return;
+async function confirmSwitch(id: string) {
+  if (!loadedId || id === loadedId) return true;
+  const result = await dialog.showMessageBox({
+    type: 'question',
+    message: 'Switch execution target?',
+    detail:
+      'Work continues on the previous server. Unsaved forms may be lost. Message drafts stay with their server.',
+    buttons: ['Cancel', 'Switch'],
+    defaultId: 0,
+    cancelId: 0,
+  });
 
-  const window = new BrowserWindow({
-    width: 1280,
-    height: 860,
-    minWidth: 780,
-    minHeight: 560,
-    backgroundColor: '#f8f9fb',
-    title: 'Pi Bot',
-    show: false,
-    webPreferences: {
-      preload: join(directory, 'preload.cjs'),
-      nodeIntegration: false,
-      contextIsolation: true,
-      sandbox: true,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
+  return result.response === 1;
+}
+
+async function startLocal() {
+  const owner = (application ??= createApplication({ port: Number(process.env.PORT ?? 4000) }));
+  try {
+    return await owner.start();
+  } catch {
+    await owner.close();
+    if (application === owner) {
+      application = undefined;
+      localStarting = undefined;
+    }
+    throw new Error('Local startup failed. Retry after resolving the local server conflict.');
+  }
+}
+
+async function targetUrl(id: string) {
+  if (id !== 'local') {
+    const remote = connections.value.remotes.find((entry) => entry.id === id);
+    if (!remote) throw new Error('Connection not found.');
+
+    return { origin: remote.origin, name: remote.name };
+  }
+
+  backend = await (localStarting ??= startLocal());
+
+  return { origin: backend.url, name: 'Local' };
+}
+
+function isCurrent(attempt: number) {
+  return attempt === generation && !shutdownRequested;
+}
+
+async function loadTarget(id: string, attempt: number) {
+  const target = await targetUrl(id);
+  const current = () => isCurrent(attempt);
+  if (!current()) return;
+  loadedId = null;
+  refreshMenu();
+  await workspace.load(target.origin, target.name, current);
+  if (!current()) return;
+  loadedId = id;
+  await connections.select(id);
+}
+
+async function connect(id: string): Promise<RemoteState> {
+  if (shutdownRequested || registryError) return state();
+  if (!(await confirmSwitch(id)) || shutdownRequested) return state();
+  const attempt = ++generation;
+  pendingId = id;
+  error = null;
+  workspace.stop();
+
+  try {
+    await loadTarget(id, attempt);
+  } catch {
+    if (!isCurrent(attempt)) return state();
+    error =
+      'Could not connect. Check the server, Tailscale, and certificate, then retry or choose Local.';
+    await openManager();
+  } finally {
+    if (attempt === generation) {
+      pendingId = null;
+      refreshMenu();
+    }
+  }
+
+  return state();
+}
+
+function managerBridge(): RemoteManagerBridge {
+  return {
+    state: async () => state(),
+    save: async (input) => {
+      ensureWritable();
+      if (pendingId) throw new Error('Wait for the connection attempt to finish.');
+      await connections.save(input);
+      const active = connections.value.remotes.find((remote) => remote.id === loadedId);
+      if (active) workspace.setLabel(active.name);
+      refreshMenu();
+
+      return state();
     },
-  });
+    remove: async (id) => {
+      ensureWritable();
+      if (pendingId || loadedId === id)
+        throw new Error('Switch away before deleting this connection.');
+      await connections.remove(id);
+      refreshMenu();
 
-  const origin = backend.url;
-  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
-    callback(false),
+      return state();
+    },
+    connect,
+  };
+}
+
+async function startDesktop() {
+  connections = new RemoteConnections(join(app.getPath('userData'), 'remoteConnections.json'));
+  try {
+    await connections.load();
+  } catch {
+    registryError =
+      'The saved connection file is invalid or unreadable. Restore remoteConnections.json in your desktop userData directory, then restart Pi Bot. The file was not changed.';
+  }
+  workspace = new WorkspaceWindow(join(directory, 'preload.cjs'), () => {
+    loadedId = null;
+    error = 'The workspace stopped. Retry the connection or choose another target.';
+    refreshMenu();
+    void openManager();
+  });
+  manager = new RemoteManager(
+    join(directory, 'remote', 'index.html'),
+    join(directory, 'remotePreload.cjs'),
+    managerBridge(),
+    () => workspace.contents,
   );
-  window.webContents.session.setPermissionCheckHandler(() => false);
-  window.webContents.on('will-attach-webview', (event) => event.preventDefault());
-  window.webContents.on('will-navigate', (event, destination) => {
-    if (new URL(destination).origin === origin) return;
+  refreshMenu();
+  if (shutdownRequested) return;
+  if (registryError) await openManager();
+  else await connect(connections.value.activeId);
+}
 
-    event.preventDefault();
-    openExternal(destination);
-  });
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    openExternal(url);
-
-    return { action: 'deny' };
-  });
-  window.once('ready-to-show', () => window.show());
-  await window.loadURL(origin);
+function requestQuit(event: Electron.Event) {
+  if (quitting) return;
+  event.preventDefault();
+  shutdownRequested = true;
+  generation++;
+  if (closing) return;
+  closing = true;
+  void (application?.close() ?? Promise.resolve()).then(
+    () => {
+      quitting = true;
+      app.quit();
+    },
+    () => {
+      closing = false;
+      dialog.showErrorBox(
+        'Shutdown not confirmed',
+        'Pi Bot has not quit: a worker may still be running. Choose Quit again to retry cleanup. Do not restart or reuse the data directory until cleanup succeeds.',
+      );
+    },
+  );
 }
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    const window = BrowserWindow.getAllWindows()[0];
-    if (!window) {
-      void openWindow();
-      return;
-    }
-
-    if (window.isMinimized()) window.restore();
-    window.focus();
+    if (shutdownRequested || !workspace) return;
+    if (!workspace.focus()) void openManager();
   });
-
-  app.on('before-quit', (event) => {
-    if (quitting) return;
-    event.preventDefault();
-    shutdownRequested = true;
-    if (closing) return;
-    closing = true;
-    void application.close().then(
-      () => {
-        quitting = true;
-        app.quit();
-      },
-      () => {
-        closing = false;
-        dialog.showErrorBox(
-          'Shutdown not confirmed',
-          'Pi Bot has not quit: a worker may still be running. API access is closed. Do not restart or reuse the data directory while a worker may still be running. Choose Quit again to retry cleanup. If it still fails, follow docs/desktopRunbook.md before restarting.',
-        );
-      },
-    );
-  });
-
+  app.on('before-quit', requestQuit);
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });
-
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) void openWindow();
+    if (shutdownRequested || !workspace) return;
+    if (BrowserWindow.getAllWindows().length === 0) void openManager();
   });
-
   void app
     .whenReady()
-    .then(async () => {
-      if (shutdownRequested) return;
-      Menu.setApplicationMenu(
-        Menu.buildFromTemplate([
-          ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
-          { role: 'editMenu' },
-          { role: 'viewMenu' },
-          { role: 'windowMenu' },
-          { label: 'File', submenu: [{ role: 'quit' }] },
-        ]),
-      );
-      backend = await application.start();
-      await openWindow();
-    })
+    .then(startDesktop)
     .catch(() => {
       if (shutdownRequested) return;
-      console.error('Desktop startup failed; see docs/desktopRunbook.md.');
       dialog.showErrorBox(
         'Pi Bot could not start',
-        'Startup failed. Choose Quit to retry any pending cleanup. Follow docs/desktopRunbook.md before restarting.',
+        'Startup failed. Choose Quit to clean up before restarting.',
       );
-      if (backend) app.quit();
     });
 }

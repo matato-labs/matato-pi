@@ -51,15 +51,20 @@
   top: 2rem;
 }
 
-.settingsNav a {
+.settingsNav a,
+.settingsNav button {
   display: block;
+  border: 0;
+  background: transparent;
+  text-align: left;
   padding: 0.55rem 0.75rem;
   color: var(--muted);
   border-radius: 0.5rem;
   overflow-wrap: anywhere;
 }
 
-.settingsNav a:hover {
+.settingsNav a:hover,
+.settingsNav button:hover {
   background: oklch(92% 0.008 55 / 0.05);
   color: var(--color-base-content);
 }

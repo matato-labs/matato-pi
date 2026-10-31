@@ -5,8 +5,9 @@ import { createApplication } from '../src/server/bootstrap.js';
 const desktop = vi.hoisted(() => ({
   handlers: new Map<string, (event: { preventDefault(): void }) => void>(),
   close: vi.fn(async () => {}),
-  start: vi.fn(async () => ({ url: 'http://127.0.0.1:3000' })),
+  start: vi.fn(async () => ({ url: 'http://127.0.0.1:4000' })),
   loadURL: vi.fn(async () => {}),
+  openManager: vi.fn(async () => {}),
   quit: vi.fn(),
   exit: vi.fn(),
   showErrorBox: vi.fn(),
@@ -15,12 +16,31 @@ const desktop = vi.hoisted(() => ({
 vi.mock('../src/server/bootstrap.js', () => ({
   createApplication: vi.fn(() => ({ start: desktop.start, close: desktop.close })),
 }));
+vi.mock('../src/desktop/remoteConnections.js', () => ({
+  RemoteConnections: class {
+    value = { version: 1, activeId: 'local', remotes: [] };
+    load = vi.fn(async () => this.value);
+    select = vi.fn(async () => this.value);
+  },
+}));
+vi.mock('../src/desktop/workspaceWindow.js', () => ({
+  WorkspaceWindow: class {
+    stop = vi.fn();
+    load = desktop.loadURL;
+  },
+}));
+vi.mock('../src/desktop/remoteManager.js', () => ({
+  RemoteManager: class {
+    open = desktop.openManager;
+  },
+}));
 vi.mock('electron', () => ({
   app: {
     requestSingleInstanceLock: () => true,
     on: (name: string, listener: (event: { preventDefault(): void }) => void) =>
       desktop.handlers.set(name, listener),
     whenReady: async () => {},
+    getPath: () => '/fixture/userData',
     quit: desktop.quit,
     exit: desktop.exit,
   },
@@ -44,11 +64,15 @@ beforeEach(async () => {
   vi.clearAllMocks();
   desktop.handlers.clear();
   desktop.close.mockResolvedValue();
-  desktop.start.mockResolvedValue({ url: 'http://127.0.0.1:3000' });
+  desktop.start.mockResolvedValue({ url: 'http://127.0.0.1:4000' });
   desktop.loadURL.mockResolvedValue();
+  desktop.openManager.mockResolvedValue();
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 function quitRequest() {
   const event = { preventDefault: vi.fn() };
@@ -64,10 +88,17 @@ async function launch() {
   await expect.poll(() => desktop.loadURL.mock.calls.length).toBe(1);
 }
 
-it('desktop starts its backend only on port 3000', async () => {
+it('desktop starts its backend on port 4000 by default', async () => {
   await launch();
 
-  expect(createApplication).toHaveBeenCalledExactlyOnceWith({ port: 3000 });
+  expect(createApplication).toHaveBeenCalledExactlyOnceWith({ port: 4000 });
+});
+
+it('desktop preserves an explicit PORT override', async () => {
+  vi.stubEnv('PORT', '4123');
+  await launch();
+
+  expect(createApplication).toHaveBeenCalledExactlyOnceWith({ port: 4123 });
 });
 
 it('desktop reports failed cleanup without quitting, then permits an explicit retry', async () => {
@@ -119,7 +150,7 @@ it('desktop owns pending startup before there is a backend and never opens a win
 
   desktop.start.mockReturnValueOnce(
     new Promise((resolve) => {
-      ready = () => resolve({ url: 'http://127.0.0.1:3000' });
+      ready = () => resolve({ url: 'http://127.0.0.1:4000' });
     }),
   );
 
@@ -152,15 +183,17 @@ it('desktop owns pending startup before there is a backend and never opens a win
 it('failed startup cleanup remains owned and can be retried without a returned backend', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   desktop.start.mockRejectedValueOnce(new Error('Fixture startup cleanup failed'));
+  desktop.close.mockRejectedValueOnce(new Error('Initial cleanup failed'));
   await import('../src/desktop/main.js');
 
-  await expect.poll(() => desktop.showErrorBox.mock.calls.length).toBe(1);
+  await expect.poll(() => desktop.openManager.mock.calls.length).toBe(1);
   expect(desktop.quit).not.toHaveBeenCalled();
+  expect(desktop.close).toHaveBeenCalledOnce();
 
   desktop.close.mockRejectedValueOnce(new Error('Fixture cleanup still failed'));
   quitRequest();
 
-  await expect.poll(() => desktop.showErrorBox.mock.calls.length).toBe(2);
+  await expect.poll(() => desktop.showErrorBox.mock.calls.length).toBe(1);
   expect(desktop.quit).not.toHaveBeenCalled();
 
   quitRequest();
@@ -168,18 +201,23 @@ it('failed startup cleanup remains owned and can be retried without a returned b
   await expect.poll(() => desktop.quit.mock.calls.length).toBe(1);
 });
 
-it('window startup failure uses guarded cleanup rather than exiting the owned backend', async () => {
-  vi.spyOn(console, 'error').mockImplementation(() => {});
+it('page load failure opens recovery without quitting or stopping owned work', async () => {
   desktop.loadURL.mockRejectedValueOnce(new Error('Fixture window failure'));
   await launch();
 
-  await expect.poll(() => desktop.quit.mock.calls.length).toBe(1);
+  await expect.poll(() => desktop.openManager.mock.calls.length).toBe(1);
+  expect(desktop.quit).not.toHaveBeenCalled();
+  expect(desktop.close).not.toHaveBeenCalled();
   expect(desktop.exit).not.toHaveBeenCalled();
 
   desktop.close.mockRejectedValueOnce(new Error('Fixture stop failure'));
-  desktop.quit.mockClear();
   quitRequest();
 
-  await expect.poll(() => desktop.showErrorBox.mock.calls.length).toBe(2);
+  await expect.poll(() => desktop.showErrorBox.mock.calls.length).toBe(1);
   expect(desktop.quit).not.toHaveBeenCalled();
+
+  quitRequest();
+
+  await expect.poll(() => desktop.quit.mock.calls.length).toBe(1);
+  expect(desktop.close).toHaveBeenCalledTimes(2);
 });

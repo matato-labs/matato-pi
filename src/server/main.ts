@@ -1,6 +1,9 @@
 import { createApplication } from './bootstrap.js';
 
-const application = createApplication({ port: Number(process.env.PORT ?? 4000) });
+const application = createApplication({
+  port: Number(process.env.PORT ?? 4000),
+  externalOrigin: process.env.PI_BOT_EXTERNAL_ORIGIN,
+});
 let closing = false;
 let shutdownRequested = false;
 

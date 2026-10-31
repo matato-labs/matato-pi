@@ -1,6 +1,18 @@
 import { build } from 'esbuild';
+import { build as buildUi } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 
 import { cp, mkdir, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+await buildUi({
+  configFile: false,
+  root: resolve('src/desktop/remote'),
+  base: './',
+  plugins: [react(), tailwindcss()],
+  build: { outDir: resolve('dist/desktop/remote'), emptyOutDir: true },
+});
 
 await build({
   entryPoints: ['src/server/main.ts', 'src/desktop/main.ts'],
@@ -46,8 +58,9 @@ await writeFile(
   }),
 );
 await build({
-  entryPoints: ['src/desktop/preload.ts'],
-  outfile: 'dist/desktop/preload.cjs',
+  entryPoints: ['src/desktop/preload.ts', 'src/desktop/remotePreload.ts'],
+  outdir: 'dist/desktop',
+  outExtension: { '.js': '.cjs' },
   bundle: true,
   platform: 'node',
   format: 'cjs',

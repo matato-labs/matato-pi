@@ -40,6 +40,22 @@ function mount(path: string) {
   );
 }
 
+it('opens desktop-owned Remote settings without adding connection-editing privileges', async () => {
+  const openRemote = vi.fn();
+  vi.stubGlobal('desktop', { openRemote });
+  mount('/settings');
+  fireEvent.click(screen.getByRole('button', { name: 'Remote' }));
+
+  expect(openRemote).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('textbox', { name: 'Server URL' })).toBeNull();
+});
+
+it('hides desktop Remote settings in a normal web browser', () => {
+  mount('/settings');
+
+  expect(screen.queryByRole('button', { name: 'Remote' })).toBeNull();
+});
+
 it('retains an unavailable saved model and discards unsaved defaults across sections', async () => {
   mount('/settings');
 

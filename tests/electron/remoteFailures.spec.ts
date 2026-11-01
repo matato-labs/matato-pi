@@ -1,60 +1,43 @@
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { expect, test, type ElectronApplication } from '@playwright/test';
 
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:https';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import tlsFixture from '../fixtures/remoteTls.json' with { type: 'json' };
-import type { RemotePreferences } from '../../src/desktop/remoteContract.js';
-import { desktopEnvironment } from './desktopEnvironment.js';
+import {
+  connectionSettings,
+  launchDesktop,
+  saveConnection,
+  selectWorkspace,
+} from './desktopRemoteFixture.js';
 
-async function launch(directory: string) {
-  const packaged = process.env.PI_BOT_ELECTRON_PATH;
-  const app = await electron.launch({
-    executablePath: packaged ?? (createRequire(import.meta.url)('electron') as string),
-    args: packaged ? [] : [resolve('.')],
-    env: await desktopEnvironment(directory),
+async function failConnection(running: Awaited<ReturnType<typeof launchDesktop>>, origin: string) {
+  const { page } = running;
+  const localOrigin = new URL(page.url()).origin;
+  await connectionSettings(page);
+  await saveConnection(page, 'Unavailable', origin);
+  await page.getByRole('link', { name: 'Conversations', exact: true }).click();
+  await selectWorkspace(page, 'Unavailable');
+  await expect(page.getByRole('heading', { name: 'Desktop connections', exact: true })).toBeVisible(
+    { timeout: 30_000 },
+  );
+  expect(new URL(page.url()).origin).toBe(localOrigin);
+  expect(await page.evaluate(() => window.desktop?.workspaces.state())).toMatchObject({
+    loadedId: 'local',
+    local: true,
+    pendingId: null,
+    error: expect.stringContaining('Could not connect'),
   });
-  try {
-    await (await app.firstWindow()).waitForURL(/^http:\/\/127\.0\.0\.1:/);
-    const opened = app.waitForEvent('window');
-    await app.evaluate(({ Menu, dialog }) => {
-      dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
-      const manage = Menu.getApplicationMenu()
-        ?.items.find((item) => item.label === 'Remote')
-        ?.submenu?.items.find((item) => item.label === 'Manage connections…');
-      if (!manage) throw new Error('No Remote manager.');
-      manage.click();
-    });
-    const manager = await opened;
-    await manager.waitForURL(/^file:/);
-
-    return { app, manager };
-  } catch (error) {
-    await app.close();
-    throw error;
-  }
+  expect((await page.evaluate(() => window.desktop?.connections.list()))?.activeId).toBe('local');
 }
 
-async function failedConnection(running: Awaited<ReturnType<typeof launch>>, origin: string) {
-  const { app, manager } = running;
-  await manager.getByRole('textbox', { name: 'Name', exact: true }).fill('Unavailable');
-  await manager.getByRole('textbox', { name: 'Server URL', exact: true }).fill(origin);
-  await manager.getByRole('button', { name: 'Save connection', exact: true }).click();
-  await manager.getByRole('button', { name: 'Connect to Unavailable', exact: true }).click();
-  await expect(manager.getByRole('alert')).toContainText('Could not connect');
-  const file = await app.evaluate(({ app }) => `${app.getPath('userData')}/remoteConnections.json`);
-  expect((JSON.parse(await readFile(file, 'utf8')) as RemotePreferences).activeId).toBe('local');
-  await expect(manager.getByRole('button', { name: 'Use Local', exact: true })).toBeEnabled();
-}
-
-test('proxy HTTP errors open recovery without persisting a false connection', async () => {
+test('proxy HTTP errors recover in normal Local settings without a false saved selection', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'piRemoteHttpFailure'));
   let app: ElectronApplication | undefined;
   try {
-    const running = await launch(directory);
+    const running = await launchDesktop(directory);
     app = running.app;
     await app.context().route('https://unavailable.example/**', (route) =>
       route.fulfill({
@@ -63,41 +46,41 @@ test('proxy HTTP errors open recovery without persisting a false connection', as
         contentType: 'text/html',
       }),
     );
-    await failedConnection(running, 'https://unavailable.example');
+    await failConnection(running, 'https://unavailable.example');
+    expect(app.windows()).toHaveLength(1);
   } finally {
     await app?.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-test('a second instance cannot reveal the previous workspace after a connection timeout', async () => {
+test('the native Workspace menu returns Local while a remote navigation is stalled', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'piRemoteTimeout'));
   let app: ElectronApplication | undefined;
   try {
-    const running = await launch(directory);
+    const running = await launchDesktop(directory);
     app = running.app;
+    const { page } = running;
+    const localOrigin = new URL(page.url()).origin;
+    await connectionSettings(page);
+    await saveConnection(page, 'Slow', 'https://slow.example');
+    await page.getByRole('link', { name: 'Conversations', exact: true }).click();
     await app.context().route('https://slow.example/**', () => {});
-    const { manager } = running;
-    await manager.getByRole('textbox', { name: 'Name', exact: true }).fill('Slow');
-    await manager
-      .getByRole('textbox', { name: 'Server URL', exact: true })
-      .fill('https://slow.example');
-    await manager.getByRole('button', { name: 'Save connection', exact: true }).click();
-    await manager.getByRole('button', { name: 'Connect to Slow', exact: true }).click();
-    await expect(manager.getByRole('alert')).toContainText('Could not connect', {
-      timeout: 30_000,
+    await selectWorkspace(page, 'Slow');
+    await app.evaluate(({ Menu }) => {
+      const local = Menu.getApplicationMenu()
+        ?.items.find((item) => item.label === 'Workspace')
+        ?.submenu?.items.find((item) => item.label === 'Local');
+      if (!local) throw new Error('No Local fallback menu item');
+      local.click();
     });
-    const state = await manager.evaluate(() => window.remoteManager?.state());
-    expect(state).toMatchObject({ loadedId: null, pendingId: null });
-    await app.evaluate(({ app }) => app.emit('second-instance', {}, [], ''));
-    expect(
-      await app.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows()
-          .filter((window) => !window.webContents.getURL().startsWith('file:'))
-          .every((window) => !window.isVisible()),
-      ),
-    ).toBe(true);
-    await expect(manager.getByRole('heading', { name: 'Remote', exact: true })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Workspace', exact: true })).toHaveValue(
+      'local',
+    );
+    expect(new URL(page.url()).origin).toBe(localOrigin);
+    await expect
+      .poll(async () => await page.evaluate(() => window.desktop?.workspaces.state()))
+      .toMatchObject({ loadedId: 'local', pendingId: null, error: null });
   } finally {
     await app?.close();
     await rm(directory, { recursive: true, force: true });
@@ -113,12 +96,12 @@ test('untrusted HTTPS certificates are rejected by the real desktop browser', as
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('No TLS fixture address.');
+  if (!address || typeof address === 'string') throw new Error('No TLS fixture address');
   let app: ElectronApplication | undefined;
   try {
-    const running = await launch(directory);
+    const running = await launchDesktop(directory);
     app = running.app;
-    await failedConnection(running, `https://127.0.0.1:${address.port}`);
+    await failConnection(running, `https://127.0.0.1:${address.port}`);
     expect(requests).toBe(0);
   } finally {
     await app?.close();

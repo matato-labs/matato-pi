@@ -1,25 +1,20 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-import { remoteChannels } from './remoteContract.js';
+import { desktopChannels, type DesktopBridge, type RemoteInput } from '../shared/desktop.js';
 
-export interface DesktopInfo {
-  readonly platform: NodeJS.Platform;
-  readonly sandboxed: boolean;
-  readonly contextIsolated: boolean;
-  readonly openRemote: () => void;
-}
-
-declare global {
-  interface Window {
-    readonly desktop?: DesktopInfo;
-  }
-}
-
-const desktop: DesktopInfo = Object.freeze({
+const desktop: DesktopBridge = Object.freeze({
   platform: process.platform,
   sandboxed: process.sandboxed,
   contextIsolated: process.contextIsolated,
-  openRemote: () => ipcRenderer.send(remoteChannels.open),
+  workspaces: Object.freeze({
+    state: () => ipcRenderer.invoke(desktopChannels.state),
+    connect: (id: string) => ipcRenderer.invoke(desktopChannels.connect, id),
+  }),
+  connections: Object.freeze({
+    list: () => ipcRenderer.invoke(desktopChannels.list),
+    save: (input: RemoteInput) => ipcRenderer.invoke(desktopChannels.save, input),
+    remove: (id: string) => ipcRenderer.invoke(desktopChannels.remove, id),
+  }),
 });
 
 contextBridge.exposeInMainWorld('desktop', desktop);

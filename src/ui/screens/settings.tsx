@@ -3,6 +3,8 @@ import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { api, thinkingLevels, type Configuration, type ThinkingLevel } from '../api.js';
+import { useDesktopWorkspace } from '../components/workspaceSelector.js';
+import { ConnectionsSettings } from './connectionsSettings.js';
 
 import {
   Feedback,
@@ -20,6 +22,7 @@ import {
  * @returns The shared settings page with current navigation marked.
  */
 export function SettingsLayout({ section, children }: { section: string; children: ReactNode }) {
+  const workspace = useDesktopWorkspace();
   const links = [
     { key: 'general', label: 'Settings', path: '/settings' },
     { key: 'channels', label: 'Channels', path: '/settings/channels' },
@@ -41,14 +44,13 @@ export function SettingsLayout({ section, children }: { section: string; childre
               {link.label}
             </Link>
           ))}
-          {window.desktop?.openRemote && (
-            <button
-              id="settings-nav-remote"
-              type="button"
-              onClick={() => window.desktop?.openRemote()}
+          {workspace.value?.local && (
+            <Link
+              to="/settings?section=connections"
+              aria-current={section === 'connections' ? 'page' : undefined}
             >
-              Remote
-            </button>
+              Desktop connections
+            </Link>
           )}
         </nav>
         <div>{children}</div>
@@ -63,11 +65,18 @@ export function SettingsLayout({ section, children }: { section: string; childre
  */
 export function SettingsScreen() {
   const [params] = useSearchParams();
-  const section = params.get('section') === 'secrets' ? 'secrets' : 'general';
+  const requested = params.get('section');
+  const section = requested === 'secrets' || requested === 'connections' ? requested : 'general';
 
   return (
     <SettingsLayout section={section}>
-      {section === 'secrets' ? <Secrets /> : <GeneralSettings />}
+      {section === 'connections' ? (
+        <ConnectionsSettings />
+      ) : section === 'secrets' ? (
+        <Secrets />
+      ) : (
+        <GeneralSettings />
+      )}
     </SettingsLayout>
   );
 }

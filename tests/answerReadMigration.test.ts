@@ -81,7 +81,7 @@ test('incremental migration backfills completed answers once and leaves future a
   const reopened = openDatabase(path);
 
   try {
-    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(3);
+    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(4);
     expect(createSessionsRepository(reopened.sqlite).get('oldSession')?.unread_turn_ids).toEqual([
       'queued',
     ]);

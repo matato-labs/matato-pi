@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
 
 import { Ajv } from 'ajv';
 
-import type { RemoteInput, RemotePreferences } from './remoteContract.js';
+import type { RemoteInput, RemotePreferences } from '../../shared/desktop.js';
+
+export interface ConnectionsRepository {
+  read(): RemotePreferences;
+  write(value: RemotePreferences): void;
+}
 
 const idSchema = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_-]+$' };
 const fields = {
@@ -22,7 +25,6 @@ const validInput = validator.compile<RemoteInput>({
 const validPreferences = validator.compile<RemotePreferences>({
   type: 'object',
   properties: {
-    version: { const: 1 },
     activeId: idSchema,
     remotes: {
       type: 'array',
@@ -35,7 +37,7 @@ const validPreferences = validator.compile<RemotePreferences>({
       },
     },
   },
-  required: ['version', 'activeId', 'remotes'],
+  required: ['activeId', 'remotes'],
   additionalProperties: false,
 });
 
@@ -90,11 +92,11 @@ function checkedPreferences(value: RemotePreferences): RemotePreferences {
 }
 
 export class RemoteConnections {
-  private preferences: RemotePreferences = { version: 1, activeId: 'local', remotes: [] };
+  private preferences: RemotePreferences = { activeId: 'local', remotes: [] };
   private loaded = false;
   private queue: Promise<void> = Promise.resolve();
 
-  constructor(private readonly filePath: string) {}
+  constructor(private readonly repository: ConnectionsRepository) {}
 
   get value(): RemotePreferences {
     return structuredClone(this.preferences);
@@ -114,7 +116,7 @@ export class RemoteConnections {
       if (remote.id && !existing) throw new Error('Remote connection does not exist.');
       if (
         existing &&
-        (existing.id === next.activeId || existing.id === loadedId) &&
+        existing.id === (loadedId ?? next.activeId) &&
         existing.origin !== remote.origin
       ) {
         throw new Error('Switch away from this remote connection before changing its origin.');
@@ -127,15 +129,16 @@ export class RemoteConnections {
     });
   }
 
-  remove(id: string): Promise<RemotePreferences> {
+  remove(id: string, loadedId?: string | null): Promise<RemotePreferences> {
     return this.update((next) => {
-      if (id === 'local' || id === next.activeId) {
+      if (id === 'local' || id === (loadedId ?? next.activeId)) {
         throw new Error('Switch away from this connection before removing it.');
       }
       if (!next.remotes.some((entry) => entry.id === id)) {
         throw new Error('Remote connection does not exist.');
       }
       next.remotes = next.remotes.filter((entry) => entry.id !== id);
+      if (next.activeId === id) next.activeId = 'local';
     });
   }
 
@@ -159,24 +162,7 @@ export class RemoteConnections {
 
   private async read(): Promise<void> {
     this.loaded = false;
-    let text: string;
-    try {
-      text = await readFile(this.filePath, 'utf8');
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-        throw new Error('Cannot read remote preferences.');
-      }
-      this.preferences = { version: 1, activeId: 'local', remotes: [] };
-      this.loaded = true;
-      return;
-    }
-
-    try {
-      // JSON is untrusted; checkedPreferences validates its complete schema before use.
-      this.preferences = checkedPreferences(JSON.parse(text) as RemotePreferences);
-    } catch {
-      throw new Error('Invalid remote preferences. Repair the file before saving connections.');
-    }
+    this.preferences = checkedPreferences(this.repository.read());
     this.loaded = true;
   }
 
@@ -186,19 +172,7 @@ export class RemoteConnections {
       const next = this.value;
       change(next);
       const checked = checkedPreferences(next);
-      const temporary = `${this.filePath}.${randomUUID()}.tmp`;
-      try {
-        await mkdir(dirname(this.filePath), { recursive: true });
-        await writeFile(temporary, `${JSON.stringify(checked, null, 2)}\n`, {
-          mode: 0o600,
-          flag: 'wx',
-        });
-        await rename(temporary, this.filePath);
-      } catch {
-        throw new Error('Cannot save remote preferences.');
-      } finally {
-        await rm(temporary, { force: true }).catch(() => {});
-      }
+      this.repository.write(checked);
       this.preferences = checked;
       return this.value;
     });

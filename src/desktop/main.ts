@@ -4,35 +4,37 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createApplication } from '../server/bootstrap.js';
+import type { RemoteConnections } from '../domain/desktopConnections/index.js';
+import type { DesktopBridge, RemotePreferences, WorkspaceState } from '../shared/desktop.js';
 
-import { RemoteConnections } from './remoteConnections.js';
-import type { RemoteManagerBridge, RemotePreferences, RemoteState } from './remoteContract.js';
-import { RemoteManager } from './remoteManager.js';
+import { registerWorkspaceIpc } from './workspaceIpc.js';
 import { WorkspaceWindow } from './workspaceWindow.js';
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let application: ReturnType<typeof createApplication> | undefined;
-let backend: Awaited<ReturnType<ReturnType<typeof createApplication>['start']>> | undefined;
-let localStarting: ReturnType<ReturnType<typeof createApplication>['start']> | undefined;
+let backend: Awaited<ReturnType<ReturnType<typeof createApplication>['start']>>;
 let connections: RemoteConnections;
-let manager: RemoteManager;
 let workspace: WorkspaceWindow;
 let loadedId: string | null = null;
 let pendingId: string | null = null;
 let error: string | null = null;
 let registryError: string | null = null;
 let changingConnections = false;
+let confirming = false;
 let generation = 0;
 let quitting = false;
 let closing = false;
 let shutdownRequested = false;
 
-function state(): RemoteState {
+function state(): WorkspaceState {
   return {
-    ...connections.value,
+    targets: [
+      { id: 'local', name: 'Local' },
+      ...connections.value.remotes.map(({ id, name }) => ({ id, name })),
+    ],
     loadedId,
     pendingId,
-    localRunning: Boolean(backend),
+    local: workspace.targetOrigin === backend.url,
     error: registryError ?? error,
   };
 }
@@ -43,19 +45,15 @@ function ensureWritable() {
 }
 
 function canConnect() {
-  return !shutdownRequested && !registryError && !changingConnections;
+  return !shutdownRequested && !changingConnections && !confirming;
 }
 
 function refreshMenu() {
-  const targets = [
-    { id: 'local', name: 'Local' },
-    ...connections.value.remotes.map(({ id, name }) => ({ id, name })),
-  ];
-  const targetItems: Array<MenuItemConstructorOptions> = targets.map((target) => ({
+  const targetItems: Array<MenuItemConstructorOptions> = state().targets.map((target) => ({
     label: target.name,
     type: 'radio',
     checked: loadedId === target.id,
-    enabled: canConnect(),
+    enabled: canConnect() && (!registryError || target.id === 'local'),
     click: () => void connect(target.id),
   }));
 
@@ -66,14 +64,14 @@ function refreshMenu() {
       { role: 'viewMenu' },
       { role: 'windowMenu' },
       {
-        label: 'Remote',
+        label: 'Workspace',
         submenu: [
           ...targetItems,
           { type: 'separator' },
-          { label: 'Manage connections…', click: () => void openManager() },
+          { label: 'Local connection settings…', click: () => void connect('local', true) },
           {
             label: 'Retry selected connection',
-            enabled: canConnect(),
+            enabled: canConnect() && !registryError,
             click: () => void connect(connections.value.activeId),
           },
         ],
@@ -83,82 +81,63 @@ function refreshMenu() {
   );
 }
 
-async function openManager() {
-  if (shutdownRequested) return;
-  try {
-    await manager.open();
-  } catch {
-    dialog.showErrorBox('Remote settings unavailable', 'Restart Pi Bot to reopen Remote settings.');
-  }
-}
-
 async function confirmSwitch(id: string) {
+  if (!canConnect()) return false;
   if (!loadedId || id === loadedId) return true;
-  const result = await dialog.showMessageBox({
-    type: 'question',
-    message: 'Switch execution target?',
-    detail:
-      'Work continues on the previous server. Unsaved forms may be lost. Message drafts stay with their server.',
-    buttons: ['Cancel', 'Switch'],
-    defaultId: 0,
-    cancelId: 0,
-  });
-
-  return result.response === 1;
-}
-
-async function startLocal() {
-  if (application) {
-    await application.close();
-    application = undefined;
-  }
-  if (shutdownRequested) throw new Error('Pi Bot is shutting down.');
-  const owner = (application = createApplication({ port: Number(process.env.PORT ?? 4000) }));
+  confirming = true;
+  refreshMenu();
   try {
-    return await owner.start();
-  } catch {
-    await owner.close();
-    if (application === owner) {
-      application = undefined;
-    }
-    throw new Error('Local startup failed. Retry after resolving the local server conflict.');
+    const result = await dialog.showMessageBox({
+      type: 'question',
+      message: 'Switch workspace?',
+      detail:
+        'Work continues on the previous server. Unsaved forms may be lost. Message drafts stay with their server.',
+      buttons: ['Cancel', 'Switch'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    return result.response === 1;
+  } finally {
+    confirming = false;
+    refreshMenu();
   }
-}
-
-async function targetUrl(id: string) {
-  if (id !== 'local') {
-    const remote = connections.value.remotes.find((entry) => entry.id === id);
-    if (!remote) throw new Error('Connection not found.');
-
-    return { origin: remote.origin, name: remote.name };
-  }
-
-  backend = await (localStarting ??= startLocal().catch((error: Error) => {
-    localStarting = undefined;
-    throw error;
-  }));
-
-  return { origin: backend.url, name: 'Local' };
 }
 
 function isCurrent(attempt: number) {
   return attempt === generation && !shutdownRequested;
 }
 
-async function loadTarget(id: string, attempt: number) {
-  const target = await targetUrl(id);
+async function loadTarget(id: string, attempt: number, settings = false) {
+  const remote = connections.value.remotes.find((entry) => entry.id === id);
+  if (id !== 'local' && !remote) throw new Error('Connection not found.');
+  if (registryError && id !== 'local') throw new Error(registryError);
   const current = () => isCurrent(attempt);
   if (!current()) return;
   loadedId = null;
   refreshMenu();
-  await workspace.load(target.origin, target.name, current);
-  if (!current()) return;
-  loadedId = id;
-  await connections.select(id);
+  await workspace.load(
+    remote?.origin ?? backend.url,
+    remote?.name ?? 'Local',
+    current,
+    settings ? '/settings?section=connections' : '/',
+  );
+  if (current()) loadedId = id;
 }
 
-async function connect(id: string): Promise<RemoteState> {
-  if (!canConnect()) return state();
+async function recoverLocal(attempt: number) {
+  try {
+    await loadTarget('local', attempt, true);
+  } catch {
+    if (!isCurrent(attempt)) return;
+    workspace.focus();
+    dialog.showErrorBox(
+      'Workspace unavailable',
+      'Use the Workspace menu to retry Local or quit Pi Bot.',
+    );
+  }
+}
+
+async function connect(id: string, settings = false): Promise<WorkspaceState> {
   if (!(await confirmSwitch(id)) || !canConnect()) return state();
   const attempt = ++generation;
   pendingId = id;
@@ -166,14 +145,15 @@ async function connect(id: string): Promise<RemoteState> {
   workspace.stop();
 
   try {
-    await loadTarget(id, attempt);
+    await loadTarget(id, attempt, settings);
+    if (isCurrent(attempt) && !registryError) await connections.select(id);
   } catch {
     if (!isCurrent(attempt)) return state();
     error =
-      'Could not connect. Check the server, Tailscale, and certificate, then retry or choose Local.';
-    await openManager();
+      'Could not connect. Check the server, Tailscale, and certificate, then retry. Local remains available.';
+    await recoverLocal(attempt);
   } finally {
-    if (attempt === generation) {
+    if (isCurrent(attempt)) {
       pendingId = null;
       refreshMenu();
     }
@@ -182,62 +162,62 @@ async function connect(id: string): Promise<RemoteState> {
   return state();
 }
 
-async function changeConnections(change: () => Promise<RemotePreferences>): Promise<RemoteState> {
+async function changeConnections(change: () => Promise<RemotePreferences>) {
   ensureWritable();
-  if (pendingId || changingConnections)
+  if (pendingId || changingConnections || confirming)
     throw new Error('Wait for the current operation to finish.');
   changingConnections = true;
   refreshMenu();
   try {
-    await change();
-    const active = connections.value.remotes.find((remote) => remote.id === loadedId);
-    if (active) workspace.setLabel(active.name);
-
-    return state();
+    return await change();
   } finally {
     changingConnections = false;
     refreshMenu();
   }
 }
 
-function managerBridge(): RemoteManagerBridge {
+function desktopBridge(): Pick<DesktopBridge, 'workspaces' | 'connections'> {
   return {
-    state: async () => state(),
-    save: (input) => changeConnections(() => connections.save(input, loadedId)),
-    remove: (id) =>
-      changeConnections(() => {
-        if (loadedId === id) throw new Error('Switch away before deleting this connection.');
-
-        return connections.remove(id);
-      }),
-    connect,
+    workspaces: { state: async () => state(), connect },
+    connections: {
+      list: async () => {
+        ensureWritable();
+        return connections.value;
+      },
+      save: (input) => changeConnections(() => connections.save(input, loadedId)),
+      remove: (id) => changeConnections(() => connections.remove(id, loadedId)),
+    },
   };
 }
 
 async function startDesktop() {
-  connections = new RemoteConnections(join(app.getPath('userData'), 'remoteConnections.json'));
+  application = createApplication({ port: Number(process.env.PORT ?? 4000) });
+  backend = await application.start();
+  if (shutdownRequested) return;
+  connections = backend.services.desktopConnections;
   try {
     await connections.load();
   } catch {
     registryError =
-      'The saved connection file is invalid or unreadable. Restore remoteConnections.json in your desktop userData directory, then restart Pi Bot. The file was not changed.';
+      'Local connection records could not be read. Restore the Local database before editing connections.';
   }
+  if (shutdownRequested) return;
   workspace = new WorkspaceWindow(join(directory, 'preload.cjs'), () => {
+    if (shutdownRequested) return;
+    const attempt = ++generation;
+    pendingId = null;
     loadedId = null;
-    error = 'The workspace stopped. Retry the connection or choose another target.';
-    refreshMenu();
-    void openManager();
+    error = 'The workspace stopped. Retry the connection from the Workspace menu.';
+    void recoverLocal(attempt).finally(refreshMenu);
   });
-  manager = new RemoteManager(
-    join(directory, 'remote', 'index.html'),
-    join(directory, 'remotePreload.cjs'),
-    managerBridge(),
+  registerWorkspaceIpc(
     () => workspace.contents,
+    () => workspace.targetOrigin,
+    backend.url,
+    desktopBridge(),
   );
   refreshMenu();
-  if (shutdownRequested) return;
-  if (registryError) await openManager();
-  else await connect(connections.value.activeId);
+  await connect(registryError ? 'local' : connections.value.activeId);
 }
 
 function requestQuit(event: Electron.Event) {
@@ -267,7 +247,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => {
     if (shutdownRequested || !workspace) return;
-    if (pendingId || !loadedId || !workspace.focus()) void openManager();
+    if (!workspace.focus()) void connect('local');
   });
   app.on('before-quit', requestQuit);
   app.on('window-all-closed', () => {
@@ -275,7 +255,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('activate', () => {
     if (shutdownRequested || !workspace) return;
-    if (BrowserWindow.getAllWindows().length === 0) void openManager();
+    if (BrowserWindow.getAllWindows().length === 0) void connect('local');
   });
   void app
     .whenReady()
@@ -284,7 +264,7 @@ if (!app.requestSingleInstanceLock()) {
       if (shutdownRequested) return;
       dialog.showErrorBox(
         'Pi Bot could not start',
-        'Startup failed. Choose Quit to clean up before restarting.',
+        'Local startup failed. Choose Quit to clean up before restarting.',
       );
     });
 }

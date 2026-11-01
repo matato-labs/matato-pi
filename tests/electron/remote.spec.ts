@@ -1,98 +1,97 @@
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { expect, test, type ElectronApplication } from '@playwright/test';
 
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { createRequire } from 'node:module';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
-import type { RemotePreferences } from '../../src/desktop/remoteContract.js';
-import { desktopEnvironment } from './desktopEnvironment.js';
+import { openDatabase } from '../../src/storage/database.js';
+import { createDesktopConnectionsRepository } from '../../src/storage/desktopConnectionsRepository.js';
+import {
+  connectionSettings,
+  launchDesktop,
+  saveConnection,
+  selectWorkspace,
+} from './desktopRemoteFixture.js';
 import { remoteFixture } from './remoteFixture.js';
 
-async function launch(directory: string) {
-  const packaged = process.env.PI_BOT_ELECTRON_PATH;
-  const executablePath = packaged ?? (createRequire(import.meta.url)('electron') as string);
-
-  return electron.launch({
-    executablePath,
-    args: packaged ? [] : [resolve('.')],
-    env: await desktopEnvironment(directory),
-  });
-}
-
-async function openManager(app: ElectronApplication) {
-  const opened = app.waitForEvent('window');
-  await app.evaluate(({ Menu }) => {
-    const item = Menu.getApplicationMenu()?.items.find((entry) => entry.label === 'Remote');
-    const manage = item?.submenu?.items.find((entry) => entry.label === 'Manage connections…');
-    if (!manage) throw new Error('Remote manager menu is missing.');
-    manage.click();
-  });
-  const manager = await opened;
-  await manager.waitForURL(/^file:/);
-  await expect(manager.getByRole('heading', { name: 'Remote', exact: true })).toBeVisible();
-
-  return manager;
-}
-
-test('desktop switches independent backends, retains Local, and keeps remote work server-owned', async () => {
+test('one main-page selector isolates servers and keeps connections and workers Local', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'piHybridDesktop'));
   const office = await remoteFixture(join(directory, 'office'), 'Office');
   const home = await remoteFixture(join(directory, 'home'), 'Home');
+  const laptop = join(directory, 'laptop');
   let app: ElectronApplication | undefined;
 
   try {
-    app = await launch(join(directory, 'laptop'));
-    const page = await app.firstWindow();
-    await page.setViewportSize({ width: 1280, height: 860 });
-    await page.waitForURL(/^http:\/\/127\.0\.0\.1:/);
+    const running = await launchDesktop(laptop);
+    app = running.app;
+    const { page } = running;
     const localOrigin = new URL(page.url()).origin;
     await office.route(app.context());
     await home.route(app.context());
-    await app.evaluate(({ dialog }) => {
-      dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+    await page.request.post(`${localOrigin}/api/ui/agents`, {
+      data: { name: 'Local Agent', instructions: '' },
     });
-    const manager = await openManager(app);
-    for (const remote of [
-      { name: 'Office', origin: office.origin },
-      { name: 'Home', origin: home.origin },
-    ]) {
-      await manager.getByRole('textbox', { name: 'Name', exact: true }).fill(remote.name);
-      await manager.getByRole('textbox', { name: 'Server URL', exact: true }).fill(remote.origin);
-      await manager.getByRole('button', { name: 'Save connection', exact: true }).click();
-      await expect(
-        manager.getByRole('button', { name: `Connect to ${remote.name}`, exact: true }),
-      ).toBeVisible();
-    }
-    await expect(page).toHaveURL(new RegExp(`^${localOrigin}`));
-    await manager.getByRole('button', { name: 'Connect to Office', exact: true }).click();
+    await connectionSettings(page);
+    await saveConnection(page, 'Office', office.origin);
+    await saveConnection(page, 'Home', home.origin);
+    expect(app.windows()).toHaveLength(1);
+    await page.getByRole('link', { name: 'Conversations', exact: true }).click();
+    await selectWorkspace(page, 'Office');
     await page.waitForURL(`${office.origin}/**`);
     await expect(page.getByRole('link', { name: 'Office Agent', exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Home Agent', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Local Agent', exact: true })).toHaveCount(0);
     await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Run on Office');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByText('Fixture reply: Run on Office', { exact: true })).toBeVisible();
     expect(office.events()).toBeGreaterThan(0);
-    expect(await page.evaluate(() => window.remoteManager)).toBeUndefined();
     expect(await page.evaluate(() => 'require' in window || 'process' in window)).toBe(false);
-    await manager.getByRole('button', { name: 'Connect to Home', exact: true }).click();
+    const selector = await page.evaluate(() => window.desktop?.workspaces.state());
+    expect(selector?.targets.map((target) => target.name)).toEqual(['Local', 'Office', 'Home']);
+    expect(JSON.stringify(selector)).not.toContain('origin');
+    expect(
+      await page.evaluate(async () => {
+        try {
+          await window.desktop?.connections.list();
+          return 'leaked';
+        } catch {
+          return 'denied';
+        }
+      }),
+    ).toBe('denied');
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Desktop connections', exact: true })).toHaveCount(
+      0,
+    );
+    await page.getByLabel('Timezone', { exact: true }).fill('UTC');
+    await page.getByRole('button', { name: 'Save defaults', exact: true }).click();
+    await expect(page.getByText('Project defaults saved', { exact: true })).toBeVisible();
+    expect(office.backend.services.settings.get().timezone).toBe('UTC');
+    const localSettings = (await (await fetch(`${localOrigin}/api/ui/settings`)).json()) as {
+      configuration: { timezone: string };
+    };
+    expect(localSettings.configuration.timezone).toBe('Europe/Berlin');
+    await page.getByRole('link', { name: 'Conversations', exact: true }).click();
+    await selectWorkspace(page, 'Home');
     await page.waitForURL(`${home.origin}/**`);
     await expect(page.getByRole('link', { name: 'Home Agent', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Office Agent', exact: true })).toHaveCount(0);
-    await manager.getByRole('button', { name: 'Use Local', exact: true }).click();
+    await selectWorkspace(page, 'Local');
     await page.waitForURL(`${localOrigin}/**`);
-    await expect(manager.getByText(/Execution: Local/)).toBeVisible();
-    await manager.getByRole('button', { name: 'Connect to Office', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Local Agent', exact: true })).toBeVisible();
+    await selectWorkspace(page, 'Office');
     await page.waitForURL(`${office.origin}/**`);
-    const file = await app.evaluate(
-      ({ app }) => `${app.getPath('userData')}/remoteConnections.json`,
-    );
-    await expect
-      .poll(async () => (JSON.parse(await readFile(file, 'utf8')) as RemotePreferences).activeId)
-      .not.toBe('local');
-    expect((JSON.parse(await readFile(file, 'utf8')) as RemotePreferences).remotes).toHaveLength(2);
+    const userData = await app.evaluate(({ app }) => app.getPath('userData'));
     await app.close();
     app = undefined;
+    const database = openDatabase(join(laptop, '.config', 'pi-bot-dev', 'pi-bot.sqlite3'));
+    try {
+      const saved = createDesktopConnectionsRepository(database).read();
+      expect(saved.remotes).toHaveLength(2);
+      expect(saved.activeId).toBe(saved.remotes.find((remote) => remote.name === 'Office')?.id);
+    } finally {
+      database.close();
+    }
+    expect((await readdir(userData)).includes('remoteConnections.json')).toBe(false);
     expect((await fetch(`${office.backend.url}/api/ui/agents`)).status).toBe(200);
     expect(office.backend.services.sessions.list()).toHaveLength(1);
   } finally {

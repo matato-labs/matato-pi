@@ -14,6 +14,10 @@ export class WorkspaceWindow {
     return this.window?.webContents;
   }
 
+  get targetOrigin() {
+    return this.origin;
+  }
+
   focus() {
     if (!this.window || this.window.isDestroyed()) return false;
     if (this.window.isMinimized()) this.window.restore();
@@ -23,7 +27,7 @@ export class WorkspaceWindow {
     return true;
   }
 
-  async load(origin: string, label: string, current: () => boolean) {
+  async load(origin: string, label: string, current: () => boolean, path = '/') {
     this.origin = new URL(origin).origin;
     this.label = label;
     const window = this.getWindow();
@@ -35,7 +39,7 @@ export class WorkspaceWindow {
       if (current()) responseCode = code;
     };
     window.webContents.on('did-navigate', navigated);
-    const loading = window.loadURL(this.origin);
+    const loading = window.loadURL(`${this.origin}${path}`);
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     try {

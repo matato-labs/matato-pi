@@ -129,6 +129,23 @@ export function registerSessions(
 }
 
 function registerMetadata(app: FastifyInstance, services: ApiServices): void {
+  app.post<{ Params: Id; Body: { turn_ids: Array<string> } }>(
+    '/api/ui/sessions/:id/read',
+    {
+      schema: {
+        params: idParams,
+        body: object({ turn_ids: { type: 'array', items: { type: 'string', minLength: 1 } } }, [
+          'turn_ids',
+        ]),
+      },
+    },
+    async (request) => {
+      required(services, request.params.id);
+
+      return { session: services.sessions.markRead(request.params.id, request.body.turn_ids) };
+    },
+  );
+
   app.patch<{ Params: Id; Body: Metadata }>(
     '/api/ui/sessions/:id',
     {

@@ -19,7 +19,7 @@ it('reports clipboard unavailability without throwing or claiming success', asyn
   await screen.findByText('Could not copy. Select and copy the text.');
 });
 
-it('renders safe Markdown, code copy and persistent work/tool disclosures', async () => {
+it('renders safe Markdown and code copy without completed thinking or tool calls', async () => {
   const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue();
 
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -56,7 +56,7 @@ it('renders safe Markdown, code copy and persistent work/tool disclosures', asyn
       },
     },
   });
-  const { container, rerender } = render(<Transcript view={view} />);
+  const { container } = render(<Transcript view={view} />);
 
   expect(screen.getByRole('heading', { name: 'Done' })).toBeTruthy();
   expect(container.querySelector('script')).toBeNull();
@@ -65,21 +65,81 @@ it('renders safe Markdown, code copy and persistent work/tool disclosures', asyn
   fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('const value = 1\n'));
 
-  const work = container.querySelector<HTMLDetailsElement>('#work-message-0')!;
-
-  work.open = true;
-
-  const tool = container.querySelector<HTMLDetailsElement>('#message-1-1')!;
-
-  tool.open = true;
-  rerender(<Transcript view={{ ...view, last_run_duration: 1200 }} />);
-
-  expect(work.open).toBe(true);
-  expect(tool.open).toBe(true);
-  expect(tool.textContent).toContain('pwd\n\n/repo');
+  expect(screen.queryByText('Plan')).toBeNull();
+  expect(screen.queryByText('Checked')).toBeNull();
+  expect(screen.queryByText('bash')).toBeNull();
+  expect(screen.queryByRole('status', { name: 'Agent is working' })).toBeNull();
 
   fireEvent.click(screen.getAllByRole('button', { name: 'Copy message' })[0]!);
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('Inspect code'));
+});
+
+it('replaces the latest thinking and dots with the final answer', () => {
+  const view = sessionView({
+    status: 'working',
+    messages: [
+      { role: 'user', content: 'Inspect code' },
+      { role: 'assistant', content: [{ type: 'thinking', thinking: 'Old thinking' }] },
+    ],
+    partial: { blocks: { '0': { type: 'thinking', content: 'Latest thinking' } } },
+  });
+  const { container, rerender } = render(<Transcript view={view} />);
+
+  expect(screen.getByText('Latest thinking')).toBeTruthy();
+  expect(screen.queryByText('Old thinking')).toBeNull();
+  expect(screen.getByRole('status', { name: 'Agent is working' })).toBeTruthy();
+  expect(container.querySelector('.work svg')).toBeNull();
+  expect(container.querySelector('#messages details')).toBeNull();
+
+  rerender(
+    <Transcript
+      view={{
+        ...view,
+        status: 'settled',
+        partial: undefined,
+        messages: [...view.messages, { role: 'assistant', content: 'Final answer' }],
+      }}
+    />,
+  );
+
+  expect(screen.getByText('Final answer')).toBeTruthy();
+  expect(screen.queryByText('Latest thinking')).toBeNull();
+  expect(screen.queryByText('Old thinking')).toBeNull();
+  expect(screen.queryByRole('status', { name: 'Agent is working' })).toBeNull();
+});
+
+it.each(['aborted', 'error'] as const)('removes the work indicator after %s', (stopReason) => {
+  const { rerender } = render(
+    <Transcript
+      view={sessionView({
+        status: 'working',
+        messages: [{ role: 'user', content: 'Run' }],
+      })}
+    />,
+  );
+
+  expect(screen.getByRole('status', { name: 'Agent is working' })).toBeTruthy();
+
+  rerender(
+    <Transcript
+      view={sessionView({
+        status: 'settled',
+        messages: [
+          { role: 'user', content: 'Run' },
+          {
+            role: 'assistant',
+            content: [{ type: 'thinking', thinking: 'Interrupted' }],
+            stopReason,
+            errorMessage: stopReason === 'error' ? 'Failed' : undefined,
+          },
+        ],
+      })}
+    />,
+  );
+
+  expect(screen.queryByRole('status', { name: 'Agent is working' })).toBeNull();
+  expect(screen.queryByText('Interrupted')).toBeNull();
+  if (stopReason === 'error') expect(screen.getByRole('alert').textContent).toContain('Failed');
 });
 
 it.each(['select', 'confirm'] as const)(

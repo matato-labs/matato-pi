@@ -6,11 +6,14 @@ import type {
   Session,
   SessionFilters,
   SessionPatch,
+  SessionRecord,
   SessionsRepository,
   Turn,
   TurnPatch,
   TurnStatus,
 } from '../domain/sessions/index.js';
+
+import { createAnswerReadState } from './answerReadState.js';
 
 type SessionRow = Omit<Session, 'created_at'> & { inserted_at: string };
 
@@ -22,10 +25,10 @@ type TurnRow = Omit<Turn, 'input' | 'result' | 'response'> & {
 
 const admitted: Array<TurnStatus> = ['dispatching', 'running', 'waiting', 'uncertain'];
 
-function sessionRecord(row: SessionRow): Session {
+function sessionRecord(row: SessionRow, unreadTurnIds: Array<string>): SessionRecord {
   const { inserted_at: created, ...fields } = row;
 
-  return { ...fields, created_at: created };
+  return { ...fields, created_at: created, unread_turn_ids: unreadTurnIds };
 }
 
 function turnRecord(row: TurnRow): Turn {
@@ -60,17 +63,20 @@ function queuedWebMessages(sqlite: Database.Database, sessionId: string): Array<
 }
 
 function sessionQueries(sqlite: Database.Database) {
+  const readState = createAnswerReadState(sqlite);
+  const record = (row: SessionRow) => sessionRecord(row, readState.unreadTurnIds(row.id));
+
   /**
    * Finds a session by ID.
    * @param id - Session ID.
    * @returns The session, or null when absent.
    */
-  const get = (id: string): Session | null => {
+  const get = (id: string): SessionRecord | null => {
     const row = sqlite
       .prepare<[string], SessionRow>('SELECT * FROM remote_sessions WHERE id = ?')
       .get(id);
 
-    return row ? sessionRecord(row) : null;
+    return row ? record(row) : null;
   };
 
   return {
@@ -88,7 +94,7 @@ function sessionQueries(sqlite: Database.Database) {
             'SELECT * FROM remote_sessions ORDER BY updated_at DESC, id DESC',
           )
           .all()
-          .map(sessionRecord);
+          .map(record);
 
       const clauses = [
         'archived_at IS ' + (filters.archived ? 'NOT NULL' : 'NULL'),
@@ -109,7 +115,7 @@ function sessionQueries(sqlite: Database.Database) {
           `SELECT * FROM remote_sessions WHERE ${clauses.join(' AND ')} ORDER BY pinned_at IS NOT NULL DESC, pinned_at DESC, coalesce(last_activity_at,inserted_at) DESC, id DESC LIMIT @limit OFFSET @offset`,
         )
         .all(parameters)
-        .map(sessionRecord);
+        .map(record);
     },
 
     /**
@@ -122,7 +128,7 @@ function sessionQueries(sqlite: Database.Database) {
         .prepare<[number], SessionRow>('SELECT * FROM remote_sessions WHERE agent_id = ?')
         .get(agentId);
 
-      return row ? sessionRecord(row) : null;
+      return row ? record(row) : null;
     },
 
     /**
@@ -135,8 +141,11 @@ function sessionQueries(sqlite: Database.Database) {
         .prepare<[string], SessionRow>('SELECT * FROM remote_sessions WHERE session_file = ?')
         .get(path);
 
-      return row ? sessionRecord(row) : null;
+      return row ? record(row) : null;
     },
+
+    unreadAgentIds: readState.unreadAgentIds,
+    markRead: readState.markRead,
   };
 }
 

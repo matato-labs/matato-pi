@@ -8,6 +8,8 @@ import { activeStatus, Transcript } from '../components/transcript.js';
 
 import { useConversation } from '../hooks/useConversation.js';
 
+import { useReadAnswers } from '../hooks/useReadAnswers.js';
+
 function SessionNotices({ view }: { view: SessionView }) {
   return (
     <>
@@ -116,15 +118,25 @@ export function Conversation({
   id,
   name,
   readOnly = false,
+  visible = true,
+  onRead,
   onMetadata,
 }: {
   id: string;
   name?: string;
   readOnly?: boolean;
+  visible?: boolean;
+  onRead?: () => void;
   onMetadata: (metadata: SessionRecord) => void;
 }) {
   const state = useConversation(id, onMetadata);
   const { session, view, action } = state;
+  const readError = useReadAnswers(
+    id,
+    session.snapshot?.metadata?.unread_turn_ids,
+    visible && !!view,
+    onRead,
+  );
 
   if (!view) return <ConversationLoading session={session} />;
 
@@ -139,6 +151,7 @@ export function Conversation({
       )}
       <Transcript view={view}>{!readOnly && <SessionNotices view={view} />}</Transcript>
       <ConversationFeedback state={state} />
+      <Feedback error={readError} />
       {view.dialog && (
         <AgentDialog
           key={view.dialog.id}

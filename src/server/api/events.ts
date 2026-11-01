@@ -23,6 +23,7 @@ export function createSnapshots(sessions: Sessions) {
      * @throws {ApiError} With status 404 if the session does not exist.
      */
     get(id: string) {
+      // Capture answer IDs before the view; never await and include answers completed later.
       const metadata = sessions.get(id);
 
       if (!metadata) throw new ApiError(404, 'Session not found');

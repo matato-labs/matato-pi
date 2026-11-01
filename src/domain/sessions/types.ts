@@ -43,6 +43,8 @@ export type Session = {
   updated_at: string;
 };
 
+export type SessionRecord = Session & { unread_turn_ids: Array<string> };
+
 export type SessionFilters = {
   agentId?: number | null;
   archived?: boolean;
@@ -359,14 +361,20 @@ export interface SessionsRepository {
    * @param id - The session ID.
    * @returns The session, or null when absent.
    */
-  get(id: string): Session | null;
+  get(id: string): SessionRecord | null;
 
   /**
    * List sessions matching catalog filters.
    * @param filters - The optional owner, archive, search, and pagination filters.
    * @returns The matching sessions.
    */
-  list(filters?: SessionFilters): Array<Session>;
+  list(filters?: SessionFilters): Array<SessionRecord>;
+
+  /** List agents with unread answers across all their sessions. */
+  unreadAgentIds(): Array<number>;
+
+  /** Mark only eligible turns owned by this session read; return whether anything changed. */
+  markRead(id: string, turnIds: Array<string>): boolean;
 
   /**
    * Persist a complete session record.

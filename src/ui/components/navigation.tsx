@@ -62,7 +62,7 @@ export function BotList({ state }: { state: WorkspaceState }) {
           key={agent.id}
           id={`select-agent-${agent.id}`}
           to={`/?agent=${agent.id}`}
-          aria-label={agent.name}
+          aria-label={`${agent.name}${agent.has_unread ? ' — New answer' : ''}`}
           title={`${agent.name}${agent.archived_at ? ' (archived)' : ''}`}
           aria-current={agent.id === state.selectedId ? 'page' : undefined}
           className={`botLink ${agent.id === state.selectedId ? 'selected' : ''}`}
@@ -72,6 +72,7 @@ export function BotList({ state }: { state: WorkspaceState }) {
           </span>
           <span className="sessionSummary">
             <span className="sessionTitle">{agent.name}</span>
+            {agent.has_unread && <span className="unreadAnswer">New answer</span>}
             {agent.archived_at && <span className="sessionSubtitle">Archived</span>}
           </span>
         </Link>

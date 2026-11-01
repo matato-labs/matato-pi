@@ -500,6 +500,12 @@ small {
   color: var(--color-base-content);
 }
 
+.unreadAnswer {
+  color: var(--color-success);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
 .sessionSubtitle {
   font-size: 0.7rem;
   color: var(--muted);

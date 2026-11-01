@@ -96,6 +96,18 @@ export class SessionsService {
    */
   requestDispatch = (id: string): void => this.dispatcher.scheduleDispatch(id);
 
+  /** Mark explicit answer IDs read and refresh metadata for all connected clients. */
+  markRead = (id: string, turnIds: Array<string>) => {
+    this.required(id);
+
+    if (this.repo.markRead(id, turnIds)) {
+      this.changed();
+      this.publish(id, { type: 'resync' });
+    }
+
+    return this.repo.get(id)!;
+  };
+
   readonly runtimeController: SessionRuntimeController;
 
   private readonly dispatcher = new SessionTurnDispatcher(this, () => this.started);
@@ -248,7 +260,10 @@ export class SessionsService {
    */
   notifyTurn = (turn: Turn | null): void => {
     this.notifications.notifyTurn(turn);
-    if (turn) this.dependencies.onTurn?.(turn);
+    if (turn) {
+      this.dependencies.onTurn?.(turn);
+      if (turn.status === 'completed') this.changed();
+    }
   };
 
   /**

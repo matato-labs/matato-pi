@@ -8,6 +8,7 @@ export type {
   ThinkingLevel,
   SessionStatus,
   Session,
+  SessionRecord,
   SessionFilters,
   SessionPatch,
   AgentProfile,
@@ -88,6 +89,12 @@ function catalogApi(service: SessionsService) {
      * @returns The matching sessions.
      */
     list: (filters?: SessionFilters) => service.repo.list(filters),
+
+    /** List agents with unread answers across every conversation. */
+    unreadAgentIds: () => service.repo.unreadAgentIds(),
+
+    /** Acknowledge only the supplied eligible answer IDs for this session. */
+    markRead: service.markRead,
 
     /**
      * Resolve the agent standing session and optionally open it or submit a turn.

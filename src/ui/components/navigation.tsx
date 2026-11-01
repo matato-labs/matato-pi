@@ -62,10 +62,10 @@ export function BotList({ state }: { state: WorkspaceState }) {
           key={agent.id}
           id={`select-agent-${agent.id}`}
           to={`/?agent=${agent.id}`}
-          aria-label={agent.name}
+          aria-label={`${agent.name}${agent.has_unread ? ' — New answer' : ''}`}
           title={`${agent.name}${agent.archived_at ? ' (archived)' : ''}`}
           aria-current={agent.id === state.selectedId ? 'page' : undefined}
-          className={`botLink ${agent.id === state.selectedId ? 'selected' : ''}`}
+          className={`botLink ${agent.id === state.selectedId ? 'selected' : ''} ${agent.has_unread ? 'unread' : ''}`}
         >
           <span className="sessionAvatar" aria-hidden="true">
             {agentInitials(agent)}
@@ -74,6 +74,7 @@ export function BotList({ state }: { state: WorkspaceState }) {
             <span className="sessionTitle">{agent.name}</span>
             {agent.archived_at && <span className="sessionSubtitle">Archived</span>}
           </span>
+          {agent.has_unread && <span className="unreadDot" aria-hidden="true" />}
         </Link>
       ))}
     </nav>

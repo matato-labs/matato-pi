@@ -500,6 +500,23 @@ small {
   color: var(--color-base-content);
 }
 
+.botLink.unread {
+  background: oklch(30% 0.04 40);
+}
+
+.botLink.unread:hover,
+.botLink.unread.selected {
+  background: oklch(35% 0.05 40);
+}
+
+.unreadDot {
+  width: 0.6rem;
+  height: 0.6rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--color-warning);
+}
+
 .sessionSubtitle {
   font-size: 0.7rem;
   color: var(--muted);

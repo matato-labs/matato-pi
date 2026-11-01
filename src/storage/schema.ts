@@ -156,6 +156,7 @@ export const sessionTurns = sqliteTable(
     response: text('response'),
     error: text('error'),
     started_at: text('started_at'),
+    read_at: text('read_at'),
     ...timestamps(),
   },
   (table) => [

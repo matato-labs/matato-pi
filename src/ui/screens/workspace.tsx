@@ -193,13 +193,15 @@ export function Workspace() {
       ? 'context-sidebar'
       : null;
 
+  const covered = state.narrow && !!panel;
+
   usePanelFocus(state.narrow ? panel : null);
 
   return (
     <div className={`workspace ${state.details.open ? 'withContext' : ''}`}>
       <SessionSidebar state={state} />
       <SidebarBackdrops state={state} />
-      <main className="conversationMain" aria-hidden={state.narrow && !!panel ? true : undefined}>
+      <main className="conversationMain" aria-hidden={covered}>
         <ChatHeader state={state} />
         {state.id ? (
           <Conversation
@@ -207,6 +209,8 @@ export function Workspace() {
             id={state.id}
             name={state.selected?.name}
             readOnly={!!state.selected?.archived_at}
+            visible={!covered}
+            onRead={state.refresh}
             onMetadata={state.onMetadata}
           />
         ) : (

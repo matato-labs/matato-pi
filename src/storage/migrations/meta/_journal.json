@@ -15,6 +15,13 @@
       "when": 1793434083691,
       "tag": "0001_lethal_bug",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1793522668724,
+      "tag": "0002_answer_read_state",
+      "breakpoints": true
     }
   ]
 }

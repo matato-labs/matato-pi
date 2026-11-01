@@ -50,6 +50,7 @@ export interface AgentInput {
 }
 
 export interface Agent extends AgentInput {
+  has_unread?: boolean;
   id: number;
   archived_at: string | null;
 }
@@ -61,6 +62,7 @@ export interface Configuration {
 }
 
 export interface SessionRecord {
+  unread_turn_ids?: Array<string>;
   id: string;
   name: string | null;
   agent_id: number;
@@ -384,6 +386,12 @@ export const api = {
    * @returns Completion of the open request.
    */
   openSession: (id: string) => request<void>(`${base}/sessions/${part(id)}/open`, 'POST'),
+
+  /** Mark only the completed answers included in the displayed snapshot as read. */
+  readAnswers: (id: string, turnIds: Array<string>) =>
+    request<{ session: SessionRecord }>(`${base}/sessions/${part(id)}/read`, 'POST', {
+      turn_ids: turnIds,
+    }),
 
   /**
    * Stop Pi while preserving conversation history.

@@ -41,9 +41,9 @@ export function useRemoteSettings() {
     try {
       const value = await run();
       setState(value);
-      if (!value.error) setNotice(message);
+      setNotice(message);
 
-      return !value.error;
+      return true;
     } catch (error) {
       setFailure(error instanceof Error ? error.message : 'The operation failed. Try again.');
 

@@ -70,6 +70,40 @@ test('proxy HTTP errors open recovery without persisting a false connection', as
   }
 });
 
+test('a second instance cannot reveal the previous workspace after a connection timeout', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'piRemoteTimeout'));
+  let app: ElectronApplication | undefined;
+  try {
+    const running = await launch(directory);
+    app = running.app;
+    await app.context().route('https://slow.example/**', () => {});
+    const { manager } = running;
+    await manager.getByRole('textbox', { name: 'Name', exact: true }).fill('Slow');
+    await manager
+      .getByRole('textbox', { name: 'Server URL', exact: true })
+      .fill('https://slow.example');
+    await manager.getByRole('button', { name: 'Save connection', exact: true }).click();
+    await manager.getByRole('button', { name: 'Connect to Slow', exact: true }).click();
+    await expect(manager.getByRole('alert')).toContainText('Could not connect', {
+      timeout: 30_000,
+    });
+    const state = await manager.evaluate(() => window.remoteManager?.state());
+    expect(state).toMatchObject({ loadedId: null, pendingId: null });
+    await app.evaluate(({ app }) => app.emit('second-instance', {}, [], ''));
+    expect(
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()
+          .filter((window) => !window.webContents.getURL().startsWith('file:'))
+          .every((window) => !window.isVisible()),
+      ),
+    ).toBe(true);
+    await expect(manager.getByRole('heading', { name: 'Remote', exact: true })).toBeVisible();
+  } finally {
+    await app?.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test('untrusted HTTPS certificates are rejected by the real desktop browser', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'piRemoteCertificate'));
   let requests = 0;

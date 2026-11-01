@@ -13,9 +13,16 @@ import { RemoteSettings } from '../src/desktop/remote/remoteSettings.js';
 let directory: string;
 let registry: RemoteConnections;
 let loadedId: string | null;
+let connectionError: string | null;
 
 function state(): RemoteState {
-  return { ...registry.value, loadedId, pendingId: null, localRunning: false, error: null };
+  return {
+    ...registry.value,
+    loadedId,
+    pendingId: null,
+    localRunning: false,
+    error: connectionError,
+  };
 }
 
 beforeEach(async () => {
@@ -23,6 +30,7 @@ beforeEach(async () => {
   registry = new RemoteConnections(join(directory, 'connections.json'));
   await registry.load();
   loadedId = null;
+  connectionError = null;
   const bridge: RemoteManagerBridge = {
     state: async () => state(),
     save: async (input) => {
@@ -106,6 +114,27 @@ it('edits a profile without changing its stable ID and preserves invalid input',
   });
 });
 
+it('saves and removes profiles while keeping the offline connection error visible', async () => {
+  await registry.save({ name: 'Office', origin: 'https://office.example' });
+  await registry.select(registry.value.remotes[0].id);
+  connectionError = 'Could not connect to Office.';
+  render(<RemoteSettings />);
+  await screen.findByText(connectionError);
+
+  fillConnection('Home', 'https://home.example');
+  await screen.findByText('Connection saved.');
+  expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('');
+  expect((screen.getByLabelText('Server URL') as HTMLInputElement).value).toBe('');
+  expect(screen.getByRole('alert').textContent).toBe(connectionError);
+  expect(registry.value.remotes.map(({ name }) => name)).toEqual(['Office', 'Home']);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Delete Home' }));
+  await screen.findByText('Connection deleted.');
+  expect(screen.queryByRole('button', { name: 'Delete Home' })).toBeNull();
+  expect(screen.getByRole('alert').textContent).toBe(connectionError);
+  expect(registry.value.remotes.map(({ name }) => name)).toEqual(['Office']);
+});
+
 it('shows offline recovery with Local available instead of switching automatically', async () => {
   const offline: RemoteState = {
     ...state(),
@@ -118,4 +147,8 @@ it('shows offline recovery with Local available instead of switching automatical
   await screen.findByText('Could not connect to Office.');
   expect(connect).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'Use Local' }).hasAttribute('disabled')).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Use Local' }));
+  await waitFor(() => expect(connect).toHaveBeenCalledWith('local'));
+  expect(screen.getByRole('alert').textContent).toBe(offline.error);
+  expect(screen.queryByText('Connection saved.')).toBeNull();
 });

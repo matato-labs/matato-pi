@@ -44,6 +44,7 @@ test('desktop switches independent backends, retains Local, and keeps remote wor
   try {
     app = await launch(join(directory, 'laptop'));
     const page = await app.firstWindow();
+    await page.setViewportSize({ width: 1280, height: 860 });
     await page.waitForURL(/^http:\/\/127\.0\.0\.1:/);
     const localOrigin = new URL(page.url()).origin;
     await office.route(app.context());

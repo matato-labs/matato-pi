@@ -23,13 +23,6 @@
   text-align: left;
 }
 
-.botGroupHeading span {
-  margin-left: auto;
-  font-size: 0.7rem;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-
 .botGroupHeading:is(button):hover {
   color: var(--color-base-content);
 }

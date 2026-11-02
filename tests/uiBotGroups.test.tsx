@@ -37,6 +37,9 @@ it('shows main bots first and collapses a category without losing its assignment
   const writer = await screen.findByRole('link', { name: 'Writer' });
   const main = screen.getByRole('region', { name: 'Main Bots' });
 
+  expect(within(main).getByRole('heading', { name: 'Main Bots' }).textContent).toBe('Main Bots');
+  expect(screen.getByRole('button', { name: 'Work' }).textContent).toBe('Work');
+  expect(screen.getByRole('button', { name: 'Ungrouped' }).textContent).toBe('Ungrouped');
   expect(within(main).getByRole('link', { name: 'Support Agent' })).toBeTruthy();
   expect(main.compareDocumentPosition(writer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Work' }));

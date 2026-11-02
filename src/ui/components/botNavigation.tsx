@@ -137,7 +137,6 @@ function BotSection({
         <h3 className="botGroupHeading">
           <Star size={13} aria-hidden="true" />
           {name}
-          <span>{agents.length}</span>
         </h3>
       ) : (
         <button
@@ -150,7 +149,6 @@ function BotSection({
         >
           {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
           {name}
-          <span>{agents.length}</span>
         </button>
       )}
       <div id={`bot-group-${destination}`} hidden={!main && collapsed}>

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5bc6bd3e-55dc-423a-8a84-459b00c318f9",
+  "id": "bf72b3de-1e05-4d53-b307-d8c0f77ce7a0",
   "prevId": "e1c53e14-f755-41d7-a454-e9158dbf7053",
   "tables": {
     "agents": {
@@ -959,6 +959,51 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "desktop_connections": {
+      "name": "desktop_connections",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "desktop_workspace": {
       "name": "desktop_workspace",
       "columns": {
@@ -976,13 +1021,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'local'"
-        },
-        "remotes": {
-          "name": "remotes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
         }
       },
       "indexes": {},

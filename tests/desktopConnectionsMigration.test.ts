@@ -10,7 +10,7 @@ import { openDatabase } from '../src/storage/database.js';
 import { createDesktopConnectionsRepository } from '../src/storage/desktopConnectionsRepository.js';
 import { temporaryDirectory } from './storageFixtures.js';
 
-test.each([3, 4, 5])('desktop migration upgrades schema %i without losing data', (version) => {
+test('desktop migration upgrades the previous schema without losing application data', () => {
   const root = temporaryDirectory();
   const migrations = join(root, 'migrations');
   cpSync(resolve('src/storage/migrations'), migrations, { recursive: true });
@@ -18,7 +18,7 @@ test.each([3, 4, 5])('desktop migration upgrades schema %i without losing data',
   const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as {
     entries: Array<{ idx: number }>;
   };
-  journal.entries = journal.entries.filter((entry) => entry.idx < version);
+  journal.entries = journal.entries.filter((entry) => entry.idx < 3);
   writeFileSync(journalPath, JSON.stringify(journal));
   const path = join(root, 'previous.sqlite3');
   const previous = new Database(path);
@@ -27,38 +27,18 @@ test.each([3, 4, 5])('desktop migration upgrades schema %i without losing data',
     previous.exec(
       "INSERT INTO configuration VALUES ('keep', 'application data', '2026-01-01', '2026-01-01')",
     );
-    if (version === 4) {
-      previous
-        .prepare('INSERT INTO desktop_workspace VALUES (1, ?, ?)')
-        .run(
-          'office',
-          JSON.stringify([{ id: 'office', name: 'Office', origin: 'https://office.example' }]),
-        );
-    }
-    if (version === 5) {
-      previous.exec(
-        "INSERT INTO desktop_workspace VALUES (1, 'office'); INSERT INTO desktop_connections VALUES ('office', 'Office', 'https://office.example')",
-      );
-    }
   } finally {
     previous.close();
   }
 
   const upgraded = openDatabase(path);
   try {
-    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(6);
+    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(4);
     expect(
       upgraded.sqlite.prepare("SELECT value FROM configuration WHERE key='keep'").get(),
     ).toEqual({ value: 'application data' });
     const repository = createDesktopConnectionsRepository(upgraded);
-    expect(repository.read()).toEqual(
-      version >= 4
-        ? {
-            activeId: 'office',
-            remotes: [{ id: 'office', name: 'Office', origin: 'https://office.example' }],
-          }
-        : { activeId: 'local', remotes: [] },
-    );
+    expect(repository.read()).toEqual({ activeId: 'local', remotes: [] });
     expect(upgraded.sqlite.prepare('PRAGMA table_info(desktop_workspace)').all()).toEqual([
       expect.objectContaining({ name: 'id' }),
       expect.objectContaining({ name: 'active_id' }),
@@ -73,7 +53,7 @@ test.each([3, 4, 5])('desktop migration upgrades schema %i without losing data',
 
   const reopened = openDatabase(path);
   try {
-    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(6);
+    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(4);
     expect(createDesktopConnectionsRepository(reopened).read().activeId).toBe('office');
     expect(reopened.sqlite.prepare('SELECT * FROM desktop_connections').all()).toEqual([
       {

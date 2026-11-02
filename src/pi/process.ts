@@ -6,6 +6,7 @@ import { JsonlFramer } from './framer.js';
 import { parseRecord } from './protocol.js';
 import type { ChildEnvironment } from './environment.js';
 import { PiDiagnostics } from './diagnostics.js';
+import { ProcessOwnership } from './processOwnership.js';
 
 type Pending = {
   resolve(response: RpcResponse): void;
@@ -44,6 +45,7 @@ export type ProcessOptions = {
 export class PiProcess {
   private readonly child: ChildProcessWithoutNullStreams;
   private readonly framer = new JsonlFramer();
+  private readonly ownership = new ProcessOwnership();
   private readonly pending = new Map<string, Pending>();
   private sequence = 0;
   private readonly diagnostics: PiDiagnostics;
@@ -65,7 +67,7 @@ export class PiProcess {
     this.diagnostics = new PiDiagnostics(options.environment);
     this.child = spawn(options.executable, options.args, {
       cwd: options.cwd,
-      env: options.environment,
+      env: { ...options.environment, ...this.ownership.environment },
       stdio: 'pipe',
       detached: this.platform !== 'win32',
       windowsHide: true,
@@ -114,13 +116,16 @@ export class PiProcess {
 
   private cleanupTree(): Promise<void> {
     if (this.treeCleanup) return this.treeCleanup;
-    this.treeCleanup = this.signalTree('SIGKILL').catch((error: Error) => {
-      this.treeFailure = error;
-      this.fail(
-        new Error('Pi process-tree termination was not confirmed; admission remains reserved'),
-      );
-      throw error;
-    });
+    this.treeCleanup = this.signalTree('SIGKILL')
+      .then(() => (this.platform === 'win32' ? undefined : this.ownership.kill()))
+      .then(() => this.ownership.cleanArtifacts())
+      .catch((error: Error) => {
+        this.treeFailure = error;
+        this.fail(
+          new Error('Pi process-tree termination was not confirmed; admission remains reserved'),
+        );
+        throw error;
+      });
     return this.treeCleanup;
   }
 

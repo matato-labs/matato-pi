@@ -139,7 +139,7 @@ describe.skipIf(!supportedHost || process.getuid?.() === 0)('backend archive ins
         });
         const response = await fetch(`${url}/api/ui/diagnostics`);
         expect(response.status).toBe(200);
-        expect(await response.json()).toMatchObject({ status: 'running' });
+        expect(await response.json()).toMatchObject({ status: 'running', version });
         expect((await fetch(url)).status).toBe(200);
         expect(existsSync(join(setup.home, '.config/pi-bot/pi-bot.sqlite3'))).toBe(true);
         child.kill('SIGTERM');

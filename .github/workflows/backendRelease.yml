@@ -2,14 +2,66 @@ name: Backend release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      recoverVersion:
+        description: 'Recover an incomplete tagged release, for example 1.2.3 (normally leave empty)'
+        required: false
+        type: string
 
 permissions:
   contents: read
 
+# Keep planning and publishing together; never interrupt a release after tagging.
+concurrency:
+  group: backend-release
+  cancel-in-progress: false
+
 jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.recoverVersion && format('v{0}', inputs.recoverVersion) || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+
+  plan:
+    needs: validate
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      recovery: ${{ steps.plan.outputs.recovery }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.recoverVersion && format('v{0}', inputs.recoverVersion) || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Determine the next release from commit messages
+        id: plan
+        run: node scripts/releasePlan.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RECOVER_VERSION: ${{ inputs.recoverVersion }}
+
   backend:
+    needs: plan
+    if: needs.plan.outputs.version != ''
     strategy:
       fail-fast: false
       matrix:
@@ -21,40 +73,58 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.recoverVersion && format('v{0}', inputs.recoverVersion) || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - run: node scripts/packageBackend.mjs
+      - name: Set the package version for this build without creating a tag
+        run: npm version "$RELEASE_VERSION" --no-git-tag-version --ignore-scripts --allow-same-version
+        env:
+          RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+      - run: npm run make:backend
       - run: npx vitest run tests/backendPackaging.test.ts
       - uses: actions/upload-artifact@v4
         with:
           name: pi-bot-backend-linux-${{ matrix.arch }}
-          path: |
-            out/backend/*.tar.gz*
-            scripts/installBackend.sh
+          path: out/backend/*.tar.gz*
           if-no-files-found: error
           retention-days: 14
 
   release:
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: backend
+    needs: [plan, backend]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.recoverVersion && format('v{0}', inputs.recoverVersion) || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
       - uses: actions/download-artifact@v4
         with:
           pattern: pi-bot-backend-linux-*
-          path: artifacts
+          path: out/backend
           merge-multiple: true
-      - name: Upload backend archives to the tag release
+      - name: Verify downloaded checksums
+        working-directory: out/backend
+        run: sha256sum -c *.sha256
+      - name: Tag and publish the release and backend packages
+        if: needs.plan.outputs.recovery != 'true'
+        run: npx semantic-release
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --verify-tag --generate-notes
-          gh release upload "$RELEASE_TAG" artifacts/out/backend/*.tar.gz* artifacts/scripts/installBackend.sh --clobber
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+      - name: Recover publication of an existing tag
+        if: needs.plan.outputs.recovery == 'true'
+        run: node scripts/recoverRelease.mjs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ needs.plan.outputs.version }}

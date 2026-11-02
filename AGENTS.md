@@ -4,6 +4,28 @@
 
 The application is TypeScript: one Fastify/WebSocket backend and React UI serve both Electron and the private web app. See `docs/desktopRunbook.md` for setup, operation and verification.
 
+## Pull requests and releases
+
+Every PR title must use Conventional Commits: `type: description` or
+`type(scope): description`. Use `feat`, `fix`, `perf`, `docs`, `style`, `refactor`,
+`test`, `build`, `ci`, `chore`, or `revert`. Examples: `feat(cli): add backend setup`
+and `fix: preserve the service key`. Use `feat`, not `feature`.
+
+Mark breaking changes with `!`, for example `feat!: change the configuration
+format`, and describe the migration in the PR body. A `BREAKING CHANGE:` footer
+in the final commit also marks a breaking release. The PR-title check must pass.
+
+Squash-merge PRs and use the validated PR title as the squash commit title. Do not
+replace it with an unprefixed message. semantic-release reads commits on `main`:
+`fix` and `perf` produce patch releases, `feat` produces minor releases, and
+breaking changes produce major releases. Other types do not release by default.
+Use the same convention for any direct commits to `main`.
+
+Releases run automatically after changes reach `main`. Do not create release
+tags or edit package versions manually. The workflow calculates the version,
+builds both Linux backend packages, then publishes a GitHub Release with tags,
+notes, archives, and checksums. It does not publish to npm or deploy to machines.
+
 ## Checks
 
 From the repository root:

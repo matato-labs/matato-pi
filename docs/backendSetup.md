@@ -133,8 +133,36 @@ npm run make:backend
 
 The packaging script assembles a backend archive with a separate Node-compatible
 native dependency tree. Do not copy Electron-rebuilt native modules into it.
-Tagged releases and manually dispatched backend release workflows build Linux
-x64 and ARM64 artifacts.
+The backend release workflow runs on `main` after merges. It validates the
+application, calculates the next version with semantic-release, builds Linux x64
+and ARM64 archives, then creates a version tag and GitHub Release with generated
+notes, archives, checksums, and the installer. No npm package is published and no
+server is updated automatically.
+
+Use Conventional Commit PR titles and squash-merge with the PR title as the
+commit title. `fix:` and `perf:` produce patch releases, `feat:` produces a minor
+release, and `!` or a `BREAKING CHANGE:` commit footer produces a major release.
+Other types, such as `chore:` and `docs:`, do not release by default. A manual
+workflow dispatch uses the same rules; it does not force a release.
+
+If publication fails after creating its tag, do not delete the tag or create
+another version. Dispatch **Backend release** from `main` with `recoverVersion`
+set to that version, for example `1.2.3`. This checks out the existing tag,
+verifies it still matches the remote tag, rebuilds both archives, and resumes
+asset publication. It creates a missing GitHub Release as a draft, uploads the
+assets, then publishes it. A normal retry with no new commits does not recover
+an already-tagged release.
+
+Git tags are the version source. The first release starts at `1.0.0` when no
+previous release tag exists. Each release build receives the calculated version
+before packaging; `package.json` on the source branch is not rewritten by a
+release commit. Do not create version tags manually during normal releases.
+
+In GitHub repository settings, require the **Conventional PR title** check on
+`main`. Use squash merging and set the default squash commit title to **Pull
+request title**, so a single-commit PR cannot replace a validated title with an
+unprefixed commit message. The workflow makes invalid titles fail; branch
+protection is what prevents merging a failed check.
 
 ## Startup failures and shutdown recovery
 

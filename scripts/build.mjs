@@ -7,7 +7,7 @@ import { basename, dirname, join } from 'node:path';
 await rm('dist/desktop', { recursive: true, force: true });
 
 await build({
-  entryPoints: ['src/server/main.ts', 'src/desktop/main.ts'],
+  entryPoints: ['src/server/main.ts', 'src/desktop/main.ts', 'src/cli/main.ts'],
   outdir: 'dist',
   outbase: 'src',
   bundle: true,

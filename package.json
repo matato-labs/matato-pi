@@ -4,12 +4,17 @@
   "private": true,
   "description": "Local Pi agent workspace for desktop and web",
   "author": "Leon Felipe Cordero",
+  "bin": {
+    "pi-bot": "dist/cli/main.js"
+  },
   "type": "module",
   "main": "dist/desktop/main.js",
   "scripts": {
     "postinstall": "install-electron",
     "dev": "tsx src/server/main.ts",
     "start": "node dist/server/main.js",
+    "backend": "node dist/cli/main.js backend",
+    "make:backend": "npm run build && node scripts/packageBackend.mjs",
     "desktop": "npm run build && electron-forge start",
     "build": "vite build && node scripts/build.mjs",
     "package": "npm run build && electron-forge package",

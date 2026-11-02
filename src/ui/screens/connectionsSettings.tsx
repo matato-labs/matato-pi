@@ -35,10 +35,6 @@ function LocalConnections() {
   return (
     <section id="settings-connections">
       <h2>Desktop connections</h2>
-      <p className="muted">
-        Connections stay in the Local database. Switch workspaces from the main page or the
-        Workspace menu. Work continues on each server.
-      </p>
       <Feedback error={resource.error || action.error} notice={action.notice} />
       {resource.error && (
         <button type="button" className="button outline" onClick={resource.reload}>
@@ -150,18 +146,17 @@ function ConnectionForm({
         <input
           required
           maxLength={100}
+          placeholder="Office server"
           value={value.name}
           onChange={(event) => setValue({ ...value, name: event.target.value })}
         />
       </Field>
-      <Field
-        label="Server URL"
-        hint="HTTPS origin only, for example https://office.example.ts.net. No paths or credentials."
-      >
+      <Field label="Server URL">
         <input
           required
           type="url"
           maxLength={2048}
+          placeholder="https://office.example.ts.net"
           value={value.origin}
           onChange={(event) => setValue({ ...value, origin: event.target.value })}
         />

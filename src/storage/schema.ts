@@ -1,6 +1,5 @@
 import { sql } from 'drizzle-orm';
 import type { ThinkingLevel } from '../domain/settings/index.js';
-import type { RemoteConnection } from '../shared/desktop.js';
 import {
   blob,
   check,
@@ -35,10 +34,15 @@ export const desktopWorkspace = sqliteTable(
   {
     id: integer('id').primaryKey(),
     activeId: text('active_id').notNull().default('local'),
-    remotes: text('remotes', { mode: 'json' }).$type<Array<RemoteConnection>>().notNull(),
   },
   (table) => [check('desktop_workspace_singleton', sql`${table.id} = 1`)],
 );
+
+export const desktopConnections = sqliteTable('desktop_connections', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  origin: text('origin').notNull(),
+});
 
 export const configuration = sqliteTable('configuration', {
   key: text('key').primaryKey(),

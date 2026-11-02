@@ -165,7 +165,7 @@ test('database write failure preserves memory and storage, and allows retry', as
   await registry.save(remote);
   const previous = registry.value;
   database.sqlite.exec(
-    "CREATE TRIGGER fail_connections BEFORE UPDATE ON desktop_workspace BEGIN SELECT RAISE(ABORT, 'write failed'); END",
+    "CREATE TRIGGER fail_connections BEFORE INSERT ON desktop_connections WHEN NEW.name = 'Other' BEGIN SELECT RAISE(ABORT, 'write failed'); END",
   );
   await expect(registry.save({ name: 'Other', origin: 'https://other.example' })).rejects.toThrow(
     'write failed',
@@ -179,7 +179,7 @@ test('database write failure preserves memory and storage, and allows retry', as
 });
 
 test('invalid database records block writes without replacing data', async () => {
-  database.sqlite.prepare('INSERT INTO desktop_workspace VALUES (1, ?, ?)').run('missing', '[]');
+  database.sqlite.prepare('INSERT INTO desktop_workspace VALUES (1, ?)').run('missing');
   await expect(registry.load()).rejects.toThrow('Active remote');
   await expect(registry.save(remote)).rejects.toThrow('Active remote');
   expect(database.sqlite.prepare('SELECT active_id FROM desktop_workspace').get()).toEqual({

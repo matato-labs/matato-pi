@@ -14,6 +14,7 @@ import {
   type Sessions,
 } from '../domain/sessions/index.js';
 import { createBotMessages, type BotMessages } from '../domain/botMessages/index.js';
+import { createGroups, type Groups } from '../domain/groups/index.js';
 import {
   createChannels,
   type Channels,
@@ -32,6 +33,7 @@ import { createAutomationsRepository } from '../storage/automationsRepository.js
 import { createSessionsRepository } from '../storage/sessionsRepository.js';
 import { createBotMessagesRepository } from '../storage/botMessagesRepository.js';
 import { createChannelsRepository } from '../storage/channelsRepository.js';
+import { createGroupsRepository } from '../storage/groupsRepository.js';
 import { createEncryption, decodeEncryptionKey } from '../storage/encryption.js';
 import { createTranscripts } from '../storage/transcripts.js';
 import { createPi } from '../pi/index.js';
@@ -169,6 +171,12 @@ function wireRuntime(
       notifyBot(botMessages, { sessionId, generation, event }, onError),
     onTurn: (turn) => notifyChannel(channels, turn, channelOutputs, onError),
   });
+  const groups = createGroups({
+    repository: createGroupsRepository(database),
+    agents,
+    sessions,
+    onError,
+  });
   const automations = createAutomationsService({
     repository: createAutomationsRepository(database),
     agents,
@@ -189,23 +197,7 @@ function wireRuntime(
   });
 
   const channelRepository = createChannelsRepository(database);
-  const providers = options.providers ?? {
-    discord: new DiscordProvider({
-      fetch,
-      socket: (url) => new WebSocket(url),
-      findThread: (connectionId, guildKey, threadKey) =>
-        channelRepository
-          .listBindings(connectionId)
-          .find(
-            (binding) =>
-              binding.state === 'active' &&
-              binding.guild_key === guildKey &&
-              binding.thread_key === threadKey,
-          ),
-      onError: (code) => onError(new Error(code)),
-    }),
-    telegram: new TelegramProvider({ fetch, onError: (code) => onError(new Error(code)) }),
-  };
+  const providers = channelProviders(options, channelRepository);
   const channelService = createChannels({
     repository: channelRepository,
     sessions: channelSessions(sessions),
@@ -223,6 +215,7 @@ function wireRuntime(
     automations,
     sessions,
     botMessages,
+    groups,
     channels: channelService,
     bridge,
   };
@@ -236,8 +229,41 @@ function wireRuntime(
   };
 }
 
+function channelProviders(
+  options: RuntimeOptions,
+  repository: ReturnType<typeof createChannelsRepository>,
+): Record<Provider, ChannelProvider> {
+  const { onError } = options;
+
+  return (
+    options.providers ?? {
+      discord: new DiscordProvider({
+        fetch,
+        socket: (url) => new WebSocket(url),
+        findThread: (connectionId, guildKey, threadKey) =>
+          repository
+            .listBindings(connectionId)
+            .find(
+              (binding) =>
+                binding.state === 'active' &&
+                binding.guild_key === guildKey &&
+                binding.thread_key === threadKey,
+            ),
+        onError: (code) => onError(new Error(code)),
+      }),
+      telegram: new TelegramProvider({ fetch, onError: (code) => onError(new Error(code)) }),
+    }
+  );
+}
+
 function runtimeLifecycle(
-  services: { sessions: Sessions; botMessages: BotMessages; channels: Channels; bridge: Bridge },
+  services: {
+    sessions: Sessions;
+    botMessages: BotMessages;
+    groups: Groups;
+    channels: Channels;
+    bridge: Bridge;
+  },
   resources: {
     database: AppDatabase;
     scheduler: ReturnType<typeof createAutomationRuntime>;
@@ -245,7 +271,7 @@ function runtimeLifecycle(
     channelOutputs: Set<Promise<void>>;
   },
 ) {
-  const { sessions, botMessages, channels, bridge } = services;
+  const { sessions, botMessages, groups, channels, bridge } = services;
   const { database, scheduler, pi, channelOutputs } = resources;
   let closed = false;
 
@@ -259,6 +285,7 @@ function runtimeLifecycle(
     async start(signal: AbortSignal) {
       signal.throwIfAborted();
       sessions.start();
+      groups.start();
       await botMessages.start();
       signal.throwIfAborted();
       await channels.start();
@@ -275,6 +302,7 @@ function runtimeLifecycle(
     async close(ingressClosed: Promise<void>) {
       if (closed) return;
       scheduler.stop();
+      await groups.stop();
       const sessionsClosed = sessions.close();
       const workers = await Promise.allSettled([
         sessionsClosed,

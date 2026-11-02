@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { expect, test } from 'vitest';
 
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
@@ -81,7 +82,9 @@ test('incremental migration backfills completed answers once and leaves future a
   const reopened = openDatabase(path);
 
   try {
-    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(4);
+    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(
+      readMigrationFiles({ migrationsFolder: 'src/storage/migrations' }).length,
+    );
     expect(createSessionsRepository(reopened.sqlite).get('oldSession')?.unread_turn_ids).toEqual([
       'queued',
     ]);

@@ -185,6 +185,91 @@ export const sessionTurns = sqliteTable(
       .where(sql`status IN ('dispatching', 'running', 'waiting', 'uncertain')`),
   ],
 );
+export const groups = sqliteTable('groups', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  archived_at: text('archived_at'),
+  ...timestamps(),
+});
+
+export const groupMembers = sqliteTable(
+  'group_members',
+  {
+    group_id: text('group_id')
+      .notNull()
+      .references(() => groups.id),
+    agent_id: integer('agent_id')
+      .notNull()
+      .references(() => agents.id),
+    position: integer('position').notNull(),
+  },
+  (table) => [uniqueIndex('group_members_group_agent').on(table.group_id, table.agent_id)],
+);
+
+export const groupMessages = sqliteTable(
+  'group_messages',
+  {
+    id: text('id').primaryKey(),
+    group_id: text('group_id')
+      .notNull()
+      .references(() => groups.id),
+    sequence: integer('sequence').notNull(),
+    role: text('role').notNull(),
+    agent_id: integer('agent_id').references(() => agents.id),
+    author_name: text('author_name').notNull(),
+    text: text('text').notNull(),
+    reply_to_id: text('reply_to_id'),
+    inserted_at: text('inserted_at').notNull(),
+  },
+  (table) => [uniqueIndex('group_messages_group_sequence').on(table.group_id, table.sequence)],
+);
+
+export const groupRequests = sqliteTable(
+  'group_requests',
+  {
+    group_id: text('group_id')
+      .notNull()
+      .references(() => groups.id),
+    request_key: text('request_key').notNull(),
+    message_id: text('message_id')
+      .notNull()
+      .references(() => groupMessages.id),
+    message: text('message').notNull(),
+    recipient_ids: text('recipient_ids').notNull(),
+  },
+  (table) => [uniqueIndex('group_requests_group_key').on(table.group_id, table.request_key)],
+);
+
+export const groupJobs = sqliteTable(
+  'group_jobs',
+  {
+    id: text('id').primaryKey(),
+    group_id: text('group_id')
+      .notNull()
+      .references(() => groups.id),
+    position: integer('position').notNull(),
+    message_id: text('message_id')
+      .notNull()
+      .references(() => groupMessages.id),
+    agent_id: integer('agent_id')
+      .notNull()
+      .references(() => agents.id),
+    agent_name: text('agent_name').notNull(),
+    turn_id: text('turn_id').references(() => sessionTurns.id),
+    session_id: text('session_id').references(() => remoteSessions.id),
+    prepared_input: text('prepared_input'),
+    status: text('status').notNull(),
+    error: text('error'),
+  },
+  (table) => [
+    uniqueIndex('group_jobs_group_position').on(table.group_id, table.position),
+    uniqueIndex('group_jobs_message_agent').on(table.message_id, table.agent_id),
+    uniqueIndex('group_jobs_one_active')
+      .on(table.group_id)
+      .where(sql`status IN ('running', 'waiting', 'uncertain')`),
+  ],
+);
+
 export const channelConnections = sqliteTable(
   'channel_connections',
   {

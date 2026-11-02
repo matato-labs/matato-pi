@@ -6,12 +6,14 @@ import { createSettingsService } from '../src/domain/settings/index.js';
 import type { PiPort } from '../src/domain/sessions/index.js';
 import { createAutomationsService } from '../src/domain/automations/index.js';
 import { createBotMessages } from '../src/domain/botMessages/index.js';
+import { createGroups } from '../src/domain/groups/index.js';
 import { createChannels } from '../src/channel/index.js';
 import { createAgentsRepository } from '../src/storage/agentsRepository.js';
 import { createSettingsRepository } from '../src/storage/settingsRepository.js';
 import { createAutomationsRepository } from '../src/storage/automationsRepository.js';
 import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.js';
 import { createChannelsRepository } from '../src/storage/channelsRepository.js';
+import { createGroupsRepository } from '../src/storage/groupsRepository.js';
 import { createEncryption } from '../src/storage/encryption.js';
 import {
   botAgents,
@@ -64,6 +66,12 @@ export async function apiFixture() {
     agents: botAgents(agents),
     sessions: botSessions(sessions),
   });
+  const groups = createGroups({
+    repository: createGroupsRepository(database),
+    agents,
+    sessions,
+    onError: () => {},
+  });
   const channelRepository = createChannelsRepository(database);
   const channels = createChannels({
     repository: channelRepository,
@@ -82,6 +90,7 @@ export async function apiFixture() {
     automations,
     sessions,
     botMessages,
+    groups,
     channels,
     bridge: createBridge(),
     diagnostics: {
@@ -100,6 +109,7 @@ export async function apiFixture() {
   await app.ready();
   onTestFinished(async () => {
     await app.close();
+    await groups.stop();
     await channels.stop();
     await botMessages.stop();
     await operations.close();

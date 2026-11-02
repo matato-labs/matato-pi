@@ -2,6 +2,7 @@ import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from
 
 import { DomainError, ValidationError } from '../../domain/settings/index.js';
 import { BotMessagingError } from '../../domain/botMessages/index.js';
+import { GroupsError } from '../../domain/groups/index.js';
 import { ChannelError } from '../../channel/index.js';
 
 import { invalid } from './validation.js';
@@ -174,6 +175,8 @@ export function registerErrors(app: FastifyInstance, reportError: (error: Error)
     if (error instanceof ValidationError) return reply.code(422).send({ errors: error.errors });
     if (error.validation) return invalid(error, request, reply);
     if (error instanceof BotMessagingError) return reply.code(422).send({ error: error.message });
+    if (error instanceof GroupsError)
+      return reply.code(error.statusCode).send({ error: error.message });
     if (error instanceof ChannelError) return channelFailure(error, request, reply);
     if (error instanceof DomainError) return domainFailure(error, request, reply);
 

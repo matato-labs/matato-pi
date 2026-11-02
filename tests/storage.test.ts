@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { readMigrationFiles } from 'drizzle-orm/migrator';
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -8,6 +9,8 @@ import { expect, test } from 'vitest';
 
 import { openDatabase, sqlTimestamp } from '../src/storage/database.js';
 import { storageFixture, temporaryDirectory } from './storageFixtures.js';
+
+const migrationCount = readMigrationFiles({ migrationsFolder: 'src/storage/migrations' }).length;
 
 const normalize = (sql: string) => sql.replaceAll('"', '').replace(/\s+/g, '').toLowerCase();
 const snapshot = (sqlite: Database.Database) =>
@@ -40,6 +43,11 @@ test('fresh database matches the application schema, indexes and constraints', (
       'configuration',
       'desktop_connections',
       'desktop_workspace',
+      'group_jobs',
+      'group_members',
+      'group_messages',
+      'group_requests',
+      'groups',
       'remote_sessions',
       'secrets',
       'session_turns',
@@ -65,7 +73,9 @@ test('migrate uses the default directory and preserves data on repeat runs', () 
   const migrated = new Database(path, { readonly: true });
 
   try {
-    expect(migrated.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(4);
+    expect(migrated.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(
+      migrationCount,
+    );
     expect(migrated.prepare('SELECT * FROM configuration').all()).toEqual([]);
   } finally {
     migrated.close();
@@ -124,7 +134,9 @@ test('unset NODE_ENV migrates isolated storage while the production database sta
     });
 
     try {
-      expect(isolated.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(4);
+      expect(isolated.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(
+        migrationCount,
+      );
     } finally {
       isolated.close();
     }
@@ -162,7 +174,7 @@ test('startup records the initial migration once and does not synchronize schema
   const app = openDatabase(path);
   const history = app.sqlite.prepare('SELECT * FROM __drizzle_migrations').all();
 
-  expect(history).toHaveLength(4);
+  expect(history).toHaveLength(migrationCount);
 
   app.sqlite.exec('DROP INDEX session_turns_admitted');
   app.close();

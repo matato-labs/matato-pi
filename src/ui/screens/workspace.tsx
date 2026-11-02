@@ -18,6 +18,8 @@ import { usePanelFocus } from '../hooks/usePanelFocus.js';
 
 import { Conversation } from './conversation.js';
 
+import { CreateGroup, GroupConversation, GroupsHome } from './groups.js';
+
 function RenameConversation({ state, cancel }: { state: WorkspaceState; cancel: () => void }) {
   const [name, setName] = useState(state.record?.name || '');
   const action = useAction();
@@ -75,6 +77,23 @@ function ChatHeading({
   );
 }
 
+function WorkspaceHeading({
+  state,
+  current,
+}: {
+  state: WorkspaceState;
+  current: WorkspaceState['record'];
+}) {
+  if (!state.inGroups) return <ChatHeading current={current} agentName={state.selected?.name} />;
+
+  return (
+    <div className="chatHeading">
+      <h1>Groups</h1>
+      <p>Shared conversations</p>
+    </div>
+  );
+}
+
 function ChatHeader({ state }: { state: WorkspaceState }) {
   const [renaming, setRenaming] = useState(false);
 
@@ -104,7 +123,7 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
         <RenameConversation state={state} cancel={() => setRenaming(false)} />
       ) : (
         <>
-          <ChatHeading current={current} agentName={state.selected?.name} />
+          <WorkspaceHeading state={state} current={current} />
           {current && !state.selected?.archived_at && (
             <button
               className="iconButton"
@@ -117,17 +136,19 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
           )}
         </>
       )}
-      <button
-        id="details-button"
-        type="button"
-        className="iconButton detailsToggle"
-        aria-controls="context-sidebar"
-        aria-expanded={state.details.open}
-        aria-label="Agent details"
-        onClick={state.details.toggle}
-      >
-        <PanelRight size={19} />
-      </button>
+      {!state.inGroups && (
+        <button
+          id="details-button"
+          type="button"
+          className="iconButton detailsToggle"
+          aria-controls="context-sidebar"
+          aria-expanded={state.details.open}
+          aria-label="Agent details"
+          onClick={state.details.toggle}
+        >
+          <PanelRight size={19} />
+        </button>
+      )}
     </header>
   );
 }
@@ -169,7 +190,7 @@ function SidebarBackdrops({ state }: { state: WorkspaceState }) {
           onClick={state.drawer.close}
         />
       )}
-      {state.details.open && (
+      {state.details.open && !state.inGroups && (
         <button
           type="button"
           className="sidebarBackdrop contextBackdrop"
@@ -181,43 +202,53 @@ function SidebarBackdrops({ state }: { state: WorkspaceState }) {
   );
 }
 
+function WorkspaceContent({ state, visible }: { state: WorkspaceState; visible: boolean }) {
+  if (state.creatingGroup) return <CreateGroup agents={state.catalog.agents} />;
+  if (state.groupId) return <GroupConversation key={state.groupId} id={state.groupId} />;
+  if (state.inGroups) return <GroupsHome />;
+  if (!state.id) return <EmptyWorkspace state={state} />;
+
+  return (
+    <Conversation
+      key={state.id}
+      id={state.id}
+      name={state.selected?.name}
+      readOnly={!!state.selected?.archived_at}
+      visible={visible}
+      onRead={state.refresh}
+      onMetadata={state.onMetadata}
+    />
+  );
+}
+
+function workspacePanel(state: WorkspaceState, withContext: boolean): string | null {
+  if (state.drawer.open) return 'session-sidebar';
+
+  return withContext ? 'context-sidebar' : null;
+}
+
 /**
  * Compose conversation navigation, the active session, and responsive agent details.
  * @returns The workspace shell with focus handling for narrow-screen panels.
  */
 export function Workspace() {
   const state = useWorkspace();
-  const panel = state.drawer.open
-    ? 'session-sidebar'
-    : state.details.open
-      ? 'context-sidebar'
-      : null;
+  const withContext = state.details.open && !state.inGroups;
+  const panel = workspacePanel(state, withContext);
 
   const covered = state.narrow && !!panel;
 
   usePanelFocus(state.narrow ? panel : null);
 
   return (
-    <div className={`workspace ${state.details.open ? 'withContext' : ''}`}>
+    <div className={`workspace ${withContext ? 'withContext' : ''}`}>
       <SessionSidebar state={state} />
       <SidebarBackdrops state={state} />
       <main className="conversationMain" aria-hidden={covered}>
         <ChatHeader state={state} />
-        {state.id ? (
-          <Conversation
-            key={state.id}
-            id={state.id}
-            name={state.selected?.name}
-            readOnly={!!state.selected?.archived_at}
-            visible={!covered}
-            onRead={state.refresh}
-            onMetadata={state.onMetadata}
-          />
-        ) : (
-          <EmptyWorkspace state={state} />
-        )}
+        <WorkspaceContent state={state} visible={!covered} />
       </main>
-      <ContextSidebar state={state} />
+      {!state.inGroups && <ContextSidebar state={state} />}
     </div>
   );
 }

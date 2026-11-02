@@ -277,7 +277,7 @@ function CodeBlock({ children, ...props }: ComponentPropsWithoutRef<'pre'>) {
   );
 }
 
-function RichText({ text }: { text: string }) {
+export function RichText({ text }: { text: string }) {
   return (
     <div className="markdown">
       <Markdown

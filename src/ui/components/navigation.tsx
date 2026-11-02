@@ -21,6 +21,8 @@ import type { WorkspaceState } from '../hooks/useWorkspace.js';
 import { Feedback, useAction } from './common.js';
 import { WorkspaceSelector } from './workspaceSelector.js';
 
+import { GroupsNavigation } from './groupsNavigation.js';
+
 /**
  * Use an explicit avatar label or derive up to two initials from the agent name.
  * @param agent - Agent name and optional avatar override.
@@ -296,6 +298,7 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
         </div>
         <Feedback error={state.catalog.error} />
         <BotList state={state} />
+        <GroupsNavigation />
       </div>
       <footer className="sidebarFooter">
         <Link id="project-settings-link" to="/settings">

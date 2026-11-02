@@ -127,13 +127,28 @@ function usePanels() {
   };
 }
 
+function directAgentId(
+  id: string | undefined,
+  record: SessionRecord | null,
+  requested: number | null,
+  fallback: Agent | undefined,
+): number | null {
+  if (id) return record?.id === id ? record.agent_id : null;
+
+  return requested ?? fallback?.id ?? null;
+}
+
 /**
  * Coordinate route selection, polled catalogs, canonical conversations, and panels.
  * @returns Workspace records, loading feedback, refresh and metadata callbacks,
  * and responsive drawer and details controls.
  */
 export function useWorkspace() {
-  const { id } = useParams();
+  const { id: routeId } = useParams();
+  const { pathname } = useLocation();
+  const inGroups = pathname === '/groups' || pathname.startsWith('/groups/');
+  const id = inGroups ? undefined : routeId;
+  const groupId = inGroups && pathname !== '/groups/new' ? routeId : undefined;
   const [query] = useSearchParams();
   const navigate = useNavigate();
   const [record, setRecord] = useState<SessionRecord | null>(null);
@@ -141,11 +156,7 @@ export function useWorkspace() {
   const requestedAgent = Number(query.get('agent')) || null;
   const catalog = useCatalog(revision);
   const defaultAgent = catalog.agents.find((agent) => !agent.archived_at) ?? catalog.agents[0];
-  const selectedId = id
-    ? record?.id === id
-      ? record.agent_id
-      : null
-    : (requestedAgent ?? defaultAgent?.id ?? null);
+  const selectedId = inGroups ? null : directAgentId(id, record, requestedAgent, defaultAgent);
   const { drawer, details, narrow } = usePanels();
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState('');
@@ -192,6 +203,9 @@ export function useWorkspace() {
 
   return {
     id,
+    inGroups,
+    groupId,
+    creatingGroup: pathname === '/groups/new',
     selectedId,
     selected,
     catalog,

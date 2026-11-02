@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import type { AgentsService } from '../../domain/agents/index.js';
 import type { AutomationsService } from '../../domain/automations/index.js';
 import type { BotMessages } from '../../domain/botMessages/index.js';
+import type { Groups } from '../../domain/groups/index.js';
 import type { Sessions } from '../../domain/sessions/index.js';
 import type { SettingsService } from '../../domain/settings/index.js';
 import type { Channels } from '../../channel/index.js';
@@ -15,6 +16,7 @@ import { registerAgents, registerAutomations, registerSettings } from './catalog
 import { registerSessions } from './sessions.js';
 import { registerInternal } from './internal.js';
 import { registerConnections } from './connections.js';
+import { registerGroups } from './groups.js';
 import { createSnapshots, registerEvents } from './events.js';
 
 export interface Diagnostics {
@@ -36,6 +38,7 @@ export interface ApiServices {
   settings: SettingsService;
   sessions: Sessions;
   botMessages: BotMessages;
+  groups: Groups;
   channels: Channels;
   bridge: Bridge;
   diagnostics: {
@@ -78,6 +81,7 @@ export async function registerApi(app: FastifyInstance, services: ApiServices): 
     registerSettings(routes, services);
     registerSessions(routes, services, snapshots);
     registerConnections(routes, services);
+    registerGroups(routes, services);
     await registerInternal(routes, services);
     registerEvents(routes, services, snapshots);
   });

@@ -19,6 +19,9 @@ export function App() {
     <Routes>
       <Route path="/" element={<Workspace />} />
       <Route path="/sessions/:id" element={<Workspace />} />
+      <Route path="/groups" element={<Workspace />} />
+      <Route path="/groups/new" element={<Workspace />} />
+      <Route path="/groups/:id" element={<Workspace />} />
       <Route path="/agents" element={<AgentsScreen />} />
       <Route path="/agents/new" element={<AgentsScreen />} />
       <Route path="/agents/:id/edit" element={<AgentsScreen />} />

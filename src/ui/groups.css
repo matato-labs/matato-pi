@@ -1,0 +1,117 @@
+.groupsNavigation {
+  margin-top: 1.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.groupStart,
+.groupSummary {
+  padding: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.groupStart {
+  max-width: 48rem;
+  overflow-y: auto;
+}
+
+.groupStart p,
+.groupStart form,
+.groupStart .button {
+  margin-top: 1rem;
+}
+
+.groupStart form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.groupStart fieldset {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+}
+
+.groupMemberChoice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+}
+
+.groupSummary {
+  border-bottom: 1px solid var(--line);
+}
+
+.groupSummaryHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.groupSummaryHeading h2 {
+  margin: 0;
+}
+
+.groupSummary p + p {
+  margin-top: 0.5rem;
+}
+
+.groupHistory {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.groupMessage {
+  max-width: 75ch;
+  margin: 0 auto 2rem;
+  overflow-wrap: anywhere;
+}
+
+.groupMessage header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.groupMessage time,
+.groupJobs {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.groupJobs {
+  padding-left: 1.25rem;
+}
+
+.groupRecipients {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.5rem;
+}
+
+.groupComposer .composerBox {
+  position: relative;
+}
+
+.groupComposer .commandPicker {
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+@media (max-width: 639px) {
+  .groupStart,
+  .groupSummary {
+    padding: 1rem;
+  }
+
+  .groupSummaryHeading {
+    flex-wrap: wrap;
+  }
+}

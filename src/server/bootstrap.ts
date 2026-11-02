@@ -38,6 +38,8 @@ async function registerPages(app: FastifyInstance, directory: string) {
     '/agents/new',
     '/agents/:id/edit',
     '/sessions/:id',
+    '/groups',
+    '/groups/:id',
     '/dashboard',
   ]) {
     app.get(page, (_request, reply) => reply.sendFile('index.html', { cacheControl: false }));
@@ -69,6 +71,7 @@ function diagnostics(
           .length,
       },
       { name: 'Bot messages', state: 'running' },
+      { name: 'Groups', state: 'running' },
     ],
   };
 }

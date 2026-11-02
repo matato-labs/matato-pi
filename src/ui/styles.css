@@ -3,5 +3,6 @@
 @import './conversation.css';
 @import './settings.css';
 @import './context.css';
+@import './groups.css';
 @import './responsive.css';
 @source "./**/*.{ts,tsx}";

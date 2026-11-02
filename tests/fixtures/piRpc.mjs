@@ -45,6 +45,12 @@ function prompt(message) {
   emit({ type: 'agent_start' });
   append({ role: 'user', content: [{ type: 'text', text: message }], timestamp: Date.now() });
 
+  if (process.env.PI_BOT_GROUP_FIXTURE === '1') {
+    reply('Fixture group reply: Reviewed the request and recorded the next step.');
+
+    return;
+  }
+
   if (message === 'Hold for peer fixture') return;
   if (message === 'Stream parity fixture') {
     streamReply();

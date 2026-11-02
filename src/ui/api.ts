@@ -285,7 +285,7 @@ function responseError(text: string, status: number): ApiError {
   );
 }
 
-async function request<T>(
+export async function request<T>(
   path: string,
   method = 'GET',
   body?: object,

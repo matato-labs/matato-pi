@@ -2,21 +2,23 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { api, type Agent, type Automation, type SessionRecord } from '../api.js';
+import { api, type Agent, type BotGroup, type Automation, type SessionRecord } from '../api.js';
 
 function useCatalog(revision: number) {
   const [agents, setAgents] = useState<Array<Agent>>([]);
+  const [groups, setGroups] = useState<Array<BotGroup>>([]);
   const [automations, setAutomations] = useState<Array<Automation>>([]);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
     const load = () =>
-      Promise.all([api.agents(true), api.automations()])
-        .then(([agents, automations]) => {
+      Promise.all([api.agents(true), api.automations(), api.botGroups()])
+        .then(([agents, automations, groups]) => {
           if (cancelled) return;
 
           setAgents(agents.agents);
+          setGroups(groups.groups);
           setAutomations(automations.automations);
           setError('');
         })
@@ -35,7 +37,7 @@ function useCatalog(revision: number) {
     };
   }, [revision]);
 
-  return { agents, automations, error };
+  return { agents, automations, groups, error };
 }
 
 function usePanels() {

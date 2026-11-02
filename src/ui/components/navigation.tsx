@@ -5,7 +5,6 @@ import {
   Clock3,
   CirclePause,
   MoreHorizontal,
-  Plus,
   Settings,
   Trash2,
   Users,
@@ -14,72 +13,14 @@ import {
 
 import { Link } from 'react-router-dom';
 
-import { api, type Agent } from '../api.js';
+import { api } from '../api.js';
 
 import type { WorkspaceState } from '../hooks/useWorkspace.js';
 
 import { Feedback, useAction } from './common.js';
+import { BotList } from './botNavigation.js';
 
-/**
- * Use an explicit avatar label or derive up to two initials from the agent name.
- * @param agent - Agent name and optional avatar override.
- * @returns The uppercase avatar label.
- */
-export function agentInitials(agent: Pick<Agent, 'name' | 'avatar_ref'>): string {
-  if (agent.avatar_ref) return agent.avatar_ref.toUpperCase();
-
-  const words = agent.name.trim().split(/\s+/);
-
-  return (
-    words.length === 1
-      ? words[0]!.slice(0, 2)
-      : words
-          .slice(0, 2)
-          .map((word) => word[0])
-          .join('')
-  ).toUpperCase();
-}
-
-/**
- * Render agent selection links and the create-agent action.
- * @param props - Workspace catalog and current selection.
- * @returns The vertical bot navigation.
- */
-export function BotList({ state }: { state: WorkspaceState }) {
-  return (
-    <nav id="bot-list" aria-label="Bots">
-      <Link
-        id="create-agent-link"
-        to="/agents/new"
-        aria-label="Create agent"
-        title="Create agent"
-        className="botLink createBot"
-      >
-        <Plus size={20} aria-hidden="true" /> Create agent
-      </Link>
-      {state.catalog.agents.map((agent) => (
-        <Link
-          key={agent.id}
-          id={`select-agent-${agent.id}`}
-          to={`/?agent=${agent.id}`}
-          aria-label={`${agent.name}${agent.has_unread ? ' — New answer' : ''}`}
-          title={`${agent.name}${agent.archived_at ? ' (archived)' : ''}`}
-          aria-current={agent.id === state.selectedId ? 'page' : undefined}
-          className={`botLink ${agent.id === state.selectedId ? 'selected' : ''} ${agent.has_unread ? 'unread' : ''}`}
-        >
-          <span className="sessionAvatar" aria-hidden="true">
-            {agentInitials(agent)}
-          </span>
-          <span className="sessionSummary">
-            <span className="sessionTitle">{agent.name}</span>
-            {agent.archived_at && <span className="sessionSubtitle">Archived</span>}
-          </span>
-          {agent.has_unread && <span className="unreadDot" aria-hidden="true" />}
-        </Link>
-      ))}
-    </nav>
-  );
-}
+export { agentInitials } from './botNavigation.js';
 
 function RowActions({
   label,

@@ -1,0 +1,88 @@
+.botGroup {
+  margin-bottom: 0.85rem;
+  border-radius: 0.5rem;
+  outline: 1px solid transparent;
+}
+
+.botGroup.dropTarget {
+  outline-color: var(--muted);
+  background: oklch(92% 0.008 55 / 0.08);
+}
+
+.botGroupHeading {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  min-height: 2.25rem;
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+  text-align: left;
+}
+
+.botGroupHeading span {
+  margin-left: auto;
+  font-size: 0.7rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.botGroupHeading:is(button):hover {
+  color: var(--color-base-content);
+}
+
+.botGroupEmpty {
+  margin: 0;
+  padding: 0.3rem 0.6rem 0.6rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.botRow {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.botRow .botLink {
+  flex: 1;
+  min-width: 0;
+}
+
+.botMove {
+  width: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+  background-color: transparent;
+  cursor: pointer;
+  font-size: 0;
+}
+
+.botMove option {
+  font-size: 0.85rem;
+  color: var(--color-base-content);
+  background: var(--color-base-100);
+}
+
+.botAddCategory {
+  width: 100%;
+}
+
+.botGroupForm {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0.5rem 0;
+}
+
+.botGroupForm input {
+  min-width: 0;
+  width: 100%;
+  padding: 0.5rem;
+  font-size: 0.8rem;
+}

@@ -116,6 +116,15 @@ export function registerAutomations(app: FastifyInstance, services: ApiServices)
 export function registerAgents(app: FastifyInstance, services: ApiServices): void {
   const service = services.agents;
 
+  app.get('/api/ui/bot-groups', async () => ({ groups: service.listGroups() }));
+
+  app.post<{ Body: { name: string } }>(
+    '/api/ui/bot-groups',
+    { schema: { body: object({ name: text }, ['name']) } },
+    async (request, reply) =>
+      reply.code(201).send({ group: service.createGroup(request.body.name) }),
+  );
+
   app.get<{ Querystring: { include_archived?: 'true' | 'false' } }>(
     '/api/ui/agents',
     { schema: { querystring: object({ include_archived: { enum: ['true', 'false'] } }) } },

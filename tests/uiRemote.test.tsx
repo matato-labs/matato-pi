@@ -1,0 +1,151 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+
+import { RemoteConnections } from '../src/domain/desktopConnections/index.js';
+import type { DesktopBridge, RemotePreferences, WorkspaceState } from '../src/shared/desktop.js';
+import { SettingsScreen } from '../src/ui/screens/settings.js';
+import { WorkspaceSelector } from '../src/ui/components/workspaceSelector.js';
+import { api } from '../src/ui/api.js';
+
+let registry: RemoteConnections;
+let local: boolean;
+let bridge: DesktopBridge;
+let stored: RemotePreferences;
+
+function state(): WorkspaceState {
+  return {
+    targets: [
+      { id: 'local', name: 'Local' },
+      ...registry.value.remotes.map(({ id, name }) => ({ id, name })),
+    ],
+    loadedId: local ? 'local' : (registry.value.remotes[0]?.id ?? 'office'),
+    pendingId: null,
+    local,
+    error: null,
+  };
+}
+
+beforeEach(async () => {
+  stored = { activeId: 'local', remotes: [] };
+  registry = new RemoteConnections({
+    read: () => structuredClone(stored),
+    write: (value) => {
+      stored = structuredClone(value);
+    },
+  });
+  await registry.load();
+  local = true;
+  bridge = {
+    platform: 'linux',
+    sandboxed: true,
+    contextIsolated: true,
+    workspaces: {
+      state: vi.fn(async () => state()),
+      connect: vi.fn(async (id) => {
+        await registry.select(id);
+        local = id === 'local';
+        return state();
+      }),
+    },
+    connections: {
+      list: vi.fn(async () => registry.value),
+      save: vi.fn((input) => registry.save(input)),
+      remove: vi.fn((id) => registry.remove(id)),
+    },
+  };
+  vi.stubGlobal('desktop', bridge);
+  vi.spyOn(api, 'settings').mockResolvedValue({
+    configuration: { model: null, thinking_level: 'off', timezone: 'Europe/Berlin' },
+    secrets_configured: false,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function mount(section = 'connections') {
+  return render(
+    <MemoryRouter initialEntries={[`/settings?section=${section}`]}>
+      <SettingsScreen />
+    </MemoryRouter>,
+  );
+}
+
+function fill(name: string, origin: string) {
+  fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: name } });
+  fireEvent.change(screen.getByLabelText(/Server URL/), { target: { value: origin } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save connection' }));
+}
+
+it('edits connection records in normal Local settings without switching the workspace', async () => {
+  mount();
+  await screen.findByText('No remote connections saved.');
+  expect(screen.getByRole('navigation', { name: 'Settings' })).toBeTruthy();
+  fill('Office', 'https://OFFICE.example/');
+  await screen.findByText('Office');
+  expect(stored.remotes[0]).toMatchObject({ name: 'Office', origin: 'https://office.example' });
+  expect(stored.activeId).toBe('local');
+  expect(bridge.workspaces.connect).not.toHaveBeenCalled();
+  const id = stored.remotes[0]!.id;
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Office' }));
+  fill('Work', 'https://work.example');
+  await screen.findByText('Work');
+  expect(stored.remotes[0]).toEqual({ id, name: 'Work', origin: 'https://work.example' });
+  fireEvent.click(screen.getByRole('button', { name: 'Delete Work' }));
+  expect(stored.remotes).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm delete Work' }));
+  await screen.findByText('Connection deleted');
+  expect(stored.remotes).toEqual([]);
+});
+
+it('retains invalid input and displays validation feedback without writing', async () => {
+  mount();
+  await screen.findByText('No remote connections saved.');
+  fill('Office', 'http://office.example');
+  expect((await screen.findByRole('alert')).textContent).toContain('HTTPS origin');
+  expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Office');
+  expect(stored.remotes).toEqual([]);
+});
+
+it('never requests the Local registry from remote settings, including a direct connection-section URL', async () => {
+  local = false;
+  const view = mount('general');
+  await screen.findByRole('button', { name: 'Save defaults' });
+  expect(screen.queryByRole('link', { name: 'Desktop connections' })).toBeNull();
+  expect(api.settings).toHaveBeenCalled();
+  view.unmount();
+  mount();
+  await screen.findByText(/Switch to Local to edit/);
+  expect(bridge.connections.list).not.toHaveBeenCalled();
+  expect(screen.queryByLabelText(/Server URL/)).toBeNull();
+});
+
+it.each([true, false])(
+  'shows the main-page workspace selector in Local=%s and switches explicitly',
+  async (selectedLocal) => {
+    await registry.save({ name: 'Office', origin: 'https://office.example' });
+    local = selectedLocal;
+    render(<WorkspaceSelector />);
+    const select = await screen.findByRole('combobox', { name: 'Workspace' });
+    await waitFor(() => expect(select.hasAttribute('disabled')).toBe(false));
+    expect(screen.getByRole('option', { name: 'Local' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Office' })).toBeTruthy();
+    const id = selectedLocal ? registry.value.remotes[0]!.id : 'local';
+    fireEvent.change(select, { target: { value: id } });
+    await waitFor(() => expect(bridge.workspaces.connect).toHaveBeenCalledExactlyOnceWith(id));
+    expect(bridge.connections.list).not.toHaveBeenCalled();
+  },
+);
+
+it('reports connection-list failures and retries in place', async () => {
+  vi.mocked(bridge.connections.list).mockRejectedValueOnce(new Error('Database unavailable'));
+  mount();
+  expect((await screen.findByRole('alert')).textContent).toContain('Database unavailable');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry connections' }));
+  await screen.findByText('No remote connections saved.');
+});

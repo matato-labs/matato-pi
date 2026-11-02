@@ -40,6 +40,12 @@ function mount(path: string) {
   );
 }
 
+it('hides desktop connection settings in a normal web browser', () => {
+  mount('/settings');
+
+  expect(screen.queryByRole('link', { name: 'Desktop connections' })).toBeNull();
+});
+
 it('returns from Channels to Settings without an Agents menu entry', async () => {
   mount('/settings/channels');
   await screen.findByRole('heading', { name: 'Channels' });

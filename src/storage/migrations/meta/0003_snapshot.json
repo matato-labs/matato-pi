@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1c75d753-8090-474e-b76e-b2debce5a593",
+  "id": "bf72b3de-1e05-4d53-b307-d8c0f77ce7a0",
   "prevId": "e1c53e14-f755-41d7-a454-e9158dbf7053",
   "tables": {
     "agents": {
@@ -27,21 +27,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "bot_group_id": {
-          "name": "bot_group_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "is_main": {
-          "name": "is_main",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
         },
         "instructions": {
           "name": "instructions",
@@ -99,17 +84,7 @@
           "isUnique": false
         }
       },
-      "foreignKeys": {
-        "agents_bot_group_id_bot_groups_id_fk": {
-          "name": "agents_bot_group_id_bot_groups_id_fk",
-          "tableFrom": "agents",
-          "tableTo": "bot_groups",
-          "columnsFrom": ["bot_group_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
@@ -227,36 +202,6 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "bot_groups": {
-      "name": "bot_groups",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "bot_groups_name_index": {
-          "name": "bot_groups_name_index",
-          "columns": ["lower(\"name\")"],
-          "isUnique": true
-        }
-      },
-      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
@@ -1014,6 +959,81 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "desktop_connections": {
+      "name": "desktop_connections",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "desktop_workspace": {
+      "name": "desktop_workspace",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "active_id": {
+          "name": "active_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'local'"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "desktop_workspace_singleton": {
+          "name": "desktop_workspace_singleton",
+          "value": "\"desktop_workspace\".\"id\" = 1"
+        }
+      }
+    },
     "remote_sessions": {
       "name": "remote_sessions",
       "columns": {
@@ -1379,14 +1399,6 @@
     "columns": {}
   },
   "internal": {
-    "indexes": {
-      "bot_groups_name_index": {
-        "columns": {
-          "lower(\"name\")": {
-            "isExpression": true
-          }
-        }
-      }
-    }
+    "indexes": {}
   }
 }

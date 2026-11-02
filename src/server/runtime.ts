@@ -1,4 +1,5 @@
 import { createAgentsService } from '../domain/agents/index.js';
+import { RemoteConnections } from '../domain/desktopConnections/index.js';
 import {
   createSettingsService,
   thinkingLevels,
@@ -26,6 +27,7 @@ import { openDatabase, type AppDatabase } from '../storage/database.js';
 import type { QueryObserver } from '../storage/queryMetrics.js';
 import { createAgentsRepository } from '../storage/agentsRepository.js';
 import { createSettingsRepository } from '../storage/settingsRepository.js';
+import { createDesktopConnectionsRepository } from '../storage/desktopConnectionsRepository.js';
 import { createAutomationsRepository } from '../storage/automationsRepository.js';
 import { createSessionsRepository } from '../storage/sessionsRepository.js';
 import { createBotMessagesRepository } from '../storage/botMessagesRepository.js';
@@ -228,6 +230,7 @@ function wireRuntime(
   return {
     ...services,
     database,
+    desktopConnections: new RemoteConnections(createDesktopConnectionsRepository(database)),
     scheduler,
     ...runtimeLifecycle(services, { database, scheduler, pi, channelOutputs }),
   };

@@ -28,6 +28,24 @@ export const settings = sqliteTable(
   },
   (table) => [check('settings_singleton', sql`${table.id} = 1`)],
 );
+
+export const desktopWorkspace = sqliteTable(
+  'desktop_workspace',
+  {
+    id: integer('id').primaryKey(),
+    activeId: text('active_id').notNull().default('local'),
+  },
+  (table) => [check('desktop_workspace_singleton', sql`${table.id} = 1`)],
+);
+
+export const desktopConnections = sqliteTable('desktop_connections', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  origin: text('origin').notNull(),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull(),
+});
+
 export const configuration = sqliteTable('configuration', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),

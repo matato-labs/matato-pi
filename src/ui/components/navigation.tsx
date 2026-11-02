@@ -19,6 +19,7 @@ import type { WorkspaceState } from '../hooks/useWorkspace.js';
 
 import { Feedback, useAction } from './common.js';
 import { BotList } from './botNavigation.js';
+import { WorkspaceSelector } from './workspaceSelector.js';
 
 export { agentInitials } from './botNavigation.js';
 
@@ -221,6 +222,7 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
           <Users size={16} aria-hidden="true" /> Agents
         </Link>
       </div>
+      <WorkspaceSelector />
       <div className="sidebarContent">
         <div className="sectionTitle">
           <h2>Bots</h2>

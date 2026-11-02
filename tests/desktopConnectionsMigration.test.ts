@@ -33,7 +33,7 @@ test('desktop migration upgrades the previous schema without losing application 
 
   const upgraded = openDatabase(path);
   try {
-    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(4);
+    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(5);
     expect(
       upgraded.sqlite.prepare("SELECT value FROM configuration WHERE key='keep'").get(),
     ).toEqual({ value: 'application data' });
@@ -53,7 +53,7 @@ test('desktop migration upgrades the previous schema without losing application 
 
   const reopened = openDatabase(path);
   try {
-    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(4);
+    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(5);
     expect(createDesktopConnectionsRepository(reopened).read().activeId).toBe('office');
     expect(reopened.sqlite.prepare('SELECT * FROM desktop_connections').all()).toEqual([
       {

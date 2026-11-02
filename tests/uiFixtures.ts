@@ -10,6 +10,8 @@ import {
 
 export const agent: Agent = {
   id: 1,
+  bot_group_id: null,
+  is_main: false,
   name: 'Support Agent',
   instructions: 'Help carefully',
   avatar_ref: null,
@@ -85,6 +87,7 @@ export function mockWorkspace() {
   vi.spyOn(api, 'agents').mockResolvedValue({
     agents: [agent, { ...agent, id: 2, name: 'Other Agent' }],
   });
+  vi.spyOn(api, 'botGroups').mockResolvedValue({ groups: [] });
   vi.spyOn(api, 'automations').mockResolvedValue({
     automations: [
       {

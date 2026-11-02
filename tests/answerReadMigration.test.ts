@@ -62,6 +62,10 @@ test('incremental migration backfills completed answers once and leaves future a
   const upgraded = openDatabase(path);
 
   try {
+    expect(upgraded.sqlite.prepare('SELECT name,bot_group_id,is_main FROM agents').all()).toEqual([
+      { name: 'Bot', bot_group_id: null, is_main: 0 },
+    ]);
+
     const rows = upgraded.sqlite.prepare('SELECT id,read_at FROM session_turns ORDER BY id').all();
 
     expect(rows).toEqual([
@@ -81,7 +85,7 @@ test('incremental migration backfills completed answers once and leaves future a
   const reopened = openDatabase(path);
 
   try {
-    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(4);
+    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(5);
     expect(createSessionsRepository(reopened.sqlite).get('oldSession')?.unread_turn_ids).toEqual([
       'queued',
     ]);

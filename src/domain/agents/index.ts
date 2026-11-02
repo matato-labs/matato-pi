@@ -7,11 +7,15 @@ import {
   type ThinkingLevel,
 } from '../settings/index.js';
 
+export type BotGroup = { id: number; name: string };
+
 export type Agent = {
   id: number;
   name: string;
   avatar_ref: string | null;
   instructions: string;
+  bot_group_id: number | null;
+  is_main: boolean;
   model: string | null;
   thinking_level: ThinkingLevel | null;
   archived_at: string | null;
@@ -23,16 +27,22 @@ export type AgentInput = {
   name?: string | null;
   avatar_ref?: string | null;
   instructions?: string | null;
+  bot_group_id?: number | null;
+  is_main?: boolean;
   model?: string | null;
   thinking_level?: string | null;
 };
 
 export type AgentAttributes = Pick<
   Agent,
-  'name' | 'avatar_ref' | 'instructions' | 'model' | 'thinking_level'
+  'name' | 'avatar_ref' | 'instructions' | 'model' | 'thinking_level' | 'bot_group_id' | 'is_main'
 >;
 
 export type AgentsRepository = {
+  listGroups(): Array<BotGroup>;
+  getGroup(id: number): BotGroup | null;
+  createGroup(name: string): BotGroup;
+
   /**
    * List agents, optionally including archived agents.
    * @param includeArchived - Whether to include archived agents.
@@ -86,10 +96,33 @@ function normalizedAttributes(input: AgentInput, current?: Agent) {
       input.instructions === undefined ? (current?.instructions ?? '') : (input.instructions ?? ''),
     model: normalizeText(input.model, current?.model ?? null),
     thinking_level: normalizeThinking(input.thinking_level, current?.thinking_level ?? null),
+    bot_group_id:
+      input.bot_group_id === undefined ? (current?.bot_group_id ?? null) : input.bot_group_id,
+    is_main: input.is_main === undefined ? (current?.is_main ?? false) : input.is_main,
   };
 }
 
-function attributes(input: AgentInput, current?: Agent): AgentAttributes {
+function validateOrganization(
+  repository: AgentsRepository,
+  agent: Pick<AgentAttributes, 'bot_group_id' | 'is_main'>,
+  errors: ValidationErrors,
+) {
+  if (
+    agent.bot_group_id !== null &&
+    (!Number.isSafeInteger(agent.bot_group_id) ||
+      agent.bot_group_id < 1 ||
+      !repository.getGroup(agent.bot_group_id))
+  )
+    errors.bot_group_id = ['is invalid'];
+
+  if (typeof agent.is_main !== 'boolean') errors.is_main = ['is invalid'];
+}
+
+function attributes(
+  repository: AgentsRepository,
+  input: AgentInput,
+  current?: Agent,
+): AgentAttributes {
   const normalized = normalizedAttributes(input, current);
   const errors: ValidationErrors = {};
 
@@ -106,10 +139,25 @@ function attributes(input: AgentInput, current?: Agent): AgentAttributes {
   if (new TextEncoder().encode(normalized.instructions).byteLength > 65_536)
     errors.instructions = ['should be at most %{count} byte(s)'];
 
+  validateOrganization(repository, normalized, errors);
+
   validateOverrides(normalized, errors);
   if (Object.keys(errors).length) throw new ValidationError(errors);
 
   return { ...normalized, thinking_level: normalized.thinking_level as ThinkingLevel | null };
+}
+
+function groupName(repository: AgentsRepository, name: string): string {
+  const normalized = name.trim();
+  const key = normalized.toLowerCase();
+
+  if (!normalized || textLength(normalized) > 80 || ['main bots', 'ungrouped'].includes(key))
+    throw new ValidationError({ name: ['is invalid'] });
+
+  if (repository.listGroups().some((group) => group.name.toLowerCase() === key))
+    throw new ValidationError({ name: ['has already been taken'] });
+
+  return normalized;
 }
 
 /**
@@ -142,6 +190,16 @@ export function createAgentsService({
   };
 
   return {
+    listGroups: (): Array<BotGroup> => repository.listGroups(),
+
+    createGroup(name: string): BotGroup {
+      const group = repository.createGroup(groupName(repository, name));
+
+      onChanged();
+
+      return group;
+    },
+
     /**
      * List active agents unless archived agents are requested.
      * @param options - The optional archived-agent filter.
@@ -163,7 +221,7 @@ export function createAgentsService({
      * @returns The created agent.
      * @throws ValidationError if the attributes are invalid.
      */
-    create: (input: AgentInput): Agent => changed(repository.create(attributes(input))),
+    create: (input: AgentInput): Agent => changed(repository.create(attributes(repository, input))),
 
     /**
      * Validate and update an agent, then notify listeners.
@@ -173,7 +231,7 @@ export function createAgentsService({
      * @throws DomainError if absent; ValidationError if attributes are invalid.
      */
     update: (id: number, input: AgentInput): Agent =>
-      changed(repository.update(id, attributes(input, requireAgent(id)))),
+      changed(repository.update(id, attributes(repository, input, requireAgent(id)))),
 
     /**
      * Archive an existing agent and notify listeners.

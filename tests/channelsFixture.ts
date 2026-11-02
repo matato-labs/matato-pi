@@ -115,6 +115,8 @@ export function channelsFixture(
         instructions: '',
         model: null,
         thinking_level: null,
+        bot_group_id: null,
+        is_main: false,
       }).id,
   );
   const channels = createChannels({

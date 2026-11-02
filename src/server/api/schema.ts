@@ -47,6 +47,8 @@ export function object(
 export const idParams = object({ id: { type: 'string', minLength: 1 } }, ['id']);
 
 export const agentBody = object({
+  bot_group_id: { type: ['integer', 'null'], minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
+  is_main: boolean,
   name: nullableText,
   instructions: nullableText,
   avatar_ref: nullableText,

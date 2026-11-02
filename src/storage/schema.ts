@@ -42,6 +42,8 @@ export const desktopConnections = sqliteTable('desktop_connections', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   origin: text('origin').notNull(),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull(),
 });
 
 export const configuration = sqliteTable('configuration', {

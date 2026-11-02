@@ -10,7 +10,7 @@ import { openDatabase } from '../src/storage/database.js';
 import { createDesktopConnectionsRepository } from '../src/storage/desktopConnectionsRepository.js';
 import { temporaryDirectory } from './storageFixtures.js';
 
-test.each([3, 4])('desktop migration upgrades schema %i without losing data', (version) => {
+test.each([3, 4, 5])('desktop migration upgrades schema %i without losing data', (version) => {
   const root = temporaryDirectory();
   const migrations = join(root, 'migrations');
   cpSync(resolve('src/storage/migrations'), migrations, { recursive: true });
@@ -35,19 +35,24 @@ test.each([3, 4])('desktop migration upgrades schema %i without losing data', (v
           JSON.stringify([{ id: 'office', name: 'Office', origin: 'https://office.example' }]),
         );
     }
+    if (version === 5) {
+      previous.exec(
+        "INSERT INTO desktop_workspace VALUES (1, 'office'); INSERT INTO desktop_connections VALUES ('office', 'Office', 'https://office.example')",
+      );
+    }
   } finally {
     previous.close();
   }
 
   const upgraded = openDatabase(path);
   try {
-    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(5);
+    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(6);
     expect(
       upgraded.sqlite.prepare("SELECT value FROM configuration WHERE key='keep'").get(),
     ).toEqual({ value: 'application data' });
     const repository = createDesktopConnectionsRepository(upgraded);
     expect(repository.read()).toEqual(
-      version === 4
+      version >= 4
         ? {
             activeId: 'office',
             remotes: [{ id: 'office', name: 'Office', origin: 'https://office.example' }],
@@ -68,10 +73,16 @@ test.each([3, 4])('desktop migration upgrades schema %i without losing data', (v
 
   const reopened = openDatabase(path);
   try {
-    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(5);
+    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(6);
     expect(createDesktopConnectionsRepository(reopened).read().activeId).toBe('office');
     expect(reopened.sqlite.prepare('SELECT * FROM desktop_connections').all()).toEqual([
-      { id: 'office', name: 'Office', origin: 'https://office.example' },
+      {
+        id: 'office',
+        name: 'Office',
+        origin: 'https://office.example',
+        created_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/),
+        updated_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/),
+      },
     ]);
     expect(
       reopened.sqlite.prepare("SELECT value FROM configuration WHERE key='keep'").get(),

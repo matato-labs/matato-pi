@@ -36,6 +36,13 @@
       "when": 1793602837725,
       "tag": "0004_modern_forgotten_one",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1793603181353,
+      "tag": "0005_open_madripoor",
+      "breakpoints": true
     }
   ]
 }

@@ -2,12 +2,13 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { RemoteConnections } from '../src/domain/desktopConnections/index.js';
 import type { RemoteInput, RemotePreferences } from '../src/shared/desktop.js';
 import { openDatabase, type AppDatabase } from '../src/storage/database.js';
 import { createDesktopConnectionsRepository } from '../src/storage/desktopConnectionsRepository.js';
+import { desktopConnections } from '../src/storage/schema.js';
 
 let directory: string;
 let database: AppDatabase;
@@ -22,6 +23,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   database.close();
   await rm(directory, { recursive: true, force: true });
 });
@@ -29,6 +31,32 @@ afterEach(async () => {
 test('fresh migrated database defaults to Local without a connection file', async () => {
   expect(await registry.load()).toEqual(local);
   expect((await readdir(directory)).every((file) => file.startsWith('app.sqlite'))).toBe(true);
+});
+
+test('audit dates preserve creation and change only when connection fields change', async () => {
+  vi.useFakeTimers();
+  const created = '2026-06-01T10:00:00.000Z';
+  const updated = '2026-06-02T11:00:00.000Z';
+  vi.setSystemTime(new Date(created));
+  const entry = (await registry.save(remote)).remotes[0]!;
+  const rows = () => database.db.select().from(desktopConnections).all();
+  expect(rows()).toEqual([{ ...entry, created_at: created, updated_at: created }]);
+
+  vi.setSystemTime(new Date(updated));
+  await registry.select(entry.id);
+  await registry.save(entry);
+  expect(rows()).toEqual([{ ...entry, created_at: created, updated_at: created }]);
+
+  await registry.save({ ...entry, name: 'Work' });
+  expect(rows()).toEqual([{ ...entry, name: 'Work', created_at: created, updated_at: updated }]);
+  await registry.save({ name: 'Home', origin: 'https://home.example' });
+  expect(rows()[0]).toEqual({
+    ...entry,
+    name: 'Work',
+    created_at: created,
+    updated_at: updated,
+  });
+  expect(rows()[1]).toMatchObject({ created_at: updated, updated_at: updated });
 });
 
 test('CRUD and selection survive reopening the Local database', async () => {

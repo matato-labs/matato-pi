@@ -139,9 +139,12 @@ and ARM64 archives, then creates a version tag and GitHub Release with generated
 notes, archives, checksums, and the installer. No npm package is published and no
 server is updated automatically.
 
-Use Conventional Commit PR titles and squash-merge with the PR title as the
-commit title. `fix:` and `perf:` produce patch releases, `feat:` produces a minor
-release, and `!` or a `BREAKING CHANGE:` commit footer produces a major release.
+Every PR title requires a component scope: `type(component): description`, such
+as `fix(cli): preserve the key`, `feat(backend): add setup`, or
+`chore(api): update tooling`. Unscoped titles fail the check. Squash-merge with
+the PR title as the commit title. `fix(component):` and `perf(component):` produce
+patch releases, `feat(component):` produces a minor release, and
+`feat(component)!:` or a `BREAKING CHANGE:` commit footer produces a major release.
 Other types, such as `chore:` and `docs:`, do not release by default. A manual
 workflow dispatch uses the same rules; it does not force a release.
 

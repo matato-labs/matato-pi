@@ -6,13 +6,16 @@ The application is TypeScript: one Fastify/WebSocket backend and React UI serve 
 
 ## Pull requests and releases
 
-Every PR title must use Conventional Commits: `type: description` or
-`type(scope): description`. Use `feat`, `fix`, `perf`, `docs`, `style`, `refactor`,
-`test`, `build`, `ci`, `chore`, or `revert`. Examples: `feat(cli): add backend setup`
-and `fix: preserve the service key`. Use `feat`, not `feature`.
+Every PR title must use Conventional Commits with a required component scope:
+`type(component): description`. Use `feat`, `fix`, `perf`, `docs`, `style`,
+`refactor`, `test`, `build`, `ci`, `chore`, or `revert`. Examples:
+`fix(cli): preserve the service key`, `feat(backend): add setup`, and
+`chore(api): update tooling`. Use `feat`, not `feature`. Choose the main affected
+component, such as `cli`, `backend`, `api`, `desktop`, `ui`, `storage`, or `release`.
+Unscoped titles such as `fix: preserve the service key` must fail the check.
 
-Mark breaking changes with `!`, for example `feat!: change the configuration
-format`, and describe the migration in the PR body. A `BREAKING CHANGE:` footer
+Mark breaking changes with `!` after the scope, for example
+`feat(backend)!: change the configuration format`, and describe the migration in the PR body. A `BREAKING CHANGE:` footer
 in the final commit also marks a breaking release. The PR-title check must pass.
 
 Squash-merge PRs and use the validated PR title as the squash commit title. Do not

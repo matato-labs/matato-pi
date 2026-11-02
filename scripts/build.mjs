@@ -1,8 +1,10 @@
 import { build } from 'esbuild';
 
-import { cp, mkdir, writeFile } from 'node:fs/promises';
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { basename, dirname, join } from 'node:path';
+
+await rm('dist/desktop', { recursive: true, force: true });
 
 await build({
   entryPoints: ['src/server/main.ts', 'src/desktop/main.ts'],
@@ -61,7 +63,8 @@ await writeFile(
 );
 await build({
   entryPoints: ['src/desktop/preload.ts'],
-  outfile: 'dist/desktop/preload.cjs',
+  outdir: 'dist/desktop',
+  outExtension: { '.js': '.cjs' },
   bundle: true,
   platform: 'node',
   format: 'cjs',

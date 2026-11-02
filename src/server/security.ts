@@ -83,20 +83,65 @@ export function createBridge() {
 export type Bridge = ReturnType<typeof createBridge>;
 
 /**
- * Install loopback host, same-origin, fetch-metadata, and response-header protection.
+ * Validate an optional external HTTPS origin before acquiring application resources.
+ * @param value - Exact HTTPS origin, optionally ending with a root slash.
+ * @returns The parsed origin, or undefined when not configured.
+ * @throws If the value is not a root HTTPS URL without credentials, query, or fragment.
+ */
+export function validateExternalOrigin(value: string | undefined) {
+  if (value === undefined) return undefined;
+
+  const url = new URL(value);
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    !/^https:\/\/[^/?#@\\\s]+\/?$/i.test(value)
+  ) {
+    throw new Error(
+      'External origin must be an exact root HTTPS URL without credentials, query, or fragment',
+    );
+  }
+
+  return url;
+}
+
+function allowedOrigin(
+  origin: string | undefined,
+  host: string | undefined,
+  localHost: boolean,
+  external: URL | undefined,
+) {
+  return !origin || origin === external?.origin || (localHost && origin === `http://${host}`);
+}
+
+/**
+ * Install loopback and configured external origin ingress protection.
  * @param app - Server to protect before registering application routes.
+ * @param externalOrigin - Optional exact external HTTPS origin served by a local proxy.
  * @returns Nothing; rejected requests receive HTTP 403.
  */
-export function protectLocalServer(app: FastifyInstance) {
+export function protectLocalServer(app: FastifyInstance, externalOrigin?: string) {
+  const external = validateExternalOrigin(externalOrigin);
+
+  app.addHook('onResponse', async (request, reply) => {
+    // Rejected upgrades never reach the WebSocket plugin's request marker and cleanup.
+    if (request.headers.upgrade && reply.statusCode === 403) request.raw.socket.destroy();
+  });
+
   app.addHook('onRequest', async (request, reply) => {
     const host = request.headers.host;
     const match = host?.match(/^(127\.0\.0\.1|localhost|\[::1\])(?::(\d+))?$/);
-    if (!match || (match[2] ? Number(match[2]) : 80) !== request.raw.socket.localPort) {
+    const localHost = Boolean(
+      match && (match[2] ? Number(match[2]) : 80) === request.raw.socket.localPort,
+    );
+    const externalHost = external !== undefined && host === external.host;
+    if (!localHost && !externalHost) {
       return reply.code(403).send({ error: 'Invalid Host' });
     }
 
     const origin = request.headers.origin;
-    if (origin && origin !== `http://${host}`)
+    if (!allowedOrigin(origin, host, localHost, external))
       return reply.code(403).send({ error: 'Invalid Origin' });
     if (request.headers['sec-fetch-site'] === 'cross-site')
       return reply.code(403).send({ error: 'Cross-site request blocked' });
@@ -106,7 +151,7 @@ export function protectLocalServer(app: FastifyInstance) {
     reply.header('Cross-Origin-Resource-Policy', 'same-origin');
     reply.header(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' ws:; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' ws: wss:; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
     );
   });
 }

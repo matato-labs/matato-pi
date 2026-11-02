@@ -19,6 +19,7 @@ import { api, type Agent } from '../api.js';
 import type { WorkspaceState } from '../hooks/useWorkspace.js';
 
 import { Feedback, useAction } from './common.js';
+import { WorkspaceSelector } from './workspaceSelector.js';
 
 /**
  * Use an explicit avatar label or derive up to two initials from the agent name.
@@ -280,6 +281,7 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
           <Users size={16} aria-hidden="true" /> Agents
         </Link>
       </div>
+      <WorkspaceSelector />
       <div className="sidebarContent">
         <div className="sectionTitle">
           <h2>Bots</h2>

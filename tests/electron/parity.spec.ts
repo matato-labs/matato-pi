@@ -178,7 +178,7 @@ test('packaged transcript replaces latest thinking and working dots with the set
   await page.screenshot({ path: test.info().outputPath('streamingPartial.png') });
 
   await expect(working).toBeVisible();
-  // The fixture delays completion by five seconds; allow for slower CI scheduling.
+  // The fixture uses two 2.5-second timers; allow for slower CI scheduling.
   await expect(
     page.getByText('Fixture stream: first chunk + second chunk + complete', { exact: true }),
   ).toBeVisible({ timeout: 15_000 });

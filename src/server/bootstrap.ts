@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import lockfile from 'proper-lockfile';
 
 import { applicationPaths } from './paths.js';
-import { createBridge, protectLocalServer } from './security.js';
+import { createBridge, protectLocalServer, validateExternalOrigin } from './security.js';
 import { createOperations } from './operations.js';
 import { createRuntime, type RuntimeOptions } from './runtime.js';
 import { registerApi } from './api/index.js';
@@ -15,6 +15,7 @@ import { trackHttpHandlers } from './httpLifecycle.js';
 
 export interface ApplicationOptions {
   port?: number;
+  externalOrigin?: string;
   dataDirectory?: string;
   sessionDirectory?: string;
   uiDirectory?: string;
@@ -78,6 +79,7 @@ function diagnostics(
  * @returns Startup and retryable shutdown operations sharing one resource owner.
  */
 export function createApplication(options: ApplicationOptions = {}) {
+  validateExternalOrigin(options.externalOrigin);
   const cancellation = new AbortController();
   let ownerClose: (() => Promise<void>) | undefined;
   let starting: ReturnType<typeof bootApplication> | undefined;
@@ -181,7 +183,7 @@ async function bootApplication(
     });
     const services = runtime;
 
-    protectLocalServer(app);
+    protectLocalServer(app, options.externalOrigin);
     app.addHook('onResponse', async (request, reply) => {
       logging.request(
         `${request.method} ${request.routeOptions.url ?? 'not-found'}`,

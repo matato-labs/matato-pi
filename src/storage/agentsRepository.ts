@@ -6,7 +6,7 @@ import type { AgentsRepository } from '../domain/agents/index.js';
 import { DomainError, ValidationError } from '../domain/settings/index.js';
 
 import { type AppDatabase, sqlTimestamp } from './database.js';
-import { agents, remoteSessions } from './schema.js';
+import { agents, botGroups, remoteSessions } from './schema.js';
 
 function insertAgent(db: AppDatabase['db'], attributes: Parameters<AgentsRepository['create']>[0]) {
   return db.transaction(
@@ -48,6 +48,9 @@ export function createAgentsRepository({ db }: AppDatabase): AgentsRepository {
     try {
       return operation();
     } catch (error) {
+      if (String(error).includes('bot_groups_name_index'))
+        throw new ValidationError({ name: ['has already been taken'] });
+
       if (String(error).includes('UNIQUE constraint failed: agents.name'))
         throw new ValidationError({ name: ['has already been taken'] });
 
@@ -56,6 +59,13 @@ export function createAgentsRepository({ db }: AppDatabase): AgentsRepository {
   };
 
   return {
+    listGroups: () =>
+      db.select().from(botGroups).orderBy(asc(botGroups.name), asc(botGroups.id)).all(),
+
+    getGroup: (id) => db.select().from(botGroups).where(eq(botGroups.id, id)).get() ?? null,
+
+    createGroup: (name) => unique(() => db.insert(botGroups).values({ name }).returning().get()),
+
     /**
      * Lists agents in name and ID order.
      * @param includeArchived - Whether to include archived agents.

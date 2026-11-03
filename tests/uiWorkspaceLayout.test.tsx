@@ -53,13 +53,16 @@ it('groups agents and sessions on the left and scopes details and automations to
   expect(within(context).queryByRole('link', { name: 'Daily review' })).toBeNull();
 });
 
-it('places Create agent first and shows only status below the chat title', async () => {
+it('places Main Bots first, keeps Create agent available, and shows status below the chat title', async () => {
   mount();
   await screen.findByRole('textbox', { name: 'Message' });
 
   const bots = screen.getByRole('navigation', { name: 'Bots' });
 
-  expect(within(bots).getAllByRole('link')[0]?.getAttribute('id')).toBe('create-agent-link');
+  expect(within(bots).getAllByRole('region')[0]?.getAttribute('aria-label')).toBe('Main Bots');
+  expect(within(bots).getByRole('link', { name: 'Create agent' }).getAttribute('href')).toBe(
+    '/agents/new',
+  );
   expect(document.querySelector('#chat-header .chatHeading > p')?.textContent).toBe(session.status);
 });
 

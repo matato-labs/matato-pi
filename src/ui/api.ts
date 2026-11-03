@@ -49,7 +49,14 @@ export interface AgentInput {
   thinking_level: ThinkingLevel | null;
 }
 
+export interface BotGroup {
+  id: number;
+  name: string;
+}
+
 export interface Agent extends AgentInput {
+  bot_group_id: number | null;
+  is_main: boolean;
   has_unread?: boolean;
   id: number;
   archived_at: string | null;
@@ -318,6 +325,14 @@ export const api = {
    * @param archived - Whether to include archived profiles.
    * @returns The agent collection.
    */
+  botGroups: () => request<{ groups: Array<BotGroup> }>(`${base}/bot-groups`),
+
+  createBotGroup: (name: string) =>
+    request<{ group: BotGroup }>(`${base}/bot-groups`, 'POST', { name }),
+
+  moveBot: (id: number, bot_group_id: number | null, is_main: boolean) =>
+    request<{ agent: Agent }>(`${base}/agents/${id}`, 'PATCH', { bot_group_id, is_main }),
+
   agents: (archived = false) =>
     request<{ agents: Array<Agent> }>(`${base}/agents?include_archived=${archived}`),
 

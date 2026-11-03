@@ -56,12 +56,23 @@ export const secrets = sqliteTable('secrets', {
   ciphertext: blob('ciphertext', { mode: 'buffer' }).notNull(),
   ...timestamps(),
 });
+export const botGroups = sqliteTable(
+  'bot_groups',
+  {
+    id: id(),
+    name: text('name').notNull(),
+  },
+  (table) => [uniqueIndex('bot_groups_name_index').on(sql`lower(${table.name})`)],
+);
+
 export const agents = sqliteTable(
   'agents',
   {
     id: id(),
     name: text('name').notNull(),
     avatar_ref: text('avatar_ref'),
+    bot_group_id: integer('bot_group_id').references(() => botGroups.id, { onDelete: 'restrict' }),
+    is_main: integer('is_main', { mode: 'boolean' }).notNull().default(false),
     instructions: text('instructions').notNull().default(''),
     model: text('model'),
     thinking_level: text('thinking_level').$type<ThinkingLevel>(),

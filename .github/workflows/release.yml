@@ -1,0 +1,123 @@
+name: Build and release
+
+on:
+  workflow_run:
+    workflows: [TypeScript]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Keep version creation and publication in one serialized run.
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.release.outputs.new_release_version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run make
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piBot-linux-x64
+          path: out/make/**/*.zip
+          retention-days: 7
+      - name: Extract the compiled files from the packaged application
+        shell: bash
+        run: bash scripts/release.sh extract
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compiled-app
+          path: compiled-app.tar.gz
+          retention-days: 1
+      - uses: cycjimmy/semantic-release-action@v8
+        id: release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          semantic_version: 25.0.9
+
+  package:
+    needs: prepare
+    if: needs.prepare.outputs.version != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+          - runner: macos-15-intel
+            platform: darwin
+            arch: x64
+          - runner: macos-15
+            platform: darwin
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: compiled-app
+      - name: Package the compiled application
+        shell: bash
+        run: bash scripts/release.sh package
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pi-bot-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            out/make/**/*.deb
+            out/make/**/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: [prepare, package]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pi-bot-*
+          path: artifacts
+          merge-multiple: true
+      - name: Upload packages and publish the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: bash scripts/release.sh publish

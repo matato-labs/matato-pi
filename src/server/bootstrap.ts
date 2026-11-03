@@ -1,3 +1,5 @@
+import packageInfo from '../../package.json' with { type: 'json' };
+
 import Fastify, { type FastifyInstance } from 'fastify';
 import staticFiles from '@fastify/static';
 
@@ -57,7 +59,7 @@ function diagnostics(
   ).length;
   return {
     status: 'running',
-    version: '0.2.0',
+    version: packageInfo.version,
     ...operations.snapshot(),
     sessions: { total: sessions.length, active },
     database: { status: 'connected', size_bytes: statSync(databasePath).size },

@@ -1,4 +1,4 @@
-name: TypeScript and desktop
+name: TypeScript
 
 on:
   pull_request:
@@ -25,24 +25,6 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
-      - run: npm run make
-      - name: Permit Chromium's user-namespace sandbox on the ephemeral runner
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Test the packaged Electron application
-        run: xvfb-run -a npm run test:electron
-        env:
-          PI_BOT_ELECTRON_PATH: ${{ github.workspace }}/out/Pi Bot-linux-x64/piBot
-      - uses: actions/upload-artifact@v4
-        with:
-          name: piBot-linux-x64
-          path: out/make/**/*.zip
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: desktop-test-failure
-          path: test-results/
-          retention-days: 7
 
   piTools:
     runs-on: ubuntu-latest

@@ -15,7 +15,7 @@ process.on('message', (message) => {
 
   process.send?.({ type: 'claimed', id: turn?.id ?? null }, () => {
     database.close();
-    process.disconnect();
+    process.disconnect?.();
   });
 });
 process.send?.({ type: 'ready' });

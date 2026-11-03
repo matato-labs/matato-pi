@@ -35,6 +35,7 @@ test('fresh database matches the application schema, indexes and constraints', (
       '__drizzle_migrations',
       'agents',
       'automations',
+      'bot_groups',
       'bot_messages',
       'channel_bindings',
       'channel_connections',

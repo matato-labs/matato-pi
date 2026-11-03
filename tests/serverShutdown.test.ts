@@ -8,14 +8,14 @@ const backend = vi.hoisted(() => ({
 vi.mock('../src/server/bootstrap.js', () => ({ createApplication: () => backend }));
 
 const initialExitCode = process.exitCode;
-const signals = new Map<NodeJS.Signals, Array<NodeJS.SignalsListener>>([
-  ['SIGINT', process.listeners('SIGINT')],
-  ['SIGTERM', process.listeners('SIGTERM')],
+const signals = new Map<NodeJS.Signals, ReadonlySet<object>>([
+  ['SIGINT', new Set(process.listeners('SIGINT'))],
+  ['SIGTERM', new Set(process.listeners('SIGTERM'))],
 ]);
 
-function removeAddedListeners(signal: NodeJS.Signals, existing: Array<NodeJS.SignalsListener>) {
+function removeAddedListeners(signal: NodeJS.Signals, existing: ReadonlySet<object>) {
   for (const listener of process.listeners(signal))
-    if (!existing.includes(listener)) process.removeListener(signal, listener);
+    if (!existing.has(listener)) process.removeListener(signal, listener);
 }
 
 beforeEach(() => {
@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 function signalHandler(signal: NodeJS.Signals) {
-  return process.listeners(signal).find((listener) => !signals.get(signal)!.includes(listener))!;
+  return process.listeners(signal).find((listener) => !signals.get(signal)!.has(listener))!;
 }
 
 it('signals are installed before startup and pending startup cleanup is awaited without announcing readiness', async () => {
@@ -104,10 +104,10 @@ it('server handles cleanup rejection without unhandled errors or forced exit and
 
   const interrupt = process
     .listeners('SIGINT')
-    .find((listener) => !signals.get('SIGINT')!.includes(listener))!;
+    .find((listener) => !signals.get('SIGINT')!.has(listener))!;
   const terminate = process
     .listeners('SIGTERM')
-    .find((listener) => !signals.get('SIGTERM')!.includes(listener))!;
+    .find((listener) => !signals.get('SIGTERM')!.has(listener))!;
 
   interrupt('SIGINT');
   terminate('SIGTERM');

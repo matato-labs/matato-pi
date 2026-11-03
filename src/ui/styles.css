@@ -1,5 +1,6 @@
 @import 'tailwindcss' source(none);
 @import './shell.css';
+@import './botNavigation.css';
 @import './conversation.css';
 @import './settings.css';
 @import './context.css';

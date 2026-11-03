@@ -21,20 +21,23 @@ export function applicationPaths(options: {
 }) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
   const production = process.env.NODE_ENV === 'PROD';
-  const data = expand(
+  let data = expand(
     options.dataDirectory ?? join(homedir(), '.config', production ? 'pi-bot' : 'pi-bot-dev'),
   );
-  const sessions = expand(
+  let sessions = expand(
     options.sessionDirectory ??
       (production ? join(homedir(), '.pi', 'agent', 'sessions') : join(data, 'sessions')),
   );
   mkdirSync(data, { recursive: true, mode: 0o700 });
   mkdirSync(sessions, { recursive: true, mode: 0o700 });
+  data = realpathSync(data);
+  sessions = realpathSync(sessions);
+
   const extracted = join(root.replace(/\.asar$/, '.asar.unpacked'), 'dist', 'piPackage');
   const tools = existsSync(extracted) ? extracted : join(root, 'pi-package');
   return {
-    data: realpathSync(data),
-    sessions: realpathSync(sessions),
+    data,
+    sessions,
     database: join(data, 'pi-bot.sqlite3'),
     media: join(data, 'channelMedia'),
     tools,

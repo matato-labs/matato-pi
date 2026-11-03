@@ -6,8 +6,8 @@ import { architectureRules } from './architectureRules.js';
 
 type ImportCase = [source: string, targets: Array<string>];
 
-const backendFolders = ['domain', 'storage', 'pi', 'channel', 'server', 'desktop'];
-const outerFolders = ['storage', 'pi', 'channel', 'server', 'desktop', 'ui'];
+const backendFolders = ['domain', 'storage', 'pi', 'channel', 'server', 'desktop', 'cli'];
+const outerFolders = ['storage', 'pi', 'channel', 'server', 'desktop', 'cli', 'ui'];
 const forbiddenImports: Array<ImportCase> = [
   ['src/ui/consumer.ts', backendFolders.map((folder) => `src/${folder}/target.ts`)],
   [
@@ -20,7 +20,7 @@ const forbiddenImports: Array<ImportCase> = [
   ],
   ...['storage', 'pi', 'channel'].map((folder): ImportCase => [
     `src/${folder}/consumer.ts`,
-    ['server', 'desktop', 'ui'].map((target) => `src/${target}/target.ts`),
+    ['server', 'desktop', 'cli', 'ui'].map((target) => `src/${target}/target.ts`),
   ]),
   ...['api', 'webhooks'].map((folder): ImportCase => [
     `src/server/${folder}/consumer.ts`,

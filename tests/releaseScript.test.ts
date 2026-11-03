@@ -18,12 +18,12 @@ let root: string;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'release-script-'));
-  for (const directory of ['scripts', 'bin', 'artifacts', 'ci-artifact']) {
-    mkdirSync(join(root, directory));
+  for (const directory of ['scripts', 'bin', 'artifacts', 'out/make']) {
+    mkdirSync(join(root, directory), { recursive: true });
   }
   copyFileSync(resolve('scripts/release.sh'), join(root, 'scripts/release.sh'));
   writeFileSync(join(root, 'commands'), '');
-  for (const command of ['npm', 'npx', 'node', 'sudo', 'xvfb-run', 'gh']) {
+  for (const command of ['npm', 'npx', 'node', 'sudo', 'gh']) {
     writeFileSync(
       join(root, 'bin', command),
       [
@@ -36,7 +36,6 @@ beforeEach(() => {
         'fi',
         'printf \'%s\\t%s\\n\' "$PWD" "$name $*" >> "$COMMAND_LOG"',
         'if [[ "$name $*" == "${FAIL_COMMAND:-}" ]]; then exit 42; fi',
-        'if [[ "$name" == xvfb-run ]]; then shift; exec "$@"; fi',
         'if [[ "$name $*" == "npx --no-install asar extract "* ]]; then',
         '  mkdir -p "$5"; cp -R "$FIXTURE_SOURCE/dist" "$5/"',
         'fi',
@@ -103,9 +102,9 @@ function applicationZip(name = 'application.zip', asarCount = 1) {
     mkdirSync(resources, { recursive: true });
     writeFileSync(join(resources, 'app.asar'), 'asar');
   }
-  expect(
-    spawnSync('zip', ['-qr', join(root, 'ci-artifact', name), '.'], { cwd: source }).status,
-  ).toBe(0);
+  expect(spawnSync('zip', ['-qr', join(root, 'out/make', name), '.'], { cwd: source }).status).toBe(
+    0,
+  );
 }
 
 test('extract creates a real archive containing the compiled dist files', () => {
@@ -156,13 +155,6 @@ function packageCommands(runnerOs: string) {
     'npm version 1.2.3 --no-git-tag-version --ignore-scripts --allow-same-version',
     'node',
     'npx --no-install electron-forge make',
-    ...(runnerOs === 'Linux'
-      ? [
-          'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0',
-          'xvfb-run -a npm run test:electron',
-        ]
-      : []),
-    'npm run test:electron',
   ];
 }
 

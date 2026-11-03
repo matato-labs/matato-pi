@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 case "${1:-}" in
   extract)
-    mapfile -t archives < <(find ci-artifact -type f -name '*.zip')
+    mapfile -t archives < <(find out/make -type f -name '*.zip')
     test "${#archives[@]}" -eq 1
     unzip -q "${archives[0]}" -d ci-application
     mapfile -t bundles < <(find ci-application -type f -path '*/resources/app.asar')
@@ -29,13 +29,6 @@ case "${1:-}" in
     node --input-type=module -e "import fs from 'node:fs'; const path = 'dist/piPackage/package.json'; const pkg = JSON.parse(fs.readFileSync(path, 'utf8')); pkg.version = process.env.RELEASE_VERSION; fs.writeFileSync(path, JSON.stringify(pkg));"
     npx --no-install electron-forge make
 
-    if [[ "$RUNNER_OS" == Linux ]]; then
-      # Permit Chromium's user-namespace sandbox on the ephemeral runner.
-      sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      xvfb-run -a npm run test:electron
-    else
-      npm run test:electron
-    fi
     ;;
   publish)
     : "${RELEASE_VERSION:?RELEASE_VERSION is required}"

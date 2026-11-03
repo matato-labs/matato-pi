@@ -102,9 +102,9 @@ function applicationZip(name = 'application.zip', asarCount = 1) {
     mkdirSync(resources, { recursive: true });
     writeFileSync(join(resources, 'app.asar'), 'asar');
   }
-  expect(
-    spawnSync('zip', ['-qr', join(root, 'out/make', name), '.'], { cwd: source }).status,
-  ).toBe(0);
+  expect(spawnSync('zip', ['-qr', join(root, 'out/make', name), '.'], { cwd: source }).status).toBe(
+    0,
+  );
 }
 
 test('extract creates a real archive containing the compiled dist files', () => {

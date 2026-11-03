@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { Turn } from '../sessions/index.js';
+import { TurnAdmissionRejectedError, type Turn } from '../sessions/index.js';
 import type { GroupMessage, GroupsDependencies, StoredGroupJob } from './types.js';
 
 const sourceKey = (job: StoredGroupJob): string => `group-job:${job.id}`;
@@ -164,7 +164,26 @@ Recent group context (bounded to 30 messages and 40000 bytes; older context may 
       this.dependencies.repository.updateJob(job.id, { turn_id: turn.id });
       this.inspect({ ...job, turn_id: turn.id });
     } catch (error) {
-      this.uncertain(job, 'Turn submission uncertain; automatic replay is disabled');
+      let rejected = false;
+
+      if (error instanceof TurnAdmissionRejectedError) {
+        try {
+          // Rejection covers this call only, not a turn accepted under the same source earlier.
+          rejected = sessions.bySource(sourceKey(job)) === null;
+        } catch (lookupError) {
+          this.dependencies.onError(
+            lookupError instanceof Error ? lookupError : new Error('Turn lookup failed'),
+          );
+        }
+      }
+
+      this.dependencies.repository.updateJob(job.id, {
+        status: rejected ? 'failed' : 'uncertain',
+        error:
+          rejected && error instanceof Error
+            ? error.message
+            : 'Turn submission uncertain; automatic replay is disabled',
+      });
       this.dependencies.onError(
         error instanceof Error ? error : new Error('Group submission failed'),
       );

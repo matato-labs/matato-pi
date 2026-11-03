@@ -56,7 +56,7 @@ export {
   partialText,
 } from './state.js';
 
-export { validateTurn } from './turns.js';
+export { TurnAdmissionRejectedError, validateTurn } from './turns.js';
 
 /**
  * Create the session catalog, runtime, turn, and automation API.

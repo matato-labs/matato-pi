@@ -12,7 +12,12 @@ import { SessionLifecycle } from './lifecycle.js';
 
 import { SessionNotifications } from './notifications.js';
 
-import { admittedStatuses, unfinishedStatuses, validateTurn } from './turns.js';
+import {
+  admittedStatuses,
+  TurnAdmissionRejectedError,
+  unfinishedStatuses,
+  validateTurn,
+} from './turns.js';
 
 import type {
   CreateSessionOptions,
@@ -429,9 +434,16 @@ export class SessionsService {
    * @throws An error if closed, invalid, unavailable, or the source key conflicts.
    */
   enqueue = (id: string, sourceKey: string, sourceKind: string, input: TurnInput): Turn => {
-    this.assertOpen();
-    validateTurn(input, sourceKey, sourceKind);
-    this.profileFor(this.required(id));
+    try {
+      this.assertOpen();
+      validateTurn(input, sourceKey, sourceKind);
+      this.profileFor(this.required(id));
+    } catch (error) {
+      throw new TurnAdmissionRejectedError(
+        error instanceof Error ? error.message : 'Turn admission rejected',
+        { cause: error },
+      );
+    }
 
     const timestamp = this.now();
 

@@ -1,5 +1,8 @@
 import type { ImageInput, Turn, TurnInput, TurnPatch, TurnStatus } from './types.js';
 
+/** This submission failed before durable enqueue; an earlier source-key turn may still exist. */
+export class TurnAdmissionRejectedError extends Error {}
+
 export const admittedStatuses: Array<TurnStatus> = [
   'dispatching',
   'running',

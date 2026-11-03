@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
+import { TurnAdmissionRejectedError } from '../src/domain/sessions/index.js';
 import { groupsFixture } from './groupsFixture.js';
 
 it('recovers queued work and reconnects a submitted turn after a crash before turn ID persistence', async () => {
@@ -140,6 +141,58 @@ it('never replays uncertain submissions and reconciles only the matching termina
     await c.close();
   }
 });
+
+it.each(['untyped rejection', 'lookup failure', 'earlier acceptance'])(
+  'keeps %s uncertain rather than treating absence alone as rejection',
+  async (scenario) => {
+    const c = groupsFixture();
+
+    try {
+      let attempts = 0;
+      let groups = await c.restart({
+        sessions: {
+          ...c.sessions,
+          bySource(key) {
+            if (scenario === 'lookup failure' && attempts > 0)
+              throw new Error('Source lookup unavailable');
+
+            return c.sessions.bySource(key);
+          },
+          submitTurn(id, key, kind, input) {
+            attempts++;
+            if (scenario === 'untyped rejection') throw new Error('Unknown admission outcome');
+            if (scenario === 'earlier acceptance') c.sessions.submitTurn(id, key, kind, input);
+
+            throw new TurnAdmissionRejectedError('Pre-enqueue rejection');
+          },
+        },
+      });
+
+      groups.send(c.group.id, {
+        request_key: 'unsafe-rejection',
+        message: 'hold',
+        recipient_ids: [c.first.id, c.second.id],
+      });
+      groups.start();
+      await c.waitForJobs(['uncertain', 'queued']);
+      expect(attempts).toBe(1);
+      expect(c.repository.jobs(c.group.id)[0]?.turn_id).toBeNull();
+      expect(c.sessions.turns()).toHaveLength(scenario === 'earlier acceptance' ? 1 : 0);
+      if (scenario === 'lookup failure')
+        expect(c.errors.map((error) => error.message)).toContain('Source lookup unavailable');
+
+      groups = await c.restart();
+      groups.start();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      await c.waitForJobs(['uncertain', 'queued']);
+      expect(c.sessions.turns()).toHaveLength(scenario === 'earlier acceptance' ? 1 : 0);
+      expect(groups.get(c.group.id).messages).toHaveLength(1);
+      expect(attempts).toBe(1);
+    } finally {
+      await c.close();
+    }
+  },
+);
 
 it('unblocks an uncertain group job after a confirmed operator stop without replay', async () => {
   const c = groupsFixture();

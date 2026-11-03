@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
+import { createSessions } from '../src/domain/sessions/index.js';
 import { groupsFixture } from './groupsFixture.js';
 
 it('fans out only to explicit recipients in queue order and finishes accepted work after archive', async () => {
@@ -71,6 +72,77 @@ it('fans out only to explicit recipients in queue order and finishes accepted wo
     expect(snapshot.group.archived_at).not.toBeNull();
     expect(c.errors).toEqual([]);
   } finally {
+    await c.close();
+  }
+});
+
+it('fails pre-admission archive races, continues the queue, and does not duplicate work after restart', async () => {
+  const c = groupsFixture();
+  const createForAgent = c.sessions.createForAgent;
+  let created = false;
+  let release = () => {};
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const create = vi.spyOn(c.sessions, 'createForAgent').mockImplementation(async (id, options) => {
+    const session = await createForAgent(id, options);
+
+    if (id === c.first.id) {
+      created = true;
+      await barrier;
+    }
+
+    return session;
+  });
+  let restarted: ReturnType<typeof createSessions> | undefined;
+
+  try {
+    c.groups.send(c.group.id, {
+      request_key: 'archive-race',
+      message: 'Hello',
+      recipient_ids: [c.first.id, c.second.id],
+    });
+    c.groups.start();
+    await vi.waitFor(() => expect(created).toBe(true));
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(c.sessions.turns()).toHaveLength(0);
+    c.agents.archive(c.first.id);
+    release();
+    await c.waitForJobs(['failed', 'completed']);
+
+    const [first, second] = c.repository.jobs(c.group.id);
+
+    expect(first).toMatchObject({
+      turn_id: null,
+      error: 'Agent is archived or missing',
+    });
+    expect(c.sessions.bySource(`group-job:${first!.id}`)).toBeNull();
+    expect(c.sessions.turns().map((turn) => turn.id)).toEqual([second!.turn_id]);
+    expect(c.groups.get(c.group.id).messages.map((row) => row.text)).toEqual([
+      'Hello',
+      'Reply: Hello',
+    ]);
+    await c.groups.stop();
+    await c.sessions.close();
+    restarted = createSessions({
+      repository: c.sessionRepository,
+      transcripts: c.transcripts,
+      pi: c.pi,
+      getAgent: (id) => c.agents.get(id),
+      resolveSettings: () => ({ model: null, thinkingLevel: 'off' }),
+    });
+    const groups = await c.restart({ sessions: restarted });
+
+    groups.start();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    await c.waitForJobs(['failed', 'completed']);
+    expect(restarted.turns().map((turn) => turn.id)).toEqual([second!.turn_id]);
+    expect(groups.get(c.group.id).messages).toHaveLength(2);
+    expect(c.errors.map((error) => error.message)).toEqual(['Agent is archived or missing']);
+  } finally {
+    release();
+    create.mockRestore();
+    await restarted?.close();
     await c.close();
   }
 });

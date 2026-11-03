@@ -4,9 +4,6 @@
   "private": true,
   "description": "Local Pi agent workspace for desktop and web",
   "author": "Leon Felipe Cordero",
-  "bin": {
-    "pi-bot": "dist/cli/main.js"
-  },
   "type": "module",
   "main": "dist/desktop/main.js",
   "scripts": {
@@ -14,7 +11,6 @@
     "dev": "tsx src/server/main.ts",
     "start": "node dist/server/main.js",
     "backend": "node dist/cli/main.js backend",
-    "make:backend": "npm run build && node scripts/packageBackend.mjs",
     "desktop": "npm run build && electron-forge start",
     "build": "vite build && node scripts/build.mjs",
     "package": "npm run build && electron-forge package",
@@ -50,6 +46,7 @@
   },
   "devDependencies": {
     "@electron-forge/cli": "8.0.1",
+    "@electron-forge/maker-deb": "8.0.1",
     "@electron-forge/maker-zip": "8.0.1",
     "@electron-forge/plugin-auto-unpack-natives": "8.0.1",
     "@playwright/mcp": "0.0.84",

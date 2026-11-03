@@ -11,7 +11,7 @@ import { desktopEnvironment } from './desktopEnvironment.js';
 
 test('the installed launcher runs the backend without a display using the desktop runtime', async () => {
   const executable = process.env.PI_BOT_ELECTRON_PATH;
-  if (!executable || process.platform !== 'linux') {
+  if (!executable || process.platform === 'win32') {
     test.skip();
     return;
   }
@@ -19,7 +19,10 @@ test('the installed launcher runs the backend without a display using the deskto
   const env = await desktopEnvironment(home);
   delete env.DISPLAY;
   delete env.WAYLAND_DISPLAY;
-  const launcher = join(dirname(executable), 'resources/launcher.sh');
+  const launcher =
+    process.platform === 'darwin'
+      ? join(dirname(executable), '../Resources/launcher.sh')
+      : join(dirname(executable), 'resources/launcher.sh');
   const child = spawn(launcher, ['backend'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   const closed = once(child, 'exit');
   let diagnostics = '';

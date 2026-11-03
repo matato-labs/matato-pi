@@ -29,22 +29,26 @@ test('CLI documents only backend and rejects removed commands and extra argument
   }
 });
 
-test.skipIf(process.platform !== 'linux')(
-  'installed launcher shares one runtime and defaults both modes to the same data location',
-  () => {
+test.skipIf(process.platform === 'win32').each(['linux', 'darwin'])(
+  '%s launcher shares one runtime and defaults both modes to the same data location',
+  (platform) => {
     const root = mkdtempSync(join(tmpdir(), 'pi-bot-launcher-'));
     roots.push(root);
     const app = join(root, 'app with spaces');
-    mkdirSync(join(app, 'resources'), { recursive: true });
-    const launcher = join(app, 'resources/launcher.sh');
+    const resources = join(app, platform === 'darwin' ? 'Contents/Resources' : 'resources');
+    const runtime = join(app, platform === 'darwin' ? 'Contents/MacOS/piBot' : 'piBot');
+    mkdirSync(resources, { recursive: true });
+    mkdirSync(join(runtime, '..'), { recursive: true });
+    const launcher = join(resources, 'launcher.sh');
     copyFileSync('src/cli/launcher.sh', launcher);
     writeFileSync(
-      join(app, 'piBot'),
+      runtime,
       '#!/bin/sh\nprintf "%s\\n" "${ELECTRON_RUN_AS_NODE:-desktop}" "$NODE_ENV" "$@"\n',
       { mode: 0o755 },
     );
     const bin = join(root, 'pi-bot');
-    symlinkSync(launcher, bin);
+    symlinkSync(launcher, join(root, 'launcher-link'));
+    symlinkSync('launcher-link', bin);
     const run = (args: Array<string>, environment: NodeJS.ProcessEnv = {}) =>
       execFileSync('sh', [bin, ...args], {
         encoding: 'utf8',
@@ -57,10 +61,13 @@ test.skipIf(process.platform !== 'linux')(
     expect(run(['backend'])).toEqual([
       '1',
       'PROD',
-      join(app, 'resources/app.asar/dist/cli/main.js'),
+      join(resources, 'app.asar/dist/cli/main.js'),
       'backend',
     ]);
     expect(run(['--help'], { NODE_ENV: 'TEST' })[1]).toBe('TEST');
     expect(run(['backend', 'two words']).at(-1)).toBe('two words');
+    expect(execFileSync('sh', [launcher, '--help'], { encoding: 'utf8' })).toContain(
+      join(resources, 'app.asar/dist/cli/main.js'),
+    );
   },
 );

@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 case "${1:-}" in
   extract)
-    mapfile -t archives < <(find ci-artifact -type f -name '*.zip')
+    mapfile -t archives < <(find out/make -type f -name '*.zip')
     test "${#archives[@]}" -eq 1
     unzip -q "${archives[0]}" -d ci-application
     mapfile -t bundles < <(find ci-application -type f -path '*/resources/app.asar')

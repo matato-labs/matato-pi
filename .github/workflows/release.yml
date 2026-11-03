@@ -2,7 +2,7 @@ name: Build and release
 
 on:
   workflow_run:
-    workflows: [TypeScript and desktop]
+    workflows: [TypeScript]
     types: [completed]
     branches: [main]
 
@@ -22,7 +22,6 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
     permissions:
-      actions: read
       contents: write
     outputs:
       version: ${{ steps.release.outputs.new_release_version }}
@@ -36,12 +35,24 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - run: npm run make
+      - name: Permit Chromium's user-namespace sandbox on the ephemeral runner
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Test the packaged Electron application
+        run: xvfb-run -a npm run test:electron
+        env:
+          PI_BOT_ELECTRON_PATH: ${{ github.workspace }}/out/Pi Bot-linux-x64/piBot
+      - uses: actions/upload-artifact@v4
         with:
           name: piBot-linux-x64
-          path: ci-artifact
-          github-token: ${{ github.token }}
-          run-id: ${{ github.event.workflow_run.id }}
+          path: out/make/**/*.zip
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: desktop-test-failure
+          path: test-results/
+          retention-days: 7
       - name: Extract the compiled files from the tested application
         shell: bash
         run: bash scripts/release.sh extract

@@ -18,8 +18,8 @@ let root: string;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'release-script-'));
-  for (const directory of ['scripts', 'bin', 'artifacts', 'ci-artifact']) {
-    mkdirSync(join(root, directory));
+  for (const directory of ['scripts', 'bin', 'artifacts', 'out/make']) {
+    mkdirSync(join(root, directory), { recursive: true });
   }
   copyFileSync(resolve('scripts/release.sh'), join(root, 'scripts/release.sh'));
   writeFileSync(join(root, 'commands'), '');
@@ -104,7 +104,7 @@ function applicationZip(name = 'application.zip', asarCount = 1) {
     writeFileSync(join(resources, 'app.asar'), 'asar');
   }
   expect(
-    spawnSync('zip', ['-qr', join(root, 'ci-artifact', name), '.'], { cwd: source }).status,
+    spawnSync('zip', ['-qr', join(root, 'out/make', name), '.'], { cwd: source }).status,
   ).toBe(0);
 }
 

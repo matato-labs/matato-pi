@@ -6,7 +6,7 @@ import { JsonlFramer } from './framer.js';
 import { parseRecord } from './protocol.js';
 import type { ChildEnvironment } from './environment.js';
 import { PiDiagnostics } from './diagnostics.js';
-import { ProcessOwnership } from './processOwnership.js';
+import { ProcessOwnership, signalProcessGroup } from './processOwnership.js';
 
 type Pending = {
   resolve(response: RpcResponse): void;
@@ -268,10 +268,6 @@ export class PiProcess {
       );
       return;
     }
-    try {
-      process.kill(-pid, signal);
-    } catch (error) {
-      if (!(error instanceof Error) || !('code' in error) || error.code !== 'ESRCH') throw error;
-    }
+    await signalProcessGroup(pid, signal);
   }
 }

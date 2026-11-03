@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -27,7 +27,7 @@ afterEach(() => {
  * @returns The temporary directory path.
  */
 export function temporaryRoot(): string {
-  const root = mkdtempSync(join(tmpdir(), 'channelsMedia'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'channelsMedia')));
 
   roots.push(root);
 

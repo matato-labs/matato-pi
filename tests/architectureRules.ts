@@ -16,7 +16,7 @@ export function architectureRules(tsconfigPath: string) {
         .matchingPattern('^src/ui/')
         .shouldNot()
         .dependOnFiles()
-        .matchingPattern('^src/(domain|storage|pi|channel|server|desktop)/'),
+        .matchingPattern('^src/(domain|storage|pi|channel|server|desktop|cli)/'),
     },
     {
       name: 'Domain must not depend on adapters, entrypoints, or UI',
@@ -24,7 +24,7 @@ export function architectureRules(tsconfigPath: string) {
         .matchingPattern('^src/domain/')
         .shouldNot()
         .dependOnFiles()
-        .matchingPattern('^src/(storage|pi|channel|server|desktop|ui)/'),
+        .matchingPattern('^src/(storage|pi|channel|server|desktop|cli|ui)/'),
     },
     {
       name: 'Adapters must not depend on entrypoints or UI',
@@ -32,7 +32,7 @@ export function architectureRules(tsconfigPath: string) {
         .matchingPattern('^src/(storage|pi|channel)/')
         .shouldNot()
         .dependOnFiles()
-        .matchingPattern('^src/(server|desktop|ui)/'),
+        .matchingPattern('^src/(server|desktop|cli|ui)/'),
     },
     {
       name: 'API and webhook routes must not depend directly on storage or Pi',

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -13,7 +13,7 @@ import { createAgentsService } from '../src/domain/agents/index.js';
  * @returns The temporary directory path.
  */
 export function temporaryDirectory(): string {
-  const root = mkdtempSync(join(tmpdir(), 'piBotStorage'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'piBotStorage')));
 
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
 

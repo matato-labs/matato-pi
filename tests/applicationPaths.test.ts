@@ -1,9 +1,10 @@
-import { existsSync } from 'node:fs';
+import { existsSync, symlinkSync } from 'node:fs';
 import * as os from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { createMediaStore } from '../src/channel/ingress/mediaStore.js';
 import { applicationPaths } from '../src/server/paths.js';
 import { temporaryDirectory } from './storageFixtures.js';
 
@@ -56,6 +57,29 @@ test('only PROD mode selects the existing production data and transcript directo
   expect(paths.sessions).toBe(join(home, '.pi', 'agent', 'sessions'));
   expect(existsSync(join(home, '.config', 'pi-bot-dev'))).toBe(false);
 });
+
+test.skipIf(process.platform === 'win32')(
+  'canonical data paths keep media usable through an alias',
+  () => {
+    const home = temporaryDirectory();
+    const alias = join(home, 'alias');
+
+    symlinkSync(home, alias, 'dir');
+
+    const paths = applicationPaths({
+      dataDirectory: join(alias, 'data'),
+      sessionDirectory: join(alias, 'sessions'),
+    });
+    const store = createMediaStore(paths.media);
+    const artifact = store.admit(Buffer.from('private'), () => {});
+
+    expect(paths.data).toBe(join(home, 'data'));
+    expect(paths.sessions).toBe(join(home, 'sessions'));
+    expect(paths.database).toBe(join(paths.data, 'pi-bot.sqlite3'));
+    expect(store.localPath(artifact.id)).toBe(join(paths.data, 'channelMedia', artifact.id));
+    expect(store.read(artifact.id).data.toString()).toBe('private');
+  },
+);
 
 test('internal path injection keeps tests isolated from user data', () => {
   const home = temporaryDirectory();

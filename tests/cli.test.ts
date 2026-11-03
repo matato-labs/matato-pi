@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -32,7 +40,7 @@ test('CLI documents only backend and rejects removed commands and extra argument
 test.skipIf(process.platform === 'win32').each(['linux', 'darwin'])(
   '%s launcher shares one runtime and defaults both modes to the same data location',
   (platform) => {
-    const root = mkdtempSync(join(tmpdir(), 'pi-bot-launcher-'));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'pi-bot-launcher-')));
     roots.push(root);
     const app = join(root, 'app with spaces');
     const resources = join(app, platform === 'darwin' ? 'Contents/Resources' : 'resources');

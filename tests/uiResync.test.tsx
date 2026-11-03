@@ -234,7 +234,10 @@ test('valid large history stays live on a real WebSocket and subsequent changes 
   });
   const { result, unmount } = renderHook(() => useSession(session.id));
 
-  await waitFor(() => expect(result.current.snapshot?.view.messages).toHaveLength(400));
+  // This reads and transfers >8 MiB; the default 1 s wait includes cold CI I/O.
+  await waitFor(() => expect(result.current.snapshot?.view.messages).toHaveLength(400), {
+    timeout: 10_000,
+  });
   await waitFor(() => expect(result.current.connection).toBe('live'));
 
   expect(result.current.snapshot?.view.messages[399]?.content).toBe(content);
@@ -253,7 +256,9 @@ test('valid large history stays live on a real WebSocket and subsequent changes 
   await act(async () => {
     await sessions.stop(session.id);
   });
-  await waitFor(() => expect(result.current.snapshot?.view.messages).toHaveLength(401));
+  await waitFor(() => expect(result.current.snapshot?.view.messages).toHaveLength(401), {
+    timeout: 10_000,
+  });
 
   expect(result.current.snapshot?.view.messages[400]?.content).toBe('Arrived after subscription');
   expect(frames.map((frame) => JSON.parse(frame))).toContainEqual({

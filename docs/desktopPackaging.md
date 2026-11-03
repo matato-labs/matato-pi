@@ -1,6 +1,6 @@
 # Desktop packages
 
-CI builds Linux x64/ARM64 ZIP and Debian packages, plus macOS Intel/Apple Silicon ZIP packages. Each target runs the packaged desktop and headless backend tests before publication. GitHub Releases include the packages and `SHA256SUMS`.
+The original TypeScript CI checks pull requests and pushes to `main`. After successful push CI on `main`, the separate release workflow downloads that run's tested Linux ZIP and reuses its compiled application files. It packages Linux x64/ARM64 ZIP and Debian packages, plus macOS Intel/Apple Silicon ZIP packages, with native dependencies rebuilt for each target. Each target runs the packaged desktop and headless backend tests before publication. GitHub Releases include the packages and `SHA256SUMS`. The release workflow must exist on the default branch before GitHub can trigger it.
 
 ## macOS
 

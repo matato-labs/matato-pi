@@ -1,4 +1,4 @@
-name: Build and release
+name: TypeScript and desktop
 
 on:
   pull_request:
@@ -9,106 +9,43 @@ on:
 permissions:
   contents: read
 
-# Do not interrupt a run after semantic-release has created its version tag.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
-  version:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    outputs:
-      version: ${{ steps.release.outputs.new_release_version }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - uses: cycjimmy/semantic-release-action@v8
-        id: release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          semantic_version: 25.0.9
-
   application:
-    needs: version
-    if: ${{ !cancelled() && (needs.version.result == 'success' || needs.version.result == 'skipped') }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-24.04
-            platform: linux
-            arch: x64
-            executable: piBot
-          - runner: ubuntu-24.04-arm
-            platform: linux
-            arch: arm64
-            executable: piBot
-          - runner: macos-15-intel
-            platform: darwin
-            arch: x64
-            executable: Pi Bot.app/Contents/MacOS/piBot
-          - runner: macos-15
-            platform: darwin
-            arch: arm64
-            executable: Pi Bot.app/Contents/MacOS/piBot
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y fakeroot dpkg
       - run: npm ci
-      - name: Set the release version without creating another tag
-        if: needs.version.outputs.version != ''
-        run: npm version "$RELEASE_VERSION" --no-git-tag-version --ignore-scripts --allow-same-version
-        env:
-          RELEASE_VERSION: ${{ needs.version.outputs.version }}
       - run: npm run check
       - run: npm test
       - run: npm run make
       - name: Permit Chromium's user-namespace sandbox on the ephemeral runner
-        if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Test the packaged application and headless backend
-        shell: bash
-        run: |
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            xvfb-run -a npm run test:electron
-          else
-            npm run test:electron
-          fi
+      - name: Test the packaged Electron application
+        run: xvfb-run -a npm run test:electron
         env:
-          PI_BOT_ELECTRON_PATH: ${{ github.workspace }}/out/Pi Bot-${{ matrix.platform }}-${{ matrix.arch }}/${{ matrix.executable }}
+          PI_BOT_ELECTRON_PATH: ${{ github.workspace }}/out/Pi Bot-linux-x64/piBot
       - uses: actions/upload-artifact@v4
         with:
-          name: pi-bot-${{ matrix.platform }}-${{ matrix.arch }}
-          path: |
-            out/make/**/*.deb
-            out/make/**/*.zip
-          if-no-files-found: error
-          retention-days: 14
+          name: piBot-linux-x64
+          path: out/make/**/*.zip
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: desktop-test-failure-${{ matrix.platform }}-${{ matrix.arch }}
+          name: desktop-test-failure
           path: test-results/
           retention-days: 7
 
   piTools:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: pi-package
@@ -122,28 +59,3 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check
       - run: npm test
-
-  publish:
-    needs: [version, application, piTools]
-    if: needs.version.outputs.version != ''
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: pi-bot-*
-          path: artifacts
-          merge-multiple: true
-      - name: Upload packages and publish the draft release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          find artifacts -type f \( -name '*.deb' -o -name '*.zip' \) | while IFS= read -r file; do
-            gh release upload "v$RELEASE_VERSION" "$file" --clobber
-            (cd "$(dirname "$file")" && sha256sum "$(basename "$file")") >> SHA256SUMS
-          done
-          gh release upload "v$RELEASE_VERSION" SHA256SUMS --clobber
-          gh release edit "v$RELEASE_VERSION" --draft=false

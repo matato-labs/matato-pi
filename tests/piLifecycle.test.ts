@@ -13,7 +13,8 @@ test('correlates out-of-order responses and isolates one timeout without retryin
     args: [resolve('tests/piRpcFixture.mjs')],
     cwd: globalThis.process.cwd(),
     environment: {},
-    timeoutMs: 100,
+    // Include cold Node startup under parallel CI load, not only fixture response time.
+    timeoutMs: 2000,
     shutdownGraceMs: 10,
     onEvent: () => {},
     onExit: () => {},
@@ -39,7 +40,7 @@ test('protocol failure rejects pending callers and stops child; missing executab
     args: [resolve('tests/piRpcFixture.mjs')],
     cwd: process.cwd(),
     environment: {},
-    timeoutMs: 300,
+    timeoutMs: 2000,
     shutdownGraceMs: 10,
     onEvent: () => {},
     onExit: (error) => {

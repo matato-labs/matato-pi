@@ -17,6 +17,7 @@ await build({
   format: 'esm',
   target: 'node22',
   packages: 'external',
+  external: ['../../package.json'],
   sourcemap: true,
 });
 await cp('src/storage/migrations', 'dist/storage/migrations', { recursive: true });

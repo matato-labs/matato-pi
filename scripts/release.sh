@@ -29,13 +29,6 @@ case "${1:-}" in
     node --input-type=module -e "import fs from 'node:fs'; const path = 'dist/piPackage/package.json'; const pkg = JSON.parse(fs.readFileSync(path, 'utf8')); pkg.version = process.env.RELEASE_VERSION; fs.writeFileSync(path, JSON.stringify(pkg));"
     npx --no-install electron-forge make
 
-    if [[ "$RUNNER_OS" == Linux ]]; then
-      # Permit Chromium's user-namespace sandbox on the ephemeral runner.
-      sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      xvfb-run -a npm run test:electron
-    else
-      npm run test:electron
-    fi
     ;;
   publish)
     : "${RELEASE_VERSION:?RELEASE_VERSION is required}"

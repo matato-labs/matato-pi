@@ -2,16 +2,30 @@
 
 A local Pi agent workspace for Electron and the web. Both entry points share the same TypeScript backend, UI, SQLite data, agent conversations, automations, bot messaging, and Discord/Telegram integrations.
 
-## Run
+## Install and run
+
+Install the Pi CLI and configure its provider credentials first. Download the package for your OS and architecture from [GitHub Releases](https://github.com/LeonFelipeCordero/pi-bot/releases). The package includes the app runtime; Node.js is only required when building from source.
+
+On Debian/Ubuntu, install the downloaded `.deb` with `sudo apt install ./<package>.deb`, then run:
+
+```sh
+pi-bot           # Open the desktop app
+pi-bot backend   # Start only the backend at http://127.0.0.1:4000
+pi-bot --help    # Show CLI usage
+```
+
+For a ZIP, extract and keep the full app folder. On Linux, use `./resources/launcher.sh` in that folder instead of `pi-bot`. On macOS, use `"./Pi Bot.app/Contents/Resources/launcher.sh"`. Open the desktop app from your OS app launcher, or use the launcher without arguments. Stop a foreground backend with `Ctrl+C`.
+
+## Run from source
 
 Use Node.js 24 or newer and an installed Pi CLI:
 
 ```sh
-npm ci            # Install dependencies
-npm run build     # Build the web UI and backend
-npm start         # Start the private web server
+npm ci
+npm run build
+npm run backend   # Backend only; open http://127.0.0.1:4000
 # Or, instead:
-npm run desktop   # Build and open the Electron app
+npm run desktop   # Electron
 ```
 
 Do not run desktop and web against the same data directory simultaneously. The API has no user login and must remain private.

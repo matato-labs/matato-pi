@@ -7,11 +7,11 @@ A local Pi agent workspace for Electron and the web. Both entry points share the
 Use Node.js 24 or newer and an installed Pi CLI:
 
 ```sh
-npm ci
-npm run build
-npm start          # private web server
+npm ci            # Install dependencies
+npm run build     # Build the web UI and backend
+npm start         # Start the private web server
 # Or, instead:
-npm run desktop   # Electron
+npm run desktop   # Build and open the Electron app
 ```
 
 Do not run desktop and web against the same data directory simultaneously. The API has no user login and must remain private.

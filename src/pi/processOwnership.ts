@@ -8,9 +8,31 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const execute = promisify(execFile);
 
-function killProcess(entry: { pid: number; group: number }): void {
+/** Signal a group; macOS can report EPERM for an already-empty process group. */
+export async function signalProcessGroup(group: number, signal: NodeJS.Signals): Promise<void> {
   try {
-    process.kill(entry.pid === entry.group ? -entry.group : entry.pid, 'SIGKILL');
+    process.kill(-group, signal);
+  } catch (error) {
+    if (!(error instanceof Error) || !('code' in error)) throw error;
+    if (error.code === 'ESRCH') return;
+    if (error.code !== 'EPERM') throw error;
+
+    // Never treat a permission error as success while live group members remain.
+    const { stdout } = await execute('ps', ['-axo', 'pgid=,stat=']);
+    const live = stdout.split('\n').some((line) => {
+      const [pgid, state] = line.trim().split(/\s+/);
+      return Number(pgid) === group && !state?.startsWith('Z');
+    });
+
+    if (live) throw error;
+  }
+}
+
+async function killProcess(entry: { pid: number; group: number }): Promise<void> {
+  if (entry.pid === entry.group) return signalProcessGroup(entry.group, 'SIGKILL');
+
+  try {
+    process.kill(entry.pid, 'SIGKILL');
   } catch (error) {
     if (!(error instanceof Error) || !('code' in error) || error.code !== 'ESRCH') throw error;
   }
@@ -49,7 +71,7 @@ export class ProcessOwnership {
     for (let attempt = 0; attempt < 100; attempt++) {
       const owned = await this.liveProcesses();
       if (!owned.length) return;
-      owned.forEach(killProcess);
+      await Promise.all(owned.map(killProcess));
       await delay(20);
     }
     throw new Error('Owned MCP/browser processes did not stop');

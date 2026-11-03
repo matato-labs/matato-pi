@@ -17,7 +17,7 @@ async function shutdown() {
   } catch {
     process.exitCode = 1;
     console.error(
-      'Shutdown unconfirmed; ingress closed. Do not restart or reuse the data directory while a worker may still be running. Signal again to retry cleanup; see docs/desktopRunbook.md.',
+      'Shutdown unconfirmed; ingress closed. Do not restart or reuse the data directory while a worker may still be running. Signal again to retry cleanup.',
     );
   } finally {
     closing = false;
@@ -40,7 +40,7 @@ void application.start().then(
     if (shutdownRequested) return;
     process.exitCode = 1;
     console.error(
-      'Startup failed. Signal to retry any pending cleanup; see docs/desktopRunbook.md.',
+      'Startup failed. Check the data-directory logs and confirm no other instance is running. Signal to retry any pending cleanup.',
     );
   },
 );

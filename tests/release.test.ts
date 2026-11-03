@@ -11,6 +11,7 @@ test('release configuration uses Conventional Commits and keeps releases draft u
       `
     import assert from 'node:assert/strict';
     import { analyzeCommits } from '@semantic-release/commit-analyzer';
+    import { generateNotes } from '@semantic-release/release-notes-generator';
     import config from './release.config.mjs';
     assert.deepEqual(config.branches, ['main']);
     assert.equal(config.plugins.some(([name]) => name === '@semantic-release/npm'), false);
@@ -28,6 +29,23 @@ test('release configuration uses Conventional Commits and keeps releases draft u
         cwd: process.cwd(), commits: [{ hash: 'abc123', message }], logger: { log() {} },
       }) ?? null);
     }
+    const notes = await generateNotes(config.plugins[1][1], {
+      cwd: process.cwd(),
+      commits: [
+        { hash: 'abc123', message: 'fix(cli): preserve the key' },
+        { hash: 'def456', message: 'feat(backend): add setup' },
+        { hash: 'fed321', message: 'fix(storage): change key format\\n\\nBREAKING CHANGE: migrate existing keys' },
+      ],
+      options: { repositoryUrl: 'https://github.com/LeonFelipeCordero/pi-bot.git' },
+      lastRelease: { gitTag: 'v1.0.0', version: '1.0.0' },
+      nextRelease: { gitTag: 'v2.0.0', version: '2.0.0' },
+      logger: { log() {} },
+    });
+    assert.match(notes, /preserve the key/);
+    assert.match(notes, /add setup/);
+    assert.match(notes, /BREAKING CHANGES/);
+    assert.match(notes, /migrate existing keys/);
+    assert.match(notes, /compare\\/v1\\.0\\.0\\.\\.\\.v2\\.0\\.0/);
     console.log(JSON.stringify(results));
   `,
     ],

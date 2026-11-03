@@ -1,6 +1,18 @@
 name: Build and release
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/release.yml
+      - package.json
+      - package-lock.json
+      - release.config.mjs
+      - forge.config.cjs
+      - scripts/release.sh
+      - scripts/semanticRelease.mjs
+      - scripts/build.mjs
+      - tests/release*.test.ts
   workflow_run:
     workflows: [TypeScript]
     types: [completed]
@@ -11,24 +23,26 @@ permissions:
 
 # Keep version creation and publication in one serialized run.
 concurrency:
-  group: release-main
+  group: release-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main' }}
   cancel-in-progress: false
 
 jobs:
   prepare:
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+      github.event_name == 'pull_request' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     outputs:
-      version: ${{ steps.release.outputs.new_release_version }}
+      version: ${{ steps.release.outputs.new_release_version || steps.preview.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: ${{ github.event_name != 'pull_request' }}
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
@@ -49,12 +63,16 @@ jobs:
           name: compiled-app
           path: compiled-app.tar.gz
           retention-days: 1
-      - uses: cycjimmy/semantic-release-action@v8
+      - name: Use an unpublished version for PR packaging
+        if: github.event_name == 'pull_request'
+        id: preview
+        run: echo 'version=0.0.0' >> "$GITHUB_OUTPUT"
+      - name: Create the draft release with lockfile-installed dependencies
+        if: github.event_name == 'workflow_run'
         id: release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          semantic_version: 25.0.9
+        run: node scripts/semanticRelease.mjs
 
   package:
     needs: prepare
@@ -79,7 +97,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -103,6 +121,7 @@ jobs:
 
   publish:
     needs: [prepare, package]
+    if: github.event_name == 'workflow_run'
     runs-on: ubuntu-24.04
     permissions:
       contents: write

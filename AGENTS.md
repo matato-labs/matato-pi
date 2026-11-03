@@ -4,22 +4,6 @@
 
 The application is TypeScript: one Fastify/WebSocket backend and React UI serve both Electron and the private web app. See `docs/desktopRunbook.md` for setup, operation and verification.
 
-## Pull requests and releases
-
-Every PR title must use Conventional Commits with a required component scope:
-`type(component): description`. Use `feat`, `fix`, `perf`, `docs`, `style`,
-`refactor`, `test`, `build`, `ci`, `chore`, or `revert`. Examples:
-`fix(cli): preserve the service key`, `feat(backend): add setup`, and
-`chore(api): update tooling`.
-
-Before creating or renaming a PR, validate its exact title locally:
-
-```sh
-npm run check:pr-title -- 'feat(cli): add setup'
-```
-
-This uses only Node.js. It does not enforce later title edits on GitHub.
-
 ## Checks
 
 From the repository root:

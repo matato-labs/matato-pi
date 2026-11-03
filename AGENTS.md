@@ -12,6 +12,14 @@ Every PR title must use Conventional Commits with a required component scope:
 `fix(cli): preserve the service key`, `feat(backend): add setup`, and
 `chore(api): update tooling`.
 
+Before creating or renaming a PR, validate its exact title locally:
+
+```sh
+npm run check:pr-title -- 'feat(cli): add setup'
+```
+
+This uses only Node.js. It does not enforce later title edits on GitHub.
+
 ## Checks
 
 From the repository root:

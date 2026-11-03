@@ -20,6 +20,7 @@
     "package": "npm run build && electron-forge package",
     "make": "npm run build && electron-forge make",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run architecture",
+    "check:pr-title": "node scripts/checkPrTitle.mjs",
     "format": "oxfmt src tests scripts vite.config.ts vitest.config.ts playwright.config.ts drizzle.config.ts forge.config.cjs release.config.mjs package.json tsconfig.json .oxfmtrc.json",
     "format:check": "npm run format -- --check",
     "typecheck": "tsc --noEmit",

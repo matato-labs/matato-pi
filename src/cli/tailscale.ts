@@ -1,10 +1,8 @@
 import { execFileSync } from 'node:child_process';
 
-export function configureTailscale(): void {
-  let output: string;
-
+function readTailscaleStatus(): string {
   try {
-    output = execFileSync('tailscale', ['status', '--json'], {
+    return execFileSync('tailscale', ['status', '--json'], {
       encoding: 'utf8',
       timeout: 5000,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -15,7 +13,10 @@ export function configureTailscale(): void {
     }
     throw new Error('Could not read Tailscale status. Check that Tailscale is running.');
   }
+}
 
+function tailscaleHostname(): string {
+  const output = readTailscaleStatus();
   let status: { BackendState?: string; Self?: { DNSName?: string } } | null;
 
   try {
@@ -35,6 +36,11 @@ export function configureTailscale(): void {
     throw new Error('Tailscale status must include a valid Self.DNSName ending in .ts.net.');
   }
 
+  return hostname;
+}
+
+export function configureTailscale(): void {
+  const hostname = tailscaleHostname();
   const port = process.env.PORT ?? '4000';
 
   if (

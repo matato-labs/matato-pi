@@ -143,6 +143,17 @@ Recent group context (bounded to 30 messages and 40000 bytes; older context may 
     });
   }
 
+  admissionRejected(job: StoredGroupJob): boolean {
+    try {
+      // Rejection covers this call only, not a turn accepted under the same source earlier.
+      return this.dependencies.sessions.bySource(sourceKey(job)) === null;
+    } catch (error) {
+      this.dependencies.onError(error instanceof Error ? error : new Error('Turn lookup failed'));
+
+      return false;
+    }
+  }
+
   submit(job: StoredGroupJob): void {
     const sessions = this.dependencies.sessions;
 
@@ -164,25 +175,11 @@ Recent group context (bounded to 30 messages and 40000 bytes; older context may 
       this.dependencies.repository.updateJob(job.id, { turn_id: turn.id });
       this.inspect({ ...job, turn_id: turn.id });
     } catch (error) {
-      let rejected = false;
-
-      if (error instanceof TurnAdmissionRejectedError) {
-        try {
-          // Rejection covers this call only, not a turn accepted under the same source earlier.
-          rejected = sessions.bySource(sourceKey(job)) === null;
-        } catch (lookupError) {
-          this.dependencies.onError(
-            lookupError instanceof Error ? lookupError : new Error('Turn lookup failed'),
-          );
-        }
-      }
+      const rejected = error instanceof TurnAdmissionRejectedError && this.admissionRejected(job);
 
       this.dependencies.repository.updateJob(job.id, {
         status: rejected ? 'failed' : 'uncertain',
-        error:
-          rejected && error instanceof Error
-            ? error.message
-            : 'Turn submission uncertain; automatic replay is disabled',
+        error: rejected ? error.message : 'Turn submission uncertain; automatic replay is disabled',
       });
       this.dependencies.onError(
         error instanceof Error ? error : new Error('Group submission failed'),

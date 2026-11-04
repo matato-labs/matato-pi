@@ -13,7 +13,7 @@ import { createAgentsService } from '../src/domain/agents/index.js';
  * @returns The temporary directory path.
  */
 export function temporaryDirectory(): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'piBotStorage')));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'matatoPiStorage')));
 
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
 

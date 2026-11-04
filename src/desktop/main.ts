@@ -41,7 +41,7 @@ function state(): WorkspaceState {
 }
 
 function ensureWritable() {
-  if (shutdownRequested) throw new Error('Pi Bot is shutting down.');
+  if (shutdownRequested) throw new Error('Matato Pi is shutting down.');
   if (registryError) throw new Error(registryError);
 }
 
@@ -133,7 +133,7 @@ async function recoverLocal(attempt: number) {
     workspace.focus();
     dialog.showErrorBox(
       'Workspace unavailable',
-      'Use the Workspace menu to retry Local or quit Pi Bot.',
+      'Use the Workspace menu to retry Local or quit Matato Pi.',
     );
   }
 }
@@ -195,7 +195,7 @@ async function startDesktop() {
   if (process.argv.includes('--tailscale')) configureTailscale();
   application = createApplication({
     port: Number(process.env.PORT ?? 4000),
-    externalOrigin: process.env.PI_BOT_EXTERNAL_ORIGIN,
+    externalOrigin: process.env.MATATO_PI_EXTERNAL_ORIGIN,
   });
   backend = await application.start();
   if (shutdownRequested) return;
@@ -241,7 +241,7 @@ function requestQuit(event: Electron.Event) {
       closing = false;
       dialog.showErrorBox(
         'Shutdown not confirmed',
-        'Pi Bot has not quit: a worker may still be running. Choose Quit again to retry cleanup. Do not restart or reuse the data directory until cleanup succeeds.',
+        'Matato Pi has not quit: a worker may still be running. Choose Quit again to retry cleanup. Do not restart or reuse the data directory until cleanup succeeds.',
       );
     },
   );
@@ -268,7 +268,7 @@ if (!app.requestSingleInstanceLock()) {
     .catch((error: Error) => {
       if (shutdownRequested) return;
       dialog.showErrorBox(
-        'Pi Bot could not start',
+        'Matato Pi could not start',
         application
           ? 'Local startup failed. Choose Quit to clean up before restarting.'
           : error.message,

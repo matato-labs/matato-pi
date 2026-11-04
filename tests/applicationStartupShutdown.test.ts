@@ -97,7 +97,7 @@ it('cancellation during acquisition never initializes SQLite or workers and rele
   await owner.close();
   await starting;
 
-  expect(existsSync(join(directory, 'pi-bot.sqlite3'))).toBe(false);
+  expect(existsSync(join(directory, 'matato-pi.sqlite3'))).toBe(false);
   expect(existsSync(`${directory}.lock`)).toBe(false);
 });
 

@@ -40,17 +40,17 @@ async function killProcess(entry: { pid: number; group: number }): Promise<void>
 
 /** An inherited marker preserves ownership across detached groups and parent exit. */
 export class ProcessOwnership {
-  readonly environment = { PI_BOT_PROCESS_OWNER_ID: randomUUID() };
+  readonly environment = { MATATO_PI_PROCESS_OWNER_ID: randomUUID() };
 
   private async liveProcesses(): Promise<Array<{ pid: number; group: number }>> {
     // BSD ps options work on Linux and macOS. Never log the environment-bearing output.
     const { stdout } = await execute('ps', ['axeww', '-o', 'pid=,pgid=,stat=,command='], {
       maxBuffer: 16 * 1024 * 1024,
     });
-    const owner = this.environment.PI_BOT_PROCESS_OWNER_ID;
-    const marker = `PI_BOT_PROCESS_OWNER_ID=${owner}`;
+    const owner = this.environment.MATATO_PI_PROCESS_OWNER_ID;
+    const marker = `MATATO_PI_PROCESS_OWNER_ID=${owner}`;
     // Chromium can clear its environment, but its dedicated profile path retains ownership.
-    const profile = `pi-bot-browser-${owner}-`;
+    const profile = `matato-pi-browser-${owner}-`;
     return stdout
       .split('\n')
       .filter((line) => line.split(/\s+/).includes(marker) || line.includes(profile))
@@ -60,7 +60,7 @@ export class ProcessOwnership {
   }
 
   async cleanArtifacts(): Promise<void> {
-    const prefix = `pi-bot-browser-${this.environment.PI_BOT_PROCESS_OWNER_ID}-`;
+    const prefix = `matato-pi-browser-${this.environment.MATATO_PI_PROCESS_OWNER_ID}-`;
     const directories = (await readdir(tmpdir())).filter((name) => name.startsWith(prefix));
     await Promise.all(
       directories.map((name) => rm(join(tmpdir(), name), { recursive: true, force: true })),

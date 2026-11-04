@@ -217,7 +217,7 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
       aria-label="Sessions"
     >
       <div className="workspaceBrand">
-        <span>Pi Bot</span>
+        <span>Matato Pi</span>
         <Link className="textButton" to="/agents" aria-label="Manage agents">
           <Users size={16} aria-hidden="true" /> Agents
         </Link>

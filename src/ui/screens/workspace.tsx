@@ -69,7 +69,7 @@ function ChatHeading({
 }) {
   return (
     <div className="chatHeading">
-      <h1>{current?.name || agentName || 'Pi Bot'}</h1>
+      <h1>{current?.name || agentName || 'Matato Pi'}</h1>
       <p>{current ? current.status.replaceAll('_', ' ') : 'Select an agent'}</p>
     </div>
   );

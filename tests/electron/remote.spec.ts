@@ -83,7 +83,7 @@ test('one main-page selector isolates servers and keeps connections and workers 
     const userData = await app.evaluate(({ app }) => app.getPath('userData'));
     await app.close();
     app = undefined;
-    const database = openDatabase(join(laptop, '.config', 'pi-bot-dev', 'pi-bot.sqlite3'));
+    const database = openDatabase(join(laptop, '.config', 'matato-pi-dev', 'matato-pi.sqlite3'));
     try {
       const saved = createDesktopConnectionsRepository(database).read();
       expect(saved.remotes).toHaveLength(2);

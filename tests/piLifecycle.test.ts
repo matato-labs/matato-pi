@@ -128,10 +128,10 @@ test('bridge issues one process credential, advances generation at each turn and
 
     expect(capture.environment.PORT).toBe('4567');
     expect(capture.environment.API_TOKEN).toBe('scoped');
-    expect(capture.environment.PI_BOT_BRIDGE_TOKEN).toBe('scoped');
-    expect(capture.environment.PI_BOT_SESSION_ID).toBe(session.id);
+    expect(capture.environment.MATATO_PI_BRIDGE_TOKEN).toBe('scoped');
+    expect(capture.environment.MATATO_PI_SESSION_ID).toBe(session.id);
     expect(capture.environment.SECRET_KEY_BASE).toBeUndefined();
-    expect(capture.environment.PI_BOT_AGENT_ID).toBe(String(session.agent_id));
+    expect(capture.environment.MATATO_PI_AGENT_ID).toBe(String(session.agent_id));
     expect(capture.arguments).toContain('/fixture/package');
     expect(capture.arguments).toContain('--approve');
 

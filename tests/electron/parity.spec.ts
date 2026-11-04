@@ -11,8 +11,8 @@ import {
 } from './parityFixture.js';
 
 test.skip(
-  !process.env.PI_BOT_ELECTRON_PATH,
-  'Parity evidence requires PI_BOT_ELECTRON_PATH, not a development shell',
+  !process.env.MATATO_PI_ELECTRON_PATH,
+  'Parity evidence requires MATATO_PI_ELECTRON_PATH, not a development shell',
 );
 
 test('packaged settings save survives restart and supplies new conversation defaults', async ({

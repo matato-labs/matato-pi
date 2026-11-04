@@ -41,9 +41,11 @@ async function exportTelemetry(
   logs: Array<TelemetryLog>,
   spans: Array<TelemetrySpan>,
 ) {
-  const resource = { attributes: [{ key: 'service.name', value: { stringValue: 'pi-bot' } }] };
-  const resourceLogs = [{ resource, scopeLogs: [{ scope: { name: 'pi-bot' }, logRecords: logs }] }];
-  const resourceSpans = [{ resource, scopeSpans: [{ scope: { name: 'pi-bot' }, spans }] }];
+  const resource = { attributes: [{ key: 'service.name', value: { stringValue: 'matato-pi' } }] };
+  const resourceLogs = [
+    { resource, scopeLogs: [{ scope: { name: 'matato-pi' }, logRecords: logs }] },
+  ];
+  const resourceSpans = [{ resource, scopeSpans: [{ scope: { name: 'matato-pi' }, spans }] }];
   const base = endpoint.replace(/\/$/, '');
   return Promise.all([
     fetch(`${base}/v1/logs`, {

@@ -37,7 +37,7 @@ test('CLI documents Tailscale mode and rejects removed commands and extra argume
   for (const args of [[], ['--help'], ['-h'], ['help']]) {
     const result = run(args);
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('Usage: pi-bot backend [--tailscale]');
+    expect(result.stdout).toContain('Usage: matato-pi backend [--tailscale]');
     expect(result.stdout).toContain('Tailscale Serve');
     expect(result.stdout).not.toContain('systemd');
   }
@@ -59,28 +59,28 @@ test('CLI documents Tailscale mode and rejects removed commands and extra argume
 test.skipIf(process.platform === 'win32').each(['linux', 'darwin'])(
   '%s launcher shares one runtime and defaults both modes to the same data location',
   async (platform) => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'pi-bot-launcher-')));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'matato-pi-launcher-')));
     roots.push(root);
     const app = join(root, 'app with spaces');
     const resources = join(app, platform === 'darwin' ? 'Contents/Resources' : 'resources');
-    const runtime = join(app, platform === 'darwin' ? 'Contents/MacOS/piBot' : 'piBot.bin');
+    const runtime = join(app, platform === 'darwin' ? 'Contents/MacOS/matatoPi' : 'matatoPi.bin');
     mkdirSync(resources, { recursive: true });
     mkdirSync(join(runtime, '..'), { recursive: true });
     const launcher = join(resources, 'launcher.sh');
     copyFileSync('src/cli/launcher.sh', launcher);
     writeFileSync(
-      platform === 'linux' ? join(app, 'piBot') : runtime,
+      platform === 'linux' ? join(app, 'matatoPi') : runtime,
       '#!/bin/sh\nprintf "%s\\n" "${ELECTRON_RUN_AS_NODE:-desktop}" "$NODE_ENV" "$@"\n',
       { mode: 0o755 },
     );
     await hooks.postPackage(null, { platform, outputPaths: [app] });
     if (platform === 'linux') {
-      expect(readlinkSync(join(app, 'piBot'))).toBe('resources/launcher.sh');
-      expect(execFileSync(join(app, 'piBot'), ['backend'], { encoding: 'utf8' })).toContain(
+      expect(readlinkSync(join(app, 'matatoPi'))).toBe('resources/launcher.sh');
+      expect(execFileSync(join(app, 'matatoPi'), ['backend'], { encoding: 'utf8' })).toContain(
         join(resources, 'app.asar/dist/cli/main.js'),
       );
     }
-    const bin = join(root, 'pi-bot');
+    const bin = join(root, 'matato-pi');
     symlinkSync(launcher, join(root, 'launcher-link'));
     symlinkSync('launcher-link', bin);
     const run = (args: Array<string>, environment: NodeJS.ProcessEnv = {}) =>
@@ -119,7 +119,7 @@ test.skipIf(process.platform === 'win32').each(['linux', 'darwin'])(
         env: { ...process.env, DISPLAY: '', WAYLAND_DISPLAY: '' },
       });
       expect(result.status).toBe(1);
-      expect(result.stderr).toContain('Run piBot backend');
+      expect(result.stderr).toContain('Run matatoPi backend');
       expect(result.stdout).toBe('');
     }
     expect(run(['--help'], { NODE_ENV: 'TEST' })[1]).toBe('TEST');

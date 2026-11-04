@@ -7,9 +7,9 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, dirname } from "node:path";
 
 export function browserConfig(environment: NodeJS.ProcessEnv, outputDirectory: string) {
-  const executable = environment.PI_BOT_BROWSER_EXECUTABLE;
+  const executable = environment.MATATO_PI_BROWSER_EXECUTABLE;
   if (executable !== undefined && (!executable.trim() || !isAbsolute(executable))) {
-    throw new Error("PI_BOT_BROWSER_EXECUTABLE must be an absolute browser executable path");
+    throw new Error("MATATO_PI_BROWSER_EXECUTABLE must be an absolute browser executable path");
   }
 
   // Ignore ambient MCP settings: this integration only owns isolated, headed browsers.
@@ -37,14 +37,14 @@ export function browserConfig(environment: NodeJS.ProcessEnv, outputDirectory: s
     exposure: "deferred" as const,
     timeout: 90,
     description:
-      "Control a visible, dedicated browser on the Pi Bot host: navigate search engines and websites, inspect snapshots, click, fill forms, press keys, and test turn-based apps. Not the remote user's browser. Sign-ins last only for this worker. Inspect before acting; do not retry mutations after cancellation. Screenshots are not displayed in the Pi Bot transcript.",
+      "Control a visible, dedicated browser on the Matato Pi host: navigate search engines and websites, inspect snapshots, click, fill forms, press keys, and test turn-based apps. Not the remote user's browser. Sign-ins last only for this worker. Inspect before acting; do not retry mutations after cancellation. Screenshots are not displayed in the Matato Pi transcript.",
   };
 }
 
 export default function browser(pi: ExtensionAPI) {
-  const owner = process.env.PI_BOT_PROCESS_OWNER_ID ?? randomUUID();
-  const outputDirectory = join(tmpdir(), `pi-bot-browser-${owner}-${randomUUID()}`);
-  pi.registerMcpServer("pi-bot-browser", browserConfig(process.env, outputDirectory));
+  const owner = process.env.MATATO_PI_PROCESS_OWNER_ID ?? randomUUID();
+  const outputDirectory = join(tmpdir(), `matato-pi-browser-${owner}-${randomUUID()}`);
+  pi.registerMcpServer("matato-pi-browser", browserConfig(process.env, outputDirectory));
   pi.on("session_start", async () => {
     await mkdir(outputDirectory, { recursive: true, mode: 0o700 });
   });

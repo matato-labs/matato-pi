@@ -31,8 +31,8 @@ const server = createServer(async (req, res) => {
   res.end(status === 204 ? undefined : response);
 });
 const originalFetch = globalThis.fetch;
-const originalId = process.env.PI_BOT_AGENT_ID;
-const originalToken = process.env.PI_BOT_BRIDGE_TOKEN;
+const originalId = process.env.MATATO_PI_AGENT_ID;
+const originalToken = process.env.MATATO_PI_BRIDGE_TOKEN;
 const originalPort = process.env.PORT;
 const token = "test-bridge-secret";
 let bridgeUrl: string;
@@ -47,8 +47,8 @@ before(async () => {
   assert(address && typeof address !== "string");
   bridgeUrl = `http://127.0.0.1:${address.port}`;
   process.env.PORT = String(address.port);
-  process.env.PI_BOT_BRIDGE_TOKEN = token;
-  process.env.PI_BOT_AGENT_ID = "42";
+  process.env.MATATO_PI_BRIDGE_TOKEN = token;
+  process.env.MATATO_PI_AGENT_ID = "42";
   globalThis.fetch = (input, init) => {
     fetchAttempts++;
     assert(input instanceof URL);
@@ -68,10 +68,10 @@ before(async () => {
 after(async () => {
   globalThis.fetch = originalFetch;
 
-  if (originalId === undefined) delete process.env.PI_BOT_AGENT_ID;
-  else process.env.PI_BOT_AGENT_ID = originalId;
-  if (originalToken === undefined) delete process.env.PI_BOT_BRIDGE_TOKEN;
-  else process.env.PI_BOT_BRIDGE_TOKEN = originalToken;
+  if (originalId === undefined) delete process.env.MATATO_PI_AGENT_ID;
+  else process.env.MATATO_PI_AGENT_ID = originalId;
+  if (originalToken === undefined) delete process.env.MATATO_PI_BRIDGE_TOKEN;
+  else process.env.MATATO_PI_BRIDGE_TOKEN = originalToken;
   if (originalPort === undefined) delete process.env.PORT;
   else process.env.PORT = originalPort;
 
@@ -97,7 +97,7 @@ test("sending instructions and explicit destination survive automation prompt st
 });
 
 test("creation resolves the current agent and defaults enabled; explicit false stays false", async () => {
-  process.env.PI_BOT_AGENT_ID = "42";
+  process.env.MATATO_PI_AGENT_ID = "42";
   await createTool.execute("a", attributes);
   assert.deepEqual(calls.at(-1), {
     method: "POST",
@@ -110,25 +110,28 @@ test("creation resolves the current agent and defaults enabled; explicit false s
 
 test("unavailable or invalid current agent fails without sending a mutation", async () => {
   for (const id of [undefined, "", " ", "0", "-2", "01", "1.5", "12oops", "9007199254740992"]) {
-    if (id === undefined) delete process.env.PI_BOT_AGENT_ID;
-    else process.env.PI_BOT_AGENT_ID = id;
+    if (id === undefined) delete process.env.MATATO_PI_AGENT_ID;
+    else process.env.MATATO_PI_AGENT_ID = id;
 
     const count = fetchAttempts;
 
-    await assert.rejects(createTool.execute("a", attributes), /valid PI_BOT_AGENT_ID is required/);
+    await assert.rejects(
+      createTool.execute("a", attributes),
+      /valid MATATO_PI_AGENT_ID is required/,
+    );
     assert.equal(fetchAttempts, count);
   }
 });
 
 test("partial update preserves association regardless of current agent context", async () => {
-  delete process.env.PI_BOT_AGENT_ID;
+  delete process.env.MATATO_PI_AGENT_ID;
   await updateTool.execute("a", { id: 7, user_prompt: "New work" });
   assert.deepEqual(calls.at(-1), {
     method: "PATCH",
     path: "/api/automations/7",
     body: '{"user_prompt":"New work"}',
   });
-  process.env.PI_BOT_AGENT_ID = "43";
+  process.env.MATATO_PI_AGENT_ID = "43";
   await updateTool.execute("b", { id: 7, enabled: false, can_overlap: true });
   assert.deepEqual(JSON.parse(calls.at(-1)!.body), { enabled: false, can_overlap: true });
 });
@@ -169,14 +172,17 @@ test("missing bridge credentials never send a request", async () => {
 
   try {
     for (const value of [undefined, "", "   "]) {
-      if (value === undefined) delete process.env.PI_BOT_BRIDGE_TOKEN;
-      else process.env.PI_BOT_BRIDGE_TOKEN = value;
+      if (value === undefined) delete process.env.MATATO_PI_BRIDGE_TOKEN;
+      else process.env.MATATO_PI_BRIDGE_TOKEN = value;
 
-      await assert.rejects(listTool.execute("a", {}), /PI_BOT_BRIDGE_TOKEN is required/);
-      await assert.rejects(createTool.execute("b", attributes), /PI_BOT_BRIDGE_TOKEN is required/);
+      await assert.rejects(listTool.execute("a", {}), /MATATO_PI_BRIDGE_TOKEN is required/);
+      await assert.rejects(
+        createTool.execute("b", attributes),
+        /MATATO_PI_BRIDGE_TOKEN is required/,
+      );
     }
   } finally {
-    process.env.PI_BOT_BRIDGE_TOKEN = token;
+    process.env.MATATO_PI_BRIDGE_TOKEN = token;
   }
 
   assert.equal(fetchAttempts, count);

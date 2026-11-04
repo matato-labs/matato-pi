@@ -84,10 +84,10 @@ function startRuntime(options: PiOptions, start: RuntimeStart): PiRuntime {
     WEB_APP_URL: baseUrl,
     PORT: port,
     API_TOKEN: token,
-    PI_BOT_BRIDGE_TOKEN: token,
-    PI_BOT_SESSION_ID: start.session.id,
-    PI_BOT_AGENT_ID: start.session.agent_id?.toString(),
-    PI_BOT_GENERATION: generation,
+    MATATO_PI_BRIDGE_TOKEN: token,
+    MATATO_PI_SESSION_ID: start.session.id,
+    MATATO_PI_AGENT_ID: start.session.agent_id?.toString(),
+    MATATO_PI_GENERATION: generation,
   });
   const revoke = () => {
     if (!revoked) {

@@ -103,5 +103,5 @@ it('preserves same-origin navigation and the target title after page-title chang
   const title = { preventDefault: vi.fn() };
   desktop.listeners.get('page-title-updated')!(title, 'Wrong machine', 200);
   expect(title.preventDefault).toHaveBeenCalledOnce();
-  expect(desktop.title).toHaveBeenLastCalledWith('Pi Bot · Renamed');
+  expect(desktop.title).toHaveBeenLastCalledWith('Matato Pi · Renamed');
 });

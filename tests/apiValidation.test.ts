@@ -11,7 +11,7 @@ test('bot validation maps schema failures to legacy human-readable errors', asyn
     agent.id,
     services.sessions.peerContext(session.id).generation,
   );
-  const headers = { authorization: `Bearer ${token}`, 'x-pi-bot-session': session.id };
+  const headers = { authorization: `Bearer ${token}`, 'x-matato-pi-session': session.id };
   const cases = [
     {
       payload: { bot_ids: 'not-an-array', message: 'Hello' },
@@ -47,7 +47,7 @@ test('channel action schema rejects forged routing while finite native actions s
     session.agent_id,
     services.sessions.peerContext(session.id).generation,
   );
-  const headers = { authorization: `Bearer ${token}`, 'x-pi-bot-session': session.id };
+  const headers = { authorization: `Bearer ${token}`, 'x-matato-pi-session': session.id };
   const forged = await app.inject({
     method: 'POST',
     url: '/api/internal/channel-actions',

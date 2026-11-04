@@ -30,9 +30,9 @@ afterEach(() => {
 
   for (const key of [
     "PORT",
-    "PI_BOT_SESSION_ID",
-    "PI_BOT_BRIDGE_TOKEN",
-    "PI_BOT_AGENT_ID",
+    "MATATO_PI_SESSION_ID",
+    "MATATO_PI_BRIDGE_TOKEN",
+    "MATATO_PI_AGENT_ID",
   ] as const) {
     if (originalEnv[key] === undefined) delete process.env[key];
     else process.env[key] = originalEnv[key];
@@ -41,8 +41,8 @@ afterEach(() => {
 
 function context() {
   process.env.PORT = "4444";
-  process.env.PI_BOT_SESSION_ID = "privateSession";
-  process.env.PI_BOT_BRIDGE_TOKEN = "privateToken";
+  process.env.MATATO_PI_SESSION_ID = "privateSession";
+  process.env.MATATO_PI_BRIDGE_TOKEN = "privateToken";
 }
 
 async function assertBoundedPreview(text: string): Promise<void> {
@@ -86,7 +86,7 @@ test("scoped tools use exact loopback endpoints and host identity, never a desti
   assert.deepEqual(calls[1].options.headers, {
     Accept: "application/json",
     Authorization: "Bearer privateToken",
-    "X-Pi-Bot-Session": "privateSession",
+    "X-Matato-Pi-Session": "privateSession",
     "Content-Type": "application/json",
   });
   assert.equal(calls[1].options.redirect, "error");
@@ -177,7 +177,7 @@ test("missing session and malformed port fail before network access", async () =
 
     return new Response("{}");
   };
-  delete process.env.PI_BOT_SESSION_ID;
+  delete process.env.MATATO_PI_SESSION_ID;
   await assert.rejects(channelStatusTool.execute("status", {}), /No request sent/);
   context();
   process.env.PORT = "4444@evil";
@@ -249,8 +249,8 @@ test("registration exposes explicit messaging alongside bound native tools", () 
 
 test("explicit messaging works without session or profile and preserves threaded destination and identity", async () => {
   context();
-  delete process.env.PI_BOT_SESSION_ID;
-  delete process.env.PI_BOT_AGENT_ID;
+  delete process.env.MATATO_PI_SESSION_ID;
+  delete process.env.MATATO_PI_AGENT_ID;
 
   const calls: Array<{ url: string; options: RequestInit }> = [];
   const destinations = JSON.stringify({
@@ -302,7 +302,7 @@ test("explicit messaging works without session or profile and preserves threaded
     const headers = new Headers(call.options.headers);
 
     assert.equal(headers.get("Authorization"), "Bearer privateToken");
-    assert.equal(headers.get("X-Pi-Bot-Session"), null);
+    assert.equal(headers.get("X-Matato-Pi-Session"), null);
     assert.equal(call.options.redirect, "error");
     assert(call.options.signal);
   }
@@ -310,7 +310,7 @@ test("explicit messaging works without session or profile and preserves threaded
 
 test("discovered routes with empty optional fields can be sent unchanged", async () => {
   context();
-  delete process.env.PI_BOT_SESSION_ID;
+  delete process.env.MATATO_PI_SESSION_ID;
 
   let sentBody = "";
 
@@ -389,7 +389,7 @@ test("explicit schemas require destination, positive IDs and bounded text, rejec
 
 test("explicit tools require credentials and valid port, not session, before dispatch", async () => {
   context();
-  delete process.env.PI_BOT_SESSION_ID;
+  delete process.env.MATATO_PI_SESSION_ID;
 
   let calls = 0;
 
@@ -400,8 +400,8 @@ test("explicit tools require credentials and valid port, not session, before dis
   };
 
   for (const token of [undefined, "", "   "]) {
-    if (token === undefined) delete process.env.PI_BOT_BRIDGE_TOKEN;
-    else process.env.PI_BOT_BRIDGE_TOKEN = token;
+    if (token === undefined) delete process.env.MATATO_PI_BRIDGE_TOKEN;
+    else process.env.MATATO_PI_BRIDGE_TOKEN = token;
 
     await assert.rejects(messageDestinationsTool.execute("discover", {}), /No request sent/);
     await assert.rejects(
@@ -428,7 +428,7 @@ test("explicit tools require credentials and valid port, not session, before dis
 
 test("explicit send failures are ambiguous, redacted and never retried", async () => {
   context();
-  delete process.env.PI_BOT_SESSION_ID;
+  delete process.env.MATATO_PI_SESSION_ID;
 
   for (const failure of ["http", "network", "read", "abort"]) {
     let calls = 0;
@@ -687,7 +687,7 @@ test("oversized responses remain bounded and disclose that the saved file is inc
 
 test("standalone discovery responses remain bounded and redact credentials", async () => {
   context();
-  delete process.env.PI_BOT_SESSION_ID;
+  delete process.env.MATATO_PI_SESSION_ID;
   globalThis.fetch = async () => new Response("privateToken " + "x".repeat(20_000));
 
   const result = await messageDestinationsTool.execute("discover", {});

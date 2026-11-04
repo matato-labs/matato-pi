@@ -151,8 +151,8 @@ const receiptSchema = Type.Object(
 );
 
 function connection(requiresSession: boolean) {
-  const token = process.env.PI_BOT_BRIDGE_TOKEN;
-  const session = process.env.PI_BOT_SESSION_ID;
+  const token = process.env.MATATO_PI_BRIDGE_TOKEN;
+  const session = process.env.MATATO_PI_SESSION_ID;
   const port = process.env.PORT ?? "4000";
 
   if (
@@ -233,7 +233,7 @@ function requestHeaders(token: string, session: string | undefined, body: string
   return {
     Accept: "application/json",
     Authorization: `Bearer ${token}`,
-    ...(session ? { "X-Pi-Bot-Session": session } : {}),
+    ...(session ? { "X-Matato-Pi-Session": session } : {}),
     ...(body ? { "Content-Type": "application/json" } : {}),
   };
 }

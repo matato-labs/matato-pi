@@ -29,12 +29,12 @@ test('child env removes server/channel/previous bridge secrets but retains model
     API_TOKEN: 'server',
     SECRET_KEY_BASE: 'secret',
     TELEGRAM_BOT_TOKEN: 'telegram',
-    PI_BOT_AGENT_ID: '99',
+    MATATO_PI_AGENT_ID: '99',
     ANTHROPIC_API_KEY: 'providerKey',
   };
   const env = safeChildEnvironment(parent, {
     API_TOKEN: 'scoped',
-    PI_BOT_SESSION_ID: 'session',
+    MATATO_PI_SESSION_ID: 'session',
     WEB_APP_URL: 'http://127.0.0.1',
   });
 
@@ -42,7 +42,7 @@ test('child env removes server/channel/previous bridge secrets but retains model
     PATH: '/bin',
     ANTHROPIC_API_KEY: 'providerKey',
     API_TOKEN: 'scoped',
-    PI_BOT_SESSION_ID: 'session',
+    MATATO_PI_SESSION_ID: 'session',
     WEB_APP_URL: 'http://127.0.0.1',
   });
   expect(parent.API_TOKEN).toBe('server');

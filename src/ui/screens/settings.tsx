@@ -189,7 +189,7 @@ function SecretStorageNotice({ configured }: { configured?: boolean }) {
 
   return (
     <p id="secrets-unavailable" className="feedback warning" role="status">
-      Secret storage is unavailable. Set the deployment’s PI_BOT_SECRETS_KEY to a base64-encoded
+      Secret storage is unavailable. Set the deployment’s MATATO_PI_SECRETS_KEY to a base64-encoded
       32-byte key, then restart the server.
     </p>
   );

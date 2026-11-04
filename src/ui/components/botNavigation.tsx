@@ -23,7 +23,7 @@ export function agentInitials(agent: Pick<Agent, 'name' | 'avatar_ref'>): string
   ).toUpperCase();
 }
 
-const dragType = 'application/x-pi-bot';
+const dragType = 'application/x-matato-pi';
 
 function BotLink({ agent, selected }: { agent: Agent; selected: boolean }) {
   return (

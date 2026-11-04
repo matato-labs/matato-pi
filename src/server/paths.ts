@@ -22,7 +22,7 @@ export function applicationPaths(options: {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
   const production = process.env.NODE_ENV === 'PROD';
   let data = expand(
-    options.dataDirectory ?? join(homedir(), '.config', production ? 'pi-bot' : 'pi-bot-dev'),
+    options.dataDirectory ?? join(homedir(), '.config', production ? 'matato-pi' : 'matato-pi-dev'),
   );
   let sessions = expand(
     options.sessionDirectory ??
@@ -38,7 +38,7 @@ export function applicationPaths(options: {
   return {
     data,
     sessions,
-    database: join(data, 'pi-bot.sqlite3'),
+    database: join(data, 'matato-pi.sqlite3'),
     media: join(data, 'channelMedia'),
     tools,
     ui: options.uiDirectory ?? join(root, 'dist', 'ui'),

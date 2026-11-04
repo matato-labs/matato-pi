@@ -18,9 +18,9 @@ if (
   }
 } else if (args.length === 0 || (args.length === 1 && ['--help', '-h', 'help'].includes(args[0]))) {
   console.info(
-    'Usage: pi-bot backend [--tailscale]\n       pi-bot [--tailscale]\n\nRun backend without a desktop, or open the full app with the installed launcher.\n--tailscale allows the HTTPS origin from the local Tailscale hostname and PORT (default 4000).\nConfigure Tailscale Serve separately to proxy that HTTPS port to the local backend.',
+    'Usage: matato-pi backend [--tailscale]\n       matato-pi [--tailscale]\n\nRun backend without a desktop, or open the full app with the installed launcher.\n--tailscale allows the HTTPS origin from the local Tailscale hostname and PORT (default 4000).\nConfigure Tailscale Serve separately to proxy that HTTPS port to the local backend.',
   );
 } else {
-  console.error('Invalid command. Run pi-bot --help.');
+  console.error('Invalid command. Run matato-pi --help.');
   process.exitCode = 1;
 }

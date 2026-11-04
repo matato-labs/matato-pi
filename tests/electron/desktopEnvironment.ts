@@ -30,11 +30,11 @@ export async function desktopEnvironment(directory: string): Promise<Record<stri
     PORT: '0',
     NODE_ENV: '',
     // These obsolete desktop overrides must never select storage, tools, or the executable.
-    PI_BOT_CONFIG: join(directory, 'ignored-data'),
+    MATATO_PI_CONFIG: join(directory, 'ignored-data'),
     PI_CODING_AGENT_SESSION_DIR: join(directory, 'ignored-sessions'),
-    PI_BOT_PACKAGE_ROOT: join(directory, 'ignored-package'),
-    PI_BOT_EXECUTABLE: join(directory, 'ignored-executable'),
-    PI_BOT_SECRETS_KEY: '',
+    MATATO_PI_PACKAGE_ROOT: join(directory, 'ignored-package'),
+    MATATO_PI_EXECUTABLE: join(directory, 'ignored-executable'),
+    MATATO_PI_SECRETS_KEY: '',
     OTEL_ENDPOINT: '',
   };
 

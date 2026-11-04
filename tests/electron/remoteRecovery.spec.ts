@@ -21,7 +21,7 @@ async function closedPort() {
 
 test('offline saved remote startup always owns Local and recovers in its normal settings page', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'piRemoteRecovery'));
-  const dataDirectory = join(directory, '.config', 'pi-bot-dev');
+  const dataDirectory = join(directory, '.config', 'matato-pi-dev');
   const options = {
     dataDirectory,
     sessionDirectory: join(dataDirectory, 'sessions'),

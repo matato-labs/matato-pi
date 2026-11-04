@@ -116,7 +116,7 @@ function reserveBotResult(
  * @throws If encryption setup, database migration, or service construction fails.
  */
 export function createRuntime(options: RuntimeOptions) {
-  const key = options.encryptionKey ?? process.env.PI_BOT_SECRETS_KEY;
+  const key = options.encryptionKey ?? process.env.MATATO_PI_SECRETS_KEY;
   const encryption = createEncryption(key ? decodeEncryptionKey(key) : null);
   const pi =
     options.pi ??

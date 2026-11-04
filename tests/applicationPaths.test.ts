@@ -27,15 +27,15 @@ test.each([undefined, 'test', 'development', 'production', ''])(
 
     vi.mocked(os.homedir).mockReturnValue(home);
     vi.stubEnv('NODE_ENV', mode);
-    vi.stubEnv('PI_BOT_CONFIG', join(home, 'ignored-data'));
+    vi.stubEnv('MATATO_PI_CONFIG', join(home, 'ignored-data'));
     vi.stubEnv('PI_CODING_AGENT_SESSION_DIR', join(home, 'ignored-sessions'));
-    vi.stubEnv('PI_BOT_PACKAGE_ROOT', join(home, 'ignored-package'));
+    vi.stubEnv('MATATO_PI_PACKAGE_ROOT', join(home, 'ignored-package'));
 
     const paths = applicationPaths({});
 
-    expect(paths.data).toBe(join(home, '.config', 'pi-bot-dev'));
+    expect(paths.data).toBe(join(home, '.config', 'matato-pi-dev'));
     expect(paths.sessions).toBe(join(paths.data, 'sessions'));
-    expect(existsSync(join(home, '.config', 'pi-bot'))).toBe(false);
+    expect(existsSync(join(home, '.config', 'matato-pi'))).toBe(false);
     expect(existsSync(join(home, '.pi'))).toBe(false);
     expect(paths.tools).toBe(
       resolve(existsSync(resolve('dist/piPackage')) ? 'dist/piPackage' : 'pi-package'),
@@ -53,9 +53,9 @@ test('only PROD mode selects the existing production data and transcript directo
 
   const paths = applicationPaths({});
 
-  expect(paths.data).toBe(join(home, '.config', 'pi-bot'));
+  expect(paths.data).toBe(join(home, '.config', 'matato-pi'));
   expect(paths.sessions).toBe(join(home, '.pi', 'agent', 'sessions'));
-  expect(existsSync(join(home, '.config', 'pi-bot-dev'))).toBe(false);
+  expect(existsSync(join(home, '.config', 'matato-pi-dev'))).toBe(false);
 });
 
 test.skipIf(process.platform === 'win32')(
@@ -75,7 +75,7 @@ test.skipIf(process.platform === 'win32')(
 
     expect(paths.data).toBe(join(home, 'data'));
     expect(paths.sessions).toBe(join(home, 'sessions'));
-    expect(paths.database).toBe(join(paths.data, 'pi-bot.sqlite3'));
+    expect(paths.database).toBe(join(paths.data, 'matato-pi.sqlite3'));
     expect(store.localPath(artifact.id)).toBe(join(paths.data, 'channelMedia', artifact.id));
     expect(store.read(artifact.id).data.toString()).toBe('private');
   },

@@ -46,8 +46,8 @@ const server = createServer(async (req, res) => {
 const originalFetch = globalThis.fetch;
 const originalEnv = {
   PORT: process.env.PORT,
-  PI_BOT_SESSION_ID: process.env.PI_BOT_SESSION_ID,
-  PI_BOT_BRIDGE_TOKEN: process.env.PI_BOT_BRIDGE_TOKEN,
+  MATATO_PI_SESSION_ID: process.env.MATATO_PI_SESSION_ID,
+  MATATO_PI_BRIDGE_TOKEN: process.env.MATATO_PI_BRIDGE_TOKEN,
 };
 const sessionId = "privateSessionValue";
 const token = "privateBridgeCredential";
@@ -62,13 +62,13 @@ before(async () => {
   assert(address && typeof address !== "string");
   baseUrl = `http://127.0.0.1:${address.port}`;
   process.env.PORT = String(address.port);
-  process.env.PI_BOT_SESSION_ID = sessionId;
-  process.env.PI_BOT_BRIDGE_TOKEN = token;
+  process.env.MATATO_PI_SESSION_ID = sessionId;
+  process.env.MATATO_PI_BRIDGE_TOKEN = token;
 });
 after(async () => {
   globalThis.fetch = originalFetch;
 
-  for (const key of ["PORT", "PI_BOT_SESSION_ID", "PI_BOT_BRIDGE_TOKEN"] as const) {
+  for (const key of ["PORT", "MATATO_PI_SESSION_ID", "MATATO_PI_BRIDGE_TOKEN"] as const) {
     if (originalEnv[key] === undefined) delete process.env[key];
     else process.env[key] = originalEnv[key];
   }
@@ -89,7 +89,7 @@ test("direct tools use loopback and PORT with authenticated session routing", as
   assert.equal(call.method, "POST");
   assert.equal(call.path, "/api/internal/bot-messages");
   assert.equal(call.headers.authorization, `Bearer ${token}`);
-  assert.equal(call.headers["x-pi-bot-session"], sessionId);
+  assert.equal(call.headers["x-matato-pi-session"], sessionId);
   assert.equal(call.headers["content-type"], "application/json");
   assert.equal(
     call.body,
@@ -206,7 +206,7 @@ test("missing session identity or bridge credentials fail without invoking fetch
   };
 
   try {
-    for (const key of ["PI_BOT_SESSION_ID", "PI_BOT_BRIDGE_TOKEN"] as const) {
+    for (const key of ["MATATO_PI_SESSION_ID", "MATATO_PI_BRIDGE_TOKEN"] as const) {
       const original = process.env[key];
 
       delete process.env[key];
@@ -216,8 +216,8 @@ test("missing session identity or bridge credentials fail without invoking fetch
 
     assert.equal(count, 0);
   } finally {
-    process.env.PI_BOT_SESSION_ID = sessionId;
-    process.env.PI_BOT_BRIDGE_TOKEN = token;
+    process.env.MATATO_PI_SESSION_ID = sessionId;
+    process.env.MATATO_PI_BRIDGE_TOKEN = token;
     globalThis.fetch = originalFetch;
   }
 });

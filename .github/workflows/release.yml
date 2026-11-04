@@ -38,7 +38,7 @@ jobs:
       - run: npm run make
       - uses: actions/upload-artifact@v4
         with:
-          name: piBot-linux-x64
+          name: matatoPi-linux-x64
           path: out/make/**/*.zip
           retention-days: 7
       - name: Extract the compiled files from the packaged application
@@ -93,7 +93,7 @@ jobs:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       - uses: actions/upload-artifact@v4
         with:
-          name: pi-bot-${{ matrix.platform }}-${{ matrix.arch }}
+          name: matato-pi-${{ matrix.platform }}-${{ matrix.arch }}
           path: |
             out/make/**/*.deb
             out/make/**/*.zip
@@ -111,7 +111,7 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
       - uses: actions/download-artifact@v4
         with:
-          pattern: pi-bot-*
+          pattern: matato-pi-*
           path: artifacts
           merge-multiple: true
       - name: Upload packages and publish the draft release

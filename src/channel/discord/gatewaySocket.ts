@@ -281,7 +281,7 @@ export class GatewaySession {
             d: {
               token,
               intents: discordIntents,
-              properties: { os: 'linux', browser: 'piBot', device: 'piBot' },
+              properties: { os: 'linux', browser: 'matatoPi', device: 'matatoPi' },
             },
           },
     );

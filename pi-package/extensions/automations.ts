@@ -36,20 +36,22 @@ const updateSchema = Type.Object(
 );
 
 function association() {
-  const raw = process.env.PI_BOT_AGENT_ID;
+  const raw = process.env.MATATO_PI_AGENT_ID;
 
   if (!raw || !/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
-    throw new Error("A valid PI_BOT_AGENT_ID is required; run in a pi-bot agent conversation.");
+    throw new Error(
+      "A valid MATATO_PI_AGENT_ID is required; run in a matato-pi agent conversation.",
+    );
   }
 
   return { agent_id: Number(raw) };
 }
 
 async function request(method: string, path: string, signal?: AbortSignal, body?: string) {
-  const token = process.env.PI_BOT_BRIDGE_TOKEN;
+  const token = process.env.MATATO_PI_BRIDGE_TOKEN;
 
   if (!token?.trim())
-    throw new Error("PI_BOT_BRIDGE_TOKEN is required; run with Pi Bot bridge context.");
+    throw new Error("MATATO_PI_BRIDGE_TOKEN is required; run with Matato Pi bridge context.");
 
   const url = new URL(`/api/automations${path}`, "http://localhost");
 
@@ -91,7 +93,7 @@ export const listTool = {
   name: "automationList",
   label: "List automations",
   description:
-    "List all pi-bot automations, including IDs and agent associations. Only change jobs requested by the user.",
+    "List all matato-pi automations, including IDs and agent associations. Only change jobs requested by the user.",
   parameters: listSchema,
   execute: async (_toolCallId, _params, signal?: AbortSignal) => request("GET", "", signal),
 } satisfies ToolDefinition<typeof listSchema>;
@@ -99,7 +101,7 @@ export const listTool = {
 export const getTool = {
   name: "automationGet",
   label: "Get automation",
-  description: "Read one pi-bot automation by ID before changing it.",
+  description: "Read one matato-pi automation by ID before changing it.",
   parameters: idSchema,
   execute: async (_toolCallId, params, signal?: AbortSignal) =>
     request("GET", `/${params.id}`, signal),
@@ -109,7 +111,7 @@ export const createTool = {
   name: "automationCreate",
   label: "Create automation",
   description:
-    "Create a scheduled pi-bot job for the current agent, ENABLED by default. Requires agent context. Runs queue in this bot's permanent conversation with shared history. Channel bots automatically deliver assistant output to their configured target; agent configuration controls execution.",
+    "Create a scheduled matato-pi job for the current agent, ENABLED by default. Requires agent context. Runs queue in this bot's permanent conversation with shared history. Channel bots automatically deliver assistant output to their configured target; agent configuration controls execution.",
   parameters: createSchema,
   async execute(_toolCallId, params, signal?: AbortSignal) {
     return request(
@@ -138,7 +140,7 @@ export const deleteTool = {
   name: "automationDelete",
   label: "Delete automation",
   description:
-    "Permanently delete one pi-bot automation by ID, only when requested. Does not cancel an already running job.",
+    "Permanently delete one matato-pi automation by ID, only when requested. Does not cancel an already running job.",
   parameters: idSchema,
   execute: async (_toolCallId, params, signal?: AbortSignal) =>
     request("DELETE", `/${params.id}`, signal),

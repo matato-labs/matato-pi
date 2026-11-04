@@ -1,4 +1,4 @@
-# Pi Bot agent guide
+# Matato Pi agent guide
 
 ## Active application
 
@@ -20,10 +20,10 @@ From the repository root:
 npm ci
 npm run check
 npm test
-atlas report -f .
-atlas check -f .
+matis report -f .
+matis check -f .
 npm run make
-PI_BOT_ELECTRON_PATH="$PWD/out/Pi Bot-linux-x64/piBot.bin" npm run test:electron
+MATATO_PI_ELECTRON_PATH="$PWD/out/Matato Pi-linux-x64/matatoPi.bin" npm run test:electron
 ```
 
 For shared Pi tools, run `npm ci --ignore-scripts`, `npm run check`, and `npm test` from `pi-package/`.

@@ -9,7 +9,7 @@ import { startApplication } from '../../src/server/bootstrap.js';
 import { desktopEnvironment } from './desktopEnvironment.js';
 
 async function launch(directory: string) {
-  const packaged = process.env.PI_BOT_ELECTRON_PATH;
+  const packaged = process.env.MATATO_PI_ELECTRON_PATH;
   const executablePath = packaged ?? (createRequire(import.meta.url)('electron') as string);
   const env = await desktopEnvironment(directory);
   const app = await electron.launch({ executablePath, args: packaged ? [] : [resolve('.')], env });
@@ -96,6 +96,8 @@ test('packaged sandboxed desktop retains agent conversations across restart', as
     const { app, page } = running;
 
     await sandbox(page);
+    await expect(page).toHaveTitle(/Matato Pi/);
+    await expect(page.getByRole('heading', { name: 'Matato Pi', exact: true })).toBeVisible();
     await createAgent(page);
     await converse(page);
 
@@ -139,7 +141,7 @@ test('packaged sandboxed desktop retains agent conversations across restart', as
 test('desktop and web share the default data location and reject concurrent owners', async () => {
   const home = await mkdtemp(join(tmpdir(), 'piDefaultHome'));
   const options = {
-    dataDirectory: join(home, '.config', 'pi-bot-dev'),
+    dataDirectory: join(home, '.config', 'matato-pi-dev'),
     sessionDirectory: join(home, 'sessions'),
     port: 0,
     startWorkers: false,

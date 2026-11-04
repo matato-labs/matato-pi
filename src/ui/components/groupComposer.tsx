@@ -6,7 +6,7 @@ import { Feedback, useAction } from './common.js';
 
 import { promptError } from './composer.js';
 
-import { groupRecipients, mentionToken } from './groupMentions.js';
+import { groupRecipients, mentionToken, type Mention } from './groupMentions.js';
 
 function composingKey(event: KeyboardEvent<HTMLTextAreaElement>, composing: boolean): boolean {
   return composing || event.nativeEvent.isComposing || event.keyCode === 229;
@@ -177,17 +177,15 @@ function MentionInput({
 function Recipients({
   editor,
   disabled,
-  group,
+  mentions,
 }: {
   editor: MentionEditor;
   disabled: boolean;
-  group: Group;
+  mentions: Array<Mention>;
 }) {
-  const recipients = groupRecipients(editor.draft, group.members);
-
   return (
     <div className="groupRecipients" aria-label="Recipients">
-      {recipients.mentions
+      {mentions
         .filter(
           (mention, index, all) => all.findIndex((value) => value.id === mention.id) === index,
         )
@@ -200,7 +198,7 @@ function Recipients({
             aria-label={`Remove mention for ${mention.name}`}
             onClick={() =>
               editor.change(
-                recipients.mentions
+                mentions
                   .filter((value) => value.id === mention.id)
                   .reduce((text, value) => text.split(value.token).join(''), editor.draft),
               )
@@ -279,7 +277,7 @@ export function GroupComposer({
           </p>
           <MentionPicker editor={editor} />
           <MentionInput editor={editor} disabled={disabled} send={send} />
-          <Recipients editor={editor} disabled={disabled} group={group} />
+          <Recipients editor={editor} disabled={disabled} mentions={recipients.mentions} />
           <div className="composerToolbar">
             <span className="muted">
               {readOnly ? 'Archived group · read-only' : `${recipients.ids.length} recipients`}

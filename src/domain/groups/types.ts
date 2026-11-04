@@ -62,7 +62,7 @@ export type GroupsRepository = {
   messages(id: string): Array<GroupMessage>;
   message(id: string): GroupMessage | null;
   context(id: string, messageId: string, limit: number): Array<GroupMessage>;
-  insertMessage(message: Omit<GroupMessage, 'sequence'>): GroupMessage;
+  insertMessage(message: Omit<GroupMessage, 'sequence'>): void;
   request(groupId: string, key: string): GroupRequest | null;
   insertRequest(request: GroupRequest): void;
   jobs(id: string): Array<StoredGroupJob>;

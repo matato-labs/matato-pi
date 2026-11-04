@@ -47,20 +47,6 @@ Recent group context (bounded to 30 messages and 40000 bytes; older context may 
     return prefix + lines.join('\n') + suffix;
   }
 
-  async prepare(job: StoredGroupJob): Promise<StoredGroupJob> {
-    const session = await this.dependencies.sessions.createForAgent(job.agent_id);
-    const prepared = {
-      ...job,
-      session_id: session.id,
-      prepared_input: this.prompt(job),
-      status: 'running' as const,
-    };
-
-    this.dependencies.repository.updateJob(job.id, prepared);
-
-    return prepared;
-  }
-
   matches(job: StoredGroupJob, turn: Turn): boolean {
     return (
       turn.source_key === sourceKey(job) &&
@@ -191,7 +177,17 @@ Recent group context (bounded to 30 messages and 40000 bytes; older context may 
     if (job.status !== 'queued') return job;
 
     try {
-      return await this.prepare(job);
+      const session = await this.dependencies.sessions.createForAgent(job.agent_id);
+      const prepared = {
+        ...job,
+        session_id: session.id,
+        prepared_input: this.prompt(job),
+        status: 'running' as const,
+      };
+
+      this.dependencies.repository.updateJob(job.id, prepared);
+
+      return prepared;
     } catch (error) {
       this.dependencies.repository.updateJob(job.id, {
         status: 'failed',

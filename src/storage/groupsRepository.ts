@@ -109,8 +109,6 @@ function timelineRecords(
       sqlite
         .prepare<[string, string]>('UPDATE groups SET updated_at=? WHERE id=?')
         .run(message.inserted_at, message.group_id);
-
-      return findMessage.get(message.id)!;
     },
     request(groupId, key) {
       const row = sqlite

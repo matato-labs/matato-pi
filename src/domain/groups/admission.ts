@@ -115,8 +115,10 @@ export class GroupAdmission {
 
         return this.activeAgent(agentId);
       });
-      const message = repository.insertMessage({
-        id: randomUUID(),
+      const messageId = randomUUID();
+
+      repository.insertMessage({
+        id: messageId,
         group_id: id,
         role: 'user',
         agent_id: null,
@@ -126,12 +128,12 @@ export class GroupAdmission {
         inserted_at: this.now(),
       });
 
-      repository.insertRequest({ ...input, group_id: id, message_id: message.id });
+      repository.insertRequest({ ...input, group_id: id, message_id: messageId });
       recipients.forEach((agent) =>
         repository.insertJob({
           id: randomUUID(),
           group_id: id,
-          message_id: message.id,
+          message_id: messageId,
           agent_id: agent.id,
           agent_name: agent.name,
           turn_id: null,
@@ -142,7 +144,7 @@ export class GroupAdmission {
         }),
       );
 
-      return { message_id: message.id };
+      return { message_id: messageId };
     });
   }
 }

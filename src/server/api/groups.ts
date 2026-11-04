@@ -1,17 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 
+import type { GroupSend } from '../../domain/groups/index.js';
+
 import type { ApiServices } from './index.js';
 import { boolean, idParams, object, text } from './schema.js';
 
 type Id = { id: string };
 
 type CreateGroupBody = { name: string; agent_ids: Array<number> };
-
-type SendGroupBody = {
-  request_key: string;
-  message: string;
-  recipient_ids: Array<number>;
-};
 
 const agentIds = {
   type: 'array',
@@ -46,7 +42,7 @@ export function registerGroups(app: FastifyInstance, { groups }: ApiServices): v
     async (request) => ({ group: groups.archive(request.params.id, request.body.archived) }),
   );
 
-  app.post<{ Params: Id; Body: SendGroupBody }>(
+  app.post<{ Params: Id; Body: GroupSend }>(
     '/api/ui/groups/:id/messages',
     {
       schema: {

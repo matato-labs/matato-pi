@@ -221,12 +221,6 @@ function WorkspaceContent({ state, visible }: { state: WorkspaceState; visible: 
   );
 }
 
-function workspacePanel(state: WorkspaceState, withContext: boolean): string | null {
-  if (state.drawer.open) return 'session-sidebar';
-
-  return withContext ? 'context-sidebar' : null;
-}
-
 /**
  * Compose conversation navigation, the active session, and responsive agent details.
  * @returns The workspace shell with focus handling for narrow-screen panels.
@@ -234,7 +228,7 @@ function workspacePanel(state: WorkspaceState, withContext: boolean): string | n
 export function Workspace() {
   const state = useWorkspace();
   const withContext = state.details.open && !state.inGroups;
-  const panel = workspacePanel(state, withContext);
+  const panel = state.drawer.open ? 'session-sidebar' : withContext ? 'context-sidebar' : null;
 
   const covered = state.narrow && !!panel;
 

@@ -12,8 +12,10 @@ const listener = vi.hoisted(() => ({ server: undefined as FastifyInstance | unde
 
 vi.mock('../package.json', () => ({ default: packageInfo }));
 
+type FastifyModule = typeof import('fastify');
+
 vi.mock('fastify', async (importOriginal) => {
-  const original = await importOriginal<typeof import('fastify')>();
+  const original = await importOriginal<FastifyModule>();
 
   return {
     ...original,

@@ -61,10 +61,7 @@ afterEach(() => {
 function run(
   mode: string,
   version = '',
-  failCommand = '',
-  runnerOs = 'Linux',
-  channel = 'stable',
-  ref = 'abc123',
+  options: { failCommand?: string; runnerOs?: string; channel?: string; ref?: string } = {},
 ) {
   return spawnSync('bash', [join(root, 'scripts/release.sh'), mode], {
     cwd: tmpdir(),
@@ -75,12 +72,12 @@ function run(
       PATH: `${join(root, 'bin')}:${process.env.PATH}`,
       COMMAND_LOG: join(root, 'commands'),
       RELEASE_VERSION: version,
-      RELEASE_CHANNEL: channel,
-      RELEASE_REF: ref,
-      RUNNER_OS: runnerOs,
+      RELEASE_CHANNEL: options.channel ?? 'stable',
+      RELEASE_REF: options.ref ?? 'abc123',
+      RUNNER_OS: options.runnerOs ?? 'Linux',
       REAL_NODE: process.execPath,
       FIXTURE_SOURCE: join(root, 'fixture-source'),
-      FAIL_COMMAND: failCommand,
+      FAIL_COMMAND: options.failCommand ?? '',
     },
   });
 }
@@ -174,7 +171,7 @@ function packageCommands(runnerOs: string) {
 test.each(['Linux', 'macOS'])('package reuses compiled files in order on %s', (runnerOs) => {
   compiledArchive();
 
-  expect(run('package', '1.2.3', '', runnerOs).status).toBe(0);
+  expect(run('package', '1.2.3', { runnerOs }).status).toBe(0);
   expect(commands()).toEqual(packageCommands(runnerOs));
   expect(JSON.parse(readFileSync(join(root, 'dist/piPackage/package.json'), 'utf8'))).toEqual({
     version: '1.2.3',
@@ -190,7 +187,7 @@ test.each(
 )('package stops after failed $command on $runnerOs', ({ runnerOs, command }) => {
   compiledArchive();
 
-  expect(run('package', '1.2.3', command, runnerOs).status).toBe(42);
+  expect(run('package', '1.2.3', { failCommand: command, runnerOs }).status).toBe(42);
   const expected = packageCommands(runnerOs);
   expect(commands()).toEqual(expected.slice(0, expected.indexOf(command) + 1));
   expect(existsSync(join(root, 'compiled-app.tar.gz'))).toBe(command === 'npm ci');
@@ -200,7 +197,7 @@ test.each([
   { version: '', runnerOs: 'Linux', missing: 'RELEASE_VERSION' },
   { version: '1.2.3', runnerOs: '', missing: 'RUNNER_OS' },
 ])('package requires $missing before running commands', ({ version, runnerOs, missing }) => {
-  const result = run('package', version, '', runnerOs);
+  const result = run('package', version, { runnerOs });
 
   expect(result.status).not.toBe(0);
   expect(result.stderr).toContain(`${missing} is required`);
@@ -250,7 +247,7 @@ test.each([
 ])('failed command never publishes the draft: %s', (failed) => {
   artifacts();
 
-  expect(run('publish', '1.2.3', failed).status).toBe(42);
+  expect(run('publish', '1.2.3', { failCommand: failed }).status).toBe(42);
   expect(commands().at(-1)).toBe(failed);
   expect(commands().some((command) => command.startsWith('gh release edit'))).toBe(false);
 });
@@ -283,7 +280,7 @@ test('nightly packaging sets the installed package identity and both versions', 
   compiledArchive();
   const version = '0.2.0-nightly.20261105.123.1';
 
-  expect(run('package', version, '', 'macOS', 'nightly').status).toBe(0);
+  expect(run('package', version, { runnerOs: 'macOS', channel: 'nightly' }).status).toBe(0);
   expect(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))).toEqual({
     name: 'pi-bot-nightly',
     productName: 'Pi Bot Nightly',
@@ -298,7 +295,7 @@ test('nightly publication is a prerelease and never becomes latest', () => {
   artifacts();
   const version = '0.2.0-nightly.20261105.123.1';
 
-  expect(run('publish', version, '', 'Linux', 'nightly').status).toBe(0);
+  expect(run('publish', version, { channel: 'nightly' }).status).toBe(0);
   expect(commands()[0]).toBe(
     `gh release create v${version} --draft --generate-notes --target abc123 --title v${version} --prerelease`,
   );
@@ -312,12 +309,12 @@ test.each([
   ['stable', '01.2.3'],
   ['stable', '--help'],
 ])('rejects invalid channel/version %s %s before commands', (channel, version) => {
-  expect(run('package', version, '', 'Linux', channel).status).not.toBe(0);
+  expect(run('package', version, { channel }).status).not.toBe(0);
   expect(commands()).toEqual([]);
 });
 
 test('publish requires the source commit before any upload', () => {
-  expect(run('publish', '1.2.3', '', 'Linux', 'stable', '').status).not.toBe(0);
+  expect(run('publish', '1.2.3', { ref: '' }).status).not.toBe(0);
   expect(commands()).toEqual([]);
 });
 

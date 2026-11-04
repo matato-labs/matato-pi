@@ -29,7 +29,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-test('CLI documents only backend and rejects removed commands and extra arguments', () => {
+test('CLI documents Tailscale mode and rejects removed commands and extra arguments', () => {
   const run = (args: Array<string>) =>
     spawnSync(process.execPath, ['--import', 'tsx', 'src/cli/main.ts', ...args], {
       encoding: 'utf8',
@@ -37,10 +37,19 @@ test('CLI documents only backend and rejects removed commands and extra argument
   for (const args of [[], ['--help'], ['-h'], ['help']]) {
     const result = run(args);
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('Usage: pi-bot backend');
+    expect(result.stdout).toContain('Usage: pi-bot backend [--tailscale]');
+    expect(result.stdout).toContain('Tailscale Serve');
     expect(result.stdout).not.toContain('systemd');
   }
-  for (const args of [['install'], ['status'], ['restart'], ['uninstall'], ['backend', 'extra']]) {
+  for (const args of [
+    ['install'],
+    ['status'],
+    ['restart'],
+    ['uninstall'],
+    ['backend', 'extra'],
+    ['backend', '--tailscale', '--tailscale'],
+    ['backend', '--help', '--tailscale'],
+  ]) {
     const result = run(args);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('Invalid command');
@@ -89,11 +98,19 @@ test.skipIf(process.platform === 'win32').each(['linux', 'darwin'])(
         .split('\n');
 
     expect(run([])).toEqual(['desktop', 'PROD']);
+    expect(run(['--tailscale'])).toEqual(['desktop', 'PROD', '--tailscale']);
     expect(run(['backend'], { DISPLAY: '', WAYLAND_DISPLAY: '' })).toEqual([
       '1',
       'PROD',
       join(resources, 'app.asar/dist/cli/main.js'),
       'backend',
+    ]);
+    expect(run(['backend', '--tailscale'], { DISPLAY: '', WAYLAND_DISPLAY: '' })).toEqual([
+      '1',
+      'PROD',
+      join(resources, 'app.asar/dist/cli/main.js'),
+      'backend',
+      '--tailscale',
     ]);
     expect(run([], { DISPLAY: '', WAYLAND_DISPLAY: 'wayland-1' })).toEqual(['desktop', 'PROD']);
     if (process.platform === 'linux') {

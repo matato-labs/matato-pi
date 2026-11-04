@@ -19,7 +19,7 @@ function livePids(): Array<number> {
 test.skipIf(process.platform === 'win32').each(['ready', 'late'])(
   'forced stop cleans detached MCP/browser processes (%s launch) without killing unrelated processes',
   async (launch) => {
-    const directory = mkdtempSync(join(tmpdir(), 'pi-bot-detached-'));
+    const directory = mkdtempSync(join(tmpdir(), 'matato-pi-detached-'));
     const pidFile = join(directory, 'pids.json');
     const unrelated = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
       stdio: 'ignore',

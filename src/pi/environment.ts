@@ -3,16 +3,16 @@ export type ChildEnvironment = Record<string, string | undefined>;
 const forbidden = new Set([
   'MIX_ENV',
   'SECRET_KEY_BASE',
-  'PI_BOT_SECRETS_KEY',
-  'PI_BOT_SECRETS_KEY_FILE',
+  'MATATO_PI_SECRETS_KEY',
+  'MATATO_PI_SECRETS_KEY_FILE',
   'TELEGRAM_BOT_TOKEN',
   'DISCORD_BOT_TOKEN',
   'API_TOKEN',
   'WEB_APP_API_TOKEN',
-  'PI_BOT_AGENT_ID',
-  'PI_BOT_SESSION_ID',
-  'PI_BOT_BRIDGE_TOKEN',
-  'PI_BOT_GENERATION',
+  'MATATO_PI_AGENT_ID',
+  'MATATO_PI_SESSION_ID',
+  'MATATO_PI_BRIDGE_TOKEN',
+  'MATATO_PI_GENERATION',
   'WEB_APP_URL',
   'PORT',
   'ELECTRON_RUN_AS_NODE',
@@ -30,17 +30,17 @@ export function safeChildEnvironment(
 ): ChildEnvironment {
   const env = Object.fromEntries(
     Object.entries(parent).filter(
-      ([key]) => !forbidden.has(key) && !key.startsWith('PI_BOT_SECRETS_'),
+      ([key]) => !forbidden.has(key) && !key.startsWith('MATATO_PI_SECRETS_'),
     ),
   );
   for (const key of [
     'WEB_APP_URL',
     'PORT',
     'API_TOKEN',
-    'PI_BOT_BRIDGE_TOKEN',
-    'PI_BOT_AGENT_ID',
-    'PI_BOT_SESSION_ID',
-    'PI_BOT_GENERATION',
+    'MATATO_PI_BRIDGE_TOKEN',
+    'MATATO_PI_AGENT_ID',
+    'MATATO_PI_SESSION_ID',
+    'MATATO_PI_GENERATION',
   ])
     if (bridge[key] !== undefined) env[key] = bridge[key];
   return env;

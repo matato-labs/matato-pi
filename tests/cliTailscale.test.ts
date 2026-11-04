@@ -12,7 +12,7 @@ const roots: Array<string> = [];
 const command = ['--import', 'tsx', 'src/cli/main.ts', 'backend', '--tailscale'];
 
 function isolatedEnvironment() {
-  const home = mkdtempSync(join(tmpdir(), 'pi-bot-tailscale-'));
+  const home = mkdtempSync(join(tmpdir(), 'matato-pi-tailscale-'));
   roots.push(home);
   return {
     home,
@@ -22,8 +22,8 @@ function isolatedEnvironment() {
       USERPROFILE: home,
       XDG_CONFIG_HOME: join(home, '.config'),
       PI_CODING_AGENT_DIR: join(home, '.pi', 'agent'),
-      PI_BOT_SECRETS_KEY: '',
-      PI_BOT_EXTERNAL_ORIGIN: 'https://stale.example',
+      MATATO_PI_SECRETS_KEY: '',
+      MATATO_PI_EXTERNAL_ORIGIN: 'https://stale.example',
       NODE_ENV: 'PROD',
     },
   };
@@ -75,7 +75,7 @@ test('backend --tailscale reports a missing CLI rather than an invalid command',
   expect(result.status).toBe(1);
   expect(result.stderr).toContain('Tailscale CLI not found. Install tailscale and sign in first.');
   expect(result.stderr).not.toContain('Invalid command');
-  expect(existsSync(join(home, '.config', 'pi-bot'))).toBe(false);
+  expect(existsSync(join(home, '.config', 'matato-pi'))).toBe(false);
 });
 
 test.skipIf(process.platform === 'win32' || !existsSync('dist/ui/index.html'))(
@@ -104,8 +104,8 @@ test.skipIf(process.platform === 'win32' || !existsSync('dist/ui/index.html'))(
     try {
       await expect
         .poll(() => output, { timeout: 15_000 })
-        .toContain(`Pi Bot listening on http://127.0.0.1:${port}`);
-      expect(existsSync(join(home, '.config', 'pi-bot', 'pi-bot.sqlite3'))).toBe(true);
+        .toContain(`Matato Pi listening on http://127.0.0.1:${port}`);
+      expect(existsSync(join(home, '.config', 'matato-pi', 'matato-pi.sqlite3'))).toBe(true);
       expect(await request(port, host, origin)).toEqual({ status: 200, body: '{"agents":[]}' });
       expect(await request(port, host, 'https://evil.example')).toEqual({
         status: 403,

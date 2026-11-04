@@ -46,7 +46,7 @@ function source(request: FastifyRequest, services: ApiServices, bot: boolean): S
     ? 'Source session does not match bridge credential'
     : 'invalid_session_context';
 
-  if (!credential.sessionId || request.headers['x-pi-bot-session'] !== credential.sessionId)
+  if (!credential.sessionId || request.headers['x-matato-pi-session'] !== credential.sessionId)
     throw new ApiError(403, message);
 
   peer(credential, services, message);

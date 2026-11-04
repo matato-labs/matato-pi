@@ -98,7 +98,7 @@ function applicationZip(name = 'application.zip', asarCount = 1) {
   mkdirSync(source, { recursive: true });
   writeFileSync(join(source, 'unrelated.txt'), 'not an asar');
   for (let index = 0; index < asarCount; index++) {
-    const resources = join(source, index === 0 ? 'Pi Bot' : `Other App ${index}`, 'resources');
+    const resources = join(source, index === 0 ? 'Matato Pi' : `Other App ${index}`, 'resources');
     mkdirSync(resources, { recursive: true });
     writeFileSync(join(resources, 'app.asar'), 'asar');
   }
@@ -113,7 +113,7 @@ test('extract creates a real archive containing the compiled dist files', () => 
 
   expect(run('extract').status).toBe(0);
   expect(commands()).toEqual([
-    'npx --no-install asar extract ci-application/Pi Bot/resources/app.asar ci-source',
+    'npx --no-install asar extract ci-application/Matato Pi/resources/app.asar ci-source',
   ]);
   const archive = join(root, 'compiled-app.tar.gz');
   const listing = spawnSync('tar', ['-tzf', archive], { encoding: 'utf8' });

@@ -10,11 +10,11 @@ import { DomainError, type EncryptionPort } from '../domain/settings/index.js';
  */
 export function decodeEncryptionKey(encoded: string): Buffer {
   if (!/^(?:[A-Za-z0-9+/]{4}){10}[A-Za-z0-9+/]{3}=$/.test(encoded))
-    throw new Error('PI_BOT_SECRETS_KEY must be a base64-encoded 32-byte key');
+    throw new Error('MATATO_PI_SECRETS_KEY must be a base64-encoded 32-byte key');
 
   const key = Buffer.from(encoded, 'base64');
   if (key.length !== 32 || key.toString('base64') !== encoded)
-    throw new Error('PI_BOT_SECRETS_KEY must be a base64-encoded 32-byte key');
+    throw new Error('MATATO_PI_SECRETS_KEY must be a base64-encoded 32-byte key');
 
   return key;
 }
@@ -38,7 +38,7 @@ function decodePart(part: string): Buffer {
 export function createEncryption(key: Uint8Array | null): EncryptionPort {
   const secret = key === null ? null : Buffer.from(key);
   if (secret !== null && secret.length !== 32)
-    throw new Error('PI_BOT_SECRETS_KEY must be a base64-encoded 32-byte key');
+    throw new Error('MATATO_PI_SECRETS_KEY must be a base64-encoded 32-byte key');
 
   return {
     /**
@@ -60,7 +60,7 @@ export function createEncryption(key: Uint8Array | null): EncryptionPort {
 
       const nonce = randomBytes(12);
       const cipher = createCipheriv('aes-256-gcm', secret, nonce, { authTagLength: 16 });
-      cipher.setAAD(Buffer.from(JSON.stringify(['pi-bot-secret', name])));
+      cipher.setAAD(Buffer.from(JSON.stringify(['matato-pi-secret', name])));
 
       const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
 
@@ -90,7 +90,7 @@ export function createEncryption(key: Uint8Array | null): EncryptionPort {
         const decipher = createDecipheriv('aes-256-gcm', secret, bytes.subarray(0, 12), {
           authTagLength: 16,
         });
-        decipher.setAAD(Buffer.from(JSON.stringify(['pi-bot-secret', name])));
+        decipher.setAAD(Buffer.from(JSON.stringify(['matato-pi-secret', name])));
         decipher.setAuthTag(bytes.subarray(12, 28));
 
         return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString(

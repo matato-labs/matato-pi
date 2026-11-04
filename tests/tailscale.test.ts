@@ -13,7 +13,7 @@ beforeEach(() => {
   vi.mocked(execFileSync).mockReset();
   vi.mocked(execFileSync).mockReturnValue(status());
   vi.stubEnv('PORT', undefined);
-  vi.stubEnv('PI_BOT_EXTERNAL_ORIGIN', 'https://existing.example');
+  vi.stubEnv('MATATO_PI_EXTERNAL_ORIGIN', 'https://existing.example');
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -22,7 +22,7 @@ describe('configureTailscale', () => {
   it('uses port 4000 by default and overrides the existing origin', () => {
     configureTailscale();
 
-    expect(process.env.PI_BOT_EXTERNAL_ORIGIN).toBe('https://bot.tail123.ts.net:4000');
+    expect(process.env.MATATO_PI_EXTERNAL_ORIGIN).toBe('https://bot.tail123.ts.net:4000');
     expect(execFileSync).toHaveBeenCalledWith('tailscale', ['status', '--json'], {
       encoding: 'utf8',
       timeout: 5000,
@@ -40,7 +40,7 @@ describe('configureTailscale', () => {
 
     configureTailscale();
 
-    expect(process.env.PI_BOT_EXTERNAL_ORIGIN).toBe(origin);
+    expect(process.env.MATATO_PI_EXTERNAL_ORIGIN).toBe(origin);
   });
 
   it('normalizes hostname case and accepts a hostname without a trailing dot', () => {
@@ -48,7 +48,7 @@ describe('configureTailscale', () => {
 
     configureTailscale();
 
-    expect(process.env.PI_BOT_EXTERNAL_ORIGIN).toBe('https://bot.tail123.ts.net:4000');
+    expect(process.env.MATATO_PI_EXTERNAL_ORIGIN).toBe('https://bot.tail123.ts.net:4000');
   });
 
   it.each([
@@ -70,7 +70,7 @@ describe('configureTailscale', () => {
 
     expect(configureTailscale).toThrow(message);
     expect(configureTailscale).not.toThrow(/private details/);
-    expect(process.env.PI_BOT_EXTERNAL_ORIGIN).toBe('https://existing.example');
+    expect(process.env.MATATO_PI_EXTERNAL_ORIGIN).toBe('https://existing.example');
   });
 
   it.each([
@@ -86,7 +86,7 @@ describe('configureTailscale', () => {
     vi.mocked(execFileSync).mockReturnValue(output);
 
     expect(configureTailscale).toThrow(message);
-    expect(process.env.PI_BOT_EXTERNAL_ORIGIN).toBe('https://existing.example');
+    expect(process.env.MATATO_PI_EXTERNAL_ORIGIN).toBe('https://existing.example');
   });
 
   it.each([
@@ -109,7 +109,7 @@ describe('configureTailscale', () => {
     vi.mocked(execFileSync).mockReturnValue(status(dnsName));
 
     expect(configureTailscale).toThrow(/Self.DNSName/);
-    expect(process.env.PI_BOT_EXTERNAL_ORIGIN).toBe('https://existing.example');
+    expect(process.env.MATATO_PI_EXTERNAL_ORIGIN).toBe('https://existing.example');
   });
 
   it.each(['', '0', '65536', '-1', '1.5', 'NaN', 'Infinity', '1e3', ' 443', '443 ', '443/path'])(
@@ -118,15 +118,15 @@ describe('configureTailscale', () => {
       vi.stubEnv('PORT', port);
 
       expect(configureTailscale).toThrow(/PORT must be an integer from 1 to 65535/);
-      expect(process.env.PI_BOT_EXTERNAL_ORIGIN).toBe('https://existing.example');
+      expect(process.env.MATATO_PI_EXTERNAL_ORIGIN).toBe('https://existing.example');
     },
   );
 
   it('does not create an origin when configuration fails', () => {
-    vi.stubEnv('PI_BOT_EXTERNAL_ORIGIN', undefined);
+    vi.stubEnv('MATATO_PI_EXTERNAL_ORIGIN', undefined);
     vi.stubEnv('PORT', 'invalid');
 
     expect(configureTailscale).toThrow(/PORT/);
-    expect(process.env.PI_BOT_EXTERNAL_ORIGIN).toBeUndefined();
+    expect(process.env.MATATO_PI_EXTERNAL_ORIGIN).toBeUndefined();
   });
 });

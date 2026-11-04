@@ -2,7 +2,7 @@ import { createApplication } from './bootstrap.js';
 
 const application = createApplication({
   port: Number(process.env.PORT ?? 4000),
-  externalOrigin: process.env.PI_BOT_EXTERNAL_ORIGIN,
+  externalOrigin: process.env.MATATO_PI_EXTERNAL_ORIGIN,
 });
 let closing = false;
 let shutdownRequested = false;
@@ -34,7 +34,7 @@ process.on('SIGTERM', () => {
 
 void application.start().then(
   (backend) => {
-    if (!shutdownRequested) console.info(`Pi Bot listening on ${backend.url}`);
+    if (!shutdownRequested) console.info(`Matato Pi listening on ${backend.url}`);
   },
   () => {
     if (shutdownRequested) return;

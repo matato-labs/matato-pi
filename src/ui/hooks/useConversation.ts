@@ -131,10 +131,10 @@ export function useConversation(id: string, onMetadata: (metadata: SessionRecord
   }, [session.snapshot?.metadata, onMetadata]);
 
   useEffect(() => {
-    document.title = view?.title || session.snapshot?.metadata?.name || 'Pi Bot';
+    document.title = view?.title || session.snapshot?.metadata?.name || 'Matato Pi';
 
     return () => {
-      document.title = 'Pi Bot';
+      document.title = 'Matato Pi';
     };
   }, [view?.title, session.snapshot?.metadata?.name]);
 

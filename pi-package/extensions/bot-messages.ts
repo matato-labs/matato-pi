@@ -52,8 +52,8 @@ const statusSchema = Type.Object(
 );
 
 function connection() {
-  const sessionId = process.env.PI_BOT_SESSION_ID;
-  const token = process.env.PI_BOT_BRIDGE_TOKEN;
+  const sessionId = process.env.MATATO_PI_SESSION_ID;
+  const token = process.env.MATATO_PI_BRIDGE_TOKEN;
 
   if (!sessionId || !token?.trim()) {
     throw new Error(
@@ -115,7 +115,7 @@ async function request(
       headers: {
         Accept: "application/json",
         Authorization: `Bearer ${token}`,
-        "X-Pi-Bot-Session": sessionId,
+        "X-Matato-Pi-Session": sessionId,
         ...(options.body ? { "Content-Type": "application/json" } : {}),
       },
       ...(method === "POST" ? { body: options.body } : {}),

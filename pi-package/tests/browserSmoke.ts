@@ -19,9 +19,9 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 
-const owner = process.env.PI_BOT_PROCESS_OWNER_ID ?? randomUUID();
-process.env.PI_BOT_PROCESS_OWNER_ID = owner;
-const directory = await mkdtemp(join(tmpdir(), "pi-bot-browser-smoke-"));
+const owner = process.env.MATATO_PI_PROCESS_OWNER_ID ?? randomUUID();
+process.env.MATATO_PI_PROCESS_OWNER_ID = owner;
+const directory = await mkdtemp(join(tmpdir(), "matato-pi-browser-smoke-"));
 const server = createServer((_request, response) => {
   response.setHeader("Content-Type", "text/html");
   response.end(`<!doctype html><title>Turn game</title>
@@ -41,7 +41,9 @@ async function createWorker() {
   const loader = new DefaultResourceLoader({
     cwd: directory,
     agentDir: directory,
-    additionalExtensionPaths: [resolve(process.env.PI_BOT_BROWSER_PACKAGE ?? "../dist/piPackage")],
+    additionalExtensionPaths: [
+      resolve(process.env.MATATO_PI_BROWSER_PACKAGE ?? "../dist/piPackage"),
+    ],
     extensionFactories: [createToolSearchExtension(), createMcpExtension()],
     noSkills: true,
     noPromptTemplates: true,
@@ -59,32 +61,32 @@ async function createWorker() {
   });
   await session.bindExtensions({ onError: (error) => console.error(error) });
   for (const name of (await readdir(tmpdir())).filter((entry) =>
-    entry.startsWith(`pi-bot-browser-${owner}-`),
+    entry.startsWith(`matato-pi-browser-${owner}-`),
   ))
     assert.equal((await stat(join(tmpdir(), name))).mode & 0o777, 0o700);
   const search = session.agent.state.tools.find((tool) => tool.name === "tool_search");
   assert(search);
   const discovery = await search.execute("discover", {
-    query: "pi-bot-browser browser navigate",
+    query: "matato-pi-browser browser navigate",
     limit: 5,
   });
   for (
     let attempt = 0;
     attempt < 100 &&
-    !session.getAllTools().some((tool) => tool.name.startsWith("mcp__pi_bot_browser__"));
+    !session.getAllTools().some((tool) => tool.name.startsWith("mcp__matato_pi_browser__"));
     attempt++
   )
     await delay(100);
   const names = session.getAllTools().map((tool) => tool.name);
   assert(
-    names.some((name) => name === "mcp__pi_bot_browser__browser_navigate"),
+    names.some((name) => name === "mcp__matato_pi_browser__browser_navigate"),
     JSON.stringify({ discovery, names }),
   );
   session.setActiveToolsByName(names);
 
   async function call(name: string, args: object = {}, signal?: AbortSignal) {
     const tool = session.agent.state.tools.find(
-      (candidate) => candidate.name === `mcp__pi_bot_browser__${name}`,
+      (candidate) => candidate.name === `mcp__matato_pi_browser__${name}`,
     );
     assert(tool, `Missing ${name}`);
     const result = await tool.execute(`smoke-${name}`, args, signal);
@@ -178,8 +180,8 @@ if (process.argv.includes("--stop-fixture")) {
           .some(
             (line) =>
               Number(line.trim().split(/\s+/)[0]) === entry.group &&
-              (line.includes(`PI_BOT_PROCESS_OWNER_ID=${owner}`) ||
-                line.includes(`pi-bot-browser-${owner}-`)),
+              (line.includes(`MATATO_PI_PROCESS_OWNER_ID=${owner}`) ||
+                line.includes(`matato-pi-browser-${owner}-`)),
           ),
         `Missing ownership marker on ${entry.command} (${entry.pid}) group ${entry.group}`,
       );
@@ -233,7 +235,7 @@ if (process.argv.includes("--stop-fixture")) {
     assert.deepEqual(survivors, [], "Owned MCP/browser processes survived shutdown");
     // This standalone SDK harness has no PiProcess host to perform post-exit artifact cleanup.
     for (const name of (await readdir(tmpdir())).filter((entry) =>
-      entry.startsWith(`pi-bot-browser-${owner}-`),
+      entry.startsWith(`matato-pi-browser-${owner}-`),
     ))
       await rm(join(tmpdir(), name), { recursive: true, force: true });
     server.close();

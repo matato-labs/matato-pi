@@ -1,5 +1,5 @@
 {
-  "name": "pi-bot",
+  "name": "matato-pi",
   "version": "0.2.0",
   "private": true,
   "description": "Local Pi agent workspace for desktop and web",
@@ -91,5 +91,5 @@
     "better-sqlite3": true,
     "esbuild": true
   },
-  "productName": "Pi Bot"
+  "productName": "Matato Pi"
 }

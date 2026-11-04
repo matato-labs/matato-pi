@@ -62,7 +62,7 @@ test('migrate uses the default directory and preserves data on repeat runs', () 
 
   execFileSync('npm', ['run', 'db:migrate'], { env });
 
-  const path = join(root, '.config', 'pi-bot-dev', 'pi-bot.sqlite3');
+  const path = join(root, '.config', 'matato-pi-dev', 'matato-pi.sqlite3');
   const migrated = new Database(path, { readonly: true });
 
   try {
@@ -97,11 +97,11 @@ test('migrate uses the default directory and preserves data on repeat runs', () 
 
 test('unset NODE_ENV migrates isolated storage while the production database stays locked and unchanged', () => {
   const home = temporaryDirectory();
-  const productionDirectory = join(home, '.config', 'pi-bot');
+  const productionDirectory = join(home, '.config', 'matato-pi');
 
   mkdirSync(productionDirectory, { recursive: true });
 
-  const path = join(productionDirectory, 'pi-bot.sqlite3');
+  const path = join(productionDirectory, 'matato-pi.sqlite3');
   const production = new Database(path);
 
   try {
@@ -120,7 +120,7 @@ test('unset NODE_ENV migrates isolated storage while the production database sta
       value: 'production data',
     });
 
-    const isolated = new Database(join(home, '.config', 'pi-bot-dev', 'pi-bot.sqlite3'), {
+    const isolated = new Database(join(home, '.config', 'matato-pi-dev', 'matato-pi.sqlite3'), {
       readonly: true,
     });
 

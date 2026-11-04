@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { desktopEnvironment } from './desktopEnvironment.js';
 
 export async function launchDesktop(directory: string) {
-  const packaged = process.env.PI_BOT_ELECTRON_PATH;
+  const packaged = process.env.MATATO_PI_ELECTRON_PATH;
   const app = await electron.launch({
     executablePath: packaged ?? (createRequire(import.meta.url)('electron') as string),
     args: packaged ? [] : [resolve('.')],

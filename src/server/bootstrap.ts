@@ -30,7 +30,7 @@ export interface ApplicationOptions {
 
 async function registerPages(app: FastifyInstance, directory: string) {
   if (!existsSync(join(directory, 'index.html')))
-    throw new Error('UI build missing; run npm run build before starting Pi Bot');
+    throw new Error('UI build missing; run npm run build before starting Matato Pi');
   await app.register(staticFiles, { root: directory, index: false, wildcard: false });
   for (const page of [
     '/',
@@ -208,7 +208,7 @@ async function bootApplication(
     cancellation.signal.throwIfAborted();
     if (options.startWorkers !== false) await runtime.start(cancellation.signal);
     cancellation.signal.throwIfAborted();
-    logging.log('info', `Pi Bot started at ${url}`);
+    logging.log('info', `Matato Pi started at ${url}`);
 
     return { url, close, services, server: app };
   } catch (error) {

@@ -37,7 +37,7 @@ it('flushes redacted logs and request spans with unchanged OTLP resource and sco
     'http://collector.local/v1/traces',
   ]);
 
-  const resource = { attributes: [{ key: 'service.name', value: { stringValue: 'pi-bot' } }] };
+  const resource = { attributes: [{ key: 'service.name', value: { stringValue: 'matato-pi' } }] };
 
   expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
     resourceLogs: [
@@ -45,7 +45,7 @@ it('flushes redacted logs and request spans with unchanged OTLP resource and sco
         resource,
         scopeLogs: [
           {
-            scope: { name: 'pi-bot' },
+            scope: { name: 'matato-pi' },
             logRecords: [
               {
                 timeUnixNano: expect.stringMatching(/^\d+000000$/),
@@ -64,7 +64,7 @@ it('flushes redacted logs and request spans with unchanged OTLP resource and sco
         resource,
         scopeSpans: [
           {
-            scope: { name: 'pi-bot' },
+            scope: { name: 'matato-pi' },
             spans: [
               {
                 traceId: expect.stringMatching(/^[a-f0-9]{32}$/),

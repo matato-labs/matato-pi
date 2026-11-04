@@ -11,14 +11,14 @@ test('internal tools require live bridge ownership, exact source and generation'
   const session = await services.sessions.createForAgent(agent.id);
   const context = services.sessions.peerContext(session.id);
   const token = services.bridge.issue(session.id, agent.id, context.generation);
-  const headers = { authorization: `Bearer ${token}`, 'x-pi-bot-session': session.id };
+  const headers = { authorization: `Bearer ${token}`, 'x-matato-pi-session': session.id };
 
   expect((await app.inject('/api/internal/agents')).statusCode).toBe(401);
   expect(
     (
       await app.inject({
         url: '/api/internal/agents',
-        headers: { ...headers, 'x-pi-bot-session': 'forged' },
+        headers: { ...headers, 'x-matato-pi-session': 'forged' },
       })
     ).statusCode,
   ).toBe(403);

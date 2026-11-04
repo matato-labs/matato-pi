@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 
 import { PiProcess } from '../src/pi/process.js';
 
-test.skipIf(!process.env.PI_BOT_BROWSER_EXECUTABLE || process.platform === 'win32')(
+test.skipIf(!process.env.MATATO_PI_BROWSER_EXECUTABLE || process.platform === 'win32')(
   'forced PiProcess stop cleans the real production MCP server and headed browser',
   async () => {
     let released = false;
@@ -33,7 +33,7 @@ test.skipIf(!process.env.PI_BOT_BROWSER_EXECUTABLE || process.platform === 'win3
         owner: string;
       };
       const profiles = () =>
-        readdirSync(tmpdir()).filter((name) => name.startsWith(`pi-bot-browser-${owner}-`));
+        readdirSync(tmpdir()).filter((name) => name.startsWith(`matato-pi-browser-${owner}-`));
       expect(profiles()).toHaveLength(1);
       expect(pids.length).toBeGreaterThan(2);
       await child.stop();

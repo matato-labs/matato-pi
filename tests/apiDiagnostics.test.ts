@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 test('disabled Fastify logging still reports startup and unexpected repository failures through redacted operations', async () => {
-  vi.stubEnv('PI_BOT_TEST_TOKEN', 'privateApiToken');
+  vi.stubEnv('MATATO_PI_TEST_TOKEN', 'privateApiToken');
 
   const { app, sessions, repository, operations, root, services } = await apiFixture();
   const session = await sessions.createForAgent(

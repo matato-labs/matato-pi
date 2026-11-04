@@ -1,17 +1,17 @@
 ---
 name: automations
-description: Manage pi-bot scheduled jobs using automationList, automationGet, automationCreate, automationUpdate and automationDelete. Use for schedules, recurring prompts, enabling, disabling, or deleting automations.
+description: Manage matato-pi scheduled jobs using automationList, automationGet, automationCreate, automationUpdate and automationDelete. Use for schedules, recurring prompts, enabling, disabling, or deleting automations.
 ---
 
-# Pi-bot automations
+# Matato-pi automations
 
 Use the automation tools, not files, SQL, a new worker, or another scheduler.
-The tools use the running server's private HTTP API and scheduler. Pi Bot supplies a process-lifetime bridge credential in `PI_BOT_BRIDGE_TOKEN` for each child process. The tools connect to `http://localhost:$PORT`, with `PORT` defaulting to 4000. The credential is required; there is no unauthenticated fallback. Never request, print, or pass credentials as tool/model input. If bridge context is missing, report the configuration error rather than bypassing authentication.
+The tools use the running server's private HTTP API and scheduler. Matato Pi supplies a process-lifetime bridge credential in `MATATO_PI_BRIDGE_TOKEN` for each child process. The tools connect to `http://localhost:$PORT`, with `PORT` defaulting to 4000. The credential is required; there is no unauthenticated fallback. Never request, print, or pass credentials as tool/model input. If bridge context is missing, report the configuration error rather than bypassing authentication.
 
 - List/get jobs to identify the exact job before updating or deleting. Preserve unrelated jobs and fields. These tools see ALL jobs; agent association is not an authorization boundary. Only mutate jobs requested by the user.
 - New jobs are **enabled by default**. Pass `enabled: false` only if the user asks for disabled/draft jobs. Warn that enabled jobs can run on the next scheduled tick.
 - Creation requires `job_name` (unique), `schedule`, and `user_prompt`. Optional fields are `enabled` and `can_overlap`.
-- Every automation belongs to an agent. Creation injects the current agent ID from validated, server-supplied `PI_BOT_AGENT_ID`; it fails without valid agent context. Never guess or supply an ID. There is no target choice or unassociated execution.
+- Every automation belongs to an agent. Creation injects the current agent ID from validated, server-supplied `MATATO_PI_AGENT_ID`; it fails without valid agent context. Never guess or supply an ID. There is no target choice or unassociated execution.
 - Each bot has **one permanent conversation**. UI messages, all of its automations, and bot messages share that conversation and history. Each automation run enters the same durable queue. The agent configuration controls execution, including model and thinking settings. There are no job-level skill, pre/post-hook, monitor, model, or thinking overrides.
 - Schedules are five-field cron (`minute hour day month weekday`) or six-field cron (seconds first), in the **timezone saved in Settings → Timezone** (default Europe/Berlin), not the browser's. Saved timezone changes apply within five seconds. Ask about ambiguous timing. Example: `0 9 * * 1-5` for weekdays at 09:00.
 - Prompts describe the work for each run. Include inputs, expected outputs and safety limits. Do not assume isolated job history: the bot also sees UI messages and previous automation runs.

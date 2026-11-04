@@ -52,5 +52,5 @@ export function configureTailscale(): void {
     throw new Error('PORT must be an integer from 1 to 65535 for --tailscale.');
   }
 
-  process.env.PI_BOT_EXTERNAL_ORIGIN = new URL(`https://${hostname}:${Number(port)}`).origin;
+  process.env.MATATO_PI_EXTERNAL_ORIGIN = new URL(`https://${hostname}:${Number(port)}`).origin;
 }

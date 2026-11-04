@@ -10,23 +10,23 @@ import { dirname, join } from 'node:path';
 import { desktopEnvironment } from './desktopEnvironment.js';
 
 test('the installed launcher runs the backend without a display using the desktop runtime', async () => {
-  const executable = process.env.PI_BOT_ELECTRON_PATH;
+  const executable = process.env.MATATO_PI_ELECTRON_PATH;
   if (!executable || process.platform === 'win32') {
     test.skip();
     return;
   }
-  const home = await mkdtemp(join(tmpdir(), 'pi-bot-backend-'));
+  const home = await mkdtemp(join(tmpdir(), 'matato-pi-backend-'));
   const env = await desktopEnvironment(home);
   delete env.DISPLAY;
   delete env.WAYLAND_DISPLAY;
   const launcher =
     process.platform === 'darwin'
       ? join(dirname(executable), '../Resources/launcher.sh')
-      : join(dirname(executable), 'piBot');
+      : join(dirname(executable), 'matatoPi');
   if (process.platform === 'linux') {
     const desktop = spawnSync(launcher, [], { env, encoding: 'utf8' });
     expect(desktop.status).toBe(1);
-    expect(desktop.stderr).toContain('Run piBot backend');
+    expect(desktop.stderr).toContain('Run matatoPi backend');
   }
   const child = spawn(launcher, ['backend'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   const closed = once(child, 'exit');
@@ -44,7 +44,7 @@ test('the installed launcher runs the backend without a display using the deskto
       let output = '';
       child.stdout.on('data', (chunk: Buffer) => {
         output += chunk.toString();
-        const match = output.match(/Pi Bot listening on (http:\/\/127\.0\.0\.1:\d+)/);
+        const match = output.match(/Matato Pi listening on (http:\/\/127\.0\.0\.1:\d+)/);
         if (match) {
           clearTimeout(timeout);
           resolve(match[1]);
@@ -63,7 +63,7 @@ test('the installed launcher runs the backend without a display using the deskto
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ status: 'running' });
     expect((await fetch(url)).status).toBe(200);
-    expect(existsSync(join(home, '.config/pi-bot/pi-bot.sqlite3'))).toBe(true);
+    expect(existsSync(join(home, '.config/matato-pi/matato-pi.sqlite3'))).toBe(true);
     child.kill('SIGTERM');
     expect((await closed)[0]).toBe(0);
   } finally {

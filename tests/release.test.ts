@@ -36,7 +36,7 @@ test('release configuration uses Conventional Commits and keeps releases draft u
         { hash: 'def456', message: 'feat(backend): add setup' },
         { hash: 'fed321', message: 'fix(storage): change key format\\n\\nBREAKING CHANGE: migrate existing keys' },
       ],
-      options: { repositoryUrl: 'https://github.com/LeonFelipeCordero/pi-bot.git' },
+      options: { repositoryUrl: 'https://github.com/LeonFelipeCordero/matato-pi.git' },
       lastRelease: { gitTag: 'v1.0.0', version: '1.0.0' },
       nextRelease: { gitTag: 'v2.0.0', version: '2.0.0' },
       logger: { log() {} },

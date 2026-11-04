@@ -23,10 +23,10 @@ type Desktop = {
 type SavedTurn = { message: string; status: string; error: string | null };
 
 async function launch(directory: string, launcher: Electron) {
-  const executablePath = process.env.PI_BOT_ELECTRON_PATH;
+  const executablePath = process.env.MATATO_PI_ELECTRON_PATH;
 
   if (!executablePath)
-    throw new Error('Set PI_BOT_ELECTRON_PATH to the packaged native executable');
+    throw new Error('Set MATATO_PI_ELECTRON_PATH to the packaged native executable');
 
   const env = await desktopEnvironment(directory);
   const app = await launcher.launch({ executablePath, args: [], env });
@@ -132,7 +132,7 @@ export async function snapshot(page: Page): Promise<Snapshot> {
  */
 export function savedTurns(desktop: Desktop): Array<SavedTurn> {
   const database = new Database(
-    join(desktop.directory, '.config', 'pi-bot-dev', 'pi-bot.sqlite3'),
+    join(desktop.directory, '.config', 'matato-pi-dev', 'matato-pi.sqlite3'),
     {
       readonly: true,
       fileMustExist: true,

@@ -42,7 +42,7 @@ const allowedImports: Array<ImportCase> = [
 const roots: Array<string> = [];
 
 function projectFixture(imports: Array<ImportCase>) {
-  const root = mkdtempSync(join(tmpdir(), 'pi-bot-architecture-'));
+  const root = mkdtempSync(join(tmpdir(), 'matato-pi-architecture-'));
   roots.push(root);
 
   function writeFile(path: string, content: string) {

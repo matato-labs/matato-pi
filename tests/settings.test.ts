@@ -182,7 +182,7 @@ test('validates encryption keys without leaking malformed key material', () => {
 
   for (const size of [0, 16, 24, 31, 33]) {
     expect(() => createEncryption(Buffer.alloc(size))).toThrow(
-      'PI_BOT_SECRETS_KEY must be a base64-encoded 32-byte key',
+      'MATATO_PI_SECRETS_KEY must be a base64-encoded 32-byte key',
     );
   }
   for (const value of [
@@ -192,7 +192,7 @@ test('validates encryption keys without leaking malformed key material', () => {
     Buffer.alloc(33).toString('base64'),
   ]) {
     expect(() => decodeEncryptionKey(value)).toThrow(
-      'PI_BOT_SECRETS_KEY must be a base64-encoded 32-byte key',
+      'MATATO_PI_SECRETS_KEY must be a base64-encoded 32-byte key',
     );
   }
 });

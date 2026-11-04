@@ -1,6 +1,6 @@
 # Matato worker scheduler and watcher
 
-Source: <https://github.com/LeonFelipeCordero/matato-pi>
+Source: <https://github.com/LeonFelipeCordero/matato-skills>
 Commit: `9e109998a5d487f7f8741b212eaa9835c24027c3`
 Files: `worker/scheduler.ts`, `worker/watcher.ts`
 

@@ -1,20 +1,20 @@
-# Pi Bot
+# Matato Pi
 
 A local Pi agent workspace for Electron and the web. Both entry points share the same TypeScript backend, UI, SQLite data, agent conversations, automations, bot messaging, and Discord/Telegram integrations.
 
 ## Install and run
 
-Install the Pi CLI and configure its provider credentials first. Download the package for your OS and architecture from [GitHub Releases](https://github.com/LeonFelipeCordero/pi-bot/releases). The package includes the app runtime; Node.js is only required when building from source.
+Install the Pi CLI and configure its provider credentials first. Download the package for your OS and architecture from [GitHub Releases](https://github.com/LeonFelipeCordero/matato-pi/releases). The package includes the app runtime; Node.js is only required when building from source.
 
 On Debian/Ubuntu, install the downloaded `.deb` with `sudo apt install ./<package>.deb`, then run:
 
 ```sh
-pi-bot           # Open the desktop app
-pi-bot backend   # Start only the backend at http://127.0.0.1:4000
-pi-bot --help    # Show CLI usage
+matato-pi           # Open the desktop app
+matato-pi backend   # Start only the backend at http://127.0.0.1:4000
+matato-pi --help    # Show CLI usage
 ```
 
-For a ZIP, extract and keep the full app folder. On Linux, use `./resources/launcher.sh` in that folder instead of `pi-bot`. On macOS, use `"./Pi Bot.app/Contents/Resources/launcher.sh"`. Open the desktop app from your OS app launcher, or use the launcher without arguments. Stop a foreground backend with `Ctrl+C`.
+For a ZIP, extract and keep the full app folder. On Linux, use `./resources/launcher.sh` in that folder instead of `matato-pi`. On macOS, use `"./Matato Pi.app/Contents/Resources/launcher.sh"`. Open the desktop app from your OS app launcher, or use the launcher without arguments. Stop a foreground backend with `Ctrl+C`.
 
 ## Run from source
 
@@ -32,5 +32,6 @@ Do not run desktop and web against the same data directory simultaneously. The A
 
 - [Run, configure, create the database, and recover](docs/desktopRunbook.md)
 - [Development checks and safety rules](AGENTS.md)
+- [Rename deployment and existing data](docs/renameMigration.md)
 
 Start with a fresh data directory. `npm run db:migrate` optionally initializes the application database before startup; it creates the initial schema or validates an existing one, without importing data or applying upgrades. Incompatible schemas are rejected, never automatically wiped. The shared Pi tool package remains in `pi-package/`.

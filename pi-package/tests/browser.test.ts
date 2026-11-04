@@ -5,13 +5,13 @@ import { test } from "node:test";
 import { browserConfig } from "../extensions/browser.ts";
 
 test("registers the pinned local server without launching a browser or using a shared profile", () => {
-  const config = browserConfig({}, "/tmp/pi-bot-browser-test");
+  const config = browserConfig({}, "/tmp/matato-pi-browser-test");
   assert.equal(config.command, "node");
   assert(existsSync(config.args[0]!));
   assert(config.args.includes("--user-data-dir"));
   assert.equal(
     config.args[config.args.indexOf("--user-data-dir") + 1],
-    "/tmp/pi-bot-browser-test/profile",
+    "/tmp/matato-pi-browser-test/profile",
   );
   assert(config.args.includes("--sandbox"));
   assert(config.args.includes("--no-webmcp"));
@@ -24,9 +24,9 @@ test("registers the pinned local server without launching a browser or using a s
 
 test("accepts only an operator-configured absolute executable, not browser flags", () => {
   for (const executable of ["", " ", "brave", "--cdp-endpoint=http://localhost:9222"])
-    assert.throws(() => browserConfig({ PI_BOT_BROWSER_EXECUTABLE: executable }, "/tmp/test"));
+    assert.throws(() => browserConfig({ MATATO_PI_BROWSER_EXECUTABLE: executable }, "/tmp/test"));
 
-  const config = browserConfig({ PI_BOT_BROWSER_EXECUTABLE: "/usr/bin/brave" }, "/tmp/test");
+  const config = browserConfig({ MATATO_PI_BROWSER_EXECUTABLE: "/usr/bin/brave" }, "/tmp/test");
   assert.deepEqual(config.args.slice(-2), ["--executable-path", "/usr/bin/brave"]);
 });
 
@@ -37,7 +37,7 @@ test("clears inherited MCP endpoints, profiles and configuration without copying
       PLAYWRIGHT_MCP_USER_DATA_DIR: "/home/operator/personal",
       PLAYWRIGHT_MCP_CONFIG: "/tmp/other-config.json",
       PLAYWRIGHT_MCP_HEADLESS: "true",
-      PI_BOT_BRIDGE_TOKEN: "secret",
+      MATATO_PI_BRIDGE_TOKEN: "secret",
     },
     "/tmp/test",
   );

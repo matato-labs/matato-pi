@@ -4,16 +4,26 @@ import {
   mkdirSync,
   mkdtempSync,
   realpathSync,
+  readlinkSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, expect, test } from 'vitest';
 
 const roots: Array<string> = [];
+const { hooks } = createRequire(import.meta.url)('../forge.config.cjs') as {
+  hooks: {
+    postPackage: (
+      config: null,
+      options: { platform: string; outputPaths: Array<string> },
+    ) => Promise<void>;
+  };
+};
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -39,39 +49,62 @@ test('CLI documents only backend and rejects removed commands and extra argument
 
 test.skipIf(process.platform === 'win32').each(['linux', 'darwin'])(
   '%s launcher shares one runtime and defaults both modes to the same data location',
-  (platform) => {
+  async (platform) => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'pi-bot-launcher-')));
     roots.push(root);
     const app = join(root, 'app with spaces');
     const resources = join(app, platform === 'darwin' ? 'Contents/Resources' : 'resources');
-    const runtime = join(app, platform === 'darwin' ? 'Contents/MacOS/piBot' : 'piBot');
+    const runtime = join(app, platform === 'darwin' ? 'Contents/MacOS/piBot' : 'piBot.bin');
     mkdirSync(resources, { recursive: true });
     mkdirSync(join(runtime, '..'), { recursive: true });
     const launcher = join(resources, 'launcher.sh');
     copyFileSync('src/cli/launcher.sh', launcher);
     writeFileSync(
-      runtime,
+      platform === 'linux' ? join(app, 'piBot') : runtime,
       '#!/bin/sh\nprintf "%s\\n" "${ELECTRON_RUN_AS_NODE:-desktop}" "$NODE_ENV" "$@"\n',
       { mode: 0o755 },
     );
+    await hooks.postPackage(null, { platform, outputPaths: [app] });
+    if (platform === 'linux') {
+      expect(readlinkSync(join(app, 'piBot'))).toBe('resources/launcher.sh');
+      expect(execFileSync(join(app, 'piBot'), ['backend'], { encoding: 'utf8' })).toContain(
+        join(resources, 'app.asar/dist/cli/main.js'),
+      );
+    }
     const bin = join(root, 'pi-bot');
     symlinkSync(launcher, join(root, 'launcher-link'));
     symlinkSync('launcher-link', bin);
     const run = (args: Array<string>, environment: NodeJS.ProcessEnv = {}) =>
       execFileSync('sh', [bin, ...args], {
         encoding: 'utf8',
-        env: { ...process.env, NODE_ENV: '', ELECTRON_RUN_AS_NODE: '1', ...environment },
+        env: {
+          ...process.env,
+          DISPLAY: ':test',
+          NODE_ENV: '',
+          ELECTRON_RUN_AS_NODE: '1',
+          ...environment,
+        },
       })
         .trim()
         .split('\n');
 
     expect(run([])).toEqual(['desktop', 'PROD']);
-    expect(run(['backend'])).toEqual([
+    expect(run(['backend'], { DISPLAY: '', WAYLAND_DISPLAY: '' })).toEqual([
       '1',
       'PROD',
       join(resources, 'app.asar/dist/cli/main.js'),
       'backend',
     ]);
+    expect(run([], { DISPLAY: '', WAYLAND_DISPLAY: 'wayland-1' })).toEqual(['desktop', 'PROD']);
+    if (process.platform === 'linux') {
+      const result = spawnSync('sh', [bin], {
+        encoding: 'utf8',
+        env: { ...process.env, DISPLAY: '', WAYLAND_DISPLAY: '' },
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('Run piBot backend');
+      expect(result.stdout).toBe('');
+    }
     expect(run(['--help'], { NODE_ENV: 'TEST' })[1]).toBe('TEST');
     expect(run(['backend', 'two words']).at(-1)).toBe('two words');
     expect(execFileSync('sh', [launcher, '--help'], { encoding: 'utf8' })).toContain(

@@ -23,7 +23,7 @@ npm test
 atlas report -f .
 atlas check -f .
 npm run make
-PI_BOT_ELECTRON_PATH="$PWD/out/Pi Bot-linux-x64/piBot" npm run test:electron
+PI_BOT_ELECTRON_PATH="$PWD/out/Pi Bot-linux-x64/piBot.bin" npm run test:electron
 ```
 
 For shared Pi tools, run `npm ci --ignore-scripts`, `npm run check`, and `npm test` from `pi-package/`.

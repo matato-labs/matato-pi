@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -22,7 +22,12 @@ test('the installed launcher runs the backend without a display using the deskto
   const launcher =
     process.platform === 'darwin'
       ? join(dirname(executable), '../Resources/launcher.sh')
-      : join(dirname(executable), 'resources/launcher.sh');
+      : join(dirname(executable), 'piBot');
+  if (process.platform === 'linux') {
+    const desktop = spawnSync(launcher, [], { env, encoding: 'utf8' });
+    expect(desktop.status).toBe(1);
+    expect(desktop.stderr).toContain('Run piBot backend');
+  }
   const child = spawn(launcher, ['backend'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   const closed = once(child, 'exit');
   let diagnostics = '';

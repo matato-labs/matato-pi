@@ -204,7 +204,10 @@ async function bootApplication(
     cancellation.signal.throwIfAborted();
     await registerPages(app, paths.ui);
     cancellation.signal.throwIfAborted();
-    url = await app.listen({ host: '127.0.0.1', port: options.port ?? 4000 });
+    url = await app.listen({
+      host: '127.0.0.1',
+      port: options.port ?? (packageInfo.version.includes('-nightly.') ? 4001 : 4000),
+    });
     cancellation.signal.throwIfAborted();
     if (options.startWorkers !== false) await runtime.start(cancellation.signal);
     cancellation.signal.throwIfAborted();

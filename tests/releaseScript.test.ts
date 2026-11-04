@@ -23,6 +23,10 @@ beforeEach(() => {
   }
   copyFileSync(resolve('scripts/release.sh'), join(root, 'scripts/release.sh'));
   writeFileSync(join(root, 'commands'), '');
+  writeFileSync(
+    join(root, 'package.json'),
+    JSON.stringify({ name: 'pi-bot', productName: 'Pi Bot', version: '0.2.0' }),
+  );
   for (const command of ['npm', 'npx', 'node', 'sudo', 'gh']) {
     writeFileSync(
       join(root, 'bin', command),
@@ -54,7 +58,14 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-function run(mode: string, version = '', failCommand = '', runnerOs = 'Linux') {
+function run(
+  mode: string,
+  version = '',
+  failCommand = '',
+  runnerOs = 'Linux',
+  channel = 'stable',
+  ref = 'abc123',
+) {
   return spawnSync('bash', [join(root, 'scripts/release.sh'), mode], {
     cwd: tmpdir(),
     encoding: 'utf8',
@@ -64,6 +75,8 @@ function run(mode: string, version = '', failCommand = '', runnerOs = 'Linux') {
       PATH: `${join(root, 'bin')}:${process.env.PATH}`,
       COMMAND_LOG: join(root, 'commands'),
       RELEASE_VERSION: version,
+      RELEASE_CHANNEL: channel,
+      RELEASE_REF: ref,
       RUNNER_OS: runnerOs,
       REAL_NODE: process.execPath,
       FIXTURE_SOURCE: join(root, 'fixture-source'),
@@ -207,41 +220,39 @@ function artifacts() {
   return files;
 }
 
-test('publish uploads packages and correct checksums before publishing the draft', () => {
+test('publish normalizes asset names and uploads correct checksums before publishing stable as latest', () => {
   const files = artifacts();
   writeFileSync(join(root, 'SHA256SUMS'), 'stale checksum\n');
 
   expect(run('publish', '1.2.3').status).toBe(0);
 
   const calls = commands();
-  expect(calls.slice(0, files.length).sort()).toEqual(
-    files.map((file) => `gh release upload v1.2.3 ${file.path} --clobber`).sort(),
-  );
-  expect(calls.slice(files.length)).toEqual([
-    'gh release upload v1.2.3 SHA256SUMS --clobber',
-    'gh release edit v1.2.3 --draft=false',
+  expect(calls).toEqual([
+    'gh release create v1.2.3 --draft --generate-notes --target abc123 --title v1.2.3',
+    'gh release upload v1.2.3 release-assets/package.arm64.deb release-assets/package.zip SHA256SUMS',
+    'gh release edit v1.2.3 --draft=false --latest=true',
   ]);
   const expectedChecksums = files.map((file) => {
     const hash = createHash('sha256').update(file.content).digest('hex');
-    return `${hash}  ${file.path.split('/').at(-1)}`;
+    return `${hash}  ${file.path.split('/').at(-1)?.replaceAll(' ', '.')}`;
   });
   expect(readFileSync(join(root, 'SHA256SUMS'), 'utf8').trim().split('\n').sort()).toEqual(
     expectedChecksums.sort(),
   );
+  expect(
+    spawnSync('sha256sum', ['-c', '../SHA256SUMS'], { cwd: join(root, 'release-assets') }).status,
+  ).toBe(0);
 });
 
-test.each(['package', 'checksums'])('failed %s upload never publishes the draft', (target) => {
+test.each([
+  'gh release create v1.2.3 --draft --generate-notes --target abc123 --title v1.2.3',
+  'gh release upload v1.2.3 release-assets/package.arm64.deb release-assets/package.zip SHA256SUMS',
+])('failed command never publishes the draft: %s', (failed) => {
   artifacts();
-  const failed = `gh release upload v1.2.3 ${
-    target === 'package' ? 'artifacts/linux arm64/package arm64.deb' : 'SHA256SUMS'
-  } --clobber`;
 
   expect(run('publish', '1.2.3', failed).status).toBe(42);
   expect(commands().at(-1)).toBe(failed);
   expect(commands().some((command) => command.startsWith('gh release edit'))).toBe(false);
-  if (target === 'package') {
-    expect(commands()).not.toContain('gh release upload v1.2.3 SHA256SUMS --clobber');
-  }
 });
 
 test('publish rejects a missing version before uploading', () => {
@@ -265,5 +276,55 @@ test.each(['', 'invalid', 'build', 'pi-tools'])('rejects unsupported mode %j', (
 
   expect(result.status).toBe(1);
   expect(result.stderr).toContain('Usage: bash scripts/release.sh {extract|package|publish}');
+  expect(commands()).toEqual([]);
+});
+
+test('nightly packaging sets the installed package identity and both versions', () => {
+  compiledArchive();
+  const version = '0.2.0-nightly.20261105.123.1';
+
+  expect(run('package', version, '', 'macOS', 'nightly').status).toBe(0);
+  expect(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))).toEqual({
+    name: 'pi-bot-nightly',
+    productName: 'Pi Bot Nightly',
+    version,
+  });
+  expect(JSON.parse(readFileSync(join(root, 'dist/piPackage/package.json'), 'utf8')).version).toBe(
+    version,
+  );
+});
+
+test('nightly publication is a prerelease and never becomes latest', () => {
+  artifacts();
+  const version = '0.2.0-nightly.20261105.123.1';
+
+  expect(run('publish', version, '', 'Linux', 'nightly').status).toBe(0);
+  expect(commands()[0]).toBe(
+    `gh release create v${version} --draft --generate-notes --target abc123 --title v${version} --prerelease`,
+  );
+  expect(commands().at(-1)).toBe(`gh release edit v${version} --draft=false --latest=false`);
+});
+
+test.each([
+  ['stable', '0.2.0-nightly.20261105.123.1'],
+  ['nightly', '0.2.0'],
+  ['beta', '0.2.0'],
+  ['stable', '01.2.3'],
+  ['stable', '--help'],
+])('rejects invalid channel/version %s %s before commands', (channel, version) => {
+  expect(run('package', version, '', 'Linux', channel).status).not.toBe(0);
+  expect(commands()).toEqual([]);
+});
+
+test('publish requires the source commit before any upload', () => {
+  expect(run('publish', '1.2.3', '', 'Linux', 'stable', '').status).not.toBe(0);
+  expect(commands()).toEqual([]);
+});
+
+test('publish rejects colliding normalized filenames before creating a release', () => {
+  artifacts();
+  writeFileSync(join(root, 'artifacts/package.arm64.deb'), 'collision');
+
+  expect(run('publish', '1.2.3').status).not.toBe(0);
   expect(commands()).toEqual([]);
 });

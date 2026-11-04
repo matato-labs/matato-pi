@@ -3,6 +3,8 @@ import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
+import packageInfo from '../../package.json' with { type: 'json' };
+
 function expand(path: string): string {
   if (path === '~') return homedir();
   return resolve(path.startsWith('~/') ? join(homedir(), path.slice(2)) : path);
@@ -21,12 +23,14 @@ export function applicationPaths(options: {
 }) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
   const production = process.env.NODE_ENV === 'PROD';
-  let data = expand(
-    options.dataDirectory ?? join(homedir(), '.config', production ? 'pi-bot' : 'pi-bot-dev'),
-  );
+  const nightly = packageInfo.version.includes('-nightly.');
+  const dataName = production ? (nightly ? 'pi-bot-nightly' : 'pi-bot') : 'pi-bot-dev';
+  let data = expand(options.dataDirectory ?? join(homedir(), '.config', dataName));
   let sessions = expand(
     options.sessionDirectory ??
-      (production ? join(homedir(), '.pi', 'agent', 'sessions') : join(data, 'sessions')),
+      (production && !nightly
+        ? join(homedir(), '.pi', 'agent', 'sessions')
+        : join(data, 'sessions')),
   );
   mkdirSync(data, { recursive: true, mode: 0o700 });
   mkdirSync(sessions, { recursive: true, mode: 0o700 });

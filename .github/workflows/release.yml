@@ -1,63 +1,92 @@
 name: Build and release
 
 on:
-  workflow_run:
-    workflows: [TypeScript]
-    types: [completed]
-    branches: [main]
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel
+        required: true
+        default: nightly
+        type: choice
+        options: [nightly, stable]
+      version:
+        description: 'Stable version, without v (for example 0.2.0)'
+        type: string
+      ref:
+        description: 'Stable source: a tested commit or tag on main (blank uses main)'
+        type: string
 
 permissions:
+  actions: read
   contents: read
 
-# Keep version creation and publication in one serialized run.
+# Serialize publication across both channels. Never cancel a running publisher.
 concurrency:
   group: release-main
   cancel-in-progress: false
 
 jobs:
   prepare:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     outputs:
-      version: ${{ steps.release.outputs.new_release_version }}
+      skip: ${{ steps.release.outputs.skip }}
+      ref: ${{ steps.release.outputs.ref }}
+      version: ${{ steps.release.outputs.version }}
+      channel: ${{ steps.release.outputs.channel }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: main
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Select a tested main commit and an unused version
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_CHANNEL: ${{ github.event_name == 'schedule' && 'nightly' || inputs.channel }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_REF: ${{ inputs.ref }}
+        run: node scripts/prepareRelease.mjs
+      - uses: actions/upload-artifact@v4
+        if: steps.release.outputs.skip != 'true'
+        with:
+          name: release-tools
+          path: scripts/release.sh
+          retention-days: 1
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.skip != 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
           cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-tools
+          path: release-tools
       - run: npm ci
       - run: npm run make
-      - uses: actions/upload-artifact@v4
-        with:
-          name: piBot-linux-x64
-          path: out/make/**/*.zip
-          retention-days: 7
       - name: Extract the compiled files from the packaged application
-        shell: bash
-        run: bash scripts/release.sh extract
+        run: bash release-tools/release.sh extract
       - uses: actions/upload-artifact@v4
         with:
           name: compiled-app
           path: compiled-app.tar.gz
           retention-days: 1
-      - name: Create the draft release with lockfile-installed dependencies
-        id: release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/semanticRelease.mjs
 
   package:
-    needs: prepare
-    if: needs.prepare.outputs.version != ''
+    needs: [prepare, build]
     strategy:
       fail-fast: false
       matrix:
@@ -78,19 +107,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ needs.prepare.outputs.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - uses: actions/download-artifact@v4
         with:
+          name: release-tools
+          path: release-tools
+      - uses: actions/download-artifact@v4
+        with:
           name: compiled-app
       - name: Package the compiled application
-        shell: bash
-        run: bash scripts/release.sh package
+        run: bash release-tools/release.sh package
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_CHANNEL: ${{ needs.prepare.outputs.channel }}
       - uses: actions/upload-artifact@v4
         with:
           name: pi-bot-${{ matrix.platform }}-${{ matrix.arch }}
@@ -106,17 +139,20 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          name: release-tools
+          path: release-tools
       - uses: actions/download-artifact@v4
         with:
           pattern: pi-bot-*
           path: artifacts
           merge-multiple: true
-      - name: Upload packages and publish the draft release
+      - name: Create the release, upload packages, and publish
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
-        run: bash scripts/release.sh publish
+          RELEASE_CHANNEL: ${{ needs.prepare.outputs.channel }}
+          RELEASE_REF: ${{ needs.prepare.outputs.ref }}
+        run: bash release-tools/release.sh publish

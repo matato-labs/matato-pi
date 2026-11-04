@@ -11,6 +11,9 @@ import { registerWorkspaceIpc } from './workspaceIpc.js';
 import { WorkspaceWindow } from './workspaceWindow.js';
 
 const directory = dirname(fileURLToPath(import.meta.url));
+
+if (app.isPackaged) process.env.NODE_ENV ??= 'PROD';
+
 let application: ReturnType<typeof createApplication> | undefined;
 let backend: Awaited<ReturnType<ReturnType<typeof createApplication>['start']>>;
 let connections: RemoteConnections;
@@ -191,7 +194,9 @@ function desktopBridge(): Pick<DesktopBridge, 'workspaces' | 'connections'> {
 }
 
 async function startDesktop() {
-  application = createApplication({ port: Number(process.env.PORT ?? 4000) });
+  application = createApplication({
+    port: process.env.PORT === undefined ? undefined : Number(process.env.PORT),
+  });
   backend = await application.start();
   if (shutdownRequested) return;
   connections = backend.services.desktopConnections;

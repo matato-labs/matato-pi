@@ -49,12 +49,11 @@ jobs:
           name: compiled-app
           path: compiled-app.tar.gz
           retention-days: 1
-      - uses: cycjimmy/semantic-release-action@v8
+      - name: Create the draft release with lockfile-installed dependencies
         id: release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          semantic_version: 25.0.9
+        run: node scripts/semanticRelease.mjs
 
   package:
     needs: prepare

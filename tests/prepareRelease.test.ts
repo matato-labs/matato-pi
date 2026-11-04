@@ -28,7 +28,7 @@ beforeEach(() => {
     `#!/usr/bin/env node
 const fs = require('node:fs');
 fs.appendFileSync(process.env.COMMAND_LOG, JSON.stringify(process.argv.slice(2)) + '\\n');
-process.stdout.write(process.argv[2] === 'run' ? process.env.FIXTURE_RUNS : process.env.FIXTURE_PUBLISHED);
+process.stdout.write(process.env.FIXTURE_RUNS);
 `,
     { mode: 0o755 },
   );
@@ -50,7 +50,6 @@ function run(
     version?: string;
     ref?: string;
     runs?: Array<{ headSha: string }>;
-    published?: string;
   } = {},
 ) {
   return spawnSync(process.execPath, [join(root, 'prepareRelease.mjs')], {
@@ -62,13 +61,10 @@ function run(
       PATH: `${join(root, 'bin')}:${process.env.PATH}`,
       GITHUB_REPOSITORY: 'owner/repo',
       GITHUB_OUTPUT: join(root, 'output'),
-      GITHUB_RUN_ID: '456',
-      GITHUB_RUN_ATTEMPT: '2',
       RELEASE_CHANNEL: options.channel ?? 'stable',
       RELEASE_VERSION: options.version ?? '0.2.0',
       RELEASE_REF: options.ref ?? '',
       FIXTURE_RUNS: JSON.stringify(options.runs ?? [{ headSha: head }]),
-      FIXTURE_PUBLISHED: options.published ?? '',
       COMMAND_LOG: join(root, 'commands'),
     },
   });
@@ -80,7 +76,7 @@ function output() {
 
 test('stable selects a passing main commit without publishing or creating tags', () => {
   expect(run().status).toBe(0);
-  expect(output()).toBe(`skip=false\nref=${head}\nversion=0.2.0\nchannel=stable\n`);
+  expect(output()).toBe(`skip=false\nref=${head}\nversion=0.2.0\ntag=v0.2.0\nchannel=stable\n`);
   expect(git('tag', '--list')).toBe('v0.1.0');
   const commands: Array<Array<string>> = readFileSync(join(root, 'commands'), 'utf8')
     .trim()
@@ -120,21 +116,25 @@ test('stable can select a previously tested commit on main', () => {
   expect(output()).toContain(`ref=${previous}\n`);
 });
 
-test('nightly uses a unique prerelease version and ignores stable inputs', () => {
-  expect(run({ channel: 'nightly', ref: 'missing-ref', version: '999.0.0' }).status).toBe(0);
-  expect(output()).toMatch(
-    new RegExp(
-      `^skip=false\\nref=${head}\\nversion=0\\.2\\.0-nightly\\.\\d{8}\\.456\\.2\\nchannel=nightly\\n$`,
-    ),
+test('commit prereleases keep the source package version without changing the repository', () => {
+  const before = readFileSync(join(root, 'package.json'), 'utf8');
+
+  expect(run({ channel: 'prerelease', ref: head, version: '999.0.0' }).status).toBe(0);
+  expect(output()).toBe(
+    `skip=false\nref=${head}\nversion=0.2.0\ntag=build-${head}\nchannel=prerelease\n`,
   );
+  expect(readFileSync(join(root, 'package.json'), 'utf8')).toBe(before);
+  expect(git('tag', '--list')).toBe('v0.1.0');
 });
 
-test('nightly skips a commit already published as a nightly', () => {
-  expect(run({ channel: 'nightly', published: `${head}\n` }).status).toBe(0);
+test('a completed prerelease is skipped on a CI rerun', () => {
+  git('tag', `build-${head}`);
+
+  expect(run({ channel: 'prerelease' }).status).toBe(0);
   expect(output()).toBe('skip=true\n');
 });
 
-test.each(['stable', 'nightly'])('%s refuses a main commit without passing CI', (channel) => {
+test.each(['stable', 'prerelease'])('%s refuses a main commit without passing CI', (channel) => {
   expect(run({ channel, runs: [] }).status).not.toBe(0);
   expect(output()).toBe('');
 });
@@ -158,12 +158,14 @@ test.each(['0.1.0', '0.0.9', '01.2.3', '0.2.0-beta.1', '--help', ''])(
   },
 );
 
-test('nightly does not permit an existing tag to be overwritten', () => {
-  const date = new Date().toISOString().slice(0, 10).replaceAll('-', '');
-  git('tag', `v0.2.0-nightly.${date}.456.2`);
+test('each completed main commit gets its own prerelease even after main advances', () => {
+  const previous = head;
+  writeFileSync(join(root, 'package.json'), '{"version":"0.3.0"}');
+  git('commit', '-am', 'feat(app): advance main');
+  git('update-ref', 'refs/remotes/origin/main', git('rev-parse', 'HEAD'));
 
-  expect(run({ channel: 'nightly' }).status).not.toBe(0);
-  expect(output()).toBe('');
+  expect(run({ channel: 'prerelease', ref: previous }).status).toBe(0);
+  expect(output()).toContain(`version=0.2.0\ntag=build-${previous}\n`);
 });
 
 test('invalid channels and option-like source inputs cannot start a release', () => {

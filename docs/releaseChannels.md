@@ -1,34 +1,31 @@
-# Release channels
+# Prereleases and manual releases
 
-`main` is the only long-lived branch. Both channels use the same build and packaging jobs for Linux and macOS, on x64 and arm64.
+`main` is the only long-lived branch. Both publication paths use the same Linux/macOS x64/arm64 build jobs.
 
-## Nightly
+## Automatic prereleases
 
-The Build and release workflow runs daily at 03:23 UTC. It builds `main` only after that exact commit passes the TypeScript workflow. A failing or unfinished CI run prevents publication. A commit already published as a nightly is skipped.
+Each push to `main` creates a GitHub prerelease after its TypeScript CI run succeeds. Main-branch CI runs do not cancel one another. Failed commits do not publish. Rerunning CI for an already published commit skips publication.
 
-A nightly version looks like `0.2.0-nightly.20261105.123456.1`: the source package version, UTC date, workflow run ID, and run attempt. GitHub marks it as a prerelease, never Latest. To start it manually:
+The tag is `build-<full commit SHA>`. Package versions remain those in the selected source commit. There is no nightly schedule or nightly version. Prereleases never become GitHub's Latest release and do not change the stable release or commit version changes to `main`.
 
-```sh
-gh workflow run release.yml --ref main -f channel=nightly
-```
+Prerelease packages can have the same internal version and filenames across commits. The GitHub tag and release URL identify the source commit. These builds use the same application identity and data as stable; they are not separate installations. Installing a prerelease can replace stable or migrate its database.
 
-## Stable
+## Manual stable releases
 
-Stable publication is manual. Select a tested commit on `main` and an unused version greater than all existing stable tags:
+When ready, run Build and release manually from `main`, with a new stable version:
 
 ```sh
-gh workflow run release.yml --ref main \
-  -f channel=stable -f version=0.2.0 -f ref=COMMIT_SHA
+gh workflow run release.yml --ref main -f version=0.2.0
 ```
 
-Omit `ref` to select the current `main`. The selected commit must have passed the TypeScript workflow for a push to `main`. Tags are immutable: an existing version is rejected. No merge automatically publishes a stable release.
+To release a previously tested commit instead of the current `main`:
 
-The workflow compiles the selected source once, packages all four platform targets, then creates a draft release. It uploads packages and `SHA256SUMS` before publishing. A failed upload leaves a draft, not a public release. Inspect and remove an incomplete draft before retrying its version; never delete or replace a published version. Stable releases become GitHub's Latest release.
+```sh
+gh workflow run release.yml --ref main -f version=0.2.0 -f ref=COMMIT_SHA
+```
 
-## Installation isolation
+The commit must be on `main` and must have passed the TypeScript workflow for a push to `main`. The version must be unused and greater than existing stable tags. It sets the packaged version only; it does not edit the source version on `main`.
 
-Stable uses Pi Bot (`pi-bot`); nightly uses Pi Bot Nightly (`pi-bot-nightly`). Their macOS bundle IDs and Electron profiles differ. Both keep their own executable inside their installation directory.
+All platform builds must pass before publication starts. The publisher creates a draft, uploads packages and `SHA256SUMS`, then publishes it. Stable releases use `v<version>` and become Latest. An upload failure leaves a draft; inspect and remove that incomplete draft before retrying. Published tags are never moved or reused.
 
-Production stable data remains in `~/.config/pi-bot`, with sessions in `~/.pi/agent/sessions`. Production nightly data is in `~/.config/pi-bot-nightly`, with sessions inside that directory. Explicit data/session path overrides still apply; do not point both channels at the same directories. Development paths are unchanged.
-
-Stable defaults to port 4000; nightly defaults to port 4001. `PORT` overrides either default. A nightly does not copy stable settings or credentials. There is no automatic updater or channel-switching UI; install the asset for the required channel.
+There is no automatic updater, channel-switching UI, separate application identity, or production-code change in this workflow.

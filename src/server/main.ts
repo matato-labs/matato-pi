@@ -1,7 +1,7 @@
 import { createApplication } from './bootstrap.js';
 
 const application = createApplication({
-  port: process.env.PORT === undefined ? undefined : Number(process.env.PORT),
+  port: Number(process.env.PORT ?? 4000),
   externalOrigin: process.env.PI_BOT_EXTERNAL_ORIGIN,
 });
 let closing = false;

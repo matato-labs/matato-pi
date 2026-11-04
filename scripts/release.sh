@@ -4,18 +4,6 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 case "${1:-}" in
-  package|publish)
-    : "${RELEASE_VERSION:?RELEASE_VERSION is required}"
-    RELEASE_CHANNEL="${RELEASE_CHANNEL:-stable}"
-    case "$RELEASE_CHANNEL:$RELEASE_VERSION" in
-      stable:*) [[ "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ;;
-      nightly:*) [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]+\.[0-9]+\.[0-9]+$ ]] ;;
-      *) exit 1 ;;
-    esac
-    ;;
-esac
-
-case "${1:-}" in
   extract)
     mapfile -t archives < <(find out/make -type f -name '*.zip')
     test "${#archives[@]}" -eq 1
@@ -26,6 +14,7 @@ case "${1:-}" in
     tar -czf compiled-app.tar.gz -C ci-source dist
     ;;
   package)
+    : "${RELEASE_VERSION:?RELEASE_VERSION is required}"
     : "${RUNNER_OS:?RUNNER_OS is required}"
 
     if [[ "$RUNNER_OS" == Linux ]]; then
@@ -37,24 +26,18 @@ case "${1:-}" in
     tar -xzf compiled-app.tar.gz
     rm compiled-app.tar.gz
     npm version "$RELEASE_VERSION" --no-git-tag-version --ignore-scripts --allow-same-version
-    node --input-type=module <<'NODE'
-import { readFileSync, writeFileSync } from 'node:fs';
-
-for (const path of ['package.json', 'dist/piPackage/package.json']) {
-  const pkg = JSON.parse(readFileSync(path, 'utf8'));
-  pkg.version = process.env.RELEASE_VERSION;
-  if (path === 'package.json' && process.env.RELEASE_CHANNEL === 'nightly') {
-    pkg.name = 'pi-bot-nightly';
-    pkg.productName = 'Pi Bot Nightly';
-  }
-  writeFileSync(path, JSON.stringify(pkg));
-}
-NODE
+    node --input-type=module -e "import fs from 'node:fs'; const path = 'dist/piPackage/package.json'; const pkg = JSON.parse(fs.readFileSync(path, 'utf8')); pkg.version = process.env.RELEASE_VERSION; fs.writeFileSync(path, JSON.stringify(pkg));"
     npx --no-install electron-forge make
 
     ;;
   publish)
+    : "${RELEASE_TAG:?RELEASE_TAG is required}"
     : "${RELEASE_REF:?RELEASE_REF is required}"
+    case "${RELEASE_CHANNEL:-}:$RELEASE_TAG" in
+      stable:*) [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ;;
+      prerelease:*) [[ "$RELEASE_TAG" =~ ^build-[a-f0-9]{40}$ ]] ;;
+      *) exit 1 ;;
+    esac
     mkdir release-assets
     : > SHA256SUMS
 
@@ -68,15 +51,15 @@ NODE
     done
 
     test -s SHA256SUMS
-    flags=(--draft --generate-notes --target "$RELEASE_REF" --title "v$RELEASE_VERSION")
+    flags=(--draft --generate-notes --target "$RELEASE_REF" --title "$RELEASE_TAG")
     latest=true
-    if [[ "$RELEASE_CHANNEL" == nightly ]]; then
+    if [[ "$RELEASE_CHANNEL" == prerelease ]]; then
       flags+=(--prerelease)
       latest=false
     fi
-    gh release create "v$RELEASE_VERSION" "${flags[@]}"
-    gh release upload "v$RELEASE_VERSION" release-assets/* SHA256SUMS
-    gh release edit "v$RELEASE_VERSION" --draft=false --latest="$latest"
+    gh release create "$RELEASE_TAG" "${flags[@]}"
+    gh release upload "$RELEASE_TAG" release-assets/* SHA256SUMS
+    gh release edit "$RELEASE_TAG" --draft=false --latest="$latest"
     ;;
   *)
     echo "Usage: bash scripts/release.sh {extract|package|publish}" >&2

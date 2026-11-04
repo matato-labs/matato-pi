@@ -23,10 +23,6 @@ beforeEach(() => {
   }
   copyFileSync(resolve('scripts/release.sh'), join(root, 'scripts/release.sh'));
   writeFileSync(join(root, 'commands'), '');
-  writeFileSync(
-    join(root, 'package.json'),
-    JSON.stringify({ name: 'pi-bot', productName: 'Pi Bot', version: '0.2.0' }),
-  );
   for (const command of ['npm', 'npx', 'node', 'sudo', 'gh']) {
     writeFileSync(
       join(root, 'bin', command),
@@ -61,7 +57,13 @@ afterEach(() => {
 function run(
   mode: string,
   version = '',
-  options: { failCommand?: string; runnerOs?: string; channel?: string; ref?: string } = {},
+  options: {
+    failCommand?: string;
+    runnerOs?: string;
+    channel?: string;
+    ref?: string;
+    tag?: string;
+  } = {},
 ) {
   return spawnSync('bash', [join(root, 'scripts/release.sh'), mode], {
     cwd: tmpdir(),
@@ -72,6 +74,7 @@ function run(
       PATH: `${join(root, 'bin')}:${process.env.PATH}`,
       COMMAND_LOG: join(root, 'commands'),
       RELEASE_VERSION: version,
+      RELEASE_TAG: options.tag ?? (version ? `v${version}` : ''),
       RELEASE_CHANNEL: options.channel ?? 'stable',
       RELEASE_REF: options.ref ?? 'abc123',
       RUNNER_OS: options.runnerOs ?? 'Linux',
@@ -252,12 +255,12 @@ test.each([
   expect(commands().some((command) => command.startsWith('gh release edit'))).toBe(false);
 });
 
-test('publish rejects a missing version before uploading', () => {
+test('publish rejects a missing tag before uploading', () => {
   artifacts();
   const result = run('publish');
 
   expect(result.status).not.toBe(0);
-  expect(result.stderr).toContain('RELEASE_VERSION is required');
+  expect(result.stderr).toContain('RELEASE_TAG is required');
   expect(commands()).toEqual([]);
 });
 
@@ -276,40 +279,25 @@ test.each(['', 'invalid', 'build', 'pi-tools'])('rejects unsupported mode %j', (
   expect(commands()).toEqual([]);
 });
 
-test('nightly packaging sets the installed package identity and both versions', () => {
-  compiledArchive();
-  const version = '0.2.0-nightly.20261105.123.1';
-
-  expect(run('package', version, { runnerOs: 'macOS', channel: 'nightly' }).status).toBe(0);
-  expect(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))).toEqual({
-    name: 'pi-bot-nightly',
-    productName: 'Pi Bot Nightly',
-    version,
-  });
-  expect(JSON.parse(readFileSync(join(root, 'dist/piPackage/package.json'), 'utf8')).version).toBe(
-    version,
-  );
-});
-
-test('nightly publication is a prerelease and never becomes latest', () => {
+test('commit publication is a prerelease and never becomes latest', () => {
   artifacts();
-  const version = '0.2.0-nightly.20261105.123.1';
+  const tag = `build-${'a'.repeat(40)}`;
 
-  expect(run('publish', version, { channel: 'nightly' }).status).toBe(0);
+  expect(run('publish', '', { channel: 'prerelease', tag }).status).toBe(0);
   expect(commands()[0]).toBe(
-    `gh release create v${version} --draft --generate-notes --target abc123 --title v${version} --prerelease`,
+    `gh release create ${tag} --draft --generate-notes --target abc123 --title ${tag} --prerelease`,
   );
-  expect(commands().at(-1)).toBe(`gh release edit v${version} --draft=false --latest=false`);
+  expect(commands().at(-1)).toBe(`gh release edit ${tag} --draft=false --latest=false`);
 });
 
 test.each([
-  ['stable', '0.2.0-nightly.20261105.123.1'],
-  ['nightly', '0.2.0'],
-  ['beta', '0.2.0'],
-  ['stable', '01.2.3'],
+  ['stable', 'build-abc123'],
+  ['prerelease', 'v0.2.0'],
+  ['beta', 'v0.2.0'],
+  ['stable', 'v01.2.3'],
   ['stable', '--help'],
-])('rejects invalid channel/version %s %s before commands', (channel, version) => {
-  expect(run('package', version, { channel }).status).not.toBe(0);
+])('rejects invalid channel/tag %s %s before commands', (channel, tag) => {
+  expect(run('publish', '', { channel, tag }).status).not.toBe(0);
   expect(commands()).toEqual([]);
 });
 

@@ -3,6 +3,7 @@ import { app, BrowserWindow, Menu, dialog, type MenuItemConstructorOptions } fro
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { configureTailscale } from '../cli/tailscale.js';
 import { createApplication } from '../server/bootstrap.js';
 import type { RemoteConnections } from '../domain/desktopConnections/index.js';
 import type { DesktopBridge, RemotePreferences, WorkspaceState } from '../shared/desktop.js';
@@ -191,7 +192,11 @@ function desktopBridge(): Pick<DesktopBridge, 'workspaces' | 'connections'> {
 }
 
 async function startDesktop() {
-  application = createApplication({ port: Number(process.env.PORT ?? 4000) });
+  if (process.argv.includes('--tailscale')) configureTailscale();
+  application = createApplication({
+    port: Number(process.env.PORT ?? 4000),
+    externalOrigin: process.env.PI_BOT_EXTERNAL_ORIGIN,
+  });
   backend = await application.start();
   if (shutdownRequested) return;
   connections = backend.services.desktopConnections;
@@ -260,11 +265,13 @@ if (!app.requestSingleInstanceLock()) {
   void app
     .whenReady()
     .then(startDesktop)
-    .catch(() => {
+    .catch((error: Error) => {
       if (shutdownRequested) return;
       dialog.showErrorBox(
         'Pi Bot could not start',
-        'Local startup failed. Choose Quit to clean up before restarting.',
+        application
+          ? 'Local startup failed. Choose Quit to clean up before restarting.'
+          : error.message,
       );
     });
 }

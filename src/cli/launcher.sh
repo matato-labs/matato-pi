@@ -16,13 +16,13 @@ if [ -d "$app_dir/MacOS" ]; then
 fi
 export NODE_ENV=${NODE_ENV:-PROD}
 
-if [ "$#" -eq 0 ]; then
+if [ "$#" -eq 0 ] || { [ "$#" -eq 1 ] && [ "$1" = --tailscale ]; }; then
   if [ "$(uname -s)" = Linux ] && [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
     echo 'Pi Bot desktop needs a display. Run piBot backend for headless use.' >&2
     exit 1
   fi
   unset ELECTRON_RUN_AS_NODE
-  exec "$runtime"
+  exec "$runtime" "$@"
 fi
 
 export ELECTRON_RUN_AS_NODE=1

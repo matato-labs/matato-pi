@@ -6,4 +6,6 @@ Add category (FolderPlus) and Create a bot (Bot) now appear above the bot groups
 
 Synthetic desktop-bridge browser checks verified footer ordering, hover titles, desktop/mobile popup bounds, successful-switch dismissal, and Escape focus return. `sidebar-machine-switcher.png` shows synthetic desktop UI, not a real remote connection. Theme screenshots were refreshed and inspected. The design detector returned no findings.
 
+After merging concurrent PR updates for inline bot/automation editors, `npm run check`, build, 52 focused UI tests, and all 15 theme-browser checks passed again. Refreshed captures preserve both updates. The machine-switcher screenshot predates that details-panel merge; its footer layout is unchanged.
+
 Real remote connections and Electron runtime were not checked. The build retains its existing >500 kB chunk warning.

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile, readdir } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url));
@@ -49,13 +49,17 @@ async function hashFile(file) {
   return hash.digest('hex');
 }
 
-async function cachedWeights(runtime) {
-  const directory = join(runtime, '.cache');
-  const names = await readdir(directory).catch(error => {
+async function cachedWeights(directory) {
+  const entries = await readdir(directory, { withFileTypes: true }).catch(error => {
     if (error.code === 'ENOENT') return [];
     throw error;
   });
-  return names.filter(name => name.endsWith('.gguf')).sort().map(name => join(directory, name));
+  return entries.filter(entry => entry.isFile() && entry.name.endsWith('.gguf')).map(entry => join(directory, entry.name)).sort();
+}
+
+async function runtimeSources(runtime) {
+  const entries = await readdir(runtime, { withFileTypes: true });
+  return entries.filter(entry => entry.isFile() && /\.(json|sh|patch|sha256|cpp|md|mjs)$/.test(entry.name)).map(entry => join(runtime, entry.name)).sort();
 }
 
 export async function fingerprint(options, tasks, instructions) {
@@ -65,9 +69,11 @@ export async function fingerprint(options, tasks, instructions) {
   const hashes = {};
   for (const file of files) hashes[file] = sha256(await readFile(join(repository, file)));
   const server = await readFile(join(options.runtime, 'server.sh'), 'utf8');
-  const declared = [...server.matchAll(/(?:--model|exec)\s+([^\s\\]+)/g)].map(match => resolve(options.runtime, match[1]));
-  const weights = new Set([...declared, ...await cachedWeights(options.runtime)]);
-  for (const file of weights) hashes[file] = await hashFile(file);
+  const declared = [...server.matchAll(/(--model|exec)\s+(?:"([^"]+)"|'([^']+)'|([^\s\\]+))/g)].map(match => ({ kind: match[1], path: resolve(options.runtime, match[2] ?? match[3] ?? match[4]) }));
+  const directories = new Set([join(options.runtime, '.cache'), ...declared.filter(entry => entry.kind === '--model').map(entry => dirname(entry.path))]);
+  const cached = await Promise.all([...directories].map(cachedWeights));
+  const runtimeFiles = new Set([...declared.map(entry => entry.path), ...cached.flat(), ...await runtimeSources(options.runtime)]);
+  for (const file of runtimeFiles) hashes[file] = await hashFile(file);
   return {
     commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' }).trim(),
     gitStatus: execFileSync('git', ['status', '--porcelain'], { cwd: repository, encoding: 'utf8' }),

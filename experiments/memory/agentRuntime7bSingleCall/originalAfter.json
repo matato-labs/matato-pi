@@ -1,0 +1,446 @@
+{
+  "files": [
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/LICENSE",
+      "bytes": 1078,
+      "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/ggml-rpc-server",
+      "bytes": 195344,
+      "sha256": "1bd0c0aa6d6ee8ccadb3ae706afe0b55e9ed57b2cdcb4f419e7d665d0148bd50"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-base.so",
+      "bytes": 937856,
+      "sha256": "ed1b3ce694ad5a602f24de5a715fd0f9573a0fd08d532a6244c19c9ce58bd409"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-base.so.0",
+      "bytes": 937856,
+      "sha256": "ed1b3ce694ad5a602f24de5a715fd0f9573a0fd08d532a6244c19c9ce58bd409"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-base.so.0.29.0",
+      "bytes": 937856,
+      "sha256": "ed1b3ce694ad5a602f24de5a715fd0f9573a0fd08d532a6244c19c9ce58bd409"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-cpu-alderlake.so",
+      "bytes": 1438128,
+      "sha256": "ef0c2d96efb4cb9d20c20b0f5af8659a39cc1ef9c1a3911a9fd42e5e23e694ac"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-cpu-cannonlake.so",
+      "bytes": 1583408,
+      "sha256": "bed0bdb27b4f46f06fc267412ba4dfad02bc23789005e686c49340155ddab29c"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-cpu-cascadelake.so",
+      "bytes": 1599496,
+      "sha256": "cda9c09fd8ddea587927ed8beceea3730d2db29b25a551f7d74301a389975a09"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-cpu-cooperlake.so",
+      "bytes": 1599568,
+      "sha256": "c3aa8670be6f5be0dc3451073d93849cfb6bfd7833a1ac75039cbbb78be2e3dc"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-cpu-haswell.so",
+      "bytes": 1438128,
+      "sha256": "bdbfb31ba054ec76f02297874feed48731887d493d12d8141de6d8412339623e"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-cpu-icelake.so",
+      "bytes": 1599496,
+      "sha256": "7e28dd0cfa7275651fc8887b19d4aef9c0ff15c2e7fcf0c7558031f8cdfbe377"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-cpu-ivybridge.so",
+      "bytes": 1373752,
+      "sha256": "fd7b1a685d6d483b1129c42617a05aa5a55efd987614efa3c5c09a46bdac34a2"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-cpu-piledriver.so",
+      "bytes": 1369656,
+      "sha256": "ae9c07b8b8e3ba77deb700e1d5b37835bf79c62d5e71e06fe3cdd9a438940e1a"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-cpu-sandybridge.so",
+      "bytes": 1372800,
+      "sha256": "68e333609ffe51a66a07d8fe914c190d60c3f983a0dc2b6390d12f86c8b68ec6"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-cpu-sapphirerapids.so",
+      "bytes": 1865872,
+      "sha256": "2db1fbc9324979df8c1e08161b53b311d252c76c8d834cea2e055269b91f1660"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-cpu-skylakex.so",
+      "bytes": 1583408,
+      "sha256": "b3c5b47510cfc76549b72d75bc36d2551f971313580809c884b2a2e712b4d150"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-cpu-sse42.so",
+      "bytes": 980440,
+      "sha256": "7b5f33881eab4b5e30ad2e0515eb9c2cfa4036debeaceb1bc2aa760b92c98607"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-cpu-x64.so",
+      "bytes": 976464,
+      "sha256": "81fc5986e76acd220b826582549ddfa29f0523541a76c209cd3d5eeb787e3e11"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-cpu-zen4.so",
+      "bytes": 1599568,
+      "sha256": "f537440e3e928ff4d252c7863924a8af890883b1ccbc487cf96cd98a1d556eee"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml-rpc.so",
+      "bytes": 328816,
+      "sha256": "9b57a90c61ed498087fcb39c4e6519309eaedea2391ee4d87e5f693499d830f0"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml.so",
+      "bytes": 51040,
+      "sha256": "8643a58bb37af6fb153e2ea98b48efa227855725ee51c05f4ca76b9867956463"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml.so.0",
+      "bytes": 51040,
+      "sha256": "8643a58bb37af6fb153e2ea98b48efa227855725ee51c05f4ca76b9867956463"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libggml.so.0.29.0",
+      "bytes": 51040,
+      "sha256": "8643a58bb37af6fb153e2ea98b48efa227855725ee51c05f4ca76b9867956463"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libllama-batched-bench-impl.so",
+      "bytes": 48904,
+      "sha256": "5d46f2b7f9c63e6e23c47ee606dcbffb25a851cef9b785f9d35337a2fcf5cc8b"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libllama-bench-impl.so",
+      "bytes": 490560,
+      "sha256": "f8cc87e84ff172c58389e7786257c87156c160bbc0970b8ac24803a46d708859"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libllama-cli-impl.so",
+      "bytes": 276960,
+      "sha256": "3edb1ebbbfb38c77bb30c2bfeee3af879ff95961fa28a02742156c6927b9cc71"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libllama-common.so",
+      "bytes": 6768768,
+      "sha256": "76d68db5b1d3817befbe364c488f687d7fc0b61cae33fa09299e4cf200851ac1"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libllama-common.so.0",
+      "bytes": 6768768,
+      "sha256": "76d68db5b1d3817befbe364c488f687d7fc0b61cae33fa09299e4cf200851ac1"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libllama-common.so.0.9.0",
+      "bytes": 6768768,
+      "sha256": "76d68db5b1d3817befbe364c488f687d7fc0b61cae33fa09299e4cf200851ac1"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libllama-completion-impl.so",
+      "bytes": 144864,
+      "sha256": "117ad8cb0be526532f545c7c12623b49c4c38d6365188dbdcdb4989ec3fd9173"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libllama-fit-params-impl.so",
+      "bytes": 39760,
+      "sha256": "60ff3c3a7c6e98eada0a78495a6ee2f06c953e018ac3b3bee22b681ba70511fd"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libllama-perplexity-impl.so",
+      "bytes": 171912,
+      "sha256": "87ac1151e1e459916de71c8a8f02c7824ed42b67b8be29094ddf83558ae5d6d3"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libllama-quantize-impl.so",
+      "bytes": 81840,
+      "sha256": "79d821e4e88ebc408f52a1b3d7d13f44aeb6f71bba13574e7d395608b671775a"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libllama-server-impl.so",
+      "bytes": 8290032,
+      "sha256": "2c5e5ded8ef45409d1e9b07c199dcfcd054082f113c225f8f88988522f349e75"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libllama.so",
+      "bytes": 5455704,
+      "sha256": "0f9c51a4e9301630e94a87cf6b36bb5b2bac7ed8a1a4f3c56d0072b9af5acc11"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libllama.so.0",
+      "bytes": 5455704,
+      "sha256": "0f9c51a4e9301630e94a87cf6b36bb5b2bac7ed8a1a4f3c56d0072b9af5acc11"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libllama.so.0.9.0",
+      "bytes": 5455704,
+      "sha256": "0f9c51a4e9301630e94a87cf6b36bb5b2bac7ed8a1a4f3c56d0072b9af5acc11"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libmtmd.so",
+      "bytes": 2546992,
+      "sha256": "02b588ff5f58aa774584aece189e8a640621ec0491b37e4ac7a499e26ec8728e"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libmtmd.so.0",
+      "bytes": 2546992,
+      "sha256": "02b588ff5f58aa774584aece189e8a640621ec0491b37e4ac7a499e26ec8728e"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/libmtmd.so.0.9.0",
+      "bytes": 2546992,
+      "sha256": "02b588ff5f58aa774584aece189e8a640621ec0491b37e4ac7a499e26ec8728e"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama",
+      "bytes": 62376,
+      "sha256": "e6b491dda0ea7d85a93a1102c58b4a70b860afcab172a46ff050d5c62ed76aaf"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-batched-bench",
+      "bytes": 15976,
+      "sha256": "3b70e62c5c5cf43c8c436622a845ad4b80c01837d6ba3a10c90e39b219bbd2ab"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-bench",
+      "bytes": 17864,
+      "sha256": "4fb3279c46130f62b219670f8fde394bca389dfecdb0827157a7dc929ef5e4e1"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-cli",
+      "bytes": 1510816,
+      "sha256": "094d4c5499543584e8d253cb1c8b9a2e4bc6d15b71b299befd54184210db5bc0"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-completion",
+      "bytes": 15968,
+      "sha256": "7119bef261611b26f326f7c4da4dc3fdeb7bb28e2faf1ec392bda7b21215ef52"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-connect",
+      "bytes": 9729072,
+      "sha256": "0f57652dee1df5a5d69dfb11a8775f864345cfb881b2bd34c6ca6c409ce73d25"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-fit-params",
+      "bytes": 15968,
+      "sha256": "b2ad073a0c093706e5dfdfe2c9864d199ed921e49ea0383a7d0013e2ad8a81c8"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-gemma3-cli",
+      "bytes": 16952,
+      "sha256": "053ff1b820407b8a1836b0b05d1ffcc91e56b6531f08d9b00b8dfb97a41de294"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-gguf-split",
+      "bytes": 48264,
+      "sha256": "6403bd864b61404f9aebd75443a6bc53acf888c5ca4740cab547e82ca5237fa3"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-imatrix",
+      "bytes": 221240,
+      "sha256": "d62f640e5e180e7cb9b2fa0d1c0851c9cea77d42971ae8664ca5980389536a0e"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-llava-cli",
+      "bytes": 16952,
+      "sha256": "053ff1b820407b8a1836b0b05d1ffcc91e56b6531f08d9b00b8dfb97a41de294"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-minicpmv-cli",
+      "bytes": 16952,
+      "sha256": "053ff1b820407b8a1836b0b05d1ffcc91e56b6531f08d9b00b8dfb97a41de294"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-mtmd-cli",
+      "bytes": 101376,
+      "sha256": "d838e90c56b3acfc4a14d9615010546eaba61394aca3e8a861cffc0971274502"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-mtmd-debug",
+      "bytes": 54376,
+      "sha256": "5010e0ab321d16bed788487f09a392d89d3d19671ea1514725933f9368adb01e"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-perplexity",
+      "bytes": 15968,
+      "sha256": "1c06240ed8594fd377d655aef2dab0865431e3e779c06638474c96b38e6d74a0"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-quantize",
+      "bytes": 17864,
+      "sha256": "83d5cbcd8229ae5efb74d18f188b0424a98e217ba6bba858055c8f9e4206a061"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-qwen2vl-cli",
+      "bytes": 16952,
+      "sha256": "053ff1b820407b8a1836b0b05d1ffcc91e56b6531f08d9b00b8dfb97a41de294"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-results",
+      "bytes": 50264,
+      "sha256": "1e9a44fe50533d0b8cbf634dc77a73b1996eaa68b4246d5a52f3e83e0671cade"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-server",
+      "bytes": 17864,
+      "sha256": "46b978511143ab11687741c457d5f383a8b374de97974e252daf21255df214d7"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-tokenize",
+      "bytes": 45168,
+      "sha256": "712076edf65a35a84188df933912d9e735758fa7bdffb9796287adfadf4263a3"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-tts",
+      "bytes": 49928,
+      "sha256": "323f250eeec5b903a4c64288e449d148f88addf6ee94c9961dd86df513906fb2"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/.cache/llama.tar.gz",
+      "bytes": 23080676,
+      "sha256": "d23ae67c28cdae4b1fa5a4687442c787d0ef0e89d93512056e353b10495251ae"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/evidence.json",
+      "bytes": 2537,
+      "sha256": "14a12626f570922adb906f604dc1f321e92daffded45f5dc8338bae7e1265375"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/models.json",
+      "bytes": 726,
+      "sha256": "c5e30e3a8a61ee2280a62e71f68bfff6025127c079ec7f129634b8e0758e35f6"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/pi15Verification.json",
+      "bytes": 12878,
+      "sha256": "0b24d43d71d709a806521bc7316fd869a677e7f76c988269854c77bc897563f3"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/pi15Verification.md",
+      "bytes": 3514,
+      "sha256": "02070bb65645884991d253d724c91c2811f2900b31689c665141a57a7c47414d"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/piLocal.sh",
+      "bytes": 714,
+      "sha256": "d191fe33c1753b1b83383a45f7a12c90fc48c5154975e11ddd184f77a2d65d70"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/report.md",
+      "bytes": 7026,
+      "sha256": "7c822db9f326a625657b33846e248c92bf9dd5726a4e621fbc913b693f657051"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/server.sh",
+      "bytes": 467,
+      "sha256": "1a06ecfd28674717731e176ef43dd7fb420a96b0897d776b7da4c272526f671d"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/setup.sh",
+      "bytes": 1200,
+      "sha256": "3e55987091304a45102fb55cfc5dfbae636a6fe35b4c8ff073e9be9aa5f8b8ac"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/smoke.mjs",
+      "bytes": 5246,
+      "sha256": "10c3489d4b05acbce5da232bd6e77025d8a8208930b0b5ececa0f2077bc29c01"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/smokeGuard.ts",
+      "bytes": 567,
+      "sha256": "30965111b8c5346122e1946472c3241c3062d22e98a75576b3af67cd6d1de8f3"
+    },
+    {
+      "path": "experiments/memory/agentRuntime/sources.json",
+      "bytes": 1481,
+      "sha256": "fd7752c7b97102898a01cee413b0fb52c2bb83a8208e4cc0a7296f179d3bb4c9"
+    },
+    {
+      "path": "experiments/memory/agentRuntime7B/.cache/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf",
+      "bytes": 3993201344,
+      "sha256": "dfce12e3862a5283ccfb88221b48480e58745165de856439950d0f22590580db"
+    },
+    {
+      "path": "experiments/memory/agentRuntime7B/.cache/qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf",
+      "bytes": 689872288,
+      "sha256": "539cf93f78e887edea1c04e2d7d8cdaca9d01dae9c9025bcb8accbe29df3d72a"
+    },
+    {
+      "path": "experiments/memory/agentRuntime7B/attempt1.json",
+      "bytes": 10285,
+      "sha256": "688a290164e876fe1339be7856effa9bbb6de9b00c224bc98699777a6380df84"
+    },
+    {
+      "path": "experiments/memory/agentRuntime7B/environment.sh",
+      "bytes": 378,
+      "sha256": "8932400eafc78b2c29693104148f496296d9a14b32521ce0ac57bcca6575fe88"
+    },
+    {
+      "path": "experiments/memory/agentRuntime7B/evidence.json",
+      "bytes": 2916,
+      "sha256": "79ac304b436756901aebcb8aed670d5401019a059961cbae249bfe0e1a385663"
+    },
+    {
+      "path": "experiments/memory/agentRuntime7B/matis.json",
+      "bytes": 185,
+      "sha256": "e482153c3b46e2ea14270ca011b344efc855bd78c1dc68782ee9d00c2702b8cf"
+    },
+    {
+      "path": "experiments/memory/agentRuntime7B/models.json",
+      "bytes": 545,
+      "sha256": "5a425271b1abfb1eabe78a8efd9c58eb78be61e26c0a96ccc3188e98613c5299"
+    },
+    {
+      "path": "experiments/memory/agentRuntime7B/ownedProcess.mjs",
+      "bytes": 2952,
+      "sha256": "a73d82491c4a0a54cc83454cd85fa3c8d2e408bb9ada3914973256635dc76156"
+    },
+    {
+      "path": "experiments/memory/agentRuntime7B/piLocal.sh",
+      "bytes": 567,
+      "sha256": "31a51bed80211db467aede5bd44287135145a8a698d4e48e0ca51b0896142d91"
+    },
+    {
+      "path": "experiments/memory/agentRuntime7B/report.md",
+      "bytes": 7461,
+      "sha256": "533d3a6eb2ac23904fdd110003e161d040fcd5857917c7d47019bf121bee75b5"
+    },
+    {
+      "path": "experiments/memory/agentRuntime7B/server.sh",
+      "bytes": 680,
+      "sha256": "ba7899fbcdc4c05cb572e493fbe74f177d3f7b2a7aa339404150fac387e61042"
+    },
+    {
+      "path": "experiments/memory/agentRuntime7B/setup.sh",
+      "bytes": 1465,
+      "sha256": "3b55effd5046f44393d77d4f48997f8d16b42671f5c2ea9676cb8c2a54e48dc5"
+    },
+    {
+      "path": "experiments/memory/agentRuntime7B/smoke.mjs",
+      "bytes": 5133,
+      "sha256": "4846fdc8116933033e19d0d1e823ad3d98080bb98bd780f8912b1a8f7efe44dd"
+    },
+    {
+      "path": "experiments/memory/agentRuntime7B/smokeChecks.mjs",
+      "bytes": 2760,
+      "sha256": "abe8ab843d5000d7bbed1f77a1be3cb894ad305c900856b56bf3a6e46f8946f2"
+    },
+    {
+      "path": "experiments/memory/agentRuntime7B/sources.json",
+      "bytes": 2396,
+      "sha256": "fa4504bac49134b4a34f53e1fffc1463907330b7f30f81c6c35a89961d4180ae"
+    }
+  ],
+  "changed": [],
+  "matched": 88
+}

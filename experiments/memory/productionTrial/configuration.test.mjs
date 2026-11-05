@@ -20,7 +20,7 @@ test('HTTP operator grant exists only on explicit fixtures and preserves origina
 test('runtime config preserves declared output limits and excludes discovered resources', async () => {
   const root = await mkdtemp(join(tmpdir(), 'productionTrial-config-'));
   try {
-    for (const [runtimeName, port, maxTokens] of [['agentRuntime', 18081, 512], ['agentRuntimeNext', 18082, 1024], ['agentRuntime7B', 18083, 1024]]) {
+    for (const [runtimeName, port, maxTokens] of [['agentRuntime', 18081, 512], ['agentRuntimeNext', 18082, 1024], ['agentRuntime7B', 18083, 1024], ['agentRuntime7bSingleCall', 18084, 1024]]) {
       const options = await configuration(join(root, runtimeName), [`--attempt=test-${runtimeName}`, `--runtime=experiments/memory/${runtimeName}`]);
       assert.equal(options.port, port);
       assert.equal(options.selected.maxTokens, maxTokens);
@@ -72,6 +72,58 @@ test('fingerprint preserves prompt metadata and hashes every declared runtime fi
     assert.equal(metadata.piVersion, process.version);
     assert.match(metadata.commit, /^[0-9a-f]{40}$/);
     assert.equal(typeof metadata.gitStatus, 'string');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('fingerprint streams external GGUF shards and pins top-level runtime provenance', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'productionTrial-provenance-'));
+  try {
+    const runtime = join(root, 'runtime');
+    const shared = join(root, 'shared weights');
+    await mkdir(runtime);
+    await mkdir(shared);
+    const firstShard = join(shared, 'model-00001-of-00002.gguf');
+    const secondShard = join(shared, 'model-00002-of-00002.gguf');
+    await writeFile(firstShard, 'first external shard');
+    await writeFile(secondShard, 'second external shard');
+    await writeFile(join(shared, 'unrelated.bin'), 'not a GGUF');
+    await mkdir(join(shared, 'directory.gguf'));
+    const model = { id: 'fixture', maxTokens: 1024, samplingParams: { temperature: 0, seed: 42, parallel_tool_calls: false } };
+    const models = { providers: { fixture: { baseUrl: 'http://127.0.0.1:18084/v1', models: [model] } } };
+    const sources = {
+      'models.json': JSON.stringify(models),
+      'server.sh': 'exec ./runner --model "../shared weights/model-00001-of-00002.gguf"\n',
+      'sourcesV2.json': '{"previouslyRecordedShardHash":"not trusted"}',
+      'runtimeV2.sha256': 'fixture checksum manifest',
+      'singleCallV2.patch': 'candidate patch',
+      'singleCall.patch': 'retained rejected patch',
+      'sources.json': 'retained rejected proof',
+      'grammarRegressionV2.cpp': 'native fixture source',
+      'report.md': 'runtime report',
+      'verify.mjs': 'build verification source',
+    };
+    for (const [name, contents] of Object.entries(sources)) await writeFile(join(runtime, name), contents);
+    await writeFile(join(runtime, 'runner'), 'fixture executable bytes');
+    await writeFile(join(runtime, '.env'), 'excluded credential fixture');
+    await writeFile(join(runtime, 'stdout.log'), 'excluded temporary output');
+    await mkdir(join(runtime, 'nested'));
+    await writeFile(join(runtime, 'nested', 'untracked.json'), 'not a top-level source');
+    const options = await configuration(join(root, 'isolated'), ['--attempt=provenance', `--runtime=${runtime}`, `--pi=${process.execPath}`]);
+    const metadata = await fingerprint(options, allTasks, botInstructions);
+    for (const [name, contents] of Object.entries(sources)) assert.equal(metadata.hashes[join(runtime, name)], sha256(contents));
+    assert.equal(metadata.hashes[firstShard], sha256('first external shard'));
+    assert.equal(metadata.hashes[secondShard], sha256('second external shard'));
+    assert.equal(metadata.hashes[join(runtime, 'runner')], sha256('fixture executable bytes'));
+    for (const excluded of [join(shared, 'unrelated.bin'), join(shared, 'directory.gguf'), join(runtime, '.env'), join(runtime, 'stdout.log'), join(runtime, 'nested', 'untracked.json')]) assert.equal(Object.hasOwn(metadata.hashes, excluded), false);
+    assert.deepEqual(metadata.selected, model);
+    assert.equal(metadata.selected.samplingParams.parallel_tool_calls, false);
+    assert.equal(metadata.models, sources['models.json']);
+    await writeFile(secondShard, 'changed external shard');
+    const changedShard = await fingerprint(options, allTasks, botInstructions);
+    assert.deepEqual(changedShard.hashes, { ...metadata.hashes, [secondShard]: sha256('changed external shard') });
+    await writeFile(join(runtime, 'singleCallV2.patch'), 'changed candidate patch');
+    const changedPatch = await fingerprint(options, allTasks, botInstructions);
+    assert.deepEqual(changedPatch.hashes, { ...changedShard.hashes, [join(runtime, 'singleCallV2.patch')]: sha256('changed candidate patch') });
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

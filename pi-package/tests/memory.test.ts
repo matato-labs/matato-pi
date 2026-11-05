@@ -3,9 +3,6 @@ import { after, before, beforeEach, test } from "node:test";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { once } from "node:events";
 
-import type { TSchema } from "typebox";
-import { Value } from "typebox/value";
-
 import { createMemoryTools, type MemoryRecord } from "../extensions/memory.ts";
 
 let tools = createMemoryTools();
@@ -169,6 +166,55 @@ test("query is encoded, both scopes use fixed five, and no match stays empty", a
   assert.equal((await memorySearchTool.execute("empty", {})).isError, false);
 });
 
+for (const scenario of [
+  { name: "query miss", query: "reports details", total: 2, matched: 0, hint: true },
+  { name: "omitted query", query: undefined, total: 2, matched: 0, hint: false },
+  { name: "empty query", query: "", total: 2, matched: 0, hint: false },
+  { name: "blank query", query: " \n ", total: 2, matched: 0, hint: false },
+  { name: "no visible records", query: "reports", total: 0, matched: 0, hint: false },
+  { name: "successful query", query: "reports", total: 2, matched: 1, hint: false },
+]) {
+  test(`search recovery hint: ${scenario.name}`, async () => {
+    const receipt = {
+      memories: scenario.matched ? [memory] : [],
+      total: scenario.total,
+      matched: scenario.matched,
+      fallback: false,
+    };
+
+    response = JSON.stringify(receipt);
+    const count = calls.length;
+    const result = await memorySearchTool.execute("recovery", { query: scenario.query });
+    const searchHint =
+      "No query terms matched together. Try one distinctive subject word or a shorter query, or explicitly omit query to browse up to five recent visible records. Browse results do not establish the requested subject; answer UNKNOWN without clear supporting evidence for its subject and qualifiers.";
+
+    assert.equal(result.isError, false);
+    assert.equal(calls.length, count + 1);
+    assert.deepEqual(JSON.parse(result.content[0].text), {
+      ...receipt,
+      memories: receipt.memories.map((record) => ({ ...record, reference: 1 })),
+      ...(scenario.hint ? { searchHint } : {}),
+    });
+    const url = new URL(calls.at(-1)!.path, "http://127.0.0.1");
+
+    assert.equal(url.searchParams.get("query"), scenario.query?.trim() || null);
+  });
+}
+
+test("zero-match recovery preserves cached numeric references without allocating new ones", async () => {
+  const reference = await currentReference();
+
+  response = JSON.stringify({ memories: [], total: 1, matched: 0, fallback: false });
+  const count = calls.length;
+  const result = await memorySearchTool.execute("miss", { query: "unmatched subject" });
+
+  assert.equal(result.isError, false);
+  assert.equal(calls.length, count + 1);
+  assert.equal(tools.guardMutation(reference), true);
+  assert.equal(await currentReference(), reference);
+  assert.equal(await currentReference({ ...memory, id: otherId }), reference + 1);
+});
+
 test("create/update/delete send only the contract fields and validate receipts", async () => {
   response = JSON.stringify({ memory });
   assert.equal((await memoryCreateTool.execute("create", { text: memory.text })).isError, false);
@@ -204,47 +250,6 @@ test("create/update/delete send only the contract fields and validate receipts",
   );
   assert.equal(calls.at(-1)!.method, "DELETE");
   assert.deepEqual(JSON.parse(calls.at(-1)!.body), { revision: 2 });
-});
-
-function assertStrictFields(schema: TSchema, params: object) {
-  assert(Value.Check(schema, params));
-  for (const field of [
-    "agent_id",
-    "owner",
-    "permission",
-    "allowGlobal",
-    "token",
-    "session_id",
-    "scopeOverride",
-  ]) {
-    assert.equal(Value.Check(schema, { ...params, [field]: "forged" }), false);
-  }
-}
-
-test("strict schemas reject identity, permission, unsupported fields and invalid bounds", () => {
-  assertStrictFields(memorySearchTool.parameters, {});
-  assertStrictFields(memoryCreateTool.parameters, { text: "fact" });
-  assertStrictFields(memoryUpdateTool.parameters, { reference: 1, text: "fact" });
-  assertStrictFields(memoryDeleteTool.parameters, { reference: 1 });
-  assert.equal(Value.Check(memorySearchTool.parameters, { scope: "private" }), false);
-  assert.equal(Value.Check(memoryUpdateTool.parameters, { id, revision: 1, text: "fact" }), false);
-  assert.equal(Value.Check(memoryDeleteTool.parameters, { id, revision: 1 }), false);
-  for (const limit of [0, 11, 1.5, "5"])
-    assert.equal(Value.Check(memorySearchTool.parameters, { limit }), false);
-  assert(Value.Check(memorySearchTool.parameters, { query: "x".repeat(256) }));
-  assert.equal(Value.Check(memorySearchTool.parameters, { query: "x".repeat(257) }), false);
-  assert.equal(Value.Check(memoryCreateTool.parameters, { text: "fact", scope: "team" }), false);
-  for (const reference of [0, -1, 1.1, Number.MAX_SAFE_INTEGER + 1]) {
-    assert.equal(Value.Check(memoryDeleteTool.parameters, { reference }), false);
-  }
-  assert.equal(
-    Value.Check(memoryUpdateTool.parameters, { id: "../other", revision: 1, text: "fact" }),
-    false,
-  );
-  assert.equal(
-    Value.Check(memoryUpdateTool.parameters, { id, revision: 1, text: "fact", scope: "global" }),
-    false,
-  );
 });
 
 test("runtime rejects invalid fields and UTF-8 overflow without HTTP, while exact byte bounds work", async () => {

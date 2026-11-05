@@ -1,0 +1,99 @@
+{
+  "status": "stopped-unverified-patch",
+  "sourceCommit": "7d516e25ead4653169236b3f90d13f7bd8629724",
+  "sourceTag": "b12125",
+  "sourceUrl": "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/refs/tags/b12125",
+  "portableCmakeUrl": "https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-linux-x86_64.tar.gz",
+  "serverBinary": null,
+  "modelConfig": null,
+  "inferenceStarted": false,
+  "buildCommands": ".cache/grammar-commands.log",
+  "originalIntegrity": {
+    "before": "originalBefore.json",
+    "after": "originalAfter.json",
+    "matched": 88,
+    "changed": 0
+  },
+  "artifacts": [
+    {
+      "path": "singleCall.patch",
+      "bytes": 913,
+      "sha256": "b358c82ba1a9e29c6f455f15f83ba75c56215ac0c68c20e8068441ffa192a94e"
+    },
+    {
+      "path": "grammarRegression.cpp",
+      "bytes": 7162,
+      "sha256": "72209e86aeff185099fd8cd429979146f91ba51605f5c1b5f7fdab705a43d296"
+    },
+    {
+      "path": "grammarCheck.sh",
+      "bytes": 3714,
+      "sha256": "94a65cf9d9b35d7ce926b24c0d71111558bc9f3be445cc353ad3ee5ca410db7a"
+    },
+    {
+      "path": "originalBefore.json",
+      "bytes": 17648,
+      "sha256": "a1e98d990126e48912feea7c478f6e900e72c882235290e053a62eb911bee39e"
+    },
+    {
+      "path": "originalAfter.json",
+      "bytes": 17628,
+      "sha256": "ecf085041cc671958d564bae7a96e26ec719102a5d66fa5d127146c3bb4ce7f7"
+    },
+    {
+      "path": ".cache/upstreamRef.json",
+      "bytes": 376,
+      "sha256": "f33945ed710665b997be6c3e73dd829aba043e39a8ae88840032471abdabec41"
+    },
+    {
+      "path": ".cache/upstreamSource.tar.gz",
+      "bytes": 39059031,
+      "sha256": "6cf4fec3fdc5477b3aa5e053bec4144708c70a8e2c47ebe1f6d482ccdd58946b"
+    },
+    {
+      "path": ".cache/cmake-3.31.6-linux-x86_64.tar.gz",
+      "bytes": 55010959,
+      "sha256": "5a1133ff103c71eb5120e2cc3de922733e7d8a26a98ae716397e8676adb367bf"
+    },
+    {
+      "path": ".cache/llama.cpp-b12125/common/chat-auto-parser-generator.cpp",
+      "bytes": 22780,
+      "sha256": "493e37757dde63ffc6f93a7584152156583c11ab64e6d090661c1b3a28f412c7"
+    },
+    {
+      "path": ".cache/grammar-source/common/chat-auto-parser-generator.cpp",
+      "bytes": 22872,
+      "sha256": "1b237ac256adfb2f70fcc3e3d7dd856853e7390470cffdfafe8dac06f50d0f23"
+    },
+    {
+      "path": ".cache/grammar-build/grammarRegression",
+      "bytes": 11163232,
+      "sha256": "b7be7f3dacee91836a43d846f4a50fec18559df01c7217bf2aa46c40472cc2bc"
+    },
+    {
+      "path": ".cache/grammar-baseline.bin",
+      "bytes": 11163232,
+      "sha256": "243c09ccc9a0f95a09a9cb79ac753ac5ae9f75d7be9deb02ee715061301e70e1"
+    },
+    {
+      "path": ".cache/grammar-baseline.log",
+      "bytes": 13917,
+      "sha256": "7b307b50332c0a7dbf447d95a704b3234969e36d940443fb423e0e02a99c8e2f"
+    },
+    {
+      "path": ".cache/grammar-patched.log",
+      "bytes": 15417,
+      "sha256": "ee832975b1ba4b9fd9f614172592852cce02f741d11c0c7c3d8e7e9603c8e8d1"
+    },
+    {
+      "path": ".cache/grammar-commands.log",
+      "bytes": 20542,
+      "sha256": "68334c7021aae8cef1cfbab9d96a139322da6b92658121a2ed458957dfd343b1"
+    },
+    {
+      "path": ".cache/rootMatisCheck.json",
+      "bytes": 21,
+      "sha256": "8aa973100a15bf817985395637131e838cf84e427be4792583def923f020f5fa"
+    }
+  ]
+}

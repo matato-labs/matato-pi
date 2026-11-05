@@ -1,0 +1,424 @@
+{
+  "status": "native-grammar-pass-binary-prepared-not-executed",
+  "readyForParentSourceAndUnitReview": true,
+  "runtimeReadiness": "not-tested",
+  "preflight": "not-run",
+  "inferenceStarted": false,
+  "serverExecuted": false,
+  "sourceCommit": "7d516e25ead4653169236b3f90d13f7bd8629724",
+  "sourceTag": "b12125",
+  "sourceUrl": "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/refs/tags/b12125",
+  "sourceArchiveSha256": "6cf4fec3fdc5477b3aa5e053bec4144708c70a8e2c47ebe1f6d482ccdd58946b",
+  "patch": "singleCallV2.patch",
+  "patchSha256": "ff45f42a6b0698956072ef0bccd66ab7da9cc626379856905d768e4034a534e0",
+  "sourceTree": {
+    "manifest": ".cache/sourceTreeV2.json",
+    "files": 4071,
+    "changedFromUpstream": [
+      "common/chat-auto-parser-generator.cpp"
+    ]
+  },
+  "retainedRejectedCandidate": {
+    "manifest": "sources.json",
+    "patch": "singleCall.patch",
+    "all16ArtifactsUnchanged": true,
+    "result": "100/104; four trailing-whitespace failures"
+  },
+  "nativeRegression": {
+    "baseline": {
+      "checks": 104,
+      "passed": 92,
+      "failed": 12,
+      "exit": 1
+    },
+    "rejectedV1": {
+      "checks": 104,
+      "passed": 100,
+      "failed": 4,
+      "exit": 1
+    },
+    "candidateOriginal": {
+      "checks": 104,
+      "passed": 104,
+      "failed": 0,
+      "exit": 0
+    },
+    "candidateExtended": {
+      "checks": 2240,
+      "passed": 2240,
+      "failed": 0,
+      "exit": 0
+    },
+    "axes": [
+      "upstream Qwen2.5 template",
+      "actual GGUF metadata template",
+      "parallel false/true",
+      "whole/bytewise native feed"
+    ],
+    "whitespace": "All 84 nonempty sequences of space/tab/LF/CR of length 1..3, four 257-character runs, one 400-character mixed run; each positive suffix, second wrapper, and intervening text",
+    "scope": "Native post-trigger GBNF and actual PEG, no tokenization, sampling, lazy-trigger activation or inference",
+    "pegSchemaLimitation": "PEG accepts some schema-invalid/incomplete inputs; full native GBNF rejects these"
+  },
+  "serverBinary": ".cache/server-build-v2/bin/llama-server",
+  "serverBinarySha256": "661f12ecfacbf267f444937ecb03dfddfd61edaba5ec59e30815d679e5156fd9",
+  "serverBinaryBytes": 22421720,
+  "build": {
+    "cmakeVersion": "3.31.6",
+    "cmake": ".cache/cmake-3.31.6-linux-x86_64/bin/cmake",
+    "portableCmakeUrl": "https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-linux-x86_64.tar.gz",
+    "script": "buildServerV2.sh",
+    "commands": ".cache/server-commands-v2.log",
+    "maxJobs": 2,
+    "stepTimeoutSeconds": 600,
+    "target": "llama-server",
+    "directory": ".cache/server-build-v2",
+    "freshObjects": true,
+    "compiler": "GNU 16.2.1",
+    "targetPlatform": "Linux x86_64",
+    "flags": {
+      "CMAKE_BUILD_TYPE": "Release",
+      "BUILD_SHARED_LIBS": "OFF",
+      "LLAMA_BUILD_NUMBER": "12125",
+      "LLAMA_BUILD_COMMIT": "7d516e25-single-call-v2",
+      "LLAMA_BUILD_COMMON": "ON",
+      "LLAMA_BUILD_TOOLS": "ON",
+      "LLAMA_BUILD_SERVER": "ON",
+      "LLAMA_BUILD_TESTS": "OFF",
+      "LLAMA_BUILD_EXAMPLES": "OFF",
+      "LLAMA_BUILD_APP": "OFF",
+      "LLAMA_BUILD_UI": "OFF",
+      "GGML_CUDA": "OFF",
+      "GGML_HIP": "OFF",
+      "GGML_VULKAN": "OFF",
+      "GGML_METAL": "OFF",
+      "GGML_SYCL": "OFF",
+      "GGML_OPENCL": "OFF",
+      "GGML_NATIVE": "OFF",
+      "GGML_CCACHE": "OFF"
+    },
+    "cpu": "GGML_CPU ON; AVX/AVX2/FMA/BMI2/F16C ON; CPU_ALL_VARIANTS and BACKEND_DL OFF; no GPU backend",
+    "linking": "llama/common/ggml static; system runtime/OpenMP/OpenSSL dynamically linked",
+    "compilationFailures": 0,
+    "warnings": "Upstream deprecation warnings and archive-without-git build-info warning; explicit derivative build ID supplied"
+  },
+  "configuration": {
+    "models": "models.json",
+    "server": "server.sh",
+    "providerId": "memory-local-7b-single-call-v2",
+    "modelId": "qwen2.5-7b-single-call-v2",
+    "label": "Local Qwen2.5 7B Single-call V2 (grammar-only verified)",
+    "port": 18084,
+    "contextWindow": 8192,
+    "maxTokens": 1024,
+    "samplingParams": {
+      "temperature": 0,
+      "seed": 42,
+      "parallel_tool_calls": false
+    },
+    "serverSettings": {
+      "host": "127.0.0.1",
+      "gpuLayers": 0,
+      "threads": 4,
+      "threadsBatch": 4,
+      "slots": 1,
+      "context": 8192,
+      "predict": 1024,
+      "temperature": 0,
+      "seed": 42,
+      "jinja": true,
+      "reasoning": "off"
+    },
+    "comparedWith": "../agentRuntime7B/server.sh and models.json; same resolved weights and effective inference settings except requested parallel_tool_calls false",
+    "piDocsReadInFull": [
+      "models.md",
+      "models-configuration.md",
+      "configuration.md",
+      "security.md",
+      "llama-cpp.md",
+      "settings.md"
+    ],
+    "piVersion": "1.5.0",
+    "providerExtensionNeeded": false,
+    "weights": [
+      {
+        "path": "experiments/memory/agentRuntime7B/.cache/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf",
+        "bytes": 3993201344,
+        "sha256": "dfce12e3862a5283ccfb88221b48480e58745165de856439950d0f22590580db"
+      },
+      {
+        "path": "experiments/memory/agentRuntime7B/.cache/qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf",
+        "bytes": 689872288,
+        "sha256": "539cf93f78e887edea1c04e2d7d8cdaca9d01dae9c9025bcb8accbe29df3d72a"
+      }
+    ],
+    "weightsDownloaded": false
+  },
+  "originalIntegrity": {
+    "before": "originalBeforeV2.json",
+    "after": "originalAfterV2.json",
+    "reference": "originalBefore.json",
+    "matched": 88,
+    "changed": 0
+  },
+  "provenanceGuard": "runtimeV2.sha256 checks binary, patch, sourcesV2.json, models.json and launcher; not a signature or hostile-tamper boundary",
+  "parentFingerprintAction": "Root harness currently fingerprints declared binary/weights/config only. Parent must also fingerprint patch, sourcesV2.json and runtimeV2.sha256/build provenance; harness unchanged here.",
+  "checks": {
+    "shellSyntax": "pass",
+    "rootMatisCheck": "exit 0, zero findings",
+    "rootMatisReport": "exit 0, no parse errors",
+    "matisLimitation": "does not parse owned C++",
+    "manualStructure": "new test224 lines, all functions<100; max nesting3; changed production function46 lines in480-line source"
+  },
+  "artifacts": [
+    {
+      "path": "singleCallV2.patch",
+      "bytes": 1032,
+      "sha256": "ff45f42a6b0698956072ef0bccd66ab7da9cc626379856905d768e4034a534e0"
+    },
+    {
+      "path": "grammarRegressionV2.cpp",
+      "bytes": 10201,
+      "sha256": "3f93dc83cd6aca3a8bed77b6fad326780e48481996d83b379cfb904977a46267"
+    },
+    {
+      "path": "grammarCheckV2.sh",
+      "bytes": 2982,
+      "sha256": "9f248cf340515d0ae7ce86fbe86c6fd571266eb281a6821e1db3a4d2cf687655"
+    },
+    {
+      "path": "buildServerV2.sh",
+      "bytes": 1889,
+      "sha256": "adeea189b7ab7b88bb5ed346df81ddcd0da1945db537da4c490500d13e90a6f7"
+    },
+    {
+      "path": "models.json",
+      "bytes": 618,
+      "sha256": "acdd35c77de2cceee56e206b567a9487848e6d3cd279f3955e1dda216ff86357"
+    },
+    {
+      "path": "server.sh",
+      "bytes": 949,
+      "sha256": "7bace390ba0d2fd7256e6579a9bfc464a6369d10b127be025d2de3adc297a151"
+    },
+    {
+      "path": "originalBeforeV2.json",
+      "bytes": 17627,
+      "sha256": "0e47bc61abbf507935d4fa33a03d0b0cb3781e393c59d2d7490eb269ce9a5949"
+    },
+    {
+      "path": "originalAfterV2.json",
+      "bytes": 17627,
+      "sha256": "0e47bc61abbf507935d4fa33a03d0b0cb3781e393c59d2d7490eb269ce9a5949"
+    },
+    {
+      "path": "sources.json",
+      "bytes": 3270,
+      "sha256": "10998ea9c73a3df63205156b0d1b1481c53005faa3d6f158b2b06cd569cf9d29"
+    },
+    {
+      "path": "singleCall.patch",
+      "bytes": 913,
+      "sha256": "b358c82ba1a9e29c6f455f15f83ba75c56215ac0c68c20e8068441ffa192a94e"
+    },
+    {
+      "path": ".cache/sourceTreeV2.json",
+      "bytes": 667301,
+      "sha256": "61c30e9800d7861ea1fce12460f36fbb818a1325c87111238ea992b20fcb0fc8"
+    },
+    {
+      "path": ".cache/upstreamSource.tar.gz",
+      "bytes": 39059031,
+      "sha256": "6cf4fec3fdc5477b3aa5e053bec4144708c70a8e2c47ebe1f6d482ccdd58946b"
+    },
+    {
+      "path": ".cache/cmake-3.31.6-linux-x86_64.tar.gz",
+      "bytes": 55010959,
+      "sha256": "5a1133ff103c71eb5120e2cc3de922733e7d8a26a98ae716397e8676adb367bf"
+    },
+    {
+      "path": ".cache/grammar-source-v2/common/chat-auto-parser-generator.cpp",
+      "bytes": 22989,
+      "sha256": "5b85668b967cb1eed2269f6d8e53b3947e02dc51b363e856efd133f3e996af77"
+    },
+    {
+      "path": ".cache/grammar-build-v2/grammarRegression",
+      "bytes": 11188960,
+      "sha256": "b86a986fe60844b03dfb34b3a74fb11501a2ccc50cb808fbb98815f5108fdaab"
+    },
+    {
+      "path": ".cache/grammar-baseline-v2.bin",
+      "bytes": 11188960,
+      "sha256": "ef820b6f0a8d902c1d973c0b7c732e4df1ae23cce822de6780b04a58bdcf620b"
+    },
+    {
+      "path": ".cache/grammar-rejected-v1-v2.bin",
+      "bytes": 11188960,
+      "sha256": "d776f69ae203c328e1d7be1ad26a71e7f66661cb6b5e2d3d1075e0c93d4eac71"
+    },
+    {
+      "path": ".cache/grammar-commands-v2.log",
+      "bytes": 25681,
+      "sha256": "9a8c1c7e6b587820b9058eecd7d1736d21e2a72b0a83c1f24bb667d9f6db3ca2"
+    },
+    {
+      "path": ".cache/server-commands-v2.log",
+      "bytes": 122622,
+      "sha256": "7d2c38bf9efdb821cfb4c499d068d1bb8f2371f47ac36e3358ae24a4c5f5a7d9"
+    },
+    {
+      "path": ".cache/server-build-v2/CMakeCache.txt",
+      "bytes": 36042,
+      "sha256": "365c40df0f8382838ad3d48c3b832946186be81f865ab492f8f2bf374217aa45"
+    },
+    {
+      "path": ".cache/server-build-v2/common/build-info.cpp",
+      "bytes": 939,
+      "sha256": "443f0b52ac15ba4f4548f1a5794fa626c777afe6fb03ab869dac3076e35c263a"
+    },
+    {
+      "path": ".cache/server-build-v2/bin/llama-server",
+      "bytes": 22421720,
+      "sha256": "661f12ecfacbf267f444937ecb03dfddfd61edaba5ec59e30815d679e5156fd9"
+    },
+    {
+      "path": ".cache/verification-v2.json",
+      "bytes": 13612,
+      "sha256": "62d3728a1c828b4174156d348c2f80d042666824d0237b189b0b0d5321027030"
+    },
+    {
+      "path": ".cache/verification-v2-supplement.json",
+      "bytes": 1656,
+      "sha256": "42f6a87dd41ff1cb2da02b7f2bf1abfe417a85144c6d896133a09db0fb4cd707"
+    },
+    {
+      "path": ".cache/rootMatisCheckV2.json",
+      "bytes": 21,
+      "sha256": "8aa973100a15bf817985395637131e838cf84e427be4792583def923f020f5fa"
+    },
+    {
+      "path": ".cache/rootMatisReportV2.json",
+      "bytes": 17906833,
+      "sha256": "d9ca0783b95b118e839624ca25fa9ca1da90c7cd2e6f4d48834249072c49871e"
+    },
+    {
+      "path": ".cache/grammar-baseline-original-v2/regression.log",
+      "bytes": 11277,
+      "sha256": "71d532b3f521fb3222eb73fb92f65345f5ecd13de02f3435239325dda33bd965"
+    },
+    {
+      "path": ".cache/grammar-baseline-original-v2/parser.log",
+      "bytes": 3444,
+      "sha256": "ac9515c25354ca1ced182f25413716486bd81e2ade6a7468f645df97f99c7e56"
+    },
+    {
+      "path": ".cache/grammar-baseline-original-v2/generated-0-0.gbnf",
+      "bytes": 1070,
+      "sha256": "2473f6143503fb28dbdd211c06906c538af9fa28c2e054d176ba95975b8e0761"
+    },
+    {
+      "path": ".cache/grammar-baseline-original-v2/generated-0-1.gbnf",
+      "bytes": 1098,
+      "sha256": "dbded62c6a81843ac90164348d3af02619a88a441164b192358ad8cd9511fae4"
+    },
+    {
+      "path": ".cache/grammar-baseline-original-v2/generated-1-0.gbnf",
+      "bytes": 1070,
+      "sha256": "2473f6143503fb28dbdd211c06906c538af9fa28c2e054d176ba95975b8e0761"
+    },
+    {
+      "path": ".cache/grammar-baseline-original-v2/generated-1-1.gbnf",
+      "bytes": 1098,
+      "sha256": "dbded62c6a81843ac90164348d3af02619a88a441164b192358ad8cd9511fae4"
+    },
+    {
+      "path": ".cache/grammar-rejected-v1-original-v2/regression.log",
+      "bytes": 11327,
+      "sha256": "88b0ee1ccba62bbd5cb356e47c7a57dda86435d16937eb2e1f8678da0bce9b67"
+    },
+    {
+      "path": ".cache/grammar-rejected-v1-original-v2/parser.log",
+      "bytes": 4944,
+      "sha256": "8451b06f971eacee54c2ee1c012b8f403aa5a96d403d6ac8d0e0fdd2d47679be"
+    },
+    {
+      "path": ".cache/grammar-rejected-v1-original-v2/generated-0-0.gbnf",
+      "bytes": 1067,
+      "sha256": "7e7df7ceb4b2ae3ff72f1b006cc42deb165c7c360650de3daed633b2328ff99e"
+    },
+    {
+      "path": ".cache/grammar-rejected-v1-original-v2/generated-0-1.gbnf",
+      "bytes": 1098,
+      "sha256": "dbded62c6a81843ac90164348d3af02619a88a441164b192358ad8cd9511fae4"
+    },
+    {
+      "path": ".cache/grammar-rejected-v1-original-v2/generated-1-0.gbnf",
+      "bytes": 1067,
+      "sha256": "7e7df7ceb4b2ae3ff72f1b006cc42deb165c7c360650de3daed633b2328ff99e"
+    },
+    {
+      "path": ".cache/grammar-rejected-v1-original-v2/generated-1-1.gbnf",
+      "bytes": 1098,
+      "sha256": "dbded62c6a81843ac90164348d3af02619a88a441164b192358ad8cd9511fae4"
+    },
+    {
+      "path": ".cache/grammar-candidate-original-v2/regression.log",
+      "bytes": 11221,
+      "sha256": "e29a6df71a239a87cc3e7ed3dcf07fb569799bd042a7a2f7ec5786b812fcd9bf"
+    },
+    {
+      "path": ".cache/grammar-candidate-original-v2/parser.log",
+      "bytes": 4944,
+      "sha256": "8451b06f971eacee54c2ee1c012b8f403aa5a96d403d6ac8d0e0fdd2d47679be"
+    },
+    {
+      "path": ".cache/grammar-candidate-original-v2/generated-0-0.gbnf",
+      "bytes": 1072,
+      "sha256": "a87dea0a52c943d2f3fb8ac0f41cafb0318b1549bd897a383635684764c6bbc2"
+    },
+    {
+      "path": ".cache/grammar-candidate-original-v2/generated-0-1.gbnf",
+      "bytes": 1103,
+      "sha256": "10ae581ab0ebd5fa9cc0b9702eb1acd239241b35837bb3584c6c44f0f7849290"
+    },
+    {
+      "path": ".cache/grammar-candidate-original-v2/generated-1-0.gbnf",
+      "bytes": 1072,
+      "sha256": "a87dea0a52c943d2f3fb8ac0f41cafb0318b1549bd897a383635684764c6bbc2"
+    },
+    {
+      "path": ".cache/grammar-candidate-original-v2/generated-1-1.gbnf",
+      "bytes": 1103,
+      "sha256": "10ae581ab0ebd5fa9cc0b9702eb1acd239241b35837bb3584c6c44f0f7849290"
+    },
+    {
+      "path": ".cache/grammar-candidate-extended-v2/regression.log",
+      "bytes": 222471,
+      "sha256": "dace961719a2d122220e6c674edabba7c8661bfdb69ee4a71141db87d3f7108e"
+    },
+    {
+      "path": ".cache/grammar-candidate-extended-v2/parser.log",
+      "bytes": 141292,
+      "sha256": "c17f352a309e4bf972d0d1ca0135366bc62ddfa1aa87dce3ea677ac64b2da88e"
+    },
+    {
+      "path": ".cache/grammar-candidate-extended-v2/generated-0-0.gbnf",
+      "bytes": 1072,
+      "sha256": "a87dea0a52c943d2f3fb8ac0f41cafb0318b1549bd897a383635684764c6bbc2"
+    },
+    {
+      "path": ".cache/grammar-candidate-extended-v2/generated-0-1.gbnf",
+      "bytes": 1103,
+      "sha256": "10ae581ab0ebd5fa9cc0b9702eb1acd239241b35837bb3584c6c44f0f7849290"
+    },
+    {
+      "path": ".cache/grammar-candidate-extended-v2/generated-1-0.gbnf",
+      "bytes": 1072,
+      "sha256": "a87dea0a52c943d2f3fb8ac0f41cafb0318b1549bd897a383635684764c6bbc2"
+    },
+    {
+      "path": ".cache/grammar-candidate-extended-v2/generated-1-1.gbnf",
+      "bytes": 1103,
+      "sha256": "10ae581ab0ebd5fa9cc0b9702eb1acd239241b35837bb3584c6c44f0f7849290"
+    }
+  ]
+}

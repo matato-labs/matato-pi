@@ -197,33 +197,33 @@ export function Automations({ state }: { state: WorkspaceState }) {
                 </span>
               </Link>
               {!state.selected?.archived_at && (
-                <button
-                  id={`edit-automation-${automation.id}`}
-                  type="button"
-                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  aria-label={`Edit automation ${automation.job_name}`}
-                  title={`Edit automation ${automation.job_name}`}
-                  aria-expanded={editingId === automation.id}
-                  onClick={() => setEditingId(editingId === automation.id ? null : automation.id)}
-                >
-                  <Pencil size={12} aria-hidden="true" />
-                </button>
-              )}
-              {!state.selected?.archived_at && (
-                <RowActions label={`automation ${automation.job_name}`}>
-                  {(close) => (
-                    <InlineDelete
-                      id={`automation-${automation.id}`}
-                      label={`automation ${automation.job_name}`}
-                      prompt="Delete this automation? The conversation will be preserved."
-                      onDelete={async () => {
-                        await api.deleteAutomation(automation.id);
-                        close();
-                        state.refresh();
-                      }}
-                    />
-                  )}
-                </RowActions>
+                <>
+                  <button
+                    id={`edit-automation-${automation.id}`}
+                    type="button"
+                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    aria-label={`Edit automation ${automation.job_name}`}
+                    title={`Edit automation ${automation.job_name}`}
+                    aria-expanded={editingId === automation.id}
+                    onClick={() => setEditingId(editingId === automation.id ? null : automation.id)}
+                  >
+                    <Pencil size={12} aria-hidden="true" />
+                  </button>
+                  <RowActions label={`automation ${automation.job_name}`}>
+                    {(close) => (
+                      <InlineDelete
+                        id={`automation-${automation.id}`}
+                        label={`automation ${automation.job_name}`}
+                        prompt="Delete this automation? The conversation will be preserved."
+                        onDelete={async () => {
+                          await api.deleteAutomation(automation.id);
+                          close();
+                          state.refresh();
+                        }}
+                      />
+                    )}
+                  </RowActions>
+                </>
               )}
             </div>
             {editingId === automation.id && !state.selected?.archived_at && (

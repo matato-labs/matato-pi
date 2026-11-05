@@ -52,6 +52,19 @@ function AgentProfile({
   );
 }
 
+function BotInstructions({ agent }: { agent: NonNullable<WorkspaceState['selected']> }) {
+  return (
+    <details className="px-2 pt-4 text-xs text-muted">
+      <summary className="cursor-pointer rounded text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+        Instructions
+      </summary>
+      <p className="mt-3 whitespace-pre-wrap wrap-anywhere">
+        {agent.instructions || 'No custom instructions.'}
+      </p>
+    </details>
+  );
+}
+
 /**
  * Render the selected agent's profile, instructions, and automation navigation.
  * @param props - Workspace selection, details panel state, and catalog feedback.
@@ -93,10 +106,7 @@ function BotDetails({ state }: { state: WorkspaceState }) {
         </button>
       </header>
       <div className="min-h-0 overflow-y-auto px-4 py-6">
-        {!editing && (
-          <AgentProfile agent={agent} editButton={editButton} onEdit={() => setEditing(true)} />
-        )}
-        {editing && agent && (
+        {editing && agent ? (
           <AgentForm
             profile={agent}
             models={models.value?.models ?? []}
@@ -108,6 +118,8 @@ function BotDetails({ state }: { state: WorkspaceState }) {
             }}
             onCancel={finishEditing}
           />
+        ) : (
+          <AgentProfile agent={agent} editButton={editButton} onEdit={() => setEditing(true)} />
         )}
         <Feedback error={state.catalog.error} />
         {state.catalog.error && (
@@ -123,16 +135,7 @@ function BotDetails({ state }: { state: WorkspaceState }) {
         )}
         {agent && (
           <>
-            {!editing && (
-              <details className="px-2 pt-4 text-xs text-muted">
-                <summary className="cursor-pointer rounded text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-                  Instructions
-                </summary>
-                <p className="mt-3 whitespace-pre-wrap wrap-anywhere">
-                  {agent.instructions || 'No custom instructions.'}
-                </p>
-              </details>
-            )}
+            {!editing && <BotInstructions agent={agent} />}
             <Automations state={state} />
           </>
         )}

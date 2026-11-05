@@ -75,22 +75,49 @@ function BotRow({
       }}
     >
       <BotLink agent={agent} selected={agent.id === state.selectedId} />
-      <select
-        className="h-8 w-8 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0 text-[0px] text-muted hover:bg-base-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45 [&>option]:bg-base-100 [&>option]:text-sm [&>option]:text-base-content"
-        aria-label={`Move ${agent.name} to`}
-        title={`Move ${agent.name} to`}
-        value={agent.is_main ? 'main' : String(agent.bot_group_id ?? 'ungrouped')}
-        disabled={pending}
-        onChange={(event) => move(agent.id, event.target.value)}
+      <details
+        className="relative shrink-0"
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !event.currentTarget.open) return;
+          event.preventDefault();
+          event.stopPropagation();
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector('summary')?.focus();
+        }}
       >
-        <option value="main">Main Bots</option>
-        <option value="ungrouped">Ungrouped</option>
-        {state.catalog.groups.map((group) => (
-          <option key={group.id} value={group.id}>
-            {group.name}
-          </option>
-        ))}
-      </select>
+        <summary
+          className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-md px-2 text-xs text-muted hover:bg-base-content/10 [&::-webkit-details-marker]:hidden"
+          aria-label={`Move ${agent.name}`}
+        >
+          Move <ChevronDown size={14} aria-hidden="true" />
+        </summary>
+        <label className="absolute top-full right-0 z-40 flex w-48 flex-col gap-2 rounded-md bg-base-200 p-3 text-xs text-muted shadow-lg">
+          Move to category
+          <select
+            className="min-h-11 w-full cursor-pointer rounded bg-base-100 px-2 text-sm text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
+            aria-label={`Move ${agent.name} to`}
+            title={`Move ${agent.name} to`}
+            value={agent.is_main ? 'main' : String(agent.bot_group_id ?? 'ungrouped')}
+            disabled={pending}
+            onChange={(event) => {
+              move(agent.id, event.target.value);
+              const disclosure = event.currentTarget.closest('details');
+              if (disclosure) {
+                disclosure.open = false;
+                disclosure.querySelector('summary')?.focus();
+              }
+            }}
+          >
+            <option value="main">Main Bots</option>
+            <option value="ungrouped">Ungrouped</option>
+            {state.catalog.groups.map((group) => (
+              <option key={group.id} value={group.id}>
+                {group.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </details>
     </div>
   );
 }
@@ -163,7 +190,9 @@ function BotSection({
           <BotRow key={agent.id} agent={agent} state={state} move={move} pending={pending} />
         ))}
         {!agents.length && !main && (
-          <p className="m-0 px-2.5 pt-1 pb-2.5 text-xs text-muted">Drop bots here.</p>
+          <p className="m-0 px-2.5 pt-1 pb-2.5 text-xs text-muted">
+            No bots here. Use a bot’s move menu or drag it here.
+          </p>
         )}
       </div>
     </section>
@@ -263,14 +292,14 @@ function CategoryCreator({ onCreated }: { onCreated: () => void }) {
           />
           <button
             type="submit"
-            className="inline-flex items-center gap-1 rounded p-1 text-xs text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex min-h-11 items-center gap-1 rounded px-2 text-xs text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
             disabled={action.pending || !name.trim()}
           >
             Add
           </button>
           <button
             type="button"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
             aria-label="Cancel category"
             disabled={action.pending}
             onClick={() => setCreating(false)}

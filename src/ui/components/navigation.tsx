@@ -14,7 +14,7 @@ import {
 
 import { Link } from 'react-router-dom';
 
-import { api } from '../api.js';
+import { api, type Automation } from '../api.js';
 
 import type { WorkspaceState } from '../hooks/useWorkspace.js';
 
@@ -22,6 +22,7 @@ import { Feedback, useAction } from './common.js';
 import { BotList } from './botNavigation.js';
 import { WorkspaceSelector } from './workspaceSelector.js';
 import { AutomationEditor } from './automationEditor.js';
+import { scheduleDescription } from './automationSchedule.js';
 
 export { agentInitials } from './botNavigation.js';
 
@@ -74,7 +75,7 @@ function RowActions({
       <button
         ref={trigger}
         type="button"
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         aria-label={`Actions for ${label}`}
         title={`Actions for ${label}`}
         aria-expanded={open}
@@ -110,12 +111,12 @@ function InlineDelete({
       <button
         id={`delete-${id}`}
         type="button"
-        className="inline-flex items-center gap-1.5 rounded p-1 text-xs text-muted hover:text-base-content hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded px-2 text-sm text-muted hover:text-base-content hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         aria-label={`Delete ${label}`}
         title={`Delete ${label}`}
         onClick={() => setConfirm(true)}
       >
-        <Trash2 size={12} aria-hidden="true" />
+        <Trash2 size={16} aria-hidden="true" /> Delete
       </button>
     );
 
@@ -124,25 +125,108 @@ function InlineDelete({
       <span>{prompt}</span>
       <button
         id={`confirm-delete-${id}`}
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-error hover:bg-error/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
+        className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md px-3 text-sm text-error hover:bg-error/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
         type="button"
         aria-label={`Confirm deletion of ${label}`}
         title={`Confirm deletion of ${label}`}
         disabled={action.pending}
         onClick={() => void action.run(onDelete)}
       >
-        <Check size={12} aria-hidden="true" />
+        <Check size={16} aria-hidden="true" /> Delete
       </button>
       <button
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md px-3 text-sm text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         type="button"
         aria-label="Cancel deletion"
         title="Cancel deletion"
         onClick={() => setConfirm(false)}
       >
-        <X size={12} aria-hidden="true" />
+        <X size={16} aria-hidden="true" /> Cancel
       </button>
       <Feedback error={action.error} />
+    </div>
+  );
+}
+
+function AutomationRow({
+  automation,
+  state,
+  editing,
+  onEdit,
+  onFinished,
+}: {
+  automation: Automation;
+  state: WorkspaceState;
+  editing: boolean;
+  onEdit: () => void;
+  onFinished: () => void;
+}) {
+  return (
+    <div
+      className={`mb-1 rounded-2xl ${state.id === automation.session_id ? 'bg-base-content/8 text-base-content' : 'text-muted'}`}
+    >
+      <div className="flex items-center gap-1 px-1.5 py-1">
+        <Link
+          id={`automation-${automation.id}`}
+          to={`/sessions/${encodeURIComponent(automation.session_id)}`}
+          aria-current={state.id === automation.session_id ? 'page' : undefined}
+          title={automation.job_name}
+          aria-label={automation.job_name}
+          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&>svg]:shrink-0"
+        >
+          {automation.enabled ? (
+            <Clock3 size={16} className="text-success" aria-hidden="true" />
+          ) : (
+            <CirclePause size={16} aria-hidden="true" />
+          )}
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-base-content">{automation.job_name}</span>
+            <span className="text-xs text-muted">
+              {automation.enabled ? scheduleDescription(automation.schedule) : 'Paused'}
+            </span>
+          </span>
+        </Link>
+        {!state.selected?.archived_at && (
+          <>
+            <button
+              id={`edit-automation-${automation.id}`}
+              type="button"
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              aria-label={`Edit automation ${automation.job_name}`}
+              title={`Edit automation ${automation.job_name}`}
+              aria-expanded={editing}
+              onClick={onEdit}
+            >
+              <Pencil size={16} aria-hidden="true" />
+            </button>
+            <RowActions label={`automation ${automation.job_name}`}>
+              {(close) => (
+                <InlineDelete
+                  id={`automation-${automation.id}`}
+                  label={`automation ${automation.job_name}`}
+                  prompt="Delete this automation? The conversation will be preserved."
+                  onDelete={async () => {
+                    await api.deleteAutomation(automation.id);
+                    close();
+                    state.refresh();
+                  }}
+                />
+              )}
+            </RowActions>
+          </>
+        )}
+      </div>
+      {editing && !state.selected?.archived_at && (
+        <AutomationEditor
+          automation={automation}
+          agentId={automation.agent_id}
+          onSaved={() => {
+            state.refresh();
+            onFinished();
+          }}
+          onCancel={onFinished}
+        />
+      )}
     </div>
   );
 }
@@ -154,6 +238,11 @@ function InlineDelete({
  */
 export function Automations({ state }: { state: WorkspaceState }) {
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [creating, setCreating] = useState(false);
+  const finishCreating = () => {
+    setCreating(false);
+    requestAnimationFrame(() => document.getElementById('new-automation')?.focus());
+  };
   const finishEditing = () => {
     const id = editingId;
     setEditingId(null);
@@ -168,78 +257,50 @@ export function Automations({ state }: { state: WorkspaceState }) {
 
   return (
     <section className="mt-5 pt-4">
-      <h2 className="m-0 px-2 pb-2 text-xs font-semibold text-muted">Automations</h2>
+      <h2 className="m-0 px-2 pb-2 text-sm font-semibold">Automations</h2>
+      {!state.selected?.archived_at && !creating && (
+        <button
+          id="new-automation"
+          type="button"
+          className="mb-2 inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-medium hover:bg-base-content/10"
+          onClick={() => {
+            setEditingId(null);
+            setCreating(true);
+          }}
+        >
+          <Plus size={16} aria-hidden="true" /> New automation
+        </button>
+      )}
+      {creating && !state.selected?.archived_at && (
+        <AutomationEditor
+          agentId={state.selectedId}
+          onSaved={() => {
+            state.refresh();
+            finishCreating();
+          }}
+          onCancel={finishCreating}
+        />
+      )}
       <nav id="automation-session-groups" aria-label="Automations">
         {owned.map((automation) => (
-          <div
+          <AutomationRow
             key={automation.id}
-            className={`mb-1 rounded-2xl ${state.id === automation.session_id ? 'bg-base-content/8 text-base-content' : 'text-muted'}`}
-          >
-            <div className="flex items-center gap-1 px-1.5 py-1">
-              <Link
-                id={`automation-${automation.id}`}
-                to={`/sessions/${encodeURIComponent(automation.session_id)}`}
-                aria-current={state.id === automation.session_id ? 'page' : undefined}
-                title={automation.job_name}
-                aria-label={automation.job_name}
-                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&>svg]:shrink-0"
-              >
-                {automation.enabled ? (
-                  <Clock3 size={16} className="text-success" aria-hidden="true" />
-                ) : (
-                  <CirclePause size={16} aria-hidden="true" />
-                )}
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-base-content">{automation.job_name}</span>
-                  <span className="truncate text-[11px] text-muted">
-                    {automation.enabled ? automation.schedule : 'Paused'}
-                  </span>
-                </span>
-              </Link>
-              {!state.selected?.archived_at && (
-                <>
-                  <button
-                    id={`edit-automation-${automation.id}`}
-                    type="button"
-                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    aria-label={`Edit automation ${automation.job_name}`}
-                    title={`Edit automation ${automation.job_name}`}
-                    aria-expanded={editingId === automation.id}
-                    onClick={() => setEditingId(editingId === automation.id ? null : automation.id)}
-                  >
-                    <Pencil size={12} aria-hidden="true" />
-                  </button>
-                  <RowActions label={`automation ${automation.job_name}`}>
-                    {(close) => (
-                      <InlineDelete
-                        id={`automation-${automation.id}`}
-                        label={`automation ${automation.job_name}`}
-                        prompt="Delete this automation? The conversation will be preserved."
-                        onDelete={async () => {
-                          await api.deleteAutomation(automation.id);
-                          close();
-                          state.refresh();
-                        }}
-                      />
-                    )}
-                  </RowActions>
-                </>
-              )}
-            </div>
-            {editingId === automation.id && !state.selected?.archived_at && (
-              <AutomationEditor
-                key={automation.id}
-                automation={automation}
-                onSaved={() => {
-                  state.refresh();
-                  finishEditing();
-                }}
-                onCancel={finishEditing}
-              />
-            )}
-          </div>
+            automation={automation}
+            state={state}
+            editing={editingId === automation.id}
+            onEdit={() => {
+              setCreating(false);
+              setEditingId(editingId === automation.id ? null : automation.id);
+            }}
+            onFinished={finishEditing}
+          />
         ))}
-        {!owned.length && <p className="px-2 py-3 text-xs text-muted">No automations yet.</p>}
+        {!owned.length && !creating && (
+          <p className="px-2 py-3 text-xs leading-relaxed text-muted">
+            <span>No automations yet.</span> Schedule a task for this bot to run in its own
+            conversation.
+          </p>
+        )}
       </nav>
     </section>
   );
@@ -272,7 +333,7 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
         <div className="mb-3 flex items-center justify-between px-1.5">
           <h2 className="m-0 truncate text-xs font-semibold text-muted">Bots</h2>
           <button
-            className="hidden size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-[900px]:inline-flex"
+            className="hidden size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-[900px]:inline-flex"
             type="button"
             aria-label="Close menu"
             title="Close menu"
@@ -291,9 +352,9 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
             to="/settings"
             aria-label="Settings"
             title="Settings"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary pointer-coarse:size-11"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md px-2 text-sm text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <Settings size={12} aria-hidden="true" />
+            <Settings size={16} aria-hidden="true" /> Settings
           </Link>
           <WorkspaceSelector />
         </div>

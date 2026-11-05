@@ -28,6 +28,7 @@ function state(): WorkspaceState {
 }
 
 beforeEach(async () => {
+  localStorage.clear();
   stored = { activeId: 'local', remotes: [] };
   registry = new RemoteConnections({
     read: () => structuredClone(stored),
@@ -81,6 +82,13 @@ function iconButton(name: string) {
 
   expect(button.getAttribute('title')).toBe(name);
   expect(button.getAttribute('aria-label')).toBe(name);
+  if (name === 'Save connection' || name.startsWith('Confirm delete ')) {
+    expect(button.textContent?.trim()).toBe(
+      name === 'Save connection' ? name : 'Delete connection',
+    );
+    expect(button.classList.contains('min-h-11')).toBe(true);
+    return button;
+  }
   expect(button.textContent).toBe('');
   expect(button.classList.contains('size-8')).toBe(true);
   expect(button.classList.contains('pointer-coarse:size-11')).toBe(true);
@@ -92,8 +100,10 @@ function iconButton(name: string) {
   return button;
 }
 
-function fill(name: string, origin: string) {
-  fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: name } });
+async function fill(name: string, origin: string) {
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Name' }), {
+    target: { value: name },
+  });
   fireEvent.change(screen.getByLabelText(/Server URL/), { target: { value: origin } });
   fireEvent.click(iconButton('Save connection'));
 }
@@ -102,19 +112,23 @@ it('edits connection records in normal Local settings without switching the work
   mount();
   await screen.findByText('No remote connections saved.');
   expect(screen.getByRole('navigation', { name: 'Settings' })).toBeTruthy();
-  fill('Office', 'https://OFFICE.example/');
+  await fill('Office', 'https://OFFICE.example/');
   await screen.findByText('Office');
   expect(stored.remotes[0]).toMatchObject({ name: 'Office', origin: 'https://office.example' });
   expect(stored.activeId).toBe('local');
   expect(bridge.workspaces.connect).not.toHaveBeenCalled();
   const id = stored.remotes[0]!.id;
   fireEvent.click(iconButton('Edit Office'));
-  fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Discard' } });
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Name' }), {
+    target: { value: 'Discard' },
+  });
   fireEvent.click(iconButton('Cancel edit'));
   expect(stored.remotes[0]!.name).toBe('Office');
-  expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('');
+  expect(((await screen.findByRole('textbox', { name: 'Name' })) as HTMLInputElement).value).toBe(
+    '',
+  );
   fireEvent.click(iconButton('Edit Office'));
-  fill('Work', 'https://work.example');
+  await fill('Work', 'https://work.example');
   await screen.findByText('Work');
   expect(stored.remotes[0]).toEqual({ id, name: 'Work', origin: 'https://work.example' });
   fireEvent.click(iconButton('Delete Work'));
@@ -133,7 +147,7 @@ it('edits connection records in normal Local settings without switching the work
 it('retains invalid input and displays validation feedback without writing', async () => {
   mount();
   await screen.findByText('No remote connections saved.');
-  fill('Office', 'http://office.example');
+  await fill('Office', 'http://office.example');
   expect((await screen.findByRole('alert')).textContent).toContain('HTTPS origin');
   expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Office');
   expect(stored.remotes).toEqual([]);

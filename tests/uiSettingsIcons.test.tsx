@@ -8,6 +8,7 @@ import { api, type Connection } from '../src/ui/api.js';
 import { mockWorkspace } from './uiFixtures.js';
 
 beforeEach(() => {
+  localStorage.clear();
   mockWorkspace();
   vi.spyOn(api, 'settings').mockResolvedValue({
     configuration: { model: 'test/model', thinking_level: 'off', timezone: 'Europe/Berlin' },
@@ -42,18 +43,19 @@ function iconButton(name: string) {
 
   expect(button.getAttribute('title')).toBe(name);
   expect(button.getAttribute('aria-label')).toBe(name);
-  expect(button.textContent).toBe('');
-  expect(button.classList.contains('size-8')).toBe(true);
-  expect(button.classList.contains('pointer-coarse:size-11')).toBe(true);
+  const visibleAction = ['Save defaults', 'Save and connect', 'Delete', 'Revoke'].includes(name);
+  expect(button.textContent?.trim()).toBe(visibleAction ? name : '');
+  expect(button.classList.contains(visibleAction ? 'min-h-11' : 'size-8')).toBe(true);
+  if (!visibleAction) expect(button.classList.contains('pointer-coarse:size-11')).toBe(true);
   expect(button.querySelectorAll('svg')).toHaveLength(1);
-  expect(button.querySelector('svg')?.getAttribute('width')).toBe('12');
-  expect(button.querySelector('svg')?.getAttribute('height')).toBe('12');
+  expect(button.querySelector('svg')?.getAttribute('width')).toBe(visibleAction ? '16' : '12');
+  expect(button.querySelector('svg')?.getAttribute('height')).toBe(visibleAction ? '16' : '12');
   expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 
   return button;
 }
 
-it('keeps the defaults icon and accessible name stable while saving the actual input', async () => {
+it('keeps the save action stable and preserves edits made during the save', async () => {
   let finish = () => {};
   vi.mocked(api.saveSettings).mockImplementationOnce(
     () =>
@@ -89,12 +91,21 @@ it('keeps the defaults icon and accessible name stable while saving the actual i
   expect(iconButton('Save defaults')).toBe(save);
   expect(save.hasAttribute('disabled')).toBe(true);
   expect(save.getAttribute('aria-busy')).toBe('true');
+  fireEvent.change(screen.getByRole('textbox', { name: 'Timezone' }), {
+    target: { value: 'Asia/Tokyo' },
+  });
 
   await act(async () => finish());
   await screen.findByText('Project defaults saved');
   expect(iconButton('Save defaults')).toBe(save);
   expect(save.hasAttribute('disabled')).toBe(false);
   expect(save.getAttribute('aria-busy')).toBe('false');
+  expect((screen.getByLabelText('Timezone') as HTMLInputElement).value).toBe('Asia/Tokyo');
+  fireEvent.click(screen.getByRole('link', { name: 'Secrets' }));
+  await screen.findByText('service.apiKey');
+  fireEvent.click(screen.getByRole('link', { name: 'Settings' }));
+  expect(((await screen.findByLabelText('Timezone')) as HTMLInputElement).value).toBe('Asia/Tokyo');
+  expect(screen.getByText('Recovered your unsaved settings draft.')).toBeTruthy();
 });
 
 it.each([
@@ -120,7 +131,7 @@ it.each([
   expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
 });
 
-it('keeps secret confirmation text, cancellation, and deletion behind icon actions', async () => {
+it('keeps secret confirmation text and a visible destructive action', async () => {
   mount('/settings?section=secrets');
   await screen.findByText('service.apiKey');
   fireEvent.click(iconButton('Delete service.apiKey'));
@@ -139,7 +150,7 @@ it('keeps secret confirmation text, cancellation, and deletion behind icon actio
 });
 
 it.each(['telegram', 'discord'] as const)(
-  'keeps %s save, disconnect, and revoke behavior behind icon actions',
+  'keeps %s text save and revoke actions with familiar secondary icons',
   async (provider) => {
     const connection: Connection = {
       id: 3,

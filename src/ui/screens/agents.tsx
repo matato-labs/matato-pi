@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { Archive, Check, Plus, Save, X } from 'lucide-react';
+import { Archive, Plus, Save, X } from 'lucide-react';
 
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
@@ -16,7 +16,51 @@ import {
   useResource,
 } from '../components/common.js';
 
+import {
+  draftFields,
+  useFormDraft,
+  useUnsavedFormWarning,
+  type DraftValue,
+} from '../hooks/useFormDraft.js';
+
 const loadAgents = () => api.agents(true);
+
+function draftString(value: DraftValue, maxLength: number): value is string {
+  return typeof value === 'string' && value.length <= maxLength;
+}
+
+function nullableDraftString(value: DraftValue, maxLength: number): value is string | null {
+  return value === null || draftString(value, maxLength);
+}
+
+function restoreAgent(value: DraftValue): AgentInput | null {
+  if (
+    !draftFields(value) ||
+    !draftString(value.name, 120) ||
+    !draftString(value.instructions, 131072) ||
+    !nullableDraftString(value.avatar_ref, 3) ||
+    !nullableDraftString(value.model, 512) ||
+    !(
+      value.thinking_level === null ||
+      thinkingLevels.includes(value.thinking_level as ThinkingLevel)
+    )
+  )
+    return null;
+  return {
+    name: value.name,
+    instructions: value.instructions,
+    avatar_ref: value.avatar_ref,
+    model: value.model,
+    thinking_level: value.thinking_level as ThinkingLevel | null,
+  };
+}
+
+function agentValidationError(value: AgentInput): string {
+  if (!value.name.trim()) return 'Name cannot be blank.';
+  if (new TextEncoder().encode(value.instructions).length > 65536)
+    return 'Instructions must be at most 65,536 bytes.';
+  return '';
+}
 
 const emptyAgent: AgentInput = {
   name: '',
@@ -154,10 +198,15 @@ function AgentOverrides({
             />
           </select>
         </Field>
-        <Field label="Thinking level" errors={errors.thinking_level}>
+        <Field
+          label="Thinking level"
+          errors={errors.thinking_level}
+          hint="Controls reasoning effort on supported models. Higher levels can take longer and use more tokens."
+        >
           <select
             aria-invalid={!!errors.thinking_level}
             id="agent-thinking"
+            aria-label="Thinking level"
             value={value.thinking_level || ''}
             onChange={(event) =>
               setValue({
@@ -215,7 +264,7 @@ function ArchiveAgent({
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           id="confirm-archive-agent"
-          className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-error/10 px-4 py-2 text-sm font-semibold text-error hover:bg-error/20"
           aria-label="Archive bot"
           title="Confirm archive bot"
           type="button"
@@ -229,7 +278,7 @@ function ArchiveAgent({
             })
           }
         >
-          <Check size={12} aria-hidden="true" />
+          <Archive size={16} aria-hidden="true" /> Archive bot
         </button>
         <button
           className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
@@ -262,10 +311,15 @@ function AgentFields({
 }) {
   return (
     <>
-      <Field label="Name" errors={errors.name}>
+      <Field
+        label="Name"
+        errors={errors.name}
+        hint="Choose a name that identifies this bot’s role, such as Travel planner."
+      >
         <input
           aria-invalid={!!errors.name}
           id="agent-name"
+          aria-label="Name"
           autoFocus={inline}
           name="name"
           value={value.name}
@@ -274,32 +328,34 @@ function AgentFields({
           onChange={(event) => setValue({ ...value, name: event.target.value })}
         />
       </Field>
-      <Field label="Instructions" errors={errors.instructions}>
+      <Field
+        label="Instructions"
+        errors={errors.instructions}
+        hint="Describe the bot’s role, tasks, and limits. Example: Help plan trips. Ask for dates and budget before suggesting an itinerary."
+      >
         <textarea
           aria-invalid={!!errors.instructions}
           id="agent-instructions"
+          aria-label="Instructions"
           name="instructions"
           rows={7}
+          maxLength={131072}
           value={value.instructions}
           onChange={(event) => setValue({ ...value, instructions: event.target.value })}
         />
       </Field>
-      {inline ? (
-        <details
-          open={
-            Object.keys(errors).some((field) =>
-              ['avatar_ref', 'model', 'thinking_level'].includes(field),
-            ) || undefined
-          }
-        >
-          <summary className="cursor-pointer rounded text-sm font-medium">
-            Avatar and model overrides
-          </summary>
-          <AgentOverrides value={value} setValue={setValue} models={models} errors={errors} />
-        </details>
-      ) : (
+      <details
+        open={
+          Object.keys(errors).some((field) =>
+            ['avatar_ref', 'model', 'thinking_level'].includes(field),
+          ) || undefined
+        }
+      >
+        <summary className="min-h-11 cursor-pointer rounded py-3 text-sm font-medium">
+          Avatar and model overrides
+        </summary>
         <AgentOverrides value={value} setValue={setValue} models={models} errors={errors} />
-      )}
+      </details>
       {archived && (
         <p
           id="agent-archived-state"
@@ -312,6 +368,21 @@ function AgentFields({
   );
 }
 
+interface AgentFormProps {
+  profile?: Agent;
+  models: Array<import('../api.js').Model>;
+  modelsError: string;
+  reload: () => void;
+  onSaved?: () => void;
+  onCancel?: () => void;
+}
+
+function agentInput(profile?: Agent): AgentInput {
+  if (!profile) return emptyAgent;
+  const { name, instructions, avatar_ref, model, thinking_level } = profile;
+  return { name, instructions, avatar_ref, model, thinking_level };
+}
+
 export function AgentForm({
   profile,
   models,
@@ -319,27 +390,18 @@ export function AgentForm({
   reload,
   onSaved,
   onCancel,
-}: {
-  profile?: Agent;
-  models: Array<import('../api.js').Model>;
-  modelsError: string;
-  reload: () => void;
-  onSaved?: () => void;
-  onCancel?: () => void;
-}) {
-  const [value, setValue] = useState<AgentInput>(
-    profile
-      ? {
-          name: profile.name,
-          instructions: profile.instructions,
-          avatar_ref: profile.avatar_ref,
-          model: profile.model,
-          thinking_level: profile.thinking_level,
-        }
-      : emptyAgent,
+}: AgentFormProps) {
+  const draft = useFormDraft<AgentInput>(
+    `bot:${profile?.id ?? 'new'}`,
+    agentInput(profile),
+    restoreAgent,
   );
+  const { value, setValue } = draft;
+  useUnsavedFormWarning(draft.dirty && !draft.available);
   const action = useAction();
   const navigate = useNavigate();
+
+  if (!draft.ready) return <Loading label="Loading bot draft…" />;
 
   return (
     <section aria-labelledby="agent-form-title">
@@ -349,18 +411,16 @@ export function AgentForm({
       <form
         id="agent-form"
         className="flex flex-col gap-5"
+        onInvalidCapture={(event) => {
+          if (event.target instanceof HTMLElement)
+            event.target.closest('details')?.setAttribute('open', '');
+        }}
         onSubmit={(event) => {
           event.preventDefault();
 
-          if (!value.name.trim()) {
-            action.setError('Name cannot be blank.');
-
-            return;
-          }
-
-          if (new TextEncoder().encode(value.instructions).length > 65536) {
-            action.setError('Instructions must be at most 65,536 bytes.');
-
+          const error = agentValidationError(value);
+          if (error) {
+            action.setError(error);
             return;
           }
 
@@ -369,12 +429,23 @@ export function AgentForm({
               { ...value, name: value.name.trim() },
               profile?.id,
             );
+            draft.clear(value);
             if (onSaved) onSaved();
             else navigate(`/?agent=${agent.id}`);
           });
         }}
       >
         <Feedback error={action.error} />
+        {draft.recovered && (
+          <p role="status" className="text-sm text-muted">
+            Recovered your unsaved bot draft.
+          </p>
+        )}
+        {draft.dirty && !draft.available && (
+          <p role="status" className="text-sm text-warning">
+            Draft storage is unavailable. Keep this form open until you save.
+          </p>
+        )}
         <AgentFields
           value={value}
           setValue={setValue}
@@ -384,40 +455,72 @@ export function AgentForm({
           archived={!!profile?.archived_at}
         />
         <Feedback error={modelsError} />
-        <div className="flex flex-wrap items-center gap-3 pt-5">
-          <button
-            id="save-agent"
-            className="inline-flex size-8 items-center justify-center rounded-md bg-primary text-primary-content hover:bg-primary/90 pointer-coarse:size-11"
-            aria-label="Save bot"
-            title="Save bot"
-            aria-busy={action.pending}
-            disabled={action.pending}
-          >
-            <Save size={12} aria-hidden="true" />
-          </button>
-          {onCancel ? (
-            <button
-              type="button"
-              className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
-              aria-label="Cancel"
-              title="Cancel"
-              onClick={onCancel}
-            >
-              <X size={12} aria-hidden="true" />
-            </button>
-          ) : (
-            <Link
-              className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
-              aria-label="Cancel"
-              title="Cancel"
-              to={profile ? `/?agent=${profile.id}` : '/'}
-            >
-              <X size={12} aria-hidden="true" />
-            </Link>
-          )}
-          {profile && <ArchiveAgent profile={profile} reload={reload} onArchived={onSaved} />}
-        </div>
+        <AgentFormActions
+          profile={profile}
+          action={action}
+          reload={reload}
+          onSaved={onSaved}
+          onCancel={onCancel}
+          cancelDraft={() => draft.clear(value)}
+        />
       </form>
     </section>
+  );
+}
+
+function AgentFormActions({
+  profile,
+  action,
+  reload,
+  onSaved,
+  onCancel,
+  cancelDraft,
+}: {
+  profile?: Agent;
+  action: ReturnType<typeof useAction>;
+  reload: () => void;
+  onSaved?: () => void;
+  onCancel?: () => void;
+  cancelDraft: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 pt-5">
+      <button
+        id="save-agent"
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
+        aria-label="Save bot"
+        title="Save bot"
+        aria-busy={action.pending}
+        disabled={action.pending}
+      >
+        <Save size={16} aria-hidden="true" /> Save bot
+      </button>
+      {onCancel ? (
+        <button
+          type="button"
+          className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+          aria-label="Cancel"
+          title="Cancel"
+          disabled={action.pending}
+          onClick={() => {
+            cancelDraft();
+            onCancel();
+          }}
+        >
+          <X size={12} aria-hidden="true" />
+        </button>
+      ) : (
+        <Link
+          className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+          aria-label="Cancel"
+          title="Cancel"
+          onClick={cancelDraft}
+          to={profile ? `/?agent=${profile.id}` : '/'}
+        >
+          <X size={12} aria-hidden="true" />
+        </Link>
+      )}
+      {profile && <ArchiveAgent profile={profile} reload={reload} onArchived={onSaved} />}
+    </div>
   );
 }

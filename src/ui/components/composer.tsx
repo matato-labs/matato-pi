@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
 import { ArrowUp, ListPlus, LoaderCircle, Square } from 'lucide-react';
 
@@ -374,14 +374,14 @@ function DialogInput({ dialog, pending, respond }: DialogProps) {
       </label>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
-          className="inline-flex min-h-8 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-primary px-[0.65rem] py-[0.35rem] text-xs font-semibold text-primary-content enabled:hover:bg-primary/90"
+          className="inline-flex min-h-11 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-primary px-[0.65rem] py-[0.35rem] text-xs font-semibold text-primary-content enabled:hover:bg-primary/90"
           disabled={pending}
         >
-          Submit
+          Send response
         </button>
         <button
           type="button"
-          className="inline-flex min-h-8 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
+          className="inline-flex min-h-11 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
           disabled={pending}
           onClick={() => respond({ ...base, cancelled: true })}
         >
@@ -398,15 +398,34 @@ function DialogInput({ dialog, pending, respond }: DialogProps) {
  * @returns Controls that submit a correlated response or cancellation.
  */
 export function AgentDialog({ dialog, pending, respond }: DialogProps) {
+  const section = useRef<HTMLElement>(null);
   const base = { type: 'extension_ui_response' as const, id: dialog.id };
+
+  useLayoutEffect(() => {
+    const previous = document.activeElement;
+    const current = section.current;
+
+    return () => {
+      if (
+        current?.contains(document.activeElement) &&
+        previous instanceof HTMLElement &&
+        previous.isConnected
+      )
+        previous.focus();
+    };
+  }, [dialog.id]);
 
   return (
     <section
       id="agent-dialog"
+      ref={section}
       className="max-h-[40dvh] overflow-y-auto bg-warning/5 p-3 sm:px-8 sm:py-4"
       aria-labelledby="dialog-title"
     >
       <div className="mx-auto max-w-3xl">
+        <p role="status" className="text-xs text-muted">
+          Bot needs your response.
+        </p>
         <h2 id="dialog-title" className="mb-[0.4rem] text-[0.9rem]">
           {dialog.title || 'Bot needs input'}
         </h2>
@@ -417,7 +436,7 @@ export function AgentDialog({ dialog, pending, respond }: DialogProps) {
               <button
                 id={`dialog-option-${index}`}
                 type="button"
-                className="inline-flex min-h-8 items-center justify-center gap-[0.45rem] rounded-lg bg-base-100 px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
+                className="inline-flex min-h-11 items-center justify-center gap-[0.45rem] rounded-lg bg-base-100 px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
                 disabled={pending}
                 key={option}
                 onClick={() => respond({ ...base, value: option })}
@@ -428,7 +447,7 @@ export function AgentDialog({ dialog, pending, respond }: DialogProps) {
             <button
               id="dialog-cancel"
               type="button"
-              className="inline-flex min-h-8 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
+              className="inline-flex min-h-11 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
               disabled={pending}
               onClick={() => respond({ ...base, cancelled: true })}
             >
@@ -441,7 +460,7 @@ export function AgentDialog({ dialog, pending, respond }: DialogProps) {
             <button
               id="dialog-confirm"
               type="button"
-              className="inline-flex min-h-8 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-primary px-[0.65rem] py-[0.35rem] text-xs font-semibold text-primary-content enabled:hover:bg-primary/90"
+              className="inline-flex min-h-11 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-primary px-[0.65rem] py-[0.35rem] text-xs font-semibold text-primary-content enabled:hover:bg-primary/90"
               disabled={pending}
               onClick={() => respond({ ...base, confirmed: true })}
             >
@@ -450,11 +469,11 @@ export function AgentDialog({ dialog, pending, respond }: DialogProps) {
             <button
               id="dialog-decline"
               type="button"
-              className="inline-flex min-h-8 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
+              className="inline-flex min-h-11 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
               disabled={pending}
               onClick={() => respond({ ...base, confirmed: false })}
             >
-              Cancel
+              Decline
             </button>
           </div>
         )}

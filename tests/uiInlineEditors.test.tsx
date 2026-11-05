@@ -9,6 +9,7 @@ import { agent, mockWorkspace } from './uiFixtures.js';
 
 beforeEach(() => {
   mockWorkspace();
+  localStorage.clear();
   vi.stubGlobal('innerWidth', 1280);
 });
 
@@ -95,10 +96,12 @@ it('saves automation name, schedule, prompt, enabled and overlap inline for the 
   const draft = await mount();
   fireEvent.click(screen.getByRole('button', { name: 'Edit automation Daily review' }));
   const form = screen.getByRole('form', { name: 'Edit automation Daily review' });
+  await within(form).findByText(/Europe\/Berlin/);
   fireEvent.change(within(form).getByLabelText('Automation name'), {
     target: { value: 'Weekly review' },
   });
-  fireEvent.change(within(form).getByLabelText(/^Schedule/), { target: { value: '30 10 * * 1' } });
+  fireEvent.change(within(form).getByLabelText('Repeat'), { target: { value: 'custom' } });
+  fireEvent.change(within(form).getByLabelText('Schedule'), { target: { value: '30 10 * * 1' } });
   fireEvent.change(within(form).getByLabelText('Prompt'), {
     target: { value: 'Review weekly progress' },
   });
@@ -135,7 +138,9 @@ it('retains automation validation on error, retries, and cancels without saving'
     .mockResolvedValue({ automation: original });
   const draft = await mount();
   fireEvent.click(screen.getByRole('button', { name: 'Edit automation Daily review' }));
-  fireEvent.change(screen.getByLabelText(/^Schedule/), { target: { value: 'invalid' } });
+  await screen.findByText(/Europe\/Berlin/);
+  fireEvent.change(screen.getByLabelText('Repeat'), { target: { value: 'custom' } });
+  fireEvent.change(screen.getByLabelText('Schedule'), { target: { value: 'invalid' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save automation' }));
   await screen.findByText('Use a valid cron expression');
   expect(screen.getByLabelText(/^Schedule/).getAttribute('aria-invalid')).toBe('true');
@@ -154,9 +159,8 @@ it('retains automation validation on error, retries, and cancels without saving'
 
 function iconAction(name: string, title = name, root: HTMLElement = document.body) {
   const button = within(root).getByRole('button', { name });
-  expect(button.querySelector('svg')).not.toBeNull();
-  expect(button.textContent).toBe('');
   expect(button.getAttribute('title')).toBe(title);
+  expect(button.getAttribute('aria-label') || button.textContent?.trim()).toBe(name);
   return button;
 }
 
@@ -211,6 +215,7 @@ it('labels automation edit, save, cancel and deletion icons and preserves pendin
   const draft = await mount();
   fireEvent.click(iconAction('Edit automation Daily review'));
   const form = screen.getByRole('form', { name: 'Edit automation Daily review' });
+  await within(form).findByText(/Europe\/Berlin/);
   iconAction('Cancel', 'Cancel', form);
   const save = iconAction('Save automation', 'Save automation', form);
   expect(save.getAttribute('aria-busy')).toBe('false');

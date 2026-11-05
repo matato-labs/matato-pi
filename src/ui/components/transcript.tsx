@@ -10,8 +10,6 @@ import Markdown from 'react-markdown';
 
 import remarkGfm from 'remark-gfm';
 
-import { Terminal } from 'lucide-react';
-
 import type { Message, MessageBlock, SessionView, Tool } from '../api.js';
 
 import { CopyButton, copyText } from './common.js';
@@ -407,9 +405,16 @@ export function Transcript({ view, children }: { view: SessionView; children?: R
       <div className="mx-auto max-w-3xl">
         {children}
         {items.length === 0 && (
-          <div className="flex flex-col items-center gap-4 py-20 text-muted">
-            <Terminal size={28} aria-hidden="true" />
-            <h2 className="text-base text-base-content">Ready for a task</h2>
+          <div className="mx-auto flex max-w-md flex-col gap-3 py-16 text-muted sm:py-20">
+            <h2 className="text-xl font-semibold text-base-content">Ready for a task</h2>
+            <p className="text-sm leading-relaxed">
+              Describe what you need help with. Include any context and say what a useful result
+              would look like.
+            </p>
+            <p className="text-sm leading-relaxed">
+              You can start with a question or paste text to review. Check important details in the
+              bot’s response.
+            </p>
           </div>
         )}
         <div id="messages" role="log" aria-live="polite" aria-relevant="additions text">

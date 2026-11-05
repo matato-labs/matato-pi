@@ -5,10 +5,6 @@ import { RotateCw, Save, Trash2, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { api, thinkingLevels, type Configuration, type ThinkingLevel } from '../api.js';
-import { useDesktopWorkspace } from '../components/workspaceSelector.js';
-import { ConnectionsSettings } from './connectionsSettings.js';
-import { ThemePicker } from '../components/theme.js';
-
 import {
   Feedback,
   Field,
@@ -18,6 +14,31 @@ import {
   useAction,
   useResource,
 } from '../components/common.js';
+import { useDesktopWorkspace } from '../components/workspaceSelector.js';
+import { ConnectionsSettings } from './connectionsSettings.js';
+import { ThemePicker } from '../components/theme.js';
+import {
+  draftFields,
+  useFormDraft,
+  useUnsavedFormWarning,
+  type DraftValue,
+} from '../hooks/useFormDraft.js';
+
+function restoreDefaults(value: DraftValue): Configuration | null {
+  if (
+    !draftFields(value) ||
+    !(value.model === null || (typeof value.model === 'string' && value.model.length <= 512)) ||
+    !thinkingLevels.includes(value.thinking_level as ThinkingLevel) ||
+    typeof value.timezone !== 'string' ||
+    value.timezone.length > 255
+  )
+    return null;
+  return {
+    model: value.model,
+    thinking_level: value.thinking_level as ThinkingLevel,
+    timezone: value.timezone,
+  };
+}
 
 /**
  * Render project settings navigation around the active section.
@@ -121,9 +142,12 @@ function GeneralSettings() {
 }
 
 function DefaultsForm({ initial }: { initial: Configuration }) {
-  const [value, setValue] = useState(initial);
+  const draft = useFormDraft('settings:defaults', initial, restoreDefaults);
+  const { value, setValue } = draft;
+  useUnsavedFormWarning(draft.dirty && !draft.available);
   const models = useResource(api.models);
   const action = useAction();
+  if (!draft.ready) return <Loading label="Loading settings draft…" />;
 
   return (
     <form
@@ -131,13 +155,98 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
       className="flex flex-col gap-5"
       onSubmit={(event) => {
         event.preventDefault();
-        void action.run(() => api.saveSettings(value), 'Project defaults saved');
+        void action.run(async () => {
+          await api.saveSettings(value);
+          draft.clear(value);
+        }, 'Project defaults saved');
       }}
     >
       <Feedback error={action.error} notice={action.notice} />
-      <Field label="Model" errors={action.fields.model}>
+      {draft.recovered && (
+        <p role="status" className="text-sm text-muted">
+          Recovered your unsaved settings draft.
+        </p>
+      )}
+      {draft.dirty && !draft.available && (
+        <p role="status" className="text-sm text-warning">
+          Draft storage is unavailable. Keep this form open until you save.
+        </p>
+      )}
+      <DefaultsModel
+        value={value}
+        setValue={setValue}
+        models={models}
+        errors={action.fields.model}
+      />
+      <Field
+        label="Thinking level"
+        errors={action.fields.thinking_level}
+        hint="Controls reasoning effort on supported models. Higher levels can take longer and use more tokens."
+      >
         <select
-          aria-invalid={!!action.fields.model}
+          aria-invalid={!!action.fields.thinking_level}
+          id="configuration-thinking"
+          aria-label="Thinking level"
+          value={value.thinking_level}
+          onChange={(event) =>
+            setValue({ ...value, thinking_level: event.target.value as ThinkingLevel })
+          }
+        >
+          {thinkingLevels.map((level) => (
+            <option key={level} value={level}>
+              {level}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field
+        label="Timezone"
+        errors={action.fields.timezone}
+        hint="Used to schedule automations. Use an IANA timezone, such as Europe/Berlin, so schedules follow local daylight saving changes."
+      >
+        <input
+          id="configuration-timezone"
+          aria-label="Timezone"
+          value={value.timezone}
+          aria-invalid={!!action.fields.timezone}
+          placeholder="Europe/Berlin"
+          maxLength={255}
+          required
+          onChange={(event) => setValue({ ...value, timezone: event.target.value })}
+        />
+      </Field>
+      <div className="flex flex-wrap items-center gap-3 pt-5">
+        <button
+          id="save-project-settings"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
+          title="Save defaults"
+          aria-label="Save defaults"
+          aria-busy={action.pending}
+          disabled={action.pending}
+        >
+          <Save size={16} aria-hidden="true" /> Save defaults
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function DefaultsModel({
+  value,
+  setValue,
+  models,
+  errors,
+}: {
+  value: Configuration;
+  setValue: (value: Configuration) => void;
+  models: ReturnType<typeof useResource<{ models: Array<import('../api.js').Model> }>>;
+  errors?: Array<string>;
+}) {
+  return (
+    <>
+      <Field label="Model" errors={errors}>
+        <select
+          aria-invalid={!!errors}
           id="configuration-model"
           value={value.model || ''}
           onChange={(event) => setValue({ ...value, model: event.target.value || null })}
@@ -164,45 +273,7 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
           </button>
         </p>
       )}
-      <Field label="Thinking level" errors={action.fields.thinking_level}>
-        <select
-          aria-invalid={!!action.fields.thinking_level}
-          id="configuration-thinking"
-          value={value.thinking_level}
-          onChange={(event) =>
-            setValue({ ...value, thinking_level: event.target.value as ThinkingLevel })
-          }
-        >
-          {thinkingLevels.map((level) => (
-            <option key={level} value={level}>
-              {level}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Timezone" errors={action.fields.timezone}>
-        <input
-          id="configuration-timezone"
-          value={value.timezone}
-          aria-invalid={!!action.fields.timezone}
-          placeholder="Europe/Berlin"
-          required
-          onChange={(event) => setValue({ ...value, timezone: event.target.value })}
-        />
-      </Field>
-      <div className="flex flex-wrap items-center gap-3 pt-5">
-        <button
-          id="save-project-settings"
-          className="inline-flex size-8 items-center justify-center rounded-md bg-primary text-primary-content hover:bg-primary/90 pointer-coarse:size-11"
-          title="Save defaults"
-          aria-label="Save defaults"
-          aria-busy={action.pending}
-          disabled={action.pending}
-        >
-          <Save size={12} aria-hidden="true" />
-        </button>
-      </div>
-    </form>
+    </>
   );
 }
 
@@ -273,7 +344,7 @@ function Secrets() {
               <div className="flex flex-wrap items-center gap-2">
                 <span>Delete permanently?</span>
                 <button
-                  className="inline-flex size-8 items-center justify-center rounded-md bg-error/10 text-error hover:bg-error/20 pointer-coarse:size-11"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-error/10 px-4 py-2 text-sm font-semibold text-error hover:bg-error/20"
                   title="Delete"
                   aria-label="Delete"
                   aria-busy={action.pending}
@@ -287,7 +358,7 @@ function Secrets() {
                     }, 'Secret deleted')
                   }
                 >
-                  <Trash2 size={12} aria-hidden="true" />
+                  <Trash2 size={16} aria-hidden="true" /> Delete
                 </button>
                 <button
                   className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"

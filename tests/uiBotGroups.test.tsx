@@ -67,7 +67,8 @@ it('creates a category inline and keeps the input after a server error', async (
 it('moves bots with the accessible select and preserves the list on failure', async () => {
   vi.spyOn(api, 'moveBot').mockRejectedValue(new Error('Move failed'));
   mount();
-  fireEvent.change(await screen.findByRole('combobox', { name: 'Move Writer to' }), {
+  fireEvent.click(await screen.findByLabelText('Move Writer'));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Move Writer to' }), {
     target: { value: 'main' },
   });
   await screen.findByText('Move failed');
@@ -98,6 +99,7 @@ it('moves a bot between categories, Main Bots, and Ungrouped after each successf
     ['main', 'Main Bots', null, true],
     ['ungrouped', 'Ungrouped', null, false],
   ] as const) {
+    fireEvent.click(screen.getByLabelText('Move Writer'));
     fireEvent.change(screen.getByRole('combobox', { name: 'Move Writer to' }), {
       target: { value: destination },
     });

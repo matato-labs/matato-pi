@@ -49,7 +49,7 @@ it('groups agents and sessions on the left and scopes details and automations to
   await screen.findByRole('link', { name: 'Other job' });
 
   const updatedContext = screen.getByRole('complementary', { name: 'Bot details' });
-  expect(within(updatedContext).getByText('0 9 * * *')).toBeTruthy();
+  expect(within(updatedContext).getByText('Every day at 09:00')).toBeTruthy();
   expect(within(updatedContext).queryByRole('link', { name: 'Daily review' })).toBeNull();
 });
 
@@ -76,7 +76,7 @@ it('places Main Bots first, keeps Create a bot available, and shows status below
   }
   const settings = screen.getByRole('link', { name: 'Settings' });
   expect(settings.title).toBe('Settings');
-  expect(settings.textContent).toBe('');
+  expect(settings.textContent?.trim()).toBe('Settings');
   const heading = screen.getByRole('heading', { level: 1, name: 'Review' });
   const status = within(heading.parentElement!).getByText(session.status);
 

@@ -165,7 +165,9 @@ it.each(['select', 'confirm'] as const)(
         : { type: 'extension_ui_response', id: 'request', confirmed: true },
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: method === 'select' ? 'Cancel' : 'Decline' }),
+    );
 
     expect(respond).toHaveBeenLastCalledWith(
       method === 'select'

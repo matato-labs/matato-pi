@@ -228,7 +228,7 @@ it('submits extension editor responses without composer model or thinking overri
   const editor = await screen.findByRole('textbox', { name: 'Your response' });
 
   fireEvent.change(editor, { target: { value: 'Changed task' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Send response' }));
   await waitFor(() =>
     expect(api.respond).toHaveBeenCalledWith('chat', {
       type: 'extension_ui_response',

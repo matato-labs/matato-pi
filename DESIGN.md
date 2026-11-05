@@ -140,7 +140,7 @@ The user selected the actual-app prototypes `.impeccable/mocks/soft-light.png` a
 - Compact system typography with readable conversation measures.
 - Theme changes preserve routes, drafts, conversations, and form state.
 
-Evidence: `src/ui/components/theme.tsx`, `src/ui/styles.css`, and the components and screens under `src/ui`. This documentation pass does not claim fresh screenshot inspection, browser approval, live-provider verification, or exhaustive accessibility testing. The separate browser review owns visual verification.
+Evidence: `src/ui/components/theme.tsx`, `src/ui/styles.css`, and the components and screens under `src/ui`. This documentation pass does not claim fresh screenshot inspection, browser approval, live-provider verification, or exhaustive accessibility testing. The separate browser review owns visual verification. The later Sol/Terra audit, evidence, scores, and test limits are recorded in `docs/uxUiReview.md`.
 
 ## Colors
 
@@ -175,7 +175,7 @@ Use the installed Tailwind system sans stack for interface text and system monos
 
 Body and buttons use 0.875rem; labels use 0.75rem. Conversation prose uses 1.7 leading. Titles, sections, page headings, and wide page headings use the larger documented steps. Message articles cap at `min(92%,70ch)`.
 
-The compact steps are intentional, context-specific exceptions: 11px for archived bot status, workspace subtitle/avatar initials, and conversation-row metadata; 0.65rem for composer footer hints, hidden below `sm`; 0.7rem for code-copy controls. These steps resolve the stale type-ramp advisories recorded in `.impeccable/review/softDetector.json`; they are not general body sizes. That report was not regenerated in this pass.
+The compact steps are intentional, context-specific exceptions: 11px for archived bot status and small avatar initials; 0.65rem for composer footer hints, hidden below `sm`; 0.7rem for code-copy controls. Workspace status and automation schedule metadata use 0.75rem. These steps resolve the stale type-ramp advisories recorded in `.impeccable/review/softDetector.json`; they are not general body sizes. That report was not regenerated in this pass.
 
 ## Layout
 
@@ -205,11 +205,11 @@ Primary form actions invert monochrome fill and text, use 0.375rem corners, mini
 
 ### Inputs / Fields
 
-Fields use subtle fill, 0.375rem corners, muted placeholders, and accent carets. Inputs and textareas use 0.625rem × 0.75rem padding; selects use 0.5rem × 0.75rem and minimum 2.75rem height. Labels, hints, error text, and focus outlines must remain visible. Invalid fields use a 10% danger fill and semantic error text, not a separator border.
+Fields use subtle fill, 0.375rem corners, muted placeholders, and accent carets. Inputs and textareas use 0.625rem × 0.75rem padding; selects use 0.5rem × 0.75rem and minimum 2.75rem height. Labels, hints, error text, and focus outlines must remain visible. Labels name controls; hints and errors are separate, associated descriptions. Invalid fields use a 10% danger fill and semantic error text, not a separator border. Non-secret configuration drafts recover by origin, workspace, and resource; explicit Cancel discards the matching draft. Tokens remain memory-only.
 
 ### Navigation
 
-Bot rows use 0.375rem corners, 0.625rem padding, and minimum 3rem height. Only current rows receive a background (ink at 10%). Unread rows retain their warning dot and accessible label, not a background. Initials have no filled container. Settings navigation follows the same selection language. Navigation groups and side panels have no contrasting resting fill; automation links do not add a second box inside the selected row. Add category (FolderPlus) and Create a bot (Bot) are icon-only actions above the bot groups. Settings (gear) and the desktop machine switcher (Monitor) sit together in the footer. Each icon has a descriptive hover title and accessible name.
+Bot rows use 0.375rem corners, 0.625rem padding, and minimum 3rem height. Only current rows receive a background (ink at 10%). Unread rows retain their warning dot and accessible label, not a background. Initials have no filled container. Settings navigation follows the same selection language. Navigation groups and side panels have no contrasting resting fill; automation links do not add a second box inside the selected row. Add category (FolderPlus) and Create a bot (Bot) are icon-only actions above the bot groups. The labeled Settings action (gear) and the desktop machine switcher (Monitor) sit together in the footer. Each icon has a descriptive hover title and accessible name. Bot rows expose a compact labeled Move disclosure; its category selector does not permanently crowd the bot name. Automations expose a labeled creation action, daily/weekday/weekly presets, custom cron, and the actual project timezone. New automations start paused.
 
 ### Conversation and composer
 

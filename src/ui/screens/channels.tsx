@@ -7,6 +7,39 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, type Connection, type Provider } from '../api.js';
 
 import { Feedback, Field, Loading, Page, useAction, useResource } from '../components/common.js';
+import {
+  draftFields,
+  useFormDraft,
+  useUnsavedFormWarning,
+  type DraftValue,
+} from '../hooks/useFormDraft.js';
+
+function restoreAllowList(value: DraftValue): { allowList: string } | null {
+  return draftFields(value) &&
+    typeof value.allowList === 'string' &&
+    value.allowList.length <= 65536
+    ? { allowList: value.allowList }
+    : null;
+}
+
+function SecretStorageStatus({ configured, error }: { configured?: boolean; error: string }) {
+  let message = 'Checking secret storage…';
+  if (configured === true) message = 'Encrypted secret storage is ready.';
+  else if (configured === false)
+    message =
+      'Secret storage is unavailable. Configure MATATO_PI_SECRETS_KEY on the server and restart it before saving a bot token.';
+  else if (error)
+    message = 'Could not check secret storage. Check Settings → Secrets before saving a token.';
+
+  return (
+    <p
+      role="status"
+      className={`mb-5 text-sm ${configured === false ? 'text-warning' : 'text-muted'}`}
+    >
+      {message}
+    </p>
+  );
+}
 
 /**
  * Parse unique sender IDs without changing their order.
@@ -25,6 +58,7 @@ export function ChannelsScreen() {
   const [params] = useSearchParams();
   const provider: Provider = params.get('integration') === 'discord' ? 'discord' : 'telegram';
   const resource = useResource(api.connections);
+  const settings = useResource(api.settings);
   const connection = resource.value?.connections.find(
     (connection) => connection.provider === provider,
   );
@@ -50,6 +84,10 @@ export function ChannelsScreen() {
           ))}
         </nav>
         <div>
+          <SecretStorageStatus
+            configured={settings.value?.secrets_configured}
+            error={settings.error}
+          />
           <Feedback error={resource.error} />
           {resource.error && (
             <button
@@ -68,6 +106,7 @@ export function ChannelsScreen() {
               provider={provider}
               connection={connection}
               reload={resource.reload}
+              secretsConfigured={settings.value?.secrets_configured}
             />
           ) : (
             !resource.error && <Loading label="Loading integration…" />
@@ -155,7 +194,7 @@ function RevokeConnection({ connection, reload }: { connection: Connection; relo
         <button
           id="confirm-revoke-channel"
           type="button"
-          className="inline-flex size-8 items-center justify-center rounded-md bg-error/10 text-error hover:bg-error/20 pointer-coarse:size-11"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-error/10 px-4 py-2 text-sm font-semibold text-error hover:bg-error/20"
           title="Revoke"
           aria-label="Revoke"
           aria-busy={action.pending}
@@ -167,7 +206,7 @@ function RevokeConnection({ connection, reload }: { connection: Connection; relo
             }, 'Integration revoked.')
           }
         >
-          <ShieldOff size={12} aria-hidden="true" />
+          <ShieldOff size={16} aria-hidden="true" /> Revoke
         </button>
         <button
           type="button"
@@ -200,7 +239,10 @@ function TokenField({
       : 'Get your token from the Bot page in the Discord Developer Portal.';
 
   return (
-    <Field label="Bot token" hint={`${help} Tokens are stored encrypted and are never displayed.`}>
+    <Field
+      label="Bot token"
+      hint={`${help} Saved tokens are encrypted. Unsaved tokens stay only in this form and are not recovered after you leave.`}
+    >
       <input
         id="connection-bot-token"
         type="password"
@@ -219,22 +261,24 @@ function ConnectionActions({
   connection,
   action,
   reload,
+  disabled,
 }: {
   connection?: Connection;
   action: ReturnType<typeof useAction>;
   reload: () => void;
+  disabled: boolean;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3 pt-5">
       <button
         id="save-channel-connection"
-        className="inline-flex size-8 items-center justify-center rounded-md bg-primary text-primary-content hover:bg-primary/90 pointer-coarse:size-11"
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
         title="Save and connect"
         aria-label="Save and connect"
         aria-busy={action.pending}
-        disabled={action.pending}
+        disabled={action.pending || disabled}
       >
-        <PlugZap size={12} aria-hidden="true" />
+        <PlugZap size={16} aria-hidden="true" /> Save and connect
       </button>
       {connection && (
         <button
@@ -259,18 +303,72 @@ function ConnectionActions({
   );
 }
 
-function ConnectionForm({
+function AllowListField({
   provider,
-  connection,
-  reload,
+  value,
+  setValue,
 }: {
+  provider: Provider;
+  value: string;
+  setValue: (value: string) => void;
+}) {
+  return (
+    <Field
+      label="Allow list"
+      hint={
+        provider === 'discord'
+          ? 'Only listed senders may use this bot. In Discord, turn on User Settings → Advanced → Developer Mode. Right-click your profile and select Copy User ID. Use one exact user ID per line, not a server or channel ID.'
+          : 'Only listed senders may use this bot. In Telegram Desktop, open Settings → Advanced → Export Telegram data and choose Machine-readable JSON. Find personal_information.user_id in result.json. Use one numeric user ID per line, not @username or a chat ID.'
+      }
+    >
+      <textarea
+        id="connection-allow-list"
+        rows={5}
+        maxLength={65536}
+        required
+        placeholder="One user ID per line"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+      />
+    </Field>
+  );
+}
+
+function ChannelDraftFeedback({ token, recovered }: { token: string; recovered: boolean }) {
+  return (
+    <>
+      {token && (
+        <p role="status" className="text-sm text-warning">
+          Unsaved token. Save before leaving; tokens cannot be recovered.
+        </p>
+      )}
+      {recovered && (
+        <p role="status" className="text-sm text-muted">
+          Recovered your unsaved allow list. Enter the token again if needed.
+        </p>
+      )}
+    </>
+  );
+}
+
+interface ConnectionFormProps {
   provider: Provider;
   connection?: Connection;
   reload: () => void;
-}) {
+  secretsConfigured?: boolean;
+}
+
+function ConnectionForm({ provider, connection, reload, secretsConfigured }: ConnectionFormProps) {
   const [token, setToken] = useState('');
-  const [allowList, setAllowList] = useState(connection?.allowed_sender_ids.join('\n') || '');
+  const draft = useFormDraft(
+    `channel:${provider}`,
+    { allowList: connection?.allowed_sender_ids.join('\n') || '' },
+    restoreAllowList,
+  );
+  const allowList = draft.value.allowList;
+  useUnsavedFormWarning(!!token || (draft.dirty && !draft.available));
   const action = useAction();
+  if (!draft.ready) return <Loading label="Loading channel draft…" />;
 
   return (
     <section aria-labelledby="integration-heading">
@@ -285,7 +383,6 @@ function ConnectionForm({
           const ids = senderIds(allowList);
 
           const submittedToken = token;
-          setToken('');
 
           if (!ids.length || ids.some((id) => id.includes('*'))) {
             action.setError('Enter at least one exact user ID. Wildcards are not allowed.');
@@ -303,36 +400,34 @@ function ConnectionForm({
               connection?.id,
             );
 
+            setToken((current) => (current === submittedToken ? '' : current));
+            draft.clear({ allowList });
             try {
               if (result.connection.state !== 'connected') await api.connect(result.connection.id);
-
-              setAllowList(ids.join('\n'));
             } finally {
               reload();
             }
           }, 'Integration connected.');
         }}
       >
+        <ChannelDraftFeedback token={token} recovered={draft.recovered} />
         <TokenField
           provider={provider}
           saved={connection?.credentials_configured ?? !!connection}
           token={token}
           setToken={setToken}
         />
-        <Field
-          label="Allow list"
-          hint="One exact user ID per line. Only these senders may use this bot."
-        >
-          <textarea
-            id="connection-allow-list"
-            rows={5}
-            required
-            placeholder="One user ID per line"
-            value={allowList}
-            onChange={(event) => setAllowList(event.target.value)}
-          />
-        </Field>
-        <ConnectionActions connection={connection} action={action} reload={reload} />
+        <AllowListField
+          provider={provider}
+          value={allowList}
+          setValue={(allowList) => draft.setValue({ allowList })}
+        />
+        <ConnectionActions
+          connection={connection}
+          action={action}
+          reload={reload}
+          disabled={secretsConfigured === false}
+        />
       </form>
       {connection && <RevokeConnection connection={connection} reload={reload} />}
     </section>

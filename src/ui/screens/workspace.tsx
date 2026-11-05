@@ -51,14 +51,14 @@ function RenameConversation({ state, cancel }: { state: WorkspaceState; cancel: 
         onChange={(event) => setName(event.target.value)}
       />
       <button
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
+        className="inline-flex size-11 min-[900px]:size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
         aria-label="Save name"
         disabled={action.pending}
       >
         <Check size={16} />
       </button>
       <button
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="inline-flex size-11 min-[900px]:size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         type="button"
         aria-label="Cancel rename"
         onClick={cancel}
@@ -82,7 +82,7 @@ function ChatHeading({
       <h1 className="truncate text-sm font-semibold tracking-tight">
         {current?.name || agentName || 'Matato Pi'}
       </h1>
-      <p className="truncate text-[11px] text-muted">
+      <p className="truncate text-xs text-muted">
         {current ? current.status.replaceAll('_', ' ') : 'Select a bot'}
       </p>
     </div>
@@ -106,7 +106,7 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
       <button
         id="mobile-menu-button"
         type="button"
-        className="hidden size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-[900px]:inline-flex"
+        className="hidden size-11 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-[900px]:inline-flex"
         aria-controls="session-sidebar"
         aria-expanded={state.drawer.open}
         aria-label={state.drawer.open ? 'Close menu' : 'Open menu'}
@@ -127,7 +127,7 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
           <ChatHeading current={current} agentName={state.selected?.name} />
           {current && !state.selected?.archived_at && (
             <button
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="inline-flex size-11 min-[900px]:size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               type="button"
               aria-label="Rename conversation"
               onClick={() => setRenaming(true)}
@@ -140,7 +140,7 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
       <button
         id="details-button"
         type="button"
-        className="ml-auto inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content aria-expanded:bg-primary/10 aria-expanded:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="ml-auto inline-flex size-11 min-[900px]:size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content aria-expanded:bg-primary/10 aria-expanded:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         aria-controls="context-sidebar"
         aria-expanded={state.details.open}
         aria-label="Bot details"
@@ -171,13 +171,20 @@ function EmptyWorkspace({ state }: { state: WorkspaceState }) {
           <Loading label="Opening conversation…" />
         ) : (
           !state.catalog.error && (
-            <Link
-              id="start-agent-link"
-              className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              to="/agents/new"
-            >
-              <Plus size={16} /> Create a bot
-            </Link>
+            <>
+              <h2 className="mb-2 text-xl font-semibold">Create your first bot</h2>
+              <p className="mb-4 text-sm text-muted">
+                Give your bot a name and describe its responsibility in its instructions. You can
+                create more bots for different tasks.
+              </p>
+              <Link
+                id="start-agent-link"
+                className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                to="/agents/new"
+              >
+                <Plus size={16} /> Create a bot
+              </Link>
+            </>
           )
         )}
       </div>

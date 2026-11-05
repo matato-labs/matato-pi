@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  cloneElement,
+  useCallback,
+  useEffect,
+  useId,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 
 import { ArrowLeft, Check, Copy } from 'lucide-react';
 
@@ -162,6 +170,25 @@ export function Page({
   );
 }
 
+function fieldControl(
+  children: ReactElement<React.InputHTMLAttributes<HTMLInputElement>>,
+  id: string,
+  hintId?: string,
+  errorId?: string,
+) {
+  const describedBy =
+    [children.props['aria-describedby'], hintId, errorId].filter(Boolean).join(' ') || undefined;
+  const errorMessage =
+    [children.props['aria-errormessage'], errorId].filter(Boolean).join(' ') || undefined;
+
+  return cloneElement(children, {
+    id,
+    'aria-describedby': describedBy,
+    'aria-errormessage': errorMessage,
+    'aria-invalid': errorId ? true : children.props['aria-invalid'],
+  });
+}
+
 /**
  * Label a form control and display its hint and validation messages.
  * @param props - Label, control content, optional hint, and field errors.
@@ -174,21 +201,37 @@ export function Field({
   errors,
 }: {
   label: string;
-  children: ReactNode;
+  children: ReactElement<React.InputHTMLAttributes<HTMLInputElement>>;
   hint?: string;
   errors?: Array<string>;
 }) {
+  const generatedId = useId();
+  const id = children.props.id || generatedId;
+  const hintId = `${generatedId}-hint`;
+  const errorId = `${generatedId}-error`;
+  const hasErrors = !!errors?.length;
+
   return (
-    <label className="flex min-w-0 flex-col gap-2 [&_input]:min-h-11 [&_select]:min-h-11 [&_textarea]:min-h-11 [&_[aria-invalid=true]]:bg-error/10">
-      <span className="text-sm font-medium text-base-content">{label}</span>
-      {children}
-      {hint && <small className="text-xs leading-relaxed text-muted">{hint}</small>}
-      {errors?.map((message) => (
-        <small className="text-xs text-error" key={message}>
-          {message}
+    <div className="flex min-w-0 flex-col gap-2 [&_input]:min-h-11 [&_select]:min-h-11 [&_textarea]:min-h-11 [&_[aria-invalid=true]]:bg-error/10">
+      <label className="text-sm font-medium text-base-content" htmlFor={id}>
+        {label}
+      </label>
+      {fieldControl(children, id, hint ? hintId : undefined, hasErrors ? errorId : undefined)}
+      {hint && (
+        <small id={hintId} className="text-xs leading-relaxed text-muted">
+          {hint}
         </small>
-      ))}
-    </label>
+      )}
+      {hasErrors && (
+        <div id={errorId}>
+          {errors.map((message) => (
+            <small className="block text-xs text-error" key={message}>
+              {message}
+            </small>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

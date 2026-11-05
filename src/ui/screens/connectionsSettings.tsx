@@ -6,6 +6,24 @@ import type { RemoteConnection, RemoteInput } from '../../shared/desktop.js';
 
 import { Feedback, Field, Loading, useAction, useResource } from '../components/common.js';
 import { useDesktopWorkspace } from '../components/workspaceSelector.js';
+import {
+  draftFields,
+  useFormDraft,
+  useUnsavedFormWarning,
+  type DraftValue,
+} from '../hooks/useFormDraft.js';
+
+function restoreConnection(value: DraftValue): RemoteInput | null {
+  if (
+    !draftFields(value) ||
+    typeof value.name !== 'string' ||
+    value.name.length > 100 ||
+    typeof value.origin !== 'string' ||
+    value.origin.length > 2048
+  )
+    return null;
+  return { name: value.name, origin: value.origin };
+}
 
 const loadConnections = async () => {
   if (!window.desktop) throw new Error('Connection settings require the Local desktop workspace.');
@@ -72,7 +90,7 @@ function LocalConnections() {
                   <span>Delete connection?</span>
                   <button
                     type="button"
-                    className="inline-flex size-8 items-center justify-center rounded-md bg-error/10 text-error hover:bg-error/20 pointer-coarse:size-11"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-error/10 px-4 py-2 text-sm font-semibold text-error hover:bg-error/20"
                     title={`Confirm delete ${remote.name}`}
                     aria-label={`Confirm delete ${remote.name}`}
                     aria-busy={action.pending}
@@ -86,7 +104,7 @@ function LocalConnections() {
                       }, 'Connection deleted')
                     }
                   >
-                    <Trash2 size={12} aria-hidden="true" />
+                    <Trash2 size={16} aria-hidden="true" /> Delete connection
                   </button>
                   <button
                     type="button"
@@ -145,17 +163,22 @@ function ConnectionRow({
   );
 }
 
-function ConnectionForm({
-  initial,
-  saved,
-  cancel,
-}: {
+interface ConnectionFormProps {
   initial: RemoteConnection | null;
   saved: () => void;
   cancel: () => void;
-}) {
-  const [value, setValue] = useState<RemoteInput>(initial ?? { name: '', origin: '' });
+}
+
+function ConnectionForm({ initial, saved, cancel }: ConnectionFormProps) {
+  const draft = useFormDraft<RemoteInput>(
+    `desktop-connection:${initial?.id ?? 'new'}`,
+    { name: initial?.name ?? '', origin: initial?.origin ?? '' },
+    restoreConnection,
+  );
+  const { value, setValue } = draft;
+  useUnsavedFormWarning(draft.dirty && !draft.available);
   const action = useAction();
+  if (!draft.ready) return <Loading label="Loading connection draft…" />;
 
   return (
     <form
@@ -163,8 +186,13 @@ function ConnectionForm({
       onSubmit={(event) => {
         event.preventDefault();
         void action.run(async () => {
-          await window.desktop?.connections.save(value);
+          if (!window.desktop) throw new Error('Desktop connection settings are unavailable.');
+          await window.desktop.connections.save({
+            ...value,
+            ...(initial ? { id: initial.id } : {}),
+          });
           setValue({ name: '', origin: '' });
+          draft.clear({ name: '', origin: '' });
           saved();
         }, 'Connection saved');
       }}
@@ -173,11 +201,22 @@ function ConnectionForm({
         {initial ? `Edit ${initial.name}` : 'Add connection'}
       </h3>
       <Feedback error={action.error} notice={action.notice} />
+      {draft.recovered && (
+        <p role="status" className="text-sm text-muted">
+          Recovered your unsaved connection draft.
+        </p>
+      )}
+      {draft.dirty && !draft.available && (
+        <p role="status" className="text-sm text-warning">
+          Draft storage is unavailable. Keep this form open until you save.
+        </p>
+      )}
       <Field label="Name">
         <input
           required
           maxLength={100}
           placeholder="Office server"
+          disabled={action.pending}
           value={value.name}
           onChange={(event) => setValue({ ...value, name: event.target.value })}
         />
@@ -188,19 +227,20 @@ function ConnectionForm({
           type="url"
           maxLength={2048}
           placeholder="https://office.example.ts.net"
+          disabled={action.pending}
           value={value.origin}
           onChange={(event) => setValue({ ...value, origin: event.target.value })}
         />
       </Field>
       <div className="flex flex-wrap items-center gap-3 pt-5">
         <button
-          className="inline-flex size-8 items-center justify-center rounded-md bg-primary text-primary-content hover:bg-primary/90 pointer-coarse:size-11"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
           title="Save connection"
           aria-label="Save connection"
           aria-busy={action.pending}
           disabled={action.pending}
         >
-          <Save size={12} aria-hidden="true" />
+          <Save size={16} aria-hidden="true" /> Save connection
         </button>
         {initial && (
           <button
@@ -209,7 +249,10 @@ function ConnectionForm({
             title="Cancel edit"
             aria-label="Cancel edit"
             disabled={action.pending}
-            onClick={cancel}
+            onClick={() => {
+              draft.clear(value);
+              cancel();
+            }}
           >
             <X size={12} aria-hidden="true" />
           </button>

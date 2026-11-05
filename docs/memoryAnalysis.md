@@ -2,7 +2,7 @@
 
 ## Scope and status
 
-Latest status: a production SQLite memory candidate and a fixed acceptance runner are implemented in draft PR [#43](https://github.com/LeonFelipeCordero/matato-pi/pull/43). Deterministic checks and targeted security review passed. Real-model acceptance remains pending. The earlier application-bot trial did not establish a backend winner; its failures motivated safer tool contracts and current-task sharing permission rather than selecting vectors from retrieval accuracy alone.
+Latest status: draft PR [#43](https://github.com/LeonFelipeCordero/matato-pi/pull/43) has a tested SQLite candidate, but the first production bot runs failed acceptance. The 1.7B control passed 12/24; 7B scored 15/24 diagnostically and exposed a broken three-call fence. A simpler reference-based tool contract and corrected budget enforcement are being implemented. There is no all-pass or readiness claim. The earlier application-bot trial did not establish a backend winner; its failures motivated safer tool contracts and current-task sharing permission rather than selecting vectors from retrieval accuracy alone.
 
 Use synthetic data only. Storage and inference must run locally inside this project. Public package/model downloads are setup, not remote inference. No application databases, real transcripts, or credentials belong in the benchmark.
 
@@ -274,4 +274,12 @@ The stronger Qwen3 4B candidate failed five real tool-result preflights, includi
 
 Draft PR: https://github.com/LeonFelipeCordero/matato-pi/pull/43. Candidate source: `f404e82`; research and acceptance fixtures: `e51c1c4`. Root checks and Matis passed; root tests passed 1,142 with one skipped; Pi tests passed 68. ZIP packaging and its content audit passed. The same six Electron failures reproduced on the pre-feature application baseline; see `docs/memoryElectronBaseline.md`. Default Debian packaging requires missing `dpkg`.
 
-Final real-bot acceptance results will be added after the frozen runs. The PR remains draft and must identify unresolved cases instead of weakening criteria or claiming perfection.
+The first frozen production runs are complete. On commit `af1bb2f`, the 1.7B control passed 5/14 main and 7/10 supplemental cases (12/24). The 7B exploratory model scored 8/14 and 7/10 (15/24), but two tasks made five real calls because the harness revoked a stale startup generation. Its results are diagnostic, not protocol-compliant acceptance. Both runs executed all 24 cases, retained complete artifacts/token usage, and cleaned up their owned processes.
+
+The server blocked every ungranted global change and exposed no foreign-private rows. Nevertheless, models guessed IDs, copied duplicate facts during read-only tasks, deleted replacements instead of original records, skipped necessary searches, or used irrelevant facts. The 7B model mislabelled its own ordinary calibration code as a submarine code. These are meaningful utility failures, not only technical retrieval scores.
+
+Evidence: `experiments/memory/productionTrial/runReport.md`, `production1p7bSummary.json`, and `production7bSummary.json`. Raw runs remain ignored under `generated/productionTrial-bPVeI8` and `generated/productionTrial-W2oTjM`. Earlier failures are not replaced by later attempts.
+
+The next candidate removes avoidable model choices: search always includes own-private and global memory, and mutations use task-local numeric references mapped by the trusted extension to real UUIDs/revisions. The server will reject normalized identical duplicates and use conjunctive lexical matches without automatic recent fallback. Explicit browse remains available. The harness will test parallel preflight as well as successive calls, use sequential memory execution, and track current-generation revocation. These changes do not alter the 24 prompts, expected values, or three-call budget.
+
+The PR remains draft. New results must identify unresolved cases rather than weaken criteria or claim perfection.

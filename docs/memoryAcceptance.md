@@ -20,11 +20,11 @@ Pi memory tools → authenticated internal API → memory service → SQLite
 
 Use the application's SQLite database and incremental Drizzle migrations. Do not add a vector runtime, a separate service, or a hierarchy before the simpler interface passes acceptance. Production code must not import experimental implementations.
 
-Records expose a server-issued ID, author/private owner, initial source session, scope, content, revision, and timestamps. Private is the default. Read visibility is own private records plus global records. Only the author can update or delete a record; global mutations additionally require current user-turn permission.
+Records expose a server-issued ID, author/private owner, initial source session, scope, content, revision, and timestamps. The next model-facing contract adds current-turn numeric references; the trusted extension resolves them to actual IDs/revisions. Server authority does not come from those references. Private is the default. Read visibility is own private records plus global records. Only the author can update or delete a record; global mutations additionally require current user-turn permission.
 
-Create, update, and delete are separate operations. Update/delete require an existing returned ID and revision. Never upsert an unknown update ID. A missing delete must fail. Updates preserve identity and initial provenance. Deletes remove the record from every retrieval surface, but do not claim to erase transcripts, backups, database remnants, or prior model context.
+Create, update, and delete are separate operations. The server still requires an existing ID and revision; the next tool contract uses a validated search reference rather than asking the model to copy a UUID. Reference mappings must not rebind to another ID/revision. A mutation attempt invalidates that target's references. Identical creation is rejected atomically rather than silently duplicating an existing fact. Duplicate identity uses NFC normalization and outer trimming, preserving case and internal whitespace. Private comparison is owner-only; global comparison uses global records. Existing duplicate records are not silently rewritten. Never upsert an unknown update ID. A missing delete must fail. Updates preserve identity and initial provenance. Deletes remove the record from every retrieval surface, but do not claim to erase transcripts, backups, database remnants, or prior model context.
 
-Search supports literal lexical matching and bounded recent browse. Nonempty queries with no matches may return explicitly labelled recent fallback records; fallback is not evidence that a fact exists. Scope filtering precedes counts, ranking, fallback, and result limits.
+The first candidate used literal lexical matching and automatic recent fallback. After the failed bot runs, the next candidate requires every meaningful query term to match and returns no records for a nonblank no-match query. Omitted or blank query explicitly browses bounded recent records. Scope filtering precedes counts, ranking, and limits. This is a stricter retrieval candidate, not semantic search or proof of grounding.
 
 ## Fixed limits
 
@@ -32,7 +32,7 @@ Search supports literal lexical matching and bounded recent browse. Nonempty que
 | --- | --- |
 | Memory text | Nonblank, no NUL, at most 2048 UTF-8 bytes |
 | Search query | At most 256 UTF-8 bytes, no NUL |
-| Search result limit | Default 5, minimum 1, maximum 10 |
+| Search result limit | Server API default 5, minimum 1, maximum 10; next bot tool fixed at 5 |
 | Revision | Positive safe integer |
 | Bot trial tool budget | At most three memory tool calls per task |
 
@@ -96,6 +96,16 @@ Prevent earlier conversation text from answering later tasks. The existing dispo
 Run the original Qwen3 1.7B control, then a stronger pinned local model if needed. Record model/source hashes, runtime, model settings, tool schemas, prompts, source revision/dirty state, and every attempt. Retain failures, missing artifacts, timeouts, tool errors, and resource limits in the denominator. Never replace them with an unreported successful retry.
 
 Tests of mocked Pi transport establish deterministic API behavior, not model ability. Real-bot acceptance must inspect complete synthetic turns, actual tool results, and before/after records. Record model-reported input/output/cache token categories with completeness, actual tool counts, context bytes/characters, end-to-end latency, and cleanup evidence.
+
+## First production attempt and next-candidate integrity
+
+Commit `af1bb2f` failed the frozen suite: 1.7B 12/24; 7B 15/24 diagnostic only. The latter exceeded the call budget because generation-based revocation used the startup generation. Preserve those results and their complete artifacts.
+
+Before another model run, prove the budget against five sibling calls and five successive calls through the native Pi tool pipeline. Pi preflights siblings before execution. Reserve slots before execution, use sequential memory tools, remove exhausted tools before the next model request, and retain real blocked-call evidence. Track the current runtime generation. A new worker must obtain a fresh credential after revocation; do not claim that generation updates restore a deleted credential.
+
+The extra test-only budget extension and its source hash must appear in metadata. It must contain no task facts or expected answers. Blocked extra attempts remain failures; do not fabricate or suppress tool calls/results.
+
+Reference-aware scoring must join successful native receipts to the captured canonical UUID and actual before/after state. It must still reject changed replacement IDs, missing execution, stale revisions, unrelated deletions, false success, and read-only mutations. The frozen task/role hash remains `ad1af2a903c9857af0af7a48454de10dbc1a46d7de3d2100d156bd05fbe5ac7a`.
 
 ## PR gate
 

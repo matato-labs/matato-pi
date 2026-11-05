@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { Save, X } from 'lucide-react';
+
 import { api, type Automation, type AutomationInput } from '../api.js';
 
 import { Feedback, Field, useAction } from './common.js';
@@ -89,17 +91,22 @@ export function AutomationEditor({
       </label>
       <div className="flex flex-wrap gap-2">
         <button
-          className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
+          className="inline-flex size-11 items-center justify-center rounded-md bg-primary text-primary-content hover:bg-primary/90"
+          aria-label="Save automation"
+          title="Save automation"
+          aria-busy={action.pending}
           disabled={action.pending}
         >
-          {action.pending ? 'Saving…' : 'Save automation'}
+          <Save size={18} aria-hidden="true" />
         </button>
         <button
-          className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          className="inline-flex size-11 items-center justify-center rounded-md text-base-content hover:bg-base-content/10"
+          aria-label="Cancel"
+          title="Cancel"
           type="button"
           onClick={onCancel}
         >
-          Cancel
+          <X size={18} aria-hidden="true" />
         </button>
       </div>
     </form>

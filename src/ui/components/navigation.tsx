@@ -77,13 +77,14 @@ function RowActions({
         type="button"
         className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         aria-label={`Actions for ${label}`}
+        title={`Actions for ${label}`}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
         <MoreHorizontal size={16} />
       </button>
       {open && (
-        <div className="absolute top-[calc(100%+0.25rem)] right-0 z-40 flex min-w-56 flex-col rounded-lg bg-base-100 p-1 shadow-lg [&>button]:justify-start [&>button]:rounded [&>button]:px-2.5 [&>button]:py-2 [&>button:hover]:bg-base-200">
+        <div className="absolute top-[calc(100%+0.25rem)] right-0 z-40 flex min-w-11 flex-col rounded-lg bg-base-100 p-1 shadow-lg [&>button]:justify-start [&>button]:rounded [&>button]:px-2.5 [&>button]:py-2 [&>button:hover]:bg-base-200">
           {children(close)}
         </div>
       )}
@@ -112,9 +113,10 @@ function InlineDelete({
         type="button"
         className="inline-flex items-center gap-1.5 rounded p-1 text-xs text-muted hover:text-base-content hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         aria-label={`Delete ${label}`}
+        title={`Delete ${label}`}
         onClick={() => setConfirm(true)}
       >
-        <Trash2 size={13} /> Delete
+        <Trash2 size={16} aria-hidden="true" />
       </button>
     );
 
@@ -126,6 +128,7 @@ function InlineDelete({
         className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-error hover:bg-error/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
         type="button"
         aria-label={`Confirm deletion of ${label}`}
+        title={`Confirm deletion of ${label}`}
         disabled={action.pending}
         onClick={() => void action.run(onDelete)}
       >
@@ -135,6 +138,7 @@ function InlineDelete({
         className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         type="button"
         aria-label="Cancel deletion"
+        title="Cancel deletion"
         onClick={() => setConfirm(false)}
       >
         <X size={15} />
@@ -199,6 +203,7 @@ export function Automations({ state }: { state: WorkspaceState }) {
                   type="button"
                   className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   aria-label={`Edit automation ${automation.job_name}`}
+                  title={`Edit automation ${automation.job_name}`}
                   aria-expanded={editingId === automation.id}
                   onClick={() => setEditingId(editingId === automation.id ? null : automation.id)}
                 >
@@ -272,6 +277,7 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
             className="hidden size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-[900px]:inline-flex"
             type="button"
             aria-label="Close menu"
+            title="Close menu"
             onClick={state.drawer.close}
           >
             <X size={18} />

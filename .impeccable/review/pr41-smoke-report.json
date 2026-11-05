@@ -1,17 +1,36 @@
 {
-  "head": "5e2e6d3e41905d777c3c9288ab0a14b979fad469",
+  "head": "3d0a190e6ca0889c856334bd33f6d3beffb152cf",
+  "scope": "PR41 icon-only actions followup; shared checkout with uncommitted UI changes",
   "result": "PASS",
   "consoleErrors": 0,
   "consoleWarnings": 0,
   "failedHttpResponses": 0,
   "botPatchStatus": 200,
+  "botPatchResult": "Planner icon verified",
   "screenshotInspected": true,
   "temporaryArtifactsRemoved": true,
-  "url": "http://127.0.0.1:43891",
-  "scenario": "Edit the selected bot inline after rebase",
+  "url": "http://127.0.0.1:43897",
+  "scenario": "PR41 icon-only hover and inline bot save",
+  "steps": [
+    "Discover exact accessible labels through runner snapshots",
+    "Hover button Edit bot",
+    "Click button Edit bot and expect Edit Planner",
+    "Fill textbox Name with Planner icon verified",
+    "Hover and click button Save bot",
+    "Expect heading Planner icon verified at level 3"
+  ],
   "failures": [],
   "cleanupComplete": true,
-  "artifacts": "/tmp/matatoBrowseryNQmdu",
+  "artifacts": "/tmp/matatoBrowserQg8GLp",
   "screenshot": ".impeccable/review/pr41-runner-smoke.png",
-  "limitation": "PASS covers snapshot assertions only. Read console/network evidence and inspect the screenshot. HTTP request logs do not inspect WebSocket messages."
+  "fixture": "THEME_BROWSER_PORT=43897 ./node_modules/.bin/tsx tests/themeBrowserFixture.ts; temporary storage, synthetic RPC, rebuilt dist/ui",
+  "build": "PASS; existing warning: JavaScript chunk 524.10 kB exceeds 500 kB",
+  "inlineEditorsBrowser": "PASS; eight refreshed images inspected; light/dark at 1440x1100 and 390x844; automation save, preserved session URL, no horizontal overflow, no page errors or HTTP >=400",
+  "networkEvidence": "All logged static and API requests returned 200; PATCH /api/ui/agents/1 response contained name Planner icon verified",
+  "cleanupEvidence": "Runner closed each owned browser and app process group. All three runner artifact directories and scenario files removed. Port 43897 has no listener.",
+  "limitations": [
+    "Native tooltip appearance was not asserted; hover succeeded and accessible action labels were verified in snapshots.",
+    "HTTP logs do not inspect WebSocket messages.",
+    "No npm check/test, packaging, Electron, live providers, or live scheduled execution; parent owns broader checks."
+  ]
 }

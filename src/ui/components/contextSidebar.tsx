@@ -1,4 +1,4 @@
-import { MessageSquare, Settings, X } from 'lucide-react';
+import { MessageSquare, Pencil, RotateCw, X } from 'lucide-react';
 
 import { useRef, useState, type RefObject } from 'react';
 
@@ -41,9 +41,11 @@ function AgentProfile({
           ref={editButton}
           type="button"
           onClick={onEdit}
-          className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-xs text-muted hover:text-base-content hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          aria-label="Edit bot"
+          title="Edit bot"
+          className="inline-flex size-11 items-center justify-center rounded-md text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
-          <Settings size={14} aria-hidden="true" /> Edit bot
+          <Pencil size={18} aria-hidden="true" />
         </button>
       )}
     </section>
@@ -84,6 +86,7 @@ function BotDetails({ state }: { state: WorkspaceState }) {
           type="button"
           className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           aria-label="Close bot details"
+          title="Close bot details"
           onClick={state.details.close}
         >
           <X size={18} />
@@ -110,10 +113,12 @@ function BotDetails({ state }: { state: WorkspaceState }) {
         {state.catalog.error && (
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 rounded p-1 text-xs text-muted hover:text-base-content hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="inline-flex size-11 items-center justify-center rounded-md text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            aria-label="Retry bot details"
+            title="Retry bot details"
             onClick={state.refresh}
           >
-            Retry bot details
+            <RotateCw size={18} aria-hidden="true" />
           </button>
         )}
         {agent && (

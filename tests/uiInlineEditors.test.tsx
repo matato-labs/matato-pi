@@ -152,6 +152,84 @@ it('retains automation validation on error, retries, and cancels without saving'
   conversationStayed(draft);
 });
 
+function iconAction(name: string, title = name, root: HTMLElement = document.body) {
+  const button = within(root).getByRole('button', { name });
+  expect(button.querySelector('svg')).not.toBeNull();
+  expect(button.textContent).toBe('');
+  expect(button.getAttribute('title')).toBe(title);
+  return button;
+}
+
+it('labels icon-only bot actions and exposes save progress without changing the accessible name', async () => {
+  let resolveSave = (_result: Awaited<ReturnType<typeof api.saveAgent>>) => {};
+  vi.spyOn(api, 'saveAgent').mockReturnValue(
+    new Promise((resolve) => {
+      resolveSave = resolve;
+    }),
+  );
+  const draft = await mount();
+  iconAction('Close bot details');
+  fireEvent.click(iconAction('Edit bot'));
+  iconAction('Cancel');
+  iconAction('Archive', 'Archive bot');
+  const save = iconAction('Save bot');
+  expect(save.getAttribute('aria-busy')).toBe('false');
+  fireEvent.click(save);
+  expect(iconAction('Save bot').getAttribute('aria-busy')).toBe('true');
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  resolveSave({ agent });
+  await screen.findByRole('button', { name: 'Edit bot' });
+  conversationStayed(draft);
+});
+
+it('keeps archive confirmation and cancellation as labelled icons without archiving on cancel', async () => {
+  const archive = vi.spyOn(api, 'archiveAgent').mockResolvedValue();
+  const draft = await mount();
+  fireEvent.click(iconAction('Edit bot'));
+  fireEvent.click(iconAction('Archive', 'Archive bot'));
+  const confirmation = screen.getByText(
+    'Archive this bot? Conversations will be preserved.',
+  ).parentElement!;
+  iconAction('Archive bot', 'Confirm archive bot', confirmation);
+  fireEvent.click(iconAction('Cancel', 'Cancel archive', confirmation));
+  expect(archive).not.toHaveBeenCalled();
+  iconAction('Archive', 'Archive bot');
+  fireEvent.click(iconAction('Cancel'));
+  iconAction('Edit bot');
+  conversationStayed(draft);
+});
+
+it('labels automation edit, save, cancel and deletion icons and preserves pending feedback', async () => {
+  const original = (await api.automations()).automations[0]!;
+  let resolveSave = (_result: Awaited<ReturnType<typeof api.saveAutomation>>) => {};
+  vi.spyOn(api, 'saveAutomation').mockReturnValue(
+    new Promise((resolve) => {
+      resolveSave = resolve;
+    }),
+  );
+  const remove = vi.spyOn(api, 'deleteAutomation').mockResolvedValue();
+  const draft = await mount();
+  fireEvent.click(iconAction('Edit automation Daily review'));
+  const form = screen.getByRole('form', { name: 'Edit automation Daily review' });
+  iconAction('Cancel', 'Cancel', form);
+  const save = iconAction('Save automation', 'Save automation', form);
+  expect(save.getAttribute('aria-busy')).toBe('false');
+  fireEvent.click(save);
+  expect(iconAction('Save automation').getAttribute('aria-busy')).toBe('true');
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  resolveSave({ automation: original });
+  await waitFor(() =>
+    expect(screen.queryByRole('form', { name: 'Edit automation Daily review' })).toBeNull(),
+  );
+  fireEvent.click(iconAction('Actions for automation Daily review'));
+  fireEvent.click(iconAction('Delete automation Daily review'));
+  iconAction('Confirm deletion of automation Daily review');
+  fireEvent.click(iconAction('Cancel deletion'));
+  expect(remove).not.toHaveBeenCalled();
+  iconAction('Delete automation Daily review');
+  conversationStayed(draft);
+});
+
 it('never exposes automation editing or deletion for an archived bot', async () => {
   vi.mocked(api.agents).mockResolvedValue({
     agents: [{ ...agent, archived_at: '2026-06-16T12:00:00Z' }],

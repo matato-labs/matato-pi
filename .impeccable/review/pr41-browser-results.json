@@ -1,19 +1,4 @@
 {
-  "head": "5e2e6d3e41905d777c3c9288ab0a14b979fad469",
-  "base": "3a76e32",
-  "result": "PASS",
-  "builtBeforeCapture": true,
-  "command": "./node_modules/.bin/tsx tests/inlineEditorsBrowser.ts",
-  "browser": "/usr/bin/brave",
-  "combinationsPassed": 4,
-  "screenshotsInspected": 8,
-  "checks": {
-    "check": { "exitCode": 0, "architectureTestsPassed": 12 },
-    "test": { "exitCode": 0, "filesPassed": 129, "filesSkipped": 1, "testsPassed": 1071, "testsSkipped": 1 },
-    "build": { "exitCode": 0, "uiJavaScriptKb": 522.97, "warning": "Chunk exceeds 500 kB" },
-    "themeBrowserEditBotAssertions": "Reviewed; both selectors use button Edit bot and match the inline form",
-    "detector": { "exitCode": 0, "findings": 0, "report": ".impeccable/review/pr41-detector.json" }
-  },
   "screenshots": [
     "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-light-desktop-bot-editor.png",
     "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-light-desktop-automation-editor.png",

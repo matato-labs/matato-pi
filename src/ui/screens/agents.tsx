@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { Archive, Plus } from 'lucide-react';
+import { Archive, Check, Plus, Save, X } from 'lucide-react';
 
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
@@ -198,11 +198,13 @@ function ArchiveAgent({
     return (
       <button
         id="archive-agent"
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+        className="inline-flex size-11 items-center justify-center rounded-md text-base-content hover:bg-base-content/10"
+        aria-label="Archive"
+        title="Archive bot"
         type="button"
         onClick={() => setConfirm(true)}
       >
-        <Archive size={16} /> Archive
+        <Archive size={18} aria-hidden="true" />
       </button>
     );
 
@@ -213,7 +215,9 @@ function ArchiveAgent({
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           id="confirm-archive-agent"
-          className="inline-flex min-h-11 items-center justify-center rounded-md px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          className="inline-flex size-11 items-center justify-center rounded-md text-base-content hover:bg-base-content/10"
+          aria-label="Archive bot"
+          title="Confirm archive bot"
           type="button"
           disabled={action.pending}
           onClick={() =>
@@ -225,14 +229,16 @@ function ArchiveAgent({
             })
           }
         >
-          Archive bot
+          <Check size={18} aria-hidden="true" />
         </button>
         <button
-          className="inline-flex min-h-11 items-center justify-center rounded-md px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          className="inline-flex size-11 items-center justify-center rounded-md text-base-content hover:bg-base-content/10"
+          aria-label="Cancel"
+          title="Cancel archive"
           type="button"
           onClick={() => setConfirm(false)}
         >
-          Cancel
+          <X size={18} aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -381,25 +387,32 @@ export function AgentForm({
         <div className="flex flex-wrap items-center gap-3 pt-5">
           <button
             id="save-agent"
-            className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
+            className="inline-flex size-11 items-center justify-center rounded-md bg-primary text-primary-content hover:bg-primary/90"
+            aria-label="Save bot"
+            title="Save bot"
+            aria-busy={action.pending}
             disabled={action.pending}
           >
-            {action.pending ? 'Saving…' : 'Save bot'}
+            <Save size={18} aria-hidden="true" />
           </button>
           {onCancel ? (
             <button
               type="button"
-              className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+              className="inline-flex size-11 items-center justify-center rounded-md text-base-content hover:bg-base-content/10"
+              aria-label="Cancel"
+              title="Cancel"
               onClick={onCancel}
             >
-              Cancel
+              <X size={18} aria-hidden="true" />
             </button>
           ) : (
             <Link
-              className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+              className="inline-flex size-11 items-center justify-center rounded-md text-base-content hover:bg-base-content/10"
+              aria-label="Cancel"
+              title="Cancel"
               to={profile ? `/?agent=${profile.id}` : '/'}
             >
-              Cancel
+              <X size={18} aria-hidden="true" />
             </Link>
           )}
           {profile && <ArchiveAgent profile={profile} reload={reload} onArchived={onSaved} />}

@@ -161,7 +161,7 @@ export class SessionTurnDispatcher {
   dispatchPrompt = async (runtime: Runtime, turn: Turn): Promise<void> => {
     try {
       const response = await runtime.process.request({
-        ...turn.input,
+        message: turn.input.message,
         images: turn.input.images?.map((image) => ({ ...image, type: 'image' })),
         type: 'prompt',
       });

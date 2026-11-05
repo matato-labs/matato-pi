@@ -1,4 +1,5 @@
 import { createAgentsService } from '../domain/agents/index.js';
+import { createMemoryService } from '../domain/memory/index.js';
 import { RemoteConnections } from '../domain/desktopConnections/index.js';
 import {
   createSettingsService,
@@ -26,6 +27,7 @@ import { createChannelMedia } from '../channel/ingress/mediaBridge.js';
 import { openDatabase, type AppDatabase } from '../storage/database.js';
 import type { QueryObserver } from '../storage/queryMetrics.js';
 import { createAgentsRepository } from '../storage/agentsRepository.js';
+import { createMemoryRepository } from '../storage/memoryRepository.js';
 import { createSettingsRepository } from '../storage/settingsRepository.js';
 import { createDesktopConnectionsRepository } from '../storage/desktopConnectionsRepository.js';
 import { createAutomationsRepository } from '../storage/automationsRepository.js';
@@ -42,6 +44,7 @@ import {
   channelSessions,
   provisionChannelBot,
   sessionAgent,
+  memorySessions,
 } from './adapters.js';
 import type { Bridge } from './security.js';
 import type { applicationPaths } from './paths.js';
@@ -169,6 +172,10 @@ function wireRuntime(
       notifyBot(botMessages, { sessionId, generation, event }, onError),
     onTurn: (turn) => notifyChannel(channels, turn, channelOutputs, onError),
   });
+  const memory = createMemoryService({
+    repository: createMemoryRepository(database),
+    sessions: memorySessions(sessions),
+  });
   const automations = createAutomationsService({
     repository: createAutomationsRepository(database),
     agents,
@@ -220,6 +227,7 @@ function wireRuntime(
   const services = {
     agents,
     settings,
+    memory,
     automations,
     sessions,
     botMessages,

@@ -22,6 +22,8 @@ import type {
 
 /** Apply runtime events and commands through the shared session coordinator. */
 export class SessionRuntimeController {
+  private readonly revokedMemoryTurns = new WeakMap<Runtime, string>();
+
   /**
    * Bind runtime interaction to the session coordinator and its observers.
    * @param service - The coordinator owning session and turn state.
@@ -40,6 +42,52 @@ export class SessionRuntimeController {
    * @param runtime - The runtime containing the current view.
    */
   status = (id: string, runtime: Runtime): void => this.catalog.status(id, runtime.view.status);
+
+  /** Revocation survives failed abort, cancellation, stop, and retained dialog responses. */
+  revokeGlobalMemory = (id: string, turnId?: string): void => {
+    const runtime = this.service.runtimes.get(id);
+
+    if (!runtime?.turnId || (turnId !== undefined && runtime.turnId !== turnId)) return;
+
+    this.revokedMemoryTurns.set(runtime, runtime.turnId);
+  };
+
+  private memoryRuntime = (id: string, generation: string): Runtime | undefined => {
+    if (this.service.closed || this.service.stopping.has(id) || this.service.abortBarriers.has(id))
+      return undefined;
+
+    const runtime = this.service.runtimes.get(id);
+
+    if (
+      !runtime ||
+      runtime.generation !== generation ||
+      !runtime.turnId ||
+      this.revokedMemoryTurns.get(runtime) === runtime.turnId
+    )
+      return undefined;
+
+    return runtime;
+  };
+
+  /** Authorize only the current running web turn's explicit, durable grant. */
+  canWriteGlobalMemory = (id: string, generation: string): boolean => {
+    const runtime = this.memoryRuntime(id, generation);
+
+    if (!runtime?.turnId) return false;
+
+    try {
+      const turn = this.service.repo.getTurn(runtime.turnId);
+
+      return (
+        turn?.session_id === id &&
+        turn.status === 'running' &&
+        turn.source_kind === 'web' &&
+        turn.input.allow_global_memory_write === true
+      );
+    } catch {
+      return false;
+    }
+  };
 
   /**
    * Apply events only from the current runtime and publish bounded display updates.
@@ -293,6 +341,7 @@ export class SessionRuntimeController {
       .filter((turn) => turn.status === 'queued' && turn.source_kind === 'web');
 
     this.service.abortBarriers.add(id);
+    this.revokeGlobalMemory(id);
 
     try {
       const response = await runtime.process.request({ type: 'abort' });

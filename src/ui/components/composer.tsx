@@ -59,6 +59,8 @@ interface ComposerProps {
    */
   setDraft: (text: string) => void;
   pending: boolean;
+  allowGlobalMemoryWrite?: boolean;
+  setAllowGlobalMemoryWrite?: (allowed: boolean) => void;
   /**
    * Submit the current draft as a prompt or queued follow-up.
    * @returns Nothing.
@@ -262,6 +264,17 @@ function ComposerToolbar({ props }: { props: ComposerProps }) {
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
+      {props.setAllowGlobalMemoryWrite && (
+        <label className="mr-auto flex min-w-0 items-center gap-2 text-xs text-muted">
+          <input
+            type="checkbox"
+            checked={props.allowGlobalMemoryWrite ?? false}
+            onChange={(event) => props.setAllowGlobalMemoryWrite?.(event.target.checked)}
+            disabled={props.pending}
+          />
+          Allow global memory changes for this message
+        </label>
+      )}
       <button
         id="composer-action"
         className="relative inline-flex size-9 shrink-0 items-center justify-center gap-[0.45rem] rounded-full border border-transparent bg-primary p-0 text-sm font-semibold text-primary-content after:absolute after:-inset-1 after:rounded-full enabled:hover:bg-primary/90"

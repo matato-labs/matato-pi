@@ -7,6 +7,7 @@ import type { AutomationsService } from '../../domain/automations/index.js';
 import type { BotMessages } from '../../domain/botMessages/index.js';
 import type { Sessions } from '../../domain/sessions/index.js';
 import type { SettingsService } from '../../domain/settings/index.js';
+import type { MemoryService } from '../../domain/memory/index.js';
 import type { Channels } from '../../channel/index.js';
 import type { Bridge } from '../security.js';
 
@@ -34,6 +35,7 @@ export interface ApiServices {
   agents: AgentsService;
   automations: AutomationsService;
   settings: SettingsService;
+  memory: MemoryService;
   sessions: Sessions;
   botMessages: BotMessages;
   channels: Channels;

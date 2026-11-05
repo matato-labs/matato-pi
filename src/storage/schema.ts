@@ -115,6 +115,36 @@ export const remoteSessions = sqliteTable(
     ),
   ],
 );
+export const botMemory = sqliteTable(
+  'bot_memory',
+  {
+    id: text('id').primaryKey(),
+    agent_id: integer('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'restrict' }),
+    source_session_id: text('source_session_id')
+      .notNull()
+      .references(() => remoteSessions.id, { onDelete: 'restrict' }),
+    scope: text('scope').$type<'private' | 'global'>().notNull(),
+    text: text('text').notNull(),
+    revision: integer('revision').notNull().default(1),
+    ...timestamps(),
+  },
+  (table) => [
+    check('bot_memory_scope', sql`${table.scope} IN ('private', 'global')`),
+    check(
+      'bot_memory_revision',
+      sql`${table.revision} > 0 AND typeof(${table.revision}) = 'integer'`,
+    ),
+    index('bot_memory_scope_agent_updated_id_index').on(
+      table.scope,
+      table.agent_id,
+      table.updated_at,
+      table.id,
+    ),
+  ],
+);
+
 export const automations = sqliteTable(
   'automations',
   {

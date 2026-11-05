@@ -80,10 +80,14 @@ export const automationBody = object(
 
 export const commandBody = {
   oneOf: [
-    object({ type: { enum: ['prompt', 'steer', 'follow_up'] }, message: text }, [
-      'type',
-      'message',
-    ]),
+    object(
+      {
+        type: { enum: ['prompt', 'steer', 'follow_up'] },
+        message: text,
+        allow_global_memory_write: boolean,
+      },
+      ['type', 'message'],
+    ),
     object({ type: { const: 'abort' } }, ['type']),
     object({ type: { const: 'set_model' }, provider: text, modelId: text }, [
       'type',

@@ -2,12 +2,14 @@ import Fastify from 'fastify';
 import { onTestFinished } from 'vitest';
 
 import { createAgentsService, type AgentsService } from '../src/domain/agents/index.js';
+import { createMemoryService } from '../src/domain/memory/index.js';
 import { createSettingsService } from '../src/domain/settings/index.js';
 import type { PiPort } from '../src/domain/sessions/index.js';
 import { createAutomationsService } from '../src/domain/automations/index.js';
 import { createBotMessages } from '../src/domain/botMessages/index.js';
 import { createChannels } from '../src/channel/index.js';
 import { createAgentsRepository } from '../src/storage/agentsRepository.js';
+import { createMemoryRepository } from '../src/storage/memoryRepository.js';
 import { createSettingsRepository } from '../src/storage/settingsRepository.js';
 import { createAutomationsRepository } from '../src/storage/automationsRepository.js';
 import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.js';
@@ -19,6 +21,7 @@ import {
   channelSecrets,
   channelSessions,
   sessionAgent,
+  memorySessions,
 } from '../src/server/adapters.js';
 import { createBridge } from '../src/server/security.js';
 import { registerApi, type ApiServices } from '../src/server/api/index.js';
@@ -29,9 +32,9 @@ import { sessionFixture } from './sessionsFixture.js';
  * Starts the API with isolated storage and mock Pi transport.
  * @returns The ready Fastify app and services with automatic test cleanup.
  */
-export async function apiFixture() {
+export async function apiFixture(overrides: { pi?: PiPort } = {}) {
   let agents: AgentsService;
-  const pi: PiPort = {
+  const pi: PiPort = overrides.pi ?? {
     close: async () => {},
     start: () => ({
       request: async () => ({
@@ -79,6 +82,10 @@ export async function apiFixture() {
   const services: ApiServices = {
     agents,
     settings,
+    memory: createMemoryService({
+      repository: createMemoryRepository(database),
+      sessions: memorySessions(sessions),
+    }),
     automations,
     sessions,
     botMessages,

@@ -77,6 +77,8 @@ function ConversationComposer({
       draft={draft.draft}
       setDraft={draft.setDraft}
       pending={action.pending}
+      allowGlobalMemoryWrite={state.memoryPermission.allowed}
+      setAllowGlobalMemoryWrite={state.memoryPermission.set}
       send={state.send}
       stop={state.stop}
       abort={state.abort}

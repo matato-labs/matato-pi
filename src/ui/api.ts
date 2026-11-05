@@ -190,7 +190,7 @@ export type SnapshotEvent =
   | { type: 'resync'; sequence: number; session_id?: string };
 
 export type Command =
-  | { type: 'prompt' | 'steer' | 'follow_up'; message: string }
+  | { type: 'prompt' | 'steer' | 'follow_up'; message: string; allow_global_memory_write?: boolean }
   | { type: 'abort' }
   | { type: 'set_model'; provider: string; modelId: string }
   | { type: 'set_thinking_level'; level: ThinkingLevel };

@@ -15,10 +15,10 @@ type Metadata = { name?: string | null; pinned_at?: string | null; archived_at?:
 type ListQuery = { agent_id?: string; search?: string; archived?: 'true' | 'false'; page?: string };
 
 type Command =
-  | Extract<
-      RpcCommand,
-      { type: 'prompt' | 'steer' | 'follow_up' | 'set_model' | 'set_thinking_level' }
-    >
+  | Extract<RpcCommand, { type: 'set_model' | 'set_thinking_level' }>
+  | (Extract<RpcCommand, { type: 'prompt' | 'steer' | 'follow_up' }> & {
+      allow_global_memory_write?: boolean;
+    })
   | { type: 'abort' };
 
 function required(services: ApiServices, id: string) {
@@ -210,6 +210,9 @@ function registerCommands(app: FastifyInstance, services: ApiServices): void {
         await services.sessions.open(id);
         services.sessions.submitTurn(id, `web:${crypto.randomUUID()}`, 'web', {
           message: command.message,
+          ...(command.allow_global_memory_write === undefined
+            ? {}
+            : { allow_global_memory_write: command.allow_global_memory_write }),
         });
 
         return reply.code(204).send();

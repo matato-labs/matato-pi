@@ -50,19 +50,39 @@ function useDraft(id: string, view?: SessionView) {
   return { draft, current, setDraft };
 }
 
+function useMemoryPermission(id: string) {
+  const [allowed, setAllowed] = useState(false);
+  const current = useRef(false);
+  const set = (value: boolean) => {
+    current.current = value;
+    setAllowed(value);
+  };
+
+  useEffect(() => set(false), [id]);
+
+  return { allowed, current, set };
+}
+
 interface ConversationState {
   session: ReturnType<typeof useSession>;
   view: SessionView | undefined;
   draft: ReturnType<typeof useDraft>;
   action: ReturnType<typeof useAction>;
+  memoryPermission: ReturnType<typeof useMemoryPermission>;
 }
 
-function runActions(id: string, { session, view, draft, action }: ConversationState) {
+function runActions(
+  id: string,
+  { session, view, draft, action, memoryPermission }: ConversationState,
+) {
   /**
    * Submit the current draft as a prompt or a queued follow-up.
    * @returns Nothing; action feedback records asynchronous failures.
    */
   const send = () => {
+    const allowGlobalMemoryWrite = memoryPermission.current.current;
+    memoryPermission.set(false);
+
     const message = draft.current.current.trim();
 
     if (!message || !view) return;
@@ -79,7 +99,11 @@ function runActions(id: string, { session, view, draft, action }: ConversationSt
 
     void action.run(async () => {
       const type = activeStatus(view.status) ? 'follow_up' : 'prompt';
-      await api.command(id, { type, message });
+      await api.command(id, {
+        type,
+        message,
+        ...(allowGlobalMemoryWrite ? { allow_global_memory_write: true } : {}),
+      });
 
       if (draft.current.current === original) draft.setDraft('');
 
@@ -101,7 +125,8 @@ function runActions(id: string, { session, view, draft, action }: ConversationSt
    * Abort the run and restore its queue before the current draft.
    * @returns Nothing; action feedback records asynchronous failures.
    */
-  const abort = () =>
+  const abort = () => {
+    memoryPermission.set(false);
     void action.run(async () => {
       if (!view) return;
 
@@ -109,6 +134,7 @@ function runActions(id: string, { session, view, draft, action }: ConversationSt
       draft.setDraft(restoreQueue(view, draft.current.current));
       await session.refresh();
     });
+  };
 
   return { send, stop, abort };
 }
@@ -124,7 +150,8 @@ export function useConversation(id: string, onMetadata: (metadata: SessionRecord
   const view = session.snapshot?.view;
   const draft = useDraft(id, view);
   const action = useAction();
-  const state = { session, view, draft, action };
+  const memoryPermission = useMemoryPermission(id);
+  const state = { session, view, draft, action, memoryPermission };
 
   useEffect(() => {
     if (session.snapshot?.metadata) onMetadata(session.snapshot.metadata);

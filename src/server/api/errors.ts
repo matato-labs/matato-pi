@@ -3,6 +3,7 @@ import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from
 import { DomainError, ValidationError } from '../../domain/settings/index.js';
 import { BotMessagingError } from '../../domain/botMessages/index.js';
 import { ChannelError } from '../../channel/index.js';
+import { MemoryError } from '../../domain/memory/index.js';
 
 import { invalid } from './validation.js';
 
@@ -171,6 +172,7 @@ function fallback(error: FastifyError, reply: FastifyReply, reportError: (error:
 export function registerErrors(app: FastifyInstance, reportError: (error: Error) => void): void {
   app.setErrorHandler<FastifyError>((error, request, reply) => {
     if (error instanceof ApiError) return reply.code(error.status).send({ error: error.message });
+    if (error instanceof MemoryError) return reply.code(error.status).send({ error: error.code });
     if (error instanceof ValidationError) return reply.code(422).send({ errors: error.errors });
     if (error.validation) return invalid(error, request, reply);
     if (error instanceof BotMessagingError) return reply.code(422).send({ error: error.message });

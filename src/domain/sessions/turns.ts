@@ -24,14 +24,31 @@ export function validateTurn(input: TurnInput, sourceKey: string, sourceKind: st
   if (new TextEncoder().encode(input.message).length > 100_000)
     throw new Error('Prompt exceeds 100 KB');
 
-  if (Object.keys(input).some((key) => !['message', 'images'].includes(key)))
+  if (
+    Object.keys(input).some(
+      (key) => !['message', 'images', 'allow_global_memory_write'].includes(key),
+    )
+  )
     throw new Error('Unsupported turn input');
+
+  validateMemoryPermission(input, sourceKind);
 
   const images = input.images ?? [];
 
   if (!input.message.trim() && images.length === 0) throw new Error('Empty turn input');
 
   validateImages(images);
+}
+
+function validateMemoryPermission(input: TurnInput, sourceKind: string): void {
+  if (
+    input.allow_global_memory_write !== undefined &&
+    typeof input.allow_global_memory_write !== 'boolean'
+  )
+    throw new Error('Invalid global memory permission');
+
+  if (input.allow_global_memory_write === true && sourceKind !== 'web')
+    throw new Error('Global memory permission requires a web turn');
 }
 
 function validateImages(images: Array<ImageInput>): void {

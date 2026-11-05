@@ -2,11 +2,16 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { Destination, SessionContext } from '../../channel/index.js';
 import type { MessageStatusParams, SendMessageParams } from '../../domain/botMessages/index.js';
-import type { BridgeScope } from '../security.js';
 
 import type { ApiServices } from './index.js';
 import { ApiError } from './errors.js';
 import { actionBody, botBody, object, sendBody, text } from './schema.js';
+import {
+  bridgeCaller as caller,
+  bridgeScope as scope,
+  sessionSource as source,
+} from './bridgeContext.js';
+import { registerMemory } from './memory.js';
 
 type Action = {
   action: string;
@@ -20,51 +25,6 @@ type Action = {
   external_message_key?: string;
   name?: string;
 };
-
-function scope(request: FastifyRequest, services: ApiServices): BridgeScope {
-  const credential = services.bridge.scope(request.headers.authorization);
-
-  if (!credential) throw new ApiError(401, 'unauthorized');
-
-  return credential;
-}
-
-function peer(credential: BridgeScope, services: ApiServices, message: string): void {
-  try {
-    const context = services.sessions.peerContext(credential.sessionId);
-
-    if (context.generation !== credential.generation || context.agent_id !== credential.agentId)
-      throw new Error('stale');
-  } catch {
-    throw new ApiError(403, message);
-  }
-}
-
-function source(request: FastifyRequest, services: ApiServices, bot: boolean): SessionContext {
-  const credential = scope(request, services);
-  const message = bot
-    ? 'Source session does not match bridge credential'
-    : 'invalid_session_context';
-
-  if (!credential.sessionId || request.headers['x-matato-pi-session'] !== credential.sessionId)
-    throw new ApiError(403, message);
-
-  peer(credential, services, message);
-
-  return {
-    session_id: credential.sessionId,
-    agent_id: credential.agentId,
-    generation: credential.generation,
-  };
-}
-
-function caller(request: FastifyRequest, services: ApiServices): string {
-  const credential = scope(request, services);
-
-  if (credential.sessionId) peer(credential, services, 'invalid_session_context');
-
-  return credential.caller;
-}
 
 function deliveryId(value: string): number {
   const id = Number(value);
@@ -118,6 +78,7 @@ export async function registerInternal(app: FastifyInstance, services: ApiServic
     registerMessages(internal, services);
     registerActions(internal, services);
     registerBots(internal, services);
+    registerMemory(internal, services);
   });
 }
 

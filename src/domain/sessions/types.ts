@@ -83,7 +83,11 @@ export type ImageInput = {
   mimeType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
 };
 
-export type TurnInput = { message: string; images?: Array<ImageInput> };
+export type TurnInput = {
+  message: string;
+  images?: Array<ImageInput>;
+  allow_global_memory_write?: boolean;
+};
 
 export type ContentBlock =
   | { type: 'text'; text: string; textSignature?: string }

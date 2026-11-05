@@ -233,6 +233,9 @@ function runtimeApi(service: SessionsService) {
      */
     peerContext: service.runtimeController.peerContext,
 
+    /** Check the explicit grant on the actual running turn, never queued input. */
+    canWriteGlobalMemory: service.runtimeController.canWriteGlobalMemory,
+
     /**
      * Read runtime or discovery models and retain a missing current selection.
      * @param id - The optional session ID used for runtime discovery.
@@ -312,7 +315,12 @@ function turnsApi(service: SessionsService) {
      * @returns The requeued turn.
      * @throws An error if missing or not an explicitly rejected failed turn.
      */
-    retryTurn: service.retryTurn,
+    retryTurn: (id: string) => {
+      if (service.repo.getTurn(id)?.input.allow_global_memory_write === true)
+        throw new Error('Submit a new message to renew global memory permission');
+
+      return service.retryTurn(id);
+    },
 
     /**
      * Request dispatch for sessions with queued turns while the service is open.

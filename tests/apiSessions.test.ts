@@ -6,6 +6,8 @@ import { expect, test, vi } from 'vitest';
 import type { Session } from '../src/domain/sessions/index.js';
 import { apiFixture } from './apiFixture.js';
 
+import { checkMemoryCases } from './memoryCases.js';
+
 test('legacy creation and external registration cannot create botless sessions', async () => {
   const { app, services, root } = await apiFixture();
   const file = join(root, 'history', 'registered.jsonl');
@@ -157,6 +159,64 @@ test.each([false, true])(
     expect(repository.turns(session.id)).toEqual([]);
   },
 );
+
+test('only message commands accept strict boolean global memory grants', async () => {
+  const { app, services, repository } = await apiFixture();
+  const agent = services.agents.create({ name: 'Memory permission' });
+  const session = await services.sessions.createForAgent(agent.id);
+  const url = `/api/ui/sessions/${session.id}/command`;
+
+  for (const type of ['prompt', 'follow_up', 'steer']) {
+    await checkMemoryCases(['true', 'false', 1, 0, null, {}, []], async (value) => {
+      const rejected = await app.inject({
+        method: 'POST',
+        url,
+        payload: {
+          type,
+          message: 'Forged grant',
+          allow_global_memory_write: value,
+        },
+      });
+      expect(rejected.statusCode).toBe(422);
+    });
+    await checkMemoryCases([true, false], async (value) => {
+      const accepted = await app.inject({
+        method: 'POST',
+        url,
+        payload: {
+          type,
+          message: `${type}:${value}`,
+          allow_global_memory_write: value,
+        },
+      });
+      expect(accepted.statusCode).toBe(204);
+      expect(
+        repository.turns(session.id).find((turn) => turn.input.message === `${type}:${value}`)
+          ?.input,
+      ).toEqual({ message: `${type}:${value}`, allow_global_memory_write: value });
+    });
+  }
+
+  for (const command of [
+    { type: 'abort' },
+    { type: 'set_model', provider: 'test', modelId: 'test' },
+    { type: 'set_thinking_level', level: 'off' },
+  ]) {
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url,
+          payload: {
+            ...command,
+            allow_global_memory_write: true,
+          },
+        })
+      ).statusCode,
+    ).toBe(422);
+  }
+  expect(repository.turns(session.id)).toHaveLength(6);
+});
 
 test('UI command validation retains safe envelopes', async () => {
   const { app, services } = await apiFixture();

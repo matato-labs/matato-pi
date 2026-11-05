@@ -36,6 +36,13 @@
       "when": 1793606164548,
       "tag": "0004_broken_multiple_man",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1793880667869,
+      "tag": "0005_bot_memory",
+      "breakpoints": true
     }
   ]
 }

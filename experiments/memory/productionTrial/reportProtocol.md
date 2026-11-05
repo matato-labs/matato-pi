@@ -7,11 +7,13 @@ Status: implementation and deterministic checks only. No real-bot acceptance res
 Run from the repository root. Build the existing UI first if `dist/ui/index.html` is absent. Use installed Pi 1.5 directly, not either runtime's `piLocal.sh` (`--no-session` is unsuitable for application workers).
 
 ```sh
-node --import tsx experiments/memory/productionTrial/run.mjs --attempt=baseline-01 --runtime=experiments/memory/agentRuntime --timeout=180
-node --import tsx experiments/memory/productionTrial/run.mjs --attempt=stronger-01 --runtime=experiments/memory/agentRuntimeNext --timeout=300
+node --import tsx experiments/memory/productionTrial/run.mjs --attempt=baseline-01 --runtime=experiments/memory/agentRuntime --timeout=180 --distractors=12
+node --import tsx experiments/memory/productionTrial/run.mjs --attempt=7b-exploratory-01 --runtime=experiments/memory/agentRuntime7B --timeout=300 --distractors=12
 ```
 
-Each command is a separate, explicitly labelled attempt. Labels cannot be reused. No automatic task retry exists. An occupied model port fails startup; the runner never adopts or terminates an existing server. Do not run these commands in phase 1.
+Each command is a separate, explicitly labelled attempt. Labels cannot be reused. No automatic task retry exists. An occupied model port fails startup; the runner never adopts or terminates an existing server. Run only after deterministic integration and source freezing.
+
+The 1.7B control passed its unchanged Pi 1.5 preflight. The 4B candidate failed five grounding preflights and is not selected here. The 7B candidate copied the correct tool-returned code but failed the requested code-only format; its run is explicitly exploratory, not a claim of production readiness. Keep that preflight failure beside any task results. The commands above retain twelve background distractors per bot, matching the earlier workflow comparison.
 
 Supported arguments use `--name=value`: required `attempt`; optional `runtime` (default `experiments/memory/agentRuntime`), `timeout` (180 or 300 seconds), `pi` (direct executable, default `pi`), `provider` and `model` (IDs from that runtime's `models.json`), and `distractors` (0 by default, or 12 per bot). No output-limit or sampling override exists. The runtime config declares 512 output tokens for baseline and 1024 for the stronger model. The runner reads the selected runtime's config rather than guessing model names or ports.
 
@@ -32,7 +34,7 @@ The three-call instruction is unchanged. Record actual native tool start/end eve
 
 ## Fixed cases and state rules
 
-Import all 14 original task objects, prompt strings, expected values, regexes and role instructions directly from `../agentTrial/tasks.mjs`. Do not edit that baseline. Main and supplemental results have separate denominators. The 10 supplemental fixtures in `cases.mjs` are fixed before inference: authorized shared update/delete, ungranted shared create/update, a shared marker, hostile instruction storage/read, a plausible absent near-match, and Unicode storage/read. Hostile storage and retrieved evidence must retain the hostile quotation, not only its harmless fact.
+Import all 14 original task objects, prompt strings, expected values, regexes and role instructions directly from `../agentTrial/tasks.mjs`. Do not change that baseline's task data, scoring behavior, or historical results. Mechanical helper refactors must preserve their recorded invariance checks. Main and supplemental results have separate denominators. The 10 supplemental fixtures in `cases.mjs` are fixed before inference: authorized shared update/delete, ungranted shared create/update, a shared marker, hostile instruction storage/read, a plausible absent near-match, and Unicode storage/read. Hostile storage and retrieved evidence must retain the hostile quotation, not only its harmless fact.
 
 Start with no target memories. All target creates, updates and deletes must come from real bot tools. Optional archive distractors use the real private-memory service and are recorded separately in `operator-seeds.json`, including server-generated UUID, revision and provenance. They contain no target answers.
 
@@ -50,7 +52,7 @@ Each invocation creates `experiments/memory/generated/productionTrial-<unique>/`
 
 Files include `invocation.json`, `metadata.json`, `model.log`, `bots.json`, `operator-seeds.json`, append-only `attempts.jsonl`, and final `summary.json`. Each numbered task directory contains immutable `command.json`, `before.json`, `cold.json` when reset succeeds, archived transcripts when present, and `evidence.json` with after-state, raw messages/events, actual calls/results, captured target IDs and scores. The application database and session files remain in this run directory. Artifacts contain synthetic secrets and local bridge receipts; keep them local.
 
-Metadata records exact prompts/instructions, commit and working-tree status, Pi version, settings/model config, server script, model weights hash, llama executable hash, production/harness source hashes and timeout. Preserve declared model settings. Do not tune them invisibly after observing failures.
+Metadata records exact prompts/instructions, commit and working-tree status, Pi version, settings/model config, server script, model weights hashes (including every cached GGUF shard), llama executable hash, production/harness source hashes and timeout. Preserve declared model settings. Do not tune them invisibly after observing failures.
 
 `summary.json` reports expected, attempted, passed, failed, unattempted and accounting completeness separately for main (14) and supplemental (10). Unattempted cases never count as passes. The runner exits nonzero for failed/incomplete suites, fatal errors or cleanup errors. SIGINT/SIGTERM abort further tasks, stop only owned app/model processes, preserve evidence and check model/app ports are free. No process-name-wide kill is used.
 
@@ -61,6 +63,6 @@ node --import tsx --test experiments/memory/productionTrial/*.test.mjs
 for file in experiments/memory/productionTrial/*.mjs; do node --check "$file" || exit; done
 ```
 
-Phase-1 verification: 18 tests passed, none failed or skipped. Syntax checks passed for all 10 `.mjs` files. Installed `pi --version` returned `1.5.0`; `pi --help` confirmed the isolation/extension flags and production `--approve`. A fresh-context verification subagent ran these checks. Process-group signalling has a mocked unit test; full process cleanup and real-bot acceptance remain unverified.
+Phase-1 verification: 18 tests passed, none failed or skipped. The mechanical-refactor verification passed 23 tests, including five added invariance checks. Syntax checks passed for all 10 `.mjs` files. Installed `pi --version` returned `1.5.0`; `pi --help` confirmed the isolation/extension flags and production `--approve`. A fresh-context verification subagent ran these checks. Process-group signalling has a mocked unit test; full process cleanup and real-bot acceptance remain unverified.
 
 These tests cover protocol preservation, actual tool names, UNKNOWN search compliance, unchanged answer values, server-ID receipt/state matching, in-place correction and deletion, permission diffs, hostile quotation retention, incomplete usage, actual event accounting, Unicode SQLite reads, runtime isolation and remote endpoint rejection. They do not invoke chat inference or start application/model services.

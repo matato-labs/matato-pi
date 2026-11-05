@@ -16,7 +16,7 @@ module.exports = {
     executableName: 'matatoPi',
     extraResource: [join(__dirname, 'src/cli/launcher.sh')],
     ignore: [
-      /^\/(src|tests|test|lib|priv|assets|config|docs|pi-package|\.git|\.github|\.impeccable|out)(\/|$)/,
+      /^\/(src|tests|test|lib|priv|assets|config|docs|experiments|pi-package|\.git|\.github|\.impeccable|out)(\/|$)/,
     ],
   },
   rebuildConfig: {},

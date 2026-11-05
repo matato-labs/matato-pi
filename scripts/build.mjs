@@ -5,6 +5,9 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join } from 'node:path';
 
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+const { pi: tools } = JSON.parse(
+  await readFile(new URL('../pi-package/package.json', import.meta.url), 'utf8'),
+);
 
 await rm('dist/desktop', { recursive: true, force: true });
 
@@ -23,12 +26,7 @@ await build({
 await cp('src/storage/migrations', 'dist/storage/migrations', { recursive: true });
 await mkdir('dist/piPackage', { recursive: true });
 await build({
-  entryPoints: [
-    'pi-package/extensions/automations.ts',
-    'pi-package/extensions/bot-messages.ts',
-    'pi-package/extensions/channels.ts',
-    'pi-package/extensions/browser.ts',
-  ],
+  entryPoints: tools.extensions.map((path) => join('pi-package', path)),
   outdir: 'dist/piPackage/extensions',
   bundle: true,
   platform: 'node',
@@ -54,13 +52,8 @@ await writeFile(
     type: 'module',
     dependencies: { '@playwright/mcp': '0.0.84' },
     pi: {
-      extensions: [
-        './extensions/automations.js',
-        './extensions/bot-messages.js',
-        './extensions/channels.js',
-        './extensions/browser.js',
-      ],
-      skills: ['./skills'],
+      extensions: tools.extensions.map((path) => path.replace(/\.ts$/, '.js')),
+      skills: tools.skills,
     },
   }),
 );

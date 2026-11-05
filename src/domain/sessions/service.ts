@@ -70,7 +70,10 @@ export class SessionsService {
     this.offlineFeedback = lifecycle.offlineFeedback;
     this.snapshot = lifecycle.snapshot;
     this.open = lifecycle.open;
-    this.stopRuntime = lifecycle.stopRuntime;
+    this.stopRuntime = (id) => {
+      this.runtimeController.revokeGlobalMemory(id);
+      return lifecycle.stopRuntime(id);
+    };
     this.deleteSession = (id) =>
       deleteSession(id, {
         repository: this.repo,
@@ -279,6 +282,9 @@ export class SessionsService {
     expected: Array<TurnStatus> = admittedStatuses,
   ): Turn | null => {
     const turn = this.repo.changeTurn(id, patch, expected);
+
+    if (turn?.status === 'uncertain')
+      this.runtimeController.revokeGlobalMemory(turn.session_id, turn.id);
 
     this.notifyTurn(turn);
 

@@ -1,4 +1,5 @@
 import type { AgentsService } from '../domain/agents/index.js';
+import type { MemorySessionsPort } from '../domain/memory/index.js';
 import type { SettingsService } from '../domain/settings/index.js';
 import { thinkingLevels } from '../domain/settings/index.js';
 import type { AgentProfile, Sessions, Turn } from '../domain/sessions/index.js';
@@ -9,6 +10,24 @@ import {
   type BotTurn,
 } from '../domain/botMessages/index.js';
 import type { ChannelSecrets, ChannelSessions, ChannelTurn, Provider } from '../channel/types.js';
+
+/** Adapt the active user-turn permission without exposing session internals to memory. */
+export function memorySessions(sessions: Sessions): MemorySessionsPort {
+  return {
+    canWriteGlobalMemory(caller) {
+      try {
+        const peer = sessions.peerContext(caller.sessionId);
+
+        return (
+          peer.agent_id === caller.agentId &&
+          sessions.canWriteGlobalMemory(caller.sessionId, caller.generation)
+        );
+      } catch {
+        return false;
+      }
+    },
+  };
+}
 
 /**
  * Create a bot agent with a provider name that does not collide with existing agents.

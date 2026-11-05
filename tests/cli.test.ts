@@ -30,9 +30,15 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-test('desktop packaging excludes design artifacts without excluding the runtime', () => {
+test('desktop packaging excludes design and experiment artifacts without excluding the runtime', () => {
   expect(
     packagerConfig.ignore.some((rule) => rule.test('/.impeccable/surfaces/workspace.md')),
+  ).toBe(true);
+  expect(packagerConfig.ignore.some((rule) => rule.test('/experiments'))).toBe(true);
+  expect(
+    packagerConfig.ignore.some((rule) =>
+      rule.test('/experiments/memory/agentRuntime/.cache/model.gguf'),
+    ),
   ).toBe(true);
   expect(packagerConfig.ignore.some((rule) => rule.test('/dist/ui/index.html'))).toBe(false);
 });

@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react';
 
+import { RotateCw, Save, Trash2, X } from 'lucide-react';
+
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { api, thinkingLevels, type Configuration, type ThinkingLevel } from '../api.js';
@@ -97,10 +99,12 @@ function GeneralSettings() {
       {settings.error && (
         <button
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+          title="Retry"
+          aria-label="Retry"
           onClick={settings.reload}
         >
-          Retry
+          <RotateCw size={12} aria-hidden="true" />
         </button>
       )}
       {settings.value ? (
@@ -146,11 +150,13 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
         <p id="models-error" className="text-sm text-warning" role="status">
           Could not load available models from Pi.{' '}
           <button
-            className="inline-flex min-h-11 items-center rounded-md bg-warning/10 px-3 py-2 text-sm font-semibold text-warning hover:bg-warning/20 hover:underline"
+            className="inline-flex size-8 items-center justify-center rounded-md bg-warning/10 text-warning hover:bg-warning/20 pointer-coarse:size-11"
+            title="Retry"
+            aria-label="Retry"
             type="button"
             onClick={models.reload}
           >
-            Retry
+            <RotateCw size={12} aria-hidden="true" />
           </button>
         </p>
       )}
@@ -183,10 +189,13 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
       <div className="flex flex-wrap items-center gap-3 pt-5">
         <button
           id="save-project-settings"
-          className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
+          className="inline-flex size-8 items-center justify-center rounded-md bg-primary text-primary-content hover:bg-primary/90 pointer-coarse:size-11"
+          title="Save defaults"
+          aria-label="Save defaults"
+          aria-busy={action.pending}
           disabled={action.pending}
         >
-          {action.pending ? 'Saving…' : 'Save defaults'}
+          <Save size={12} aria-hidden="true" />
         </button>
       </div>
     </form>
@@ -229,10 +238,12 @@ function Secrets() {
       {resource.error && (
         <button
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+          title="Retry"
+          aria-label="Retry"
           onClick={resource.reload}
         >
-          Retry
+          <RotateCw size={12} aria-hidden="true" />
         </button>
       )}
       {!resource.value && !resource.error && <Loading label="Loading secrets…" />}
@@ -258,7 +269,10 @@ function Secrets() {
               <div className="flex flex-wrap items-center gap-2">
                 <span>Delete permanently?</span>
                 <button
-                  className="inline-flex min-h-11 items-center justify-center rounded-md bg-error/10 px-3 py-2 text-sm font-semibold text-error hover:bg-error/20"
+                  className="inline-flex size-8 items-center justify-center rounded-md bg-error/10 text-error hover:bg-error/20 pointer-coarse:size-11"
+                  title="Delete"
+                  aria-label="Delete"
+                  aria-busy={action.pending}
                   type="button"
                   disabled={action.pending}
                   onClick={() =>
@@ -269,25 +283,28 @@ function Secrets() {
                     }, 'Secret deleted')
                   }
                 >
-                  Delete
+                  <Trash2 size={12} aria-hidden="true" />
                 </button>
                 <button
-                  className="inline-flex min-h-11 items-center justify-center rounded-md px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+                  className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+                  title="Cancel"
+                  aria-label="Cancel"
                   type="button"
                   onClick={() => setDeleting(null)}
                 >
-                  Cancel
+                  <X size={12} aria-hidden="true" />
                 </button>
               </div>
             ) : (
               <button
-                className="inline-flex min-h-11 items-center justify-center rounded-md bg-error/10 px-3 py-2 text-sm font-semibold text-error hover:bg-error/20"
+                className="inline-flex size-8 items-center justify-center rounded-md bg-error/10 text-error hover:bg-error/20 pointer-coarse:size-11"
+                title={`Delete ${secret.key}`}
                 type="button"
                 disabled={action.pending}
                 aria-label={`Delete ${secret.key}`}
                 onClick={() => setDeleting(secret.key)}
               >
-                Delete
+                <Trash2 size={12} aria-hidden="true" />
               </button>
             )}
           </div>

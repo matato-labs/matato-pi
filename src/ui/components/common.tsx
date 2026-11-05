@@ -147,10 +147,12 @@ export function Page({
       <div className="mx-auto w-full max-w-5xl">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <Link
-            className="inline-flex min-h-11 items-center gap-2 rounded-md px-4 text-sm text-muted hover:bg-base-content/10 hover:text-base-content"
+            className="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-base-content/10 hover:text-base-content pointer-coarse:size-11"
+            aria-label={back.label}
+            title={back.label}
             to={back.to}
           >
-            <ArrowLeft size={16} aria-hidden="true" /> {back.label}
+            <ArrowLeft size={12} aria-hidden="true" />
           </Link>
           <div className="w-36">
             <ThemePicker />

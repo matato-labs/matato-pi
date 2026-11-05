@@ -43,9 +43,9 @@ function AgentProfile({
           onClick={onEdit}
           aria-label="Edit bot"
           title="Edit bot"
-          className="inline-flex size-11 items-center justify-center rounded-md text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary pointer-coarse:size-11"
         >
-          <Pencil size={18} aria-hidden="true" />
+          <Pencil size={12} aria-hidden="true" />
         </button>
       )}
     </section>
@@ -84,12 +84,12 @@ function BotDetails({ state }: { state: WorkspaceState }) {
         <h2 className="m-0 text-xs font-semibold text-muted">Bot details</h2>
         <button
           type="button"
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary pointer-coarse:size-11"
           aria-label="Close bot details"
           title="Close bot details"
           onClick={state.details.close}
         >
-          <X size={18} />
+          <X size={12} aria-hidden="true" />
         </button>
       </header>
       <div className="min-h-0 overflow-y-auto px-4 py-6">
@@ -113,12 +113,12 @@ function BotDetails({ state }: { state: WorkspaceState }) {
         {state.catalog.error && (
           <button
             type="button"
-            className="inline-flex size-11 items-center justify-center rounded-md text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary pointer-coarse:size-11"
             aria-label="Retry bot details"
             title="Retry bot details"
             onClick={state.refresh}
           >
-            <RotateCw size={18} aria-hidden="true" />
+            <RotateCw size={12} aria-hidden="true" />
           </button>
         )}
         {agent && (

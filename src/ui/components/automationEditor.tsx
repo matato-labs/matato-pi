@@ -91,22 +91,22 @@ export function AutomationEditor({
       </label>
       <div className="flex flex-wrap gap-2">
         <button
-          className="inline-flex size-11 items-center justify-center rounded-md bg-primary text-primary-content hover:bg-primary/90"
+          className="inline-flex size-8 items-center justify-center rounded-md bg-primary text-primary-content hover:bg-primary/90 pointer-coarse:size-11"
           aria-label="Save automation"
           title="Save automation"
           aria-busy={action.pending}
           disabled={action.pending}
         >
-          <Save size={18} aria-hidden="true" />
+          <Save size={12} aria-hidden="true" />
         </button>
         <button
-          className="inline-flex size-11 items-center justify-center rounded-md text-base-content hover:bg-base-content/10"
+          className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
           aria-label="Cancel"
           title="Cancel"
           type="button"
           onClick={onCancel}
         >
-          <X size={18} aria-hidden="true" />
+          <X size={12} aria-hidden="true" />
         </button>
       </div>
     </form>

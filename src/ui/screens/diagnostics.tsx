@@ -188,11 +188,13 @@ export function DiagnosticsScreen() {
           <h2 className="text-xl font-semibold">Diagnostics</h2>
           <button
             id="refresh-diagnostics"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+            className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+            title="Refresh"
+            aria-label="Refresh"
             type="button"
             onClick={resource.reload}
           >
-            <RefreshCw size={14} /> Refresh
+            <RefreshCw size={12} aria-hidden="true" />
           </button>
         </div>
         <label className="flex min-h-11 items-center gap-2.5 text-sm text-muted">

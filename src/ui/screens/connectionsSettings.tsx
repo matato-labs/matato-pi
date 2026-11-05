@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { Pencil, RotateCw, Save, Trash2, X } from 'lucide-react';
+
 import type { RemoteConnection, RemoteInput } from '../../shared/desktop.js';
 
 import { Feedback, Field, Loading, useAction, useResource } from '../components/common.js';
@@ -39,10 +41,12 @@ function LocalConnections() {
       {resource.error && (
         <button
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+          title="Retry connections"
+          aria-label="Retry connections"
           onClick={resource.reload}
         >
-          Retry connections
+          <RotateCw size={12} aria-hidden="true" />
         </button>
       )}
       {!resource.value && !resource.error && <Loading label="Loading connections…" />}
@@ -51,30 +55,27 @@ function LocalConnections() {
           <p className="text-muted">No remote connections saved.</p>
         )}
         {resource.value?.remotes.map((remote) => (
-          <div
-            key={remote.id}
-            className="flex flex-wrap items-center justify-between gap-4 py-4 [&>div]:min-w-0"
-          >
-            <div>
-              <p>{remote.name}</p>
-              <small className="text-xs text-muted wrap-anywhere">{remote.origin}</small>
-            </div>
+          <ConnectionRow key={remote.id} remote={remote}>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                className="inline-flex min-h-11 items-center justify-center rounded-md px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+                className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+                title={`Edit ${remote.name}`}
                 disabled={action.pending}
                 onClick={() => setEditing(remote)}
                 aria-label={`Edit ${remote.name}`}
               >
-                Edit
+                <Pencil size={12} aria-hidden="true" />
               </button>
               {deleting === remote.id ? (
                 <>
                   <span>Delete connection?</span>
                   <button
                     type="button"
-                    className="inline-flex min-h-11 items-center justify-center rounded-md bg-error/10 px-3 py-2 text-sm font-semibold text-error hover:bg-error/20"
+                    className="inline-flex size-8 items-center justify-center rounded-md bg-error/10 text-error hover:bg-error/20 pointer-coarse:size-11"
+                    title={`Confirm delete ${remote.name}`}
+                    aria-label={`Confirm delete ${remote.name}`}
+                    aria-busy={action.pending}
                     disabled={action.pending}
                     onClick={() =>
                       void action.run(async () => {
@@ -85,29 +86,32 @@ function LocalConnections() {
                       }, 'Connection deleted')
                     }
                   >
-                    Confirm delete {remote.name}
+                    <Trash2 size={12} aria-hidden="true" />
                   </button>
                   <button
                     type="button"
-                    className="inline-flex min-h-11 items-center justify-center rounded-md px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+                    className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+                    title="Cancel deletion"
+                    aria-label="Cancel deletion"
                     onClick={() => setDeleting(null)}
                   >
-                    Cancel deletion
+                    <X size={12} aria-hidden="true" />
                   </button>
                 </>
               ) : (
                 <button
                   type="button"
-                  className="inline-flex min-h-11 items-center justify-center rounded-md bg-error/10 px-3 py-2 text-sm font-semibold text-error hover:bg-error/20"
+                  className="inline-flex size-8 items-center justify-center rounded-md bg-error/10 text-error hover:bg-error/20 pointer-coarse:size-11"
+                  title={`Delete ${remote.name}`}
                   disabled={action.pending}
                   onClick={() => setDeleting(remote.id)}
                   aria-label={`Delete ${remote.name}`}
                 >
-                  Delete
+                  <Trash2 size={12} aria-hidden="true" />
                 </button>
               )}
             </div>
-          </div>
+          </ConnectionRow>
         ))}
       </div>
       <ConnectionForm
@@ -120,6 +124,24 @@ function LocalConnections() {
         cancel={() => setEditing(null)}
       />
     </section>
+  );
+}
+
+function ConnectionRow({
+  remote,
+  children,
+}: {
+  remote: RemoteConnection;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 py-4 [&>div]:min-w-0">
+      <div>
+        <p>{remote.name}</p>
+        <small className="text-xs text-muted wrap-anywhere">{remote.origin}</small>
+      </div>
+      {children}
+    </div>
   );
 }
 
@@ -172,19 +194,24 @@ function ConnectionForm({
       </Field>
       <div className="flex flex-wrap items-center gap-3 pt-5">
         <button
-          className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
+          className="inline-flex size-8 items-center justify-center rounded-md bg-primary text-primary-content hover:bg-primary/90 pointer-coarse:size-11"
+          title="Save connection"
+          aria-label="Save connection"
+          aria-busy={action.pending}
           disabled={action.pending}
         >
-          {action.pending ? 'Saving…' : 'Save connection'}
+          <Save size={12} aria-hidden="true" />
         </button>
         {initial && (
           <button
             type="button"
-            className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+            className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+            title="Cancel edit"
+            aria-label="Cancel edit"
             disabled={action.pending}
             onClick={cancel}
           >
-            Cancel edit
+            <X size={12} aria-hidden="true" />
           </button>
         )}
       </div>

@@ -81,7 +81,7 @@ function RowActions({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <MoreHorizontal size={16} />
+        <MoreHorizontal size={12} aria-hidden="true" />
       </button>
       {open && (
         <div className="absolute top-[calc(100%+0.25rem)] right-0 z-40 flex min-w-11 flex-col rounded-lg bg-base-100 p-1 shadow-lg [&>button]:justify-start [&>button]:rounded [&>button]:px-2.5 [&>button]:py-2 [&>button:hover]:bg-base-200">
@@ -116,12 +116,12 @@ function InlineDelete({
         title={`Delete ${label}`}
         onClick={() => setConfirm(true)}
       >
-        <Trash2 size={16} aria-hidden="true" />
+        <Trash2 size={12} aria-hidden="true" />
       </button>
     );
 
   return (
-    <div className="flex flex-wrap items-center gap-1 px-2 py-1.5 text-xs text-error [&>span]:basis-full [&>p]:basis-full">
+    <div className="flex min-w-56 flex-wrap items-center gap-1 px-2 py-1.5 text-xs text-error [&>span]:basis-full [&>p]:basis-full">
       <span>{prompt}</span>
       <button
         id={`confirm-delete-${id}`}
@@ -132,7 +132,7 @@ function InlineDelete({
         disabled={action.pending}
         onClick={() => void action.run(onDelete)}
       >
-        <Check size={15} />
+        <Check size={12} aria-hidden="true" />
       </button>
       <button
         className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -141,7 +141,7 @@ function InlineDelete({
         title="Cancel deletion"
         onClick={() => setConfirm(false)}
       >
-        <X size={15} />
+        <X size={12} aria-hidden="true" />
       </button>
       <Feedback error={action.error} />
     </div>
@@ -207,7 +207,7 @@ export function Automations({ state }: { state: WorkspaceState }) {
                   aria-expanded={editingId === automation.id}
                   onClick={() => setEditingId(editingId === automation.id ? null : automation.id)}
                 >
-                  <Pencil size={14} />
+                  <Pencil size={12} aria-hidden="true" />
                 </button>
               )}
               {!state.selected?.archived_at && (
@@ -293,9 +293,9 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
             to="/settings"
             aria-label="Settings"
             title="Settings"
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary pointer-coarse:size-11"
           >
-            <Settings size={18} aria-hidden="true" />
+            <Settings size={12} aria-hidden="true" />
           </Link>
           <WorkspaceSelector />
         </div>

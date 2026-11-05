@@ -1,0 +1,10 @@
+{
+  "result": "PASS",
+  "url": "http://127.0.0.1:41887/settings",
+  "scenario": "Icon-only settings save and navigation",
+  "failures": [],
+  "cleanupComplete": true,
+  "artifacts": "/tmp/matatoBrowserf2zix6",
+  "screenshot": "/tmp/matatoBrowserf2zix6/result.png",
+  "limitation": "PASS covers snapshot assertions only. Read console/network evidence and inspect the screenshot. HTTP request logs do not inspect WebSocket messages."
+}

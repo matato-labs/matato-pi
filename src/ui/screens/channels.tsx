@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { PlugZap, RotateCw, ShieldOff, Unplug, X } from 'lucide-react';
+
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { api, type Connection, type Provider } from '../api.js';
@@ -51,11 +53,13 @@ export function ChannelsScreen() {
           <Feedback error={resource.error} />
           {resource.error && (
             <button
-              className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+              className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+              title="Retry"
+              aria-label="Retry"
               type="button"
               onClick={resource.reload}
             >
-              Retry
+              <RotateCw size={12} aria-hidden="true" />
             </button>
           )}
           {resource.value ? (
@@ -131,10 +135,12 @@ function RevokeConnection({ connection, reload }: { connection: Connection; relo
       <button
         id="revoke-channel"
         type="button"
-        className="mt-6 inline-flex min-h-11 items-center justify-center rounded-md bg-error/10 px-4 py-2 text-sm font-semibold text-error hover:bg-error/20"
+        className="mt-6 inline-flex size-8 items-center justify-center rounded-md bg-error/10 text-error hover:bg-error/20 pointer-coarse:size-11"
+        title="Revoke integration"
+        aria-label="Revoke integration"
         onClick={() => setConfirm(true)}
       >
-        Revoke integration
+        <ShieldOff size={12} aria-hidden="true" />
       </button>
     );
 
@@ -149,7 +155,10 @@ function RevokeConnection({ connection, reload }: { connection: Connection; relo
         <button
           id="confirm-revoke-channel"
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-md bg-error/10 px-4 py-2 text-sm font-semibold text-error hover:bg-error/20"
+          className="inline-flex size-8 items-center justify-center rounded-md bg-error/10 text-error hover:bg-error/20 pointer-coarse:size-11"
+          title="Revoke"
+          aria-label="Revoke"
+          aria-busy={action.pending}
           disabled={action.pending}
           onClick={() =>
             void action.run(async () => {
@@ -158,14 +167,16 @@ function RevokeConnection({ connection, reload }: { connection: Connection; relo
             }, 'Integration revoked.')
           }
         >
-          Revoke
+          <ShieldOff size={12} aria-hidden="true" />
         </button>
         <button
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+          title="Cancel"
+          aria-label="Cancel"
           onClick={() => setConfirm(false)}
         >
-          Cancel
+          <X size={12} aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -217,16 +228,22 @@ function ConnectionActions({
     <div className="flex flex-wrap items-center gap-3 pt-5">
       <button
         id="save-channel-connection"
-        className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
+        className="inline-flex size-8 items-center justify-center rounded-md bg-primary text-primary-content hover:bg-primary/90 pointer-coarse:size-11"
+        title="Save and connect"
+        aria-label="Save and connect"
+        aria-busy={action.pending}
         disabled={action.pending}
       >
-        {action.pending ? 'Connecting…' : 'Save and connect'}
+        <PlugZap size={12} aria-hidden="true" />
       </button>
       {connection && (
         <button
           id="disconnect-channel"
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+          title="Disconnect"
+          aria-label="Disconnect"
+          aria-busy={action.pending}
           disabled={action.pending || connection.state === 'disconnected'}
           onClick={() =>
             void action.run(async () => {
@@ -235,7 +252,7 @@ function ConnectionActions({
             }, 'Integration disconnected.')
           }
         >
-          Disconnect
+          <Unplug size={12} aria-hidden="true" />
         </button>
       )}
     </div>

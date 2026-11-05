@@ -2,7 +2,7 @@
 
 ## Scope and status
 
-Latest status: a production SQLite memory candidate and a fixed acceptance runner are implemented. Final model acceptance and PR verification are in progress. The earlier application-bot trial did not establish a backend winner; its failures motivated safer tool contracts and current-task sharing permission rather than selecting vectors from retrieval accuracy alone.
+Latest status: a production SQLite memory candidate and a fixed acceptance runner are implemented in draft PR [#43](https://github.com/LeonFelipeCordero/matato-pi/pull/43). Deterministic checks and targeted security review passed. Real-model acceptance remains pending. The earlier application-bot trial did not establish a backend winner; its failures motivated safer tool contracts and current-task sharing permission rather than selecting vectors from retrieval accuracy alone.
 
 Use synthetic data only. Storage and inference must run locally inside this project. Public package/model downloads are setup, not remote inference. No application databases, real transcripts, or credentials belong in the benchmark.
 
@@ -270,7 +270,8 @@ Independent review found and prompted regression fixes for permission revival af
 
 `experiments/memory/productionTrial/` keeps all fourteen original prompts and expected values, adds ten supplemental cases, and checks production API/database state after every task. Failed attempts must remain in the denominator. Mechanical helper refactors preserve the frozen task data, scoring behavior, and historical evidence; the legacy task and role-instruction hashes were independently checked unchanged.
 
-The stronger Qwen3 4B candidate failed five real tool-result preflights, including cases where the rendered prompt contained the successful tool result. Those failures are recorded under `agentRuntimeNext/`; the candidate is not accepted as reliable. The original model on current Pi and one established 7B alternative are being checked separately. No all-pass claim follows from setup or deterministic tests alone.
+The stronger Qwen3 4B candidate failed five real tool-result preflights, including cases where the rendered prompt contained the successful tool result. Those failures are recorded under `agentRuntimeNext/`; the candidate is not accepted as reliable. The original 1.7B model passed its unchanged preflight on Pi 1.5. The established 7B alternative returned the correct tool-derived code but added prose and fences, failing its requested format. Its production run is exploratory rather than a readiness claim. No all-pass claim follows from setup or deterministic tests alone.
 
-Final acceptance results, full verification, and the PR link will be added after the remaining runs. A draft PR must identify every unresolved acceptance case instead of weakening the criteria or claiming perfection.
+Draft PR: https://github.com/LeonFelipeCordero/matato-pi/pull/43. Candidate source: `f404e82`; research and acceptance fixtures: `e51c1c4`. Root checks and Matis passed; root tests passed 1,142 with one skipped; Pi tests passed 68. ZIP packaging and its content audit passed. The same six Electron failures reproduced on the pre-feature application baseline; see `docs/memoryElectronBaseline.md`. Default Debian packaging requires missing `dpkg`.
 
+Final real-bot acceptance results will be added after the frozen runs. The PR remains draft and must identify unresolved cases instead of weakening criteria or claiming perfection.

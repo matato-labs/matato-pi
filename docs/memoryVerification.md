@@ -150,5 +150,12 @@ Full errors are in `electron.log`. Playwright retained per-test `error-context.m
 
 After Electron exited, `npm run rebuild:node` passed. Then `npx vitest run tests/apiMemory.test.ts tests/memory.test.ts tests/memoryRepository.test.ts tests/sessionsMemoryPermission.test.ts tests/sessionsMemoryUncertainty.test.ts` passed all 35 tests. A final in-memory `better-sqlite3` probe passed with Node `v26.13.0`, ABI `147`, SQLite `3.53.4` (`readiness.log`). No matching packaged-app, backend, browser-fixture, or production-trial processes remained in the final process scan. `out/` and `test-results/` are ignored; logs/scripts remain in `/tmp`. README had no diff.
 
-Node API/memory tests and SQLite are ready for the waiting model runner. No chat service, full bot trial, real-model rerun, existing user data, or Notion access was started by this agent. Frozen-source verification after the parent commit, Electron failure diagnosis, and the plain Node experiment import issue remain outstanding.
+Node API/memory tests and SQLite are ready for the waiting model runner. No chat service, full bot trial, real-model rerun, existing user data, or Notion access was started by this agent. At this point, frozen-source verification, Electron baseline comparison, and clarification of the plain Node invocation remained outstanding.
 
+## Pre-feature Electron comparison and candidate commit
+
+The isolated application baseline at `origin/main` produced the same eleven passing and six failing Electron tests, without retries. Scoped source/test/build/package diffs were empty and lockfile hashes matched. The normalized failure reports matched at all six assertions. This comparison found no new Electron failure from memory; it does not close the pre-existing coverage gaps. See `docs/memoryElectronBaseline.md`.
+
+The production-runner protocol already documents `node --import tsx --test ...`, which passed all 23 tests. Plain Node without the required loader is unsupported; its retained failure is not evidence that the documented command fails. No import-resolution workaround or assertion change was introduced.
+
+Candidate source is committed as `f404e82` after research commit `e51c1c4`. Draft PR: https://github.com/LeonFelipeCordero/matato-pi/pull/43. Source is cleared for real-model acceptance, not declared all-pass. Debian packaging remains blocked by missing `dpkg`; ZIP packaging and ASAR content verification passed. Frozen real-bot results will be recorded separately.

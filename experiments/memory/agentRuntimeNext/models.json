@@ -1,0 +1,19 @@
+{
+  "providers": {
+    "memory-local-next": {
+      "baseUrl": "http://127.0.0.1:18082/v1",
+      "api": "openai-completions",
+      "apiKey": "local-only-no-secret",
+      "models": [{
+        "id": "qwen3-4b-instruct-2507-local",
+        "name": "Local Qwen3 4B Instruct 2507 Q8 CPU",
+        "reasoning": false,
+        "input": ["text"],
+        "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+        "contextWindow": 8192,
+        "maxTokens": 1024,
+        "samplingParams": { "temperature": 0, "seed": 42 }
+      }]
+    }
+  }
+}

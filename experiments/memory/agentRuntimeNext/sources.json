@@ -1,0 +1,31 @@
+{
+  "resolvedAt": "2026-11-05",
+  "model": {
+    "repository": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+    "metadataUrl": "https://huggingface.co/api/models/unsloth/Qwen3-4B-Instruct-2507-GGUF?blobs=true",
+    "revision": "a06e946bb6b655725eafa393f4a9745d460374c9",
+    "filename": "Qwen3-4B-Instruct-2507-Q8_0.gguf",
+    "url": "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q8_0.gguf",
+    "bytes": 4280405600,
+    "sha256": "391c1e410fd9f4cf2de2b510273b56a84c19ce18f4fa3bfb3774031dac4ef068",
+    "hashSource": "Live Hugging Face repository API siblings[].lfs.sha256, verified against the downloaded file",
+    "path": "experiments/memory/agentRuntimeNext/.cache/Qwen3-4B-Instruct-2507-Q8_0.gguf",
+    "quantizationPublisher": "Unsloth, not an official Qwen GGUF repository"
+  },
+  "officialBaseModel": {
+    "metadataUrl": "https://huggingface.co/api/models/Qwen/Qwen3-4B-Instruct-2507",
+    "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+    "cardUrl": "https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507/blob/cdbee75f17c01a7cc42f958dc650907174af0554/README.md",
+    "license": "Apache-2.0",
+    "thinking": "Non-thinking only; enable_thinking is not required",
+    "recommendedSampling": { "temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0 }
+  },
+  "runtime": {
+    "release": "b12125",
+    "existingPath": "experiments/memory/agentRuntime/.cache/llama-b12125/llama-server",
+    "archiveSha256": "d23ae67c28cdae4b1fa5a4687442c787d0ef0e89d93512056e353b10495251ae",
+    "observedExecutableSha256": "46b978511143ab11687741c457d5f383a8b374de97974e252daf21255df214d7",
+    "piPath": "/home/leon/.local/share/mise/installs/pi/1.5.0/pi/pi",
+    "piVersion": "1.5.0"
+  }
+}

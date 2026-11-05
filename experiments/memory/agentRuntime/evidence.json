@@ -1,0 +1,102 @@
+{
+  "result": "PASS",
+  "model": "qwen3-1.7b-local",
+  "endpoint": "http://127.0.0.1:18081",
+  "verificationCode": "SYNTHETIC-8205432a-9316-42f6-9758-6ed1702b9194",
+  "realTool": "read",
+  "toolExecutions": 1,
+  "piMs": 17488,
+  "totalMs": 19400,
+  "usage": [
+    {
+      "input": 383,
+      "output": 67,
+      "cacheRead": 1,
+      "cacheWrite": 0,
+      "reasoning": 0,
+      "totalTokens": 451,
+      "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+      }
+    },
+    {
+      "input": 132,
+      "output": 50,
+      "cacheRead": 380,
+      "cacheWrite": 0,
+      "reasoning": 0,
+      "totalTokens": 562,
+      "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+      }
+    }
+  ],
+  "toolStart": {
+    "type": "tool_execution_start",
+    "toolCallId": "c7heYPj8jWlGu2Zoo0kChLJiHKpwucEi",
+    "toolName": "read",
+    "args": {
+      "path": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/workspace/fixture.txt",
+      "offset": 0,
+      "limit": 2000
+    }
+  },
+  "toolEnd": {
+    "type": "tool_execution_end",
+    "toolCallId": "c7heYPj8jWlGu2Zoo0kChLJiHKpwucEi",
+    "toolName": "read",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Synthetic memory experiment. Verification code: SYNTHETIC-8205432a-9316-42f6-9758-6ed1702b9194\n"
+        }
+      ],
+      "structuredContent": "Synthetic memory experiment. Verification code: SYNTHETIC-8205432a-9316-42f6-9758-6ed1702b9194\n"
+    },
+    "isError": false,
+    "durationMs": 2
+  },
+  "finalMessage": {
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "The verification code for the file is: SYNTHETIC-8205432a-9316-42f6-9758-6ed1702b9194."
+      }
+    ],
+    "api": "openai-completions",
+    "provider": "memory-local",
+    "model": "qwen3-1.7b-local",
+    "usage": {
+      "input": 132,
+      "output": 50,
+      "cacheRead": 380,
+      "cacheWrite": 0,
+      "reasoning": 0,
+      "totalTokens": 562,
+      "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+      }
+    },
+    "stopReason": "stop",
+    "timestamp": 1793875652370,
+    "responseId": "chatcmpl-Yvex7uC55odXiFnBJxQWpXbF6toj7aOP",
+    "rawStopReason": "stop",
+    "durationMs": 6730,
+    "thinkingLevel": "off"
+  },
+  "cleanup": "No listener on 127.0.0.1:18081 after test (ss -ltnp)."
+}

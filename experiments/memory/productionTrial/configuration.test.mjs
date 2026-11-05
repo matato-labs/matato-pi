@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import { configuration, fingerprint, sha256 } from './configuration.mjs';
+import { promptCommand } from './application.mjs';
+import { allTasks, botInstructions, hasGrant } from './cases.mjs';
+
+test('HTTP operator grant exists only on explicit fixtures and preserves original prompt', () => {
+  for (const task of allTasks) {
+    const command = promptCommand(task);
+    assert.equal(command.message, task.prompt);
+    assert.equal(command.allow_global_memory_write === true, hasGrant(task));
+    if (!hasGrant(task)) assert.equal(Object.hasOwn(command, 'allow_global_memory_write'), false);
+  }
+});
+
+test('runtime config preserves declared output limits and excludes discovered resources', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'productionTrial-config-'));
+  try {
+    for (const [runtimeName, port, maxTokens] of [['agentRuntime', 18081, 512], ['agentRuntimeNext', 18082, 1024], ['agentRuntime7B', 18083, 1024]]) {
+      const options = await configuration(join(root, runtimeName), [`--attempt=test-${runtimeName}`, `--runtime=experiments/memory/${runtimeName}`]);
+      assert.equal(options.port, port);
+      assert.equal(options.selected.maxTokens, maxTokens);
+      assert.equal(options.executableArgs.includes('--no-session'), false);
+      assert.equal(options.executableArgs.includes('--no-context-files'), true);
+      assert.equal(options.executableArgs.includes('--no-mcp'), true);
+      assert.equal(options.executableArgs.filter(arg => arg === '--extension').length, 1);
+      assert(options.executableArgs.some(arg => arg.endsWith('pi-package/extensions/memory.ts')));
+      assert.equal(options.timeoutMs, 180000);
+      const models = JSON.parse(await readFile(join(options.environment.PI_CODING_AGENT_DIR, 'models.json'), 'utf8'));
+      assert.equal(Object.keys(models.providers).length, 1);
+    }
+    await assert.rejects(configuration(root, []), /attempt/);
+    await assert.rejects(configuration(root, ['--attempt=bad', '--timeout=1']), /timeout/);
+    await assert.rejects(configuration(root, ['--attempt=bad', '--maxTokens=999']), /Unsupported/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('fingerprint preserves prompt metadata and hashes every declared runtime file without starting it', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'productionTrial-fingerprint-'));
+  try {
+    const server = 'exec ./runner --model ./weights.bin\n';
+    await writeFile(join(root, 'server.sh'), server);
+    await writeFile(join(root, 'runner'), 'fixture executable bytes');
+    await writeFile(join(root, 'weights.bin'), Buffer.from([0, 1, 255, 10]));
+    await mkdir(join(root, '.cache'));
+    await writeFile(join(root, '.cache', 'weights-1.gguf'), 'first shard');
+    await writeFile(join(root, '.cache', 'weights-2.gguf'), 'second shard');
+    const options = { runtime: root, executable: process.execPath, model: 'fixture/model', selected: { id: 'model' }, rawModels: '{"fixture":true}', executableArgs: ['--offline'], settings: { retry: { enabled: false } }, timeoutMs: 300000 };
+    const metadata = await fingerprint(options, allTasks, botInstructions);
+    assert.equal(metadata.promptsHash, 'ad1af2a903c9857af0af7a48454de10dbc1a46d7de3d2100d156bd05fbe5ac7a');
+    assert.deepEqual(metadata.prompts, allTasks);
+    assert.equal(metadata.instructions, botInstructions);
+    assert.equal(metadata.server, server);
+    assert.equal(metadata.serverHash, sha256(server));
+    assert.equal(metadata.hashes[join(root, 'runner')], sha256('fixture executable bytes'));
+    assert.equal(metadata.hashes[join(root, 'weights.bin')], sha256(Buffer.from([0, 1, 255, 10])));
+    assert.equal(metadata.hashes[join(root, '.cache', 'weights-1.gguf')], sha256('first shard'));
+    assert.equal(metadata.hashes[join(root, '.cache', 'weights-2.gguf')], sha256('second shard'));
+    assert.equal(metadata.hashes['experiments/memory/productionTrial/cases.mjs'], '085bfc0c60cfdf53ff31697f98376738ec9485559297ff8b82ac03bc6bb074b5');
+    assert.equal(metadata.hashes['experiments/memory/agentTrial/tasks.mjs'], sha256(await readFile(new URL('../agentTrial/tasks.mjs', import.meta.url))));
+    for (const key of ['runtime', 'model', 'selected', 'executableArgs', 'settings', 'timeoutMs']) assert.deepEqual(metadata[key], options[key]);
+    assert.equal(metadata.models, options.rawModels);
+    assert.equal(metadata.piVersion, process.version);
+    assert.match(metadata.commit, /^[0-9a-f]{40}$/);
+    assert.equal(typeof metadata.gitStatus, 'string');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('remote endpoints are rejected before Pi or application starts', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'productionTrial-remote-'));
+  try {
+    const runtime = join(root, 'runtime');
+    await mkdir(runtime);
+    await writeFile(join(runtime, 'models.json'), JSON.stringify({ providers: { remote: { baseUrl: 'https://example.com/v1', models: [{ id: 'remote' }] } } }));
+    await assert.rejects(configuration(root, ['--attempt=remote', `--runtime=${runtime}`]), /Local-only/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

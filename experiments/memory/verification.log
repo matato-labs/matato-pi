@@ -1,0 +1,37 @@
+
+> check
+> node --check corpus.mjs && node --check retrieval.mjs && node --check embeddings.mjs && node --check benchmark.mjs && node --check memory.test.mjs
+
+
+> test
+> node --test memory.test.mjs
+
+✔ corpus is deterministic, held out, and contains real changes (2.902819ms)
+✔ scoped files and lexical scan isolate bots before ranking (5.257218ms)
+✔ FTS, cosine, and RRF rank actual independent fixtures and filter foreign records (1.653629ms)
+✔ updates remove stale text and vectors; scope moves and deletions reach both indexes (0.993891ms)
+✔ failed transactions roll back the table and FTS together (0.603641ms)
+✔ quality metrics distinguish rank, coverage, and no-answer false positives (0.498632ms)
+✔ real local MiniLM ranks a held-out paraphrase; never substitutes fake semantic vectors (229.63301ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 319.995708
+
+> benchmark
+> node benchmark.mjs
+
+size=100 method=fullScopedFile
+size=100 method=jsonlLexical
+size=100 method=sqliteFts5
+size=100 method=vectorCosine
+size=100 method=hybridRrf
+size=1000 method=fullScopedFile
+size=1000 method=jsonlLexical
+size=1000 method=sqliteFts5
+size=1000 method=vectorCosine
+size=1000 method=hybridRrf

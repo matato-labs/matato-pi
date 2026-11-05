@@ -1,0 +1,16 @@
+{
+  "name": "local-synthetic-memory-benchmark",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "check": "node --check corpus.mjs && node --check retrieval.mjs && node --check embeddings.mjs && node --check benchmark.mjs && node --check memory.test.mjs",
+    "test": "node --test memory.test.mjs",
+    "benchmark": "node benchmark.mjs"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2"
+  }
+}

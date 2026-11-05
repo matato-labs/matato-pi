@@ -1,0 +1,27 @@
+{
+  "providers": {
+    "memory-local": {
+      "baseUrl": "http://127.0.0.1:18081/v1",
+      "api": "openai-completions",
+      "apiKey": "local-only-no-secret",
+      "models": [{
+        "id": "qwen3-1.7b-local",
+        "name": "Local Qwen3 1.7B Q8 CPU",
+        "reasoning": false,
+        "input": ["text"],
+        "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+        "contextWindow": 8192,
+        "maxTokens": 512,
+        "samplingParams": {
+          "temperature": 0.7,
+          "top_p": 0.8,
+          "top_k": 20,
+          "min_p": 0,
+          "presence_penalty": 1.5,
+          "seed": 42,
+          "chat_template_kwargs": { "enable_thinking": false }
+        }
+      }]
+    }
+  }
+}

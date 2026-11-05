@@ -1,0 +1,44 @@
+{
+  "retrievedAt": "2026-11-05",
+  "model": {
+    "repository": "Qwen/Qwen2.5-7B-Instruct-GGUF",
+    "metadataUrl": "https://huggingface.co/api/models/Qwen/Qwen2.5-7B-Instruct-GGUF?blobs=true",
+    "metadataSnapshot": ".cache/modelInfo.json",
+    "metadataSha256": "3172aab068f64b64d852b3f9f73acda9c7722d55b6ce8cb905db512df06c2c46",
+    "revision": "bb5d59e06d9551d752d08b292a50eb208b07ab1f",
+    "quantization": "Q4_K_M",
+    "totalBytes": 4683073632,
+    "note": "One model in two official GGUF shards; llama-server loads both through shard 1. No merged or second model is downloaded.",
+    "shards": [
+      {
+        "file": "qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf",
+        "bytes": 3993201344,
+        "sha256": "dfce12e3862a5283ccfb88221b48480e58745165de856439950d0f22590580db",
+        "url": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/bb5d59e06d9551d752d08b292a50eb208b07ab1f/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf"
+      },
+      {
+        "file": "qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf",
+        "bytes": 689872288,
+        "sha256": "539cf93f78e887edea1c04e2d7d8cdaca9d01dae9c9025bcb8accbe29df3d72a",
+        "url": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/bb5d59e06d9551d752d08b292a50eb208b07ab1f/qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf"
+      }
+    ]
+  },
+  "runtime": {
+    "path": "../agentRuntime/.cache/llama-b12125/llama-server",
+    "release": "b12125",
+    "archivePath": "../agentRuntime/.cache/llama.tar.gz",
+    "archiveSha256": "d23ae67c28cdae4b1fa5a4687442c787d0ef0e89d93512056e353b10495251ae",
+    "sha256": "46b978511143ab11687741c457d5f383a8b374de97974e252daf21255df214d7",
+    "note": "Reuses the existing verified runtime distribution and its shared libraries without editing it.",
+    "functionCallingUrl": "https://raw.githubusercontent.com/ggml-org/llama.cpp/b12125/docs/function-calling.md",
+    "functionCallingSnapshot": ".cache/functionCalling.md",
+    "functionCallingSha256": "cde9ab32612b7764a99535924795817aa5661fb5a75f1a8bd68e31cb4d4d5f62",
+    "functionCallingSupport": "The pinned llama.cpp documentation lists Qwen 2.5 native tool support with --jinja. Use the embedded model chat template."
+  },
+  "pi": {
+    "path": "/home/leon/.local/share/mise/installs/pi/1.5.0/pi/pi",
+    "version": "1.5.0",
+    "docsReadInFull": ["docs/models.md", "docs/models-configuration.md"]
+  }
+}

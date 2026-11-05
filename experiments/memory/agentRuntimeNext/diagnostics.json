@@ -1,0 +1,67 @@
+{
+  "outcome": "failed",
+  "additionalRealSmokeRuns": 2,
+  "attempts": [
+    {
+      "evidence": "diagnosticAttempt.json",
+      "payload": ".cache/payloadTrace.jsonl",
+      "outcome": "failed",
+      "exactToolResultSerialized": true,
+      "samplingParams": {
+        "temperature": 0,
+        "seed": 42
+      },
+      "wallMs": {
+        "serverReady": 1546,
+        "pi": 37871,
+        "total": 39576
+      },
+      "usage": {
+        "input": 770,
+        "output": 72,
+        "cacheRead": 759,
+        "cacheWrite": 0,
+        "totalTokens": 1601
+      },
+      "ownedPidsAbsent": true
+    },
+    {
+      "evidence": "samplingAttempt.json",
+      "payload": ".cache/samplingPayloadTrace.jsonl",
+      "outcome": "failed",
+      "exactToolResultSerialized": true,
+      "samplingParams": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "min_p": 0,
+        "seed": 42
+      },
+      "wallMs": {
+        "serverReady": 1546,
+        "pi": 34150,
+        "total": 36048
+      },
+      "usage": {
+        "input": 770,
+        "output": 68,
+        "cacheRead": 763,
+        "cacheWrite": 0,
+        "totalTokens": 1601
+      },
+      "ownedPidsAbsent": true
+    }
+  ],
+  "finalConfigEdits": [],
+  "smokeRestoredWithoutExtension": true,
+  "port18082Free": true,
+  "syntheticFilesRemoved": true,
+  "additionalWallMs": 75624,
+  "additionalUsage": {
+    "input": 1540,
+    "output": 140,
+    "cacheRead": 1522,
+    "cacheWrite": 0,
+    "totalTokens": 3202
+  }
+}

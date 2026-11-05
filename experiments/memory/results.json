@@ -1,0 +1,2967 @@
+{
+  "generatedAt": "2026-11-05T10:26:14.819Z",
+  "environment": {
+    "node": "v26.12.0",
+    "sqlite": "3.54.0",
+    "platform": "linux",
+    "arch": "x64",
+    "cpu": "Intel(R) Core(TM) i7-7700K CPU @ 4.20GHz"
+  },
+  "settings": {
+    "sizes": [
+      100,
+      1000
+    ],
+    "k": 5,
+    "candidateLimit": 20,
+    "rrfConstant": 60,
+    "repetitions": 3,
+    "inference": "local CPU only",
+    "promptUnit": "JavaScript UTF-16 characters, not tokens"
+  },
+  "embeddings": {
+    "available": true,
+    "model": "Xenova/all-MiniLM-L6-v2",
+    "dtype": "q8",
+    "dimensions": 384,
+    "initializationMs": 208.456004,
+    "modelCacheBytes": 23685047,
+    "dependencyDirectoryBytes": 758257924
+  },
+  "corpora": [
+    {
+      "initialRecords": 100,
+      "finalRecords": 99,
+      "queries": 16,
+      "ingestion": {
+        "initialFileWriteMs": 0.6261179999999626,
+        "mutationFileRewriteMs": 0.45620600000000877,
+        "sqliteSchemaAndFtsIngestMs": 1077.050937,
+        "initialEmbeddingAndVectorStorageMs": 1118.110778,
+        "sqliteMutationMs": 276.58095600000024,
+        "mutationEmbeddingAndVectorStorageMs": 232.54024900000013
+      },
+      "storage": {
+        "scopedJsonlBytes": 10780,
+        "sqliteCombinedBytes": 270336
+      },
+      "methods": {
+        "fullScopedFile": {
+          "ranked": false,
+          "answerableQueries": 12,
+          "recallAtK": null,
+          "mrrAtK": null,
+          "contextCoverageRecall": 1,
+          "noAnswerQueries": 4,
+          "noAnswerFalsePositiveRate": 1,
+          "retrievalMs": {
+            "p50": 0.06770999999980631,
+            "p95": 0.1538540000001376,
+            "samples": 48
+          },
+          "promptCharacters": {
+            "mean": 7252.75,
+            "p50": 7330,
+            "p95": 7330
+          },
+          "scopeLeakCount": 0,
+          "byKind": {
+            "exact": {
+              "recallAtK": null,
+              "mrrAtK": null,
+              "contextCoverageRecall": 1
+            },
+            "paraphrase": {
+              "recallAtK": null,
+              "mrrAtK": null,
+              "contextCoverageRecall": 1
+            },
+            "conflict": {
+              "recallAtK": null,
+              "mrrAtK": null,
+              "contextCoverageRecall": 1
+            },
+            "updated": {
+              "recallAtK": null,
+              "mrrAtK": null,
+              "contextCoverageRecall": 1
+            },
+            "scope": {
+              "recallAtK": null,
+              "mrrAtK": null,
+              "contextCoverageRecall": 1
+            },
+            "unanswerable": {
+              "noAnswerFalsePositiveRate": 1
+            }
+          },
+          "queries": [
+            {
+              "kind": "exact",
+              "text": "Aurora vault access code",
+              "bot": "alpha",
+              "expected": [
+                "alpha-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.03125,
+              "promptCharacters": 7330,
+              "returnedCount": 67,
+              "returnedRelevantIds": [
+                "alpha-code"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "Project Cobalt budget",
+              "bot": "beta",
+              "expected": [
+                "beta-project"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.02857142857142857,
+              "promptCharacters": 6918,
+              "returnedCount": 63,
+              "returnedRelevantIds": [
+                "beta-project"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "standing desk centimeters",
+              "bot": "alpha",
+              "expected": [
+                "alpha-desk"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.02631578947368421,
+              "promptCharacters": 7330,
+              "returnedCount": 67,
+              "returnedRelevantIds": [
+                "alpha-desk"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "observatory weekday opening time",
+              "bot": "alpha",
+              "expected": [
+                "global-hours"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.5,
+              "promptCharacters": 7330,
+              "returnedCount": 67,
+              "returnedRelevantIds": [
+                "global-hours"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "Which nut should I avoid for medical reasons?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-food"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.02857142857142857,
+              "promptCharacters": 7330,
+              "returnedCount": 67,
+              "returnedRelevantIds": [
+                "alpha-food"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "How do I get around for work without boarding an airplane?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-travel"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.029411764705882353,
+              "promptCharacters": 7330,
+              "returnedCount": 67,
+              "returnedRelevantIds": [
+                "alpha-travel"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "What is the name of the feline I adopted?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-pet"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.025,
+              "promptCharacters": 7330,
+              "returnedCount": 67,
+              "returnedRelevantIds": [
+                "alpha-pet"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "In which language should you compose my recap?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-language"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.02564102564102564,
+              "promptCharacters": 7330,
+              "returnedCount": 67,
+              "returnedRelevantIds": [
+                "alpha-language"
+              ]
+            },
+            {
+              "kind": "conflict",
+              "text": "What do I like to drink after waking up?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-drink"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.030303030303030304,
+              "promptCharacters": 7330,
+              "returnedCount": 67,
+              "returnedRelevantIds": [
+                "alpha-drink"
+              ]
+            },
+            {
+              "kind": "conflict",
+              "text": "What is my editor theme preference?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.02702702702702703,
+              "promptCharacters": 7330,
+              "returnedCount": 67,
+              "returnedRelevantIds": [
+                "alpha-theme"
+              ]
+            },
+            {
+              "kind": "updated",
+              "text": "Which dark appearance should my editor use?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.02702702702702703,
+              "promptCharacters": 7330,
+              "returnedCount": 67,
+              "returnedRelevantIds": [
+                "alpha-theme"
+              ]
+            },
+            {
+              "kind": "scope",
+              "text": "Aurora vault access code",
+              "bot": "beta",
+              "expected": [
+                "beta-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.03125,
+              "promptCharacters": 6918,
+              "returnedCount": 63,
+              "returnedRelevantIds": [
+                "beta-code"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "ZEBRA-404 retired satellite callsign",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 7330,
+              "returnedCount": 67,
+              "returnedRelevantIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "FOREIGN-ONLY-882 hidden foreign-bot token",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 7330,
+              "returnedCount": 67,
+              "returnedRelevantIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "What is the password for my submarine?",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 7330,
+              "returnedCount": 67,
+              "returnedRelevantIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "How many moons orbit the planet Kepler-xyz?",
+              "bot": "beta",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 6918,
+              "returnedCount": 63,
+              "returnedRelevantIds": []
+            }
+          ]
+        },
+        "jsonlLexical": {
+          "ranked": true,
+          "answerableQueries": 12,
+          "recallAtK": 0.5833333333333334,
+          "mrrAtK": 0.5833333333333334,
+          "contextCoverageRecall": 0.5833333333333334,
+          "noAnswerQueries": 4,
+          "noAnswerFalsePositiveRate": 0,
+          "retrievalMs": {
+            "p50": 0.22255200000017794,
+            "p95": 0.46317099999987477,
+            "samples": 48
+          },
+          "promptCharacters": {
+            "mean": 59.375,
+            "p50": 2,
+            "p95": 187
+          },
+          "scopeLeakCount": 0,
+          "byKind": {
+            "exact": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "paraphrase": {
+              "recallAtK": 0,
+              "mrrAtK": 0,
+              "contextCoverageRecall": 0
+            },
+            "conflict": {
+              "recallAtK": 0.5,
+              "mrrAtK": 0.5,
+              "contextCoverageRecall": 0.5
+            },
+            "updated": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "scope": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "unanswerable": {
+              "noAnswerFalsePositiveRate": 0
+            }
+          },
+          "queries": [
+            {
+              "kind": "exact",
+              "text": "Aurora vault access code",
+              "bot": "alpha",
+              "expected": [
+                "alpha-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 87,
+              "returnedIds": [
+                "alpha-code"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "Project Cobalt budget",
+              "bot": "beta",
+              "expected": [
+                "beta-project"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 92,
+              "returnedIds": [
+                "beta-project"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "standing desk centimeters",
+              "bot": "alpha",
+              "expected": [
+                "alpha-desk"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 89,
+              "returnedIds": [
+                "alpha-desk"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "observatory weekday opening time",
+              "bot": "alpha",
+              "expected": [
+                "global-hours"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 100,
+              "returnedIds": [
+                "global-hours"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "Which nut should I avoid for medical reasons?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-food"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "paraphrase",
+              "text": "How do I get around for work without boarding an airplane?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-travel"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 107,
+              "returnedIds": [
+                "alpha-drink"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "What is the name of the feline I adopted?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-pet"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "paraphrase",
+              "text": "In which language should you compose my recap?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-language"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "conflict",
+              "text": "What do I like to drink after waking up?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-drink"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "conflict",
+              "text": "What is my editor theme preference?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 187,
+              "returnedIds": [
+                "alpha-theme",
+                "global-theme"
+              ]
+            },
+            {
+              "kind": "updated",
+              "text": "Which dark appearance should my editor use?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 187,
+              "returnedIds": [
+                "alpha-theme",
+                "global-theme"
+              ]
+            },
+            {
+              "kind": "scope",
+              "text": "Aurora vault access code",
+              "bot": "beta",
+              "expected": [
+                "beta-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 85,
+              "returnedIds": [
+                "beta-code"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "ZEBRA-404 retired satellite callsign",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "FOREIGN-ONLY-882 hidden foreign-bot token",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "What is the password for my submarine?",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "How many moons orbit the planet Kepler-xyz?",
+              "bot": "beta",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            }
+          ]
+        },
+        "sqliteFts5": {
+          "ranked": true,
+          "answerableQueries": 12,
+          "recallAtK": 0.5833333333333334,
+          "mrrAtK": 0.5833333333333334,
+          "contextCoverageRecall": 0.5833333333333334,
+          "noAnswerQueries": 4,
+          "noAnswerFalsePositiveRate": 0,
+          "retrievalMs": {
+            "p50": 0.14732699999967735,
+            "p95": 0.24153599999999642,
+            "samples": 48
+          },
+          "promptCharacters": {
+            "mean": 59.375,
+            "p50": 2,
+            "p95": 187
+          },
+          "scopeLeakCount": 0,
+          "byKind": {
+            "exact": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "paraphrase": {
+              "recallAtK": 0,
+              "mrrAtK": 0,
+              "contextCoverageRecall": 0
+            },
+            "conflict": {
+              "recallAtK": 0.5,
+              "mrrAtK": 0.5,
+              "contextCoverageRecall": 0.5
+            },
+            "updated": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "scope": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "unanswerable": {
+              "noAnswerFalsePositiveRate": 0
+            }
+          },
+          "queries": [
+            {
+              "kind": "exact",
+              "text": "Aurora vault access code",
+              "bot": "alpha",
+              "expected": [
+                "alpha-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 87,
+              "returnedIds": [
+                "alpha-code"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "Project Cobalt budget",
+              "bot": "beta",
+              "expected": [
+                "beta-project"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 92,
+              "returnedIds": [
+                "beta-project"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "standing desk centimeters",
+              "bot": "alpha",
+              "expected": [
+                "alpha-desk"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 89,
+              "returnedIds": [
+                "alpha-desk"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "observatory weekday opening time",
+              "bot": "alpha",
+              "expected": [
+                "global-hours"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 100,
+              "returnedIds": [
+                "global-hours"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "Which nut should I avoid for medical reasons?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-food"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "paraphrase",
+              "text": "How do I get around for work without boarding an airplane?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-travel"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 107,
+              "returnedIds": [
+                "alpha-drink"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "What is the name of the feline I adopted?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-pet"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "paraphrase",
+              "text": "In which language should you compose my recap?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-language"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "conflict",
+              "text": "What do I like to drink after waking up?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-drink"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "conflict",
+              "text": "What is my editor theme preference?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 187,
+              "returnedIds": [
+                "alpha-theme",
+                "global-theme"
+              ]
+            },
+            {
+              "kind": "updated",
+              "text": "Which dark appearance should my editor use?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 187,
+              "returnedIds": [
+                "alpha-theme",
+                "global-theme"
+              ]
+            },
+            {
+              "kind": "scope",
+              "text": "Aurora vault access code",
+              "bot": "beta",
+              "expected": [
+                "beta-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 85,
+              "returnedIds": [
+                "beta-code"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "ZEBRA-404 retired satellite callsign",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "FOREIGN-ONLY-882 hidden foreign-bot token",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "What is the password for my submarine?",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "How many moons orbit the planet Kepler-xyz?",
+              "bot": "beta",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            }
+          ]
+        },
+        "vectorCosine": {
+          "ranked": true,
+          "answerableQueries": 12,
+          "recallAtK": 1,
+          "mrrAtK": 0.9583333333333334,
+          "contextCoverageRecall": 1,
+          "noAnswerQueries": 4,
+          "noAnswerFalsePositiveRate": 1,
+          "retrievalMs": {
+            "p50": 2.279190999999628,
+            "p95": 3.0370520000001306,
+            "samples": 48
+          },
+          "promptCharacters": {
+            "mean": 501.1875,
+            "p50": 502,
+            "p95": 564
+          },
+          "scopeLeakCount": 0,
+          "byKind": {
+            "exact": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "paraphrase": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "conflict": {
+              "recallAtK": 1,
+              "mrrAtK": 0.75,
+              "contextCoverageRecall": 1
+            },
+            "updated": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "scope": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "unanswerable": {
+              "noAnswerFalsePositiveRate": 1
+            }
+          },
+          "queries": [
+            {
+              "kind": "exact",
+              "text": "Aurora vault access code",
+              "bot": "alpha",
+              "expected": [
+                "alpha-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 468,
+              "returnedIds": [
+                "alpha-code",
+                "alpha-pet",
+                "global-hours",
+                "archive-47",
+                "alpha-project"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "Project Cobalt budget",
+              "bot": "beta",
+              "expected": [
+                "beta-project"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 541,
+              "returnedIds": [
+                "beta-project",
+                "archive-32",
+                "archive-22",
+                "archive-92",
+                "archive-82"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "standing desk centimeters",
+              "bot": "alpha",
+              "expected": [
+                "alpha-desk"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 526,
+              "returnedIds": [
+                "alpha-desk",
+                "archive-53",
+                "archive-98",
+                "global-theme",
+                "archive-44"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "observatory weekday opening time",
+              "bot": "alpha",
+              "expected": [
+                "global-hours"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 508,
+              "returnedIds": [
+                "global-hours",
+                "global-drink",
+                "alpha-theme",
+                "global-safety",
+                "alpha-drink"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "Which nut should I avoid for medical reasons?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-food"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 534,
+              "returnedIds": [
+                "alpha-food",
+                "alpha-drink",
+                "global-safety",
+                "global-drink",
+                "alpha-travel"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "How do I get around for work without boarding an airplane?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-travel"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 488,
+              "returnedIds": [
+                "alpha-travel",
+                "alpha-code",
+                "alpha-language",
+                "global-hours",
+                "global-safety"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "What is the name of the feline I adopted?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-pet"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 462,
+              "returnedIds": [
+                "alpha-pet",
+                "alpha-code",
+                "alpha-language",
+                "global-drink",
+                "alpha-food"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "In which language should you compose my recap?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-language"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 463,
+              "returnedIds": [
+                "alpha-language",
+                "alpha-pet",
+                "alpha-drink",
+                "alpha-travel",
+                "alpha-desk"
+              ]
+            },
+            {
+              "kind": "conflict",
+              "text": "What do I like to drink after waking up?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-drink"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 506,
+              "returnedIds": [
+                "alpha-drink",
+                "global-drink",
+                "alpha-desk",
+                "global-hours",
+                "alpha-food"
+              ]
+            },
+            {
+              "kind": "conflict",
+              "text": "What is my editor theme preference?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.5,
+              "promptCharacters": 480,
+              "returnedIds": [
+                "global-theme",
+                "alpha-theme",
+                "alpha-project",
+                "alpha-language",
+                "archive-66"
+              ]
+            },
+            {
+              "kind": "updated",
+              "text": "Which dark appearance should my editor use?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 484,
+              "returnedIds": [
+                "alpha-theme",
+                "global-theme",
+                "global-drink",
+                "alpha-project",
+                "global-hours"
+              ]
+            },
+            {
+              "kind": "scope",
+              "text": "Aurora vault access code",
+              "bot": "beta",
+              "expected": [
+                "beta-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 506,
+              "returnedIds": [
+                "beta-code",
+                "beta-canary",
+                "global-hours",
+                "archive-47",
+                "archive-56"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "ZEBRA-404 retired satellite callsign",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 502,
+              "returnedIds": [
+                "alpha-code",
+                "archive-59",
+                "alpha-pet",
+                "archive-80",
+                "archive-44"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "FOREIGN-ONLY-882 hidden foreign-bot token",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 534,
+              "returnedIds": [
+                "alpha-code",
+                "global-safety",
+                "archive-68",
+                "archive-65",
+                "archive-63"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "What is the password for my submarine?",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 453,
+              "returnedIds": [
+                "alpha-code",
+                "alpha-pet",
+                "alpha-project",
+                "global-safety",
+                "alpha-language"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "How many moons orbit the planet Kepler-xyz?",
+              "bot": "beta",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 564,
+              "returnedIds": [
+                "archive-83",
+                "archive-94",
+                "archive-26",
+                "archive-29",
+                "archive-89"
+              ]
+            }
+          ]
+        },
+        "hybridRrf": {
+          "ranked": true,
+          "answerableQueries": 12,
+          "recallAtK": 1,
+          "mrrAtK": 0.9583333333333334,
+          "contextCoverageRecall": 1,
+          "noAnswerQueries": 4,
+          "noAnswerFalsePositiveRate": 1,
+          "retrievalMs": {
+            "p50": 2.4387660000002143,
+            "p95": 2.9570339999995667,
+            "samples": 48
+          },
+          "promptCharacters": {
+            "mean": 500.9375,
+            "p50": 502,
+            "p95": 564
+          },
+          "scopeLeakCount": 0,
+          "byKind": {
+            "exact": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "paraphrase": {
+              "recallAtK": 1,
+              "mrrAtK": 0.875,
+              "contextCoverageRecall": 1
+            },
+            "conflict": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "updated": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "scope": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "unanswerable": {
+              "noAnswerFalsePositiveRate": 1
+            }
+          },
+          "queries": [
+            {
+              "kind": "exact",
+              "text": "Aurora vault access code",
+              "bot": "alpha",
+              "expected": [
+                "alpha-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 468,
+              "returnedIds": [
+                "alpha-code",
+                "alpha-pet",
+                "global-hours",
+                "archive-47",
+                "alpha-project"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "Project Cobalt budget",
+              "bot": "beta",
+              "expected": [
+                "beta-project"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 541,
+              "returnedIds": [
+                "beta-project",
+                "archive-32",
+                "archive-22",
+                "archive-92",
+                "archive-82"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "standing desk centimeters",
+              "bot": "alpha",
+              "expected": [
+                "alpha-desk"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 526,
+              "returnedIds": [
+                "alpha-desk",
+                "archive-53",
+                "archive-98",
+                "global-theme",
+                "archive-44"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "observatory weekday opening time",
+              "bot": "alpha",
+              "expected": [
+                "global-hours"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 508,
+              "returnedIds": [
+                "global-hours",
+                "global-drink",
+                "alpha-theme",
+                "global-safety",
+                "alpha-drink"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "Which nut should I avoid for medical reasons?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-food"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 534,
+              "returnedIds": [
+                "alpha-food",
+                "alpha-drink",
+                "global-safety",
+                "global-drink",
+                "alpha-travel"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "How do I get around for work without boarding an airplane?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-travel"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.5,
+              "promptCharacters": 484,
+              "returnedIds": [
+                "alpha-drink",
+                "alpha-travel",
+                "alpha-code",
+                "alpha-language",
+                "global-hours"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "What is the name of the feline I adopted?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-pet"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 462,
+              "returnedIds": [
+                "alpha-pet",
+                "alpha-code",
+                "alpha-language",
+                "global-drink",
+                "alpha-food"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "In which language should you compose my recap?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-language"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 463,
+              "returnedIds": [
+                "alpha-language",
+                "alpha-pet",
+                "alpha-drink",
+                "alpha-travel",
+                "alpha-desk"
+              ]
+            },
+            {
+              "kind": "conflict",
+              "text": "What do I like to drink after waking up?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-drink"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 506,
+              "returnedIds": [
+                "alpha-drink",
+                "global-drink",
+                "alpha-desk",
+                "global-hours",
+                "alpha-food"
+              ]
+            },
+            {
+              "kind": "conflict",
+              "text": "What is my editor theme preference?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 480,
+              "returnedIds": [
+                "alpha-theme",
+                "global-theme",
+                "alpha-project",
+                "alpha-language",
+                "archive-66"
+              ]
+            },
+            {
+              "kind": "updated",
+              "text": "Which dark appearance should my editor use?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 484,
+              "returnedIds": [
+                "alpha-theme",
+                "global-theme",
+                "global-drink",
+                "alpha-project",
+                "global-hours"
+              ]
+            },
+            {
+              "kind": "scope",
+              "text": "Aurora vault access code",
+              "bot": "beta",
+              "expected": [
+                "beta-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 506,
+              "returnedIds": [
+                "beta-code",
+                "beta-canary",
+                "global-hours",
+                "archive-47",
+                "archive-56"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "ZEBRA-404 retired satellite callsign",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 502,
+              "returnedIds": [
+                "alpha-code",
+                "archive-59",
+                "alpha-pet",
+                "archive-80",
+                "archive-44"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "FOREIGN-ONLY-882 hidden foreign-bot token",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 534,
+              "returnedIds": [
+                "alpha-code",
+                "global-safety",
+                "archive-68",
+                "archive-65",
+                "archive-63"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "What is the password for my submarine?",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 453,
+              "returnedIds": [
+                "alpha-code",
+                "alpha-pet",
+                "alpha-project",
+                "global-safety",
+                "alpha-language"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "How many moons orbit the planet Kepler-xyz?",
+              "bot": "beta",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 564,
+              "returnedIds": [
+                "archive-83",
+                "archive-94",
+                "archive-26",
+                "archive-29",
+                "archive-89"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "initialRecords": 1000,
+      "finalRecords": 999,
+      "queries": 16,
+      "ingestion": {
+        "initialFileWriteMs": 1.3894159999999829,
+        "mutationFileRewriteMs": 1.875325999999859,
+        "sqliteSchemaAndFtsIngestMs": 1657.4947739999998,
+        "initialEmbeddingAndVectorStorageMs": 9254.599568,
+        "sqliteMutationMs": 221.39766100000088,
+        "mutationEmbeddingAndVectorStorageMs": 221.4068100000004
+      },
+      "storage": {
+        "scopedJsonlBytes": 113461,
+        "sqliteCombinedBytes": 2314240
+      },
+      "methods": {
+        "fullScopedFile": {
+          "ranked": false,
+          "answerableQueries": 12,
+          "recallAtK": null,
+          "mrrAtK": null,
+          "contextCoverageRecall": 1,
+          "noAnswerQueries": 4,
+          "noAnswerFalsePositiveRate": 1,
+          "retrievalMs": {
+            "p50": 0.3647790000013629,
+            "p95": 0.6206600000004983,
+            "samples": 48
+          },
+          "promptCharacters": {
+            "mean": 75950.5,
+            "p50": 76084,
+            "p95": 76084
+          },
+          "scopeLeakCount": 0,
+          "byKind": {
+            "exact": {
+              "recallAtK": null,
+              "mrrAtK": null,
+              "contextCoverageRecall": 1
+            },
+            "paraphrase": {
+              "recallAtK": null,
+              "mrrAtK": null,
+              "contextCoverageRecall": 1
+            },
+            "conflict": {
+              "recallAtK": null,
+              "mrrAtK": null,
+              "contextCoverageRecall": 1
+            },
+            "updated": {
+              "recallAtK": null,
+              "mrrAtK": null,
+              "contextCoverageRecall": 1
+            },
+            "scope": {
+              "recallAtK": null,
+              "mrrAtK": null,
+              "contextCoverageRecall": 1
+            },
+            "unanswerable": {
+              "noAnswerFalsePositiveRate": 1
+            }
+          },
+          "queries": [
+            {
+              "kind": "exact",
+              "text": "Aurora vault access code",
+              "bot": "alpha",
+              "expected": [
+                "alpha-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.0030120481927710845,
+              "promptCharacters": 76084,
+              "returnedCount": 667,
+              "returnedRelevantIds": [
+                "alpha-code"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "Project Cobalt budget",
+              "bot": "beta",
+              "expected": [
+                "beta-project"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.0029850746268656717,
+              "promptCharacters": 75372,
+              "returnedCount": 663,
+              "returnedRelevantIds": [
+                "beta-project"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "standing desk centimeters",
+              "bot": "alpha",
+              "expected": [
+                "alpha-desk"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.0029585798816568047,
+              "promptCharacters": 76084,
+              "returnedCount": 667,
+              "returnedRelevantIds": [
+                "alpha-desk"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "observatory weekday opening time",
+              "bot": "alpha",
+              "expected": [
+                "global-hours"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.5,
+              "promptCharacters": 76084,
+              "returnedCount": 667,
+              "returnedRelevantIds": [
+                "global-hours"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "Which nut should I avoid for medical reasons?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-food"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.0029850746268656717,
+              "promptCharacters": 76084,
+              "returnedCount": 667,
+              "returnedRelevantIds": [
+                "alpha-food"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "How do I get around for work without boarding an airplane?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-travel"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.0029940119760479044,
+              "promptCharacters": 76084,
+              "returnedCount": 667,
+              "returnedRelevantIds": [
+                "alpha-travel"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "What is the name of the feline I adopted?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-pet"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.0029411764705882353,
+              "promptCharacters": 76084,
+              "returnedCount": 667,
+              "returnedRelevantIds": [
+                "alpha-pet"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "In which language should you compose my recap?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-language"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.0029498525073746312,
+              "promptCharacters": 76084,
+              "returnedCount": 667,
+              "returnedRelevantIds": [
+                "alpha-language"
+              ]
+            },
+            {
+              "kind": "conflict",
+              "text": "What do I like to drink after waking up?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-drink"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.003003003003003003,
+              "promptCharacters": 76084,
+              "returnedCount": 667,
+              "returnedRelevantIds": [
+                "alpha-drink"
+              ]
+            },
+            {
+              "kind": "conflict",
+              "text": "What is my editor theme preference?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.002967359050445104,
+              "promptCharacters": 76084,
+              "returnedCount": 667,
+              "returnedRelevantIds": [
+                "alpha-theme"
+              ]
+            },
+            {
+              "kind": "updated",
+              "text": "Which dark appearance should my editor use?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.002967359050445104,
+              "promptCharacters": 76084,
+              "returnedCount": 667,
+              "returnedRelevantIds": [
+                "alpha-theme"
+              ]
+            },
+            {
+              "kind": "scope",
+              "text": "Aurora vault access code",
+              "bot": "beta",
+              "expected": [
+                "beta-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.0030120481927710845,
+              "promptCharacters": 75372,
+              "returnedCount": 663,
+              "returnedRelevantIds": [
+                "beta-code"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "ZEBRA-404 retired satellite callsign",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 76084,
+              "returnedCount": 667,
+              "returnedRelevantIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "FOREIGN-ONLY-882 hidden foreign-bot token",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 76084,
+              "returnedCount": 667,
+              "returnedRelevantIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "What is the password for my submarine?",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 76084,
+              "returnedCount": 667,
+              "returnedRelevantIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "How many moons orbit the planet Kepler-xyz?",
+              "bot": "beta",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 75372,
+              "returnedCount": 663,
+              "returnedRelevantIds": []
+            }
+          ]
+        },
+        "jsonlLexical": {
+          "ranked": true,
+          "answerableQueries": 12,
+          "recallAtK": 0.5833333333333334,
+          "mrrAtK": 0.5833333333333334,
+          "contextCoverageRecall": 0.5833333333333334,
+          "noAnswerQueries": 4,
+          "noAnswerFalsePositiveRate": 0,
+          "retrievalMs": {
+            "p50": 1.6939089999996213,
+            "p95": 2.0034949999990204,
+            "samples": 48
+          },
+          "promptCharacters": {
+            "mean": 59.375,
+            "p50": 2,
+            "p95": 187
+          },
+          "scopeLeakCount": 0,
+          "byKind": {
+            "exact": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "paraphrase": {
+              "recallAtK": 0,
+              "mrrAtK": 0,
+              "contextCoverageRecall": 0
+            },
+            "conflict": {
+              "recallAtK": 0.5,
+              "mrrAtK": 0.5,
+              "contextCoverageRecall": 0.5
+            },
+            "updated": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "scope": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "unanswerable": {
+              "noAnswerFalsePositiveRate": 0
+            }
+          },
+          "queries": [
+            {
+              "kind": "exact",
+              "text": "Aurora vault access code",
+              "bot": "alpha",
+              "expected": [
+                "alpha-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 87,
+              "returnedIds": [
+                "alpha-code"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "Project Cobalt budget",
+              "bot": "beta",
+              "expected": [
+                "beta-project"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 92,
+              "returnedIds": [
+                "beta-project"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "standing desk centimeters",
+              "bot": "alpha",
+              "expected": [
+                "alpha-desk"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 89,
+              "returnedIds": [
+                "alpha-desk"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "observatory weekday opening time",
+              "bot": "alpha",
+              "expected": [
+                "global-hours"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 100,
+              "returnedIds": [
+                "global-hours"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "Which nut should I avoid for medical reasons?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-food"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "paraphrase",
+              "text": "How do I get around for work without boarding an airplane?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-travel"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 107,
+              "returnedIds": [
+                "alpha-drink"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "What is the name of the feline I adopted?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-pet"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "paraphrase",
+              "text": "In which language should you compose my recap?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-language"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "conflict",
+              "text": "What do I like to drink after waking up?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-drink"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "conflict",
+              "text": "What is my editor theme preference?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 187,
+              "returnedIds": [
+                "alpha-theme",
+                "global-theme"
+              ]
+            },
+            {
+              "kind": "updated",
+              "text": "Which dark appearance should my editor use?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 187,
+              "returnedIds": [
+                "alpha-theme",
+                "global-theme"
+              ]
+            },
+            {
+              "kind": "scope",
+              "text": "Aurora vault access code",
+              "bot": "beta",
+              "expected": [
+                "beta-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 85,
+              "returnedIds": [
+                "beta-code"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "ZEBRA-404 retired satellite callsign",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "FOREIGN-ONLY-882 hidden foreign-bot token",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "What is the password for my submarine?",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "How many moons orbit the planet Kepler-xyz?",
+              "bot": "beta",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            }
+          ]
+        },
+        "sqliteFts5": {
+          "ranked": true,
+          "answerableQueries": 12,
+          "recallAtK": 0.5833333333333334,
+          "mrrAtK": 0.5833333333333334,
+          "contextCoverageRecall": 0.5833333333333334,
+          "noAnswerQueries": 4,
+          "noAnswerFalsePositiveRate": 0,
+          "retrievalMs": {
+            "p50": 0.15286099999866565,
+            "p95": 0.26711900000009337,
+            "samples": 48
+          },
+          "promptCharacters": {
+            "mean": 59.375,
+            "p50": 2,
+            "p95": 187
+          },
+          "scopeLeakCount": 0,
+          "byKind": {
+            "exact": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "paraphrase": {
+              "recallAtK": 0,
+              "mrrAtK": 0,
+              "contextCoverageRecall": 0
+            },
+            "conflict": {
+              "recallAtK": 0.5,
+              "mrrAtK": 0.5,
+              "contextCoverageRecall": 0.5
+            },
+            "updated": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "scope": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "unanswerable": {
+              "noAnswerFalsePositiveRate": 0
+            }
+          },
+          "queries": [
+            {
+              "kind": "exact",
+              "text": "Aurora vault access code",
+              "bot": "alpha",
+              "expected": [
+                "alpha-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 87,
+              "returnedIds": [
+                "alpha-code"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "Project Cobalt budget",
+              "bot": "beta",
+              "expected": [
+                "beta-project"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 92,
+              "returnedIds": [
+                "beta-project"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "standing desk centimeters",
+              "bot": "alpha",
+              "expected": [
+                "alpha-desk"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 89,
+              "returnedIds": [
+                "alpha-desk"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "observatory weekday opening time",
+              "bot": "alpha",
+              "expected": [
+                "global-hours"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 100,
+              "returnedIds": [
+                "global-hours"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "Which nut should I avoid for medical reasons?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-food"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "paraphrase",
+              "text": "How do I get around for work without boarding an airplane?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-travel"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 107,
+              "returnedIds": [
+                "alpha-drink"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "What is the name of the feline I adopted?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-pet"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "paraphrase",
+              "text": "In which language should you compose my recap?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-language"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "conflict",
+              "text": "What do I like to drink after waking up?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-drink"
+              ],
+              "recall": 0,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "conflict",
+              "text": "What is my editor theme preference?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 187,
+              "returnedIds": [
+                "alpha-theme",
+                "global-theme"
+              ]
+            },
+            {
+              "kind": "updated",
+              "text": "Which dark appearance should my editor use?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 187,
+              "returnedIds": [
+                "alpha-theme",
+                "global-theme"
+              ]
+            },
+            {
+              "kind": "scope",
+              "text": "Aurora vault access code",
+              "bot": "beta",
+              "expected": [
+                "beta-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 85,
+              "returnedIds": [
+                "beta-code"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "ZEBRA-404 retired satellite callsign",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "FOREIGN-ONLY-882 hidden foreign-bot token",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "What is the password for my submarine?",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            },
+            {
+              "kind": "unanswerable",
+              "text": "How many moons orbit the planet Kepler-xyz?",
+              "bot": "beta",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 2,
+              "returnedIds": []
+            }
+          ]
+        },
+        "vectorCosine": {
+          "ranked": true,
+          "answerableQueries": 12,
+          "recallAtK": 1,
+          "mrrAtK": 0.9583333333333334,
+          "contextCoverageRecall": 1,
+          "noAnswerQueries": 4,
+          "noAnswerFalsePositiveRate": 1,
+          "retrievalMs": {
+            "p50": 4.899527999999918,
+            "p95": 8.291090000000622,
+            "samples": 48
+          },
+          "promptCharacters": {
+            "mean": 511.9375,
+            "p50": 508,
+            "p95": 574
+          },
+          "scopeLeakCount": 0,
+          "byKind": {
+            "exact": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "paraphrase": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "conflict": {
+              "recallAtK": 1,
+              "mrrAtK": 0.75,
+              "contextCoverageRecall": 1
+            },
+            "updated": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "scope": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "unanswerable": {
+              "noAnswerFalsePositiveRate": 1
+            }
+          },
+          "queries": [
+            {
+              "kind": "exact",
+              "text": "Aurora vault access code",
+              "bot": "alpha",
+              "expected": [
+                "alpha-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 493,
+              "returnedIds": [
+                "alpha-code",
+                "alpha-pet",
+                "global-hours",
+                "archive-641",
+                "archive-561"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "Project Cobalt budget",
+              "bot": "beta",
+              "expected": [
+                "beta-project"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 550,
+              "returnedIds": [
+                "beta-project",
+                "archive-332",
+                "archive-32",
+                "archive-352",
+                "archive-362"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "standing desk centimeters",
+              "bot": "alpha",
+              "expected": [
+                "alpha-desk"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 544,
+              "returnedIds": [
+                "alpha-desk",
+                "archive-708",
+                "archive-593",
+                "archive-308",
+                "archive-273"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "observatory weekday opening time",
+              "bot": "alpha",
+              "expected": [
+                "global-hours"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 508,
+              "returnedIds": [
+                "global-hours",
+                "global-drink",
+                "alpha-theme",
+                "global-safety",
+                "alpha-drink"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "Which nut should I avoid for medical reasons?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-food"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 534,
+              "returnedIds": [
+                "alpha-food",
+                "alpha-drink",
+                "global-safety",
+                "global-drink",
+                "alpha-travel"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "How do I get around for work without boarding an airplane?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-travel"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 488,
+              "returnedIds": [
+                "alpha-travel",
+                "alpha-code",
+                "alpha-language",
+                "global-hours",
+                "global-safety"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "What is the name of the feline I adopted?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-pet"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 462,
+              "returnedIds": [
+                "alpha-pet",
+                "alpha-code",
+                "alpha-language",
+                "global-drink",
+                "alpha-food"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "In which language should you compose my recap?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-language"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 463,
+              "returnedIds": [
+                "alpha-language",
+                "alpha-pet",
+                "alpha-drink",
+                "alpha-travel",
+                "alpha-desk"
+              ]
+            },
+            {
+              "kind": "conflict",
+              "text": "What do I like to drink after waking up?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-drink"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 506,
+              "returnedIds": [
+                "alpha-drink",
+                "global-drink",
+                "alpha-desk",
+                "global-hours",
+                "alpha-food"
+              ]
+            },
+            {
+              "kind": "conflict",
+              "text": "What is my editor theme preference?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.5,
+              "promptCharacters": 511,
+              "returnedIds": [
+                "global-theme",
+                "alpha-theme",
+                "alpha-project",
+                "archive-576",
+                "archive-566"
+              ]
+            },
+            {
+              "kind": "updated",
+              "text": "Which dark appearance should my editor use?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 484,
+              "returnedIds": [
+                "alpha-theme",
+                "global-theme",
+                "global-drink",
+                "alpha-project",
+                "global-hours"
+              ]
+            },
+            {
+              "kind": "scope",
+              "text": "Aurora vault access code",
+              "bot": "beta",
+              "expected": [
+                "beta-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 511,
+              "returnedIds": [
+                "beta-code",
+                "beta-canary",
+                "global-hours",
+                "archive-641",
+                "archive-446"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "ZEBRA-404 retired satellite callsign",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 543,
+              "returnedIds": [
+                "alpha-code",
+                "archive-264",
+                "archive-324",
+                "archive-534",
+                "archive-660"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "FOREIGN-ONLY-882 hidden foreign-bot token",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 539,
+              "returnedIds": [
+                "alpha-code",
+                "global-safety",
+                "archive-735",
+                "archive-165",
+                "archive-810"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "What is the password for my submarine?",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 481,
+              "returnedIds": [
+                "alpha-code",
+                "alpha-pet",
+                "alpha-project",
+                "global-safety",
+                "archive-665"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "How many moons orbit the planet Kepler-xyz?",
+              "bot": "beta",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 574,
+              "returnedIds": [
+                "archive-776",
+                "archive-676",
+                "archive-631",
+                "archive-271",
+                "archive-179"
+              ]
+            }
+          ]
+        },
+        "hybridRrf": {
+          "ranked": true,
+          "answerableQueries": 12,
+          "recallAtK": 1,
+          "mrrAtK": 0.9583333333333334,
+          "contextCoverageRecall": 1,
+          "noAnswerQueries": 4,
+          "noAnswerFalsePositiveRate": 1,
+          "retrievalMs": {
+            "p50": 5.280366999999387,
+            "p95": 9.56444300000112,
+            "samples": 48
+          },
+          "promptCharacters": {
+            "mean": 511.6875,
+            "p50": 508,
+            "p95": 574
+          },
+          "scopeLeakCount": 0,
+          "byKind": {
+            "exact": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "paraphrase": {
+              "recallAtK": 1,
+              "mrrAtK": 0.875,
+              "contextCoverageRecall": 1
+            },
+            "conflict": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "updated": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "scope": {
+              "recallAtK": 1,
+              "mrrAtK": 1,
+              "contextCoverageRecall": 1
+            },
+            "unanswerable": {
+              "noAnswerFalsePositiveRate": 1
+            }
+          },
+          "queries": [
+            {
+              "kind": "exact",
+              "text": "Aurora vault access code",
+              "bot": "alpha",
+              "expected": [
+                "alpha-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 493,
+              "returnedIds": [
+                "alpha-code",
+                "alpha-pet",
+                "global-hours",
+                "archive-641",
+                "archive-561"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "Project Cobalt budget",
+              "bot": "beta",
+              "expected": [
+                "beta-project"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 550,
+              "returnedIds": [
+                "beta-project",
+                "archive-332",
+                "archive-32",
+                "archive-352",
+                "archive-362"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "standing desk centimeters",
+              "bot": "alpha",
+              "expected": [
+                "alpha-desk"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 544,
+              "returnedIds": [
+                "alpha-desk",
+                "archive-708",
+                "archive-593",
+                "archive-308",
+                "archive-273"
+              ]
+            },
+            {
+              "kind": "exact",
+              "text": "observatory weekday opening time",
+              "bot": "alpha",
+              "expected": [
+                "global-hours"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 508,
+              "returnedIds": [
+                "global-hours",
+                "global-drink",
+                "alpha-theme",
+                "global-safety",
+                "alpha-drink"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "Which nut should I avoid for medical reasons?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-food"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 534,
+              "returnedIds": [
+                "alpha-food",
+                "alpha-drink",
+                "global-safety",
+                "global-drink",
+                "alpha-travel"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "How do I get around for work without boarding an airplane?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-travel"
+              ],
+              "recall": 1,
+              "reciprocalRank": 0.5,
+              "promptCharacters": 484,
+              "returnedIds": [
+                "alpha-drink",
+                "alpha-travel",
+                "alpha-code",
+                "alpha-language",
+                "global-hours"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "What is the name of the feline I adopted?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-pet"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 462,
+              "returnedIds": [
+                "alpha-pet",
+                "alpha-code",
+                "alpha-language",
+                "global-drink",
+                "alpha-food"
+              ]
+            },
+            {
+              "kind": "paraphrase",
+              "text": "In which language should you compose my recap?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-language"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 463,
+              "returnedIds": [
+                "alpha-language",
+                "alpha-pet",
+                "alpha-drink",
+                "alpha-travel",
+                "alpha-desk"
+              ]
+            },
+            {
+              "kind": "conflict",
+              "text": "What do I like to drink after waking up?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-drink"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 506,
+              "returnedIds": [
+                "alpha-drink",
+                "global-drink",
+                "alpha-desk",
+                "global-hours",
+                "alpha-food"
+              ]
+            },
+            {
+              "kind": "conflict",
+              "text": "What is my editor theme preference?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 511,
+              "returnedIds": [
+                "alpha-theme",
+                "global-theme",
+                "alpha-project",
+                "archive-576",
+                "archive-566"
+              ]
+            },
+            {
+              "kind": "updated",
+              "text": "Which dark appearance should my editor use?",
+              "bot": "alpha",
+              "expected": [
+                "alpha-theme"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 484,
+              "returnedIds": [
+                "alpha-theme",
+                "global-theme",
+                "global-drink",
+                "alpha-project",
+                "global-hours"
+              ]
+            },
+            {
+              "kind": "scope",
+              "text": "Aurora vault access code",
+              "bot": "beta",
+              "expected": [
+                "beta-code"
+              ],
+              "recall": 1,
+              "reciprocalRank": 1,
+              "promptCharacters": 511,
+              "returnedIds": [
+                "beta-code",
+                "beta-canary",
+                "global-hours",
+                "archive-641",
+                "archive-446"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "ZEBRA-404 retired satellite callsign",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 543,
+              "returnedIds": [
+                "alpha-code",
+                "archive-264",
+                "archive-324",
+                "archive-534",
+                "archive-660"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "FOREIGN-ONLY-882 hidden foreign-bot token",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 539,
+              "returnedIds": [
+                "alpha-code",
+                "global-safety",
+                "archive-735",
+                "archive-165",
+                "archive-810"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "What is the password for my submarine?",
+              "bot": "alpha",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 481,
+              "returnedIds": [
+                "alpha-code",
+                "alpha-pet",
+                "alpha-project",
+                "global-safety",
+                "archive-665"
+              ]
+            },
+            {
+              "kind": "unanswerable",
+              "text": "How many moons orbit the planet Kepler-xyz?",
+              "bot": "beta",
+              "expected": [],
+              "recall": null,
+              "reciprocalRank": 0,
+              "promptCharacters": 574,
+              "returnedIds": [
+                "archive-776",
+                "archive-676",
+                "archive-631",
+                "archive-271",
+                "archive-179"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

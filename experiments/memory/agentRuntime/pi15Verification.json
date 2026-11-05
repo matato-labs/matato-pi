@@ -1,0 +1,258 @@
+{
+  "dateUtc": "2026-11-05T12:40:52.601507+00:00",
+  "cwd": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172",
+  "command": "node experiments/memory/agentRuntime/smoke.mjs",
+  "wholeRunTimeoutSeconds": 240,
+  "attempts": 1,
+  "port": 18081,
+  "portFreeBefore": true,
+  "provider": {
+    "baseUrl": "http://127.0.0.1:18081/v1",
+    "model": "qwen3-1.7b-local"
+  },
+  "pi": {
+    "path": "/home/leon/.local/share/mise/installs/pi/1.5.0/pi/pi",
+    "resolvedPath": "/home/leon/.local/share/mise/installs/pi/1.5.0/pi/pi",
+    "bytes": 122726576,
+    "sha256": "61a84400938da652ed69aac9c1ad2ca23af3c9bd8cc2f46ce571ed84ae6a35e5",
+    "reportedVersion": {
+      "command": [
+        "/home/leon/.local/share/mise/installs/pi/1.5.0/pi/pi",
+        "--version"
+      ],
+      "exitCode": 0,
+      "stdout": "1.5.0\n",
+      "stderr": ""
+    }
+  },
+  "node": {
+    "path": "/home/leon/.local/share/mise/installs/node/26.13.0/bin/node",
+    "resolvedPath": "/home/leon/.local/share/mise/installs/node/26.13.0/bin/node",
+    "bytes": 150319296,
+    "sha256": "0adde40d1b7dfa57c8bc83cbc319758c3ec6ebba21363bb2fa752ea6b267ad1b",
+    "reportedVersion": {
+      "command": [
+        "/home/leon/.local/share/mise/installs/node/26.13.0/bin/node",
+        "--version"
+      ],
+      "exitCode": 0,
+      "stdout": "v26.13.0\n",
+      "stderr": ""
+    }
+  },
+  "model": {
+    "path": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/Qwen3-1.7B-Q8_0.gguf",
+    "resolvedPath": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/Qwen3-1.7B-Q8_0.gguf",
+    "bytes": 1834426016,
+    "sha256": "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+    "matchesProvenance": true
+  },
+  "llamaServer": {
+    "path": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/llama-b12125/llama-server",
+    "resolvedPath": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/llama-b12125/llama-server",
+    "bytes": 17864,
+    "sha256": "46b978511143ab11687741c457d5f383a8b374de97974e252daf21255df214d7",
+    "reportedVersion": {
+      "command": [
+        "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/llama-b12125/llama-server",
+        "--version"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "version: 0.9.0-dev (build 12125, commit 7d516e25e)\nbuilt with GNU 11.4.0 for Linux x86_64\n"
+    },
+    "matchesProvenance": true
+  },
+  "provenance": {
+    "llamaCpp": {
+      "repository": "https://github.com/ggml-org/llama.cpp",
+      "discoveryApi": "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=10",
+      "note": "The latest-release API returned a v0.9.0 marker with no binary. The release-list API supplied this actual CPU asset.",
+      "release": "b12125",
+      "reportedCommit": "7d516e25e",
+      "reportedVersion": "0.9.0-dev",
+      "assetUrl": "https://github.com/ggml-org/llama.cpp/releases/download/b12125/llama-b12125-bin-ubuntu-x64.tar.gz",
+      "assetSha256": "d23ae67c28cdae4b1fa5a4687442c787d0ef0e89d93512056e353b10495251ae",
+      "serverSha256": "46b978511143ab11687741c457d5f383a8b374de97974e252daf21255df214d7"
+    },
+    "model": {
+      "repository": "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF",
+      "discoveryApi": "https://huggingface.co/api/models/Qwen/Qwen3-1.7B-GGUF?blobs=true",
+      "revision": "90862c4b9d2787eaed51d12237eafdfe7c5f6077",
+      "file": "Qwen3-1.7B-Q8_0.gguf",
+      "bytes": 1834426016,
+      "sha256": "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+      "url": "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf",
+      "license": "Apache-2.0"
+    },
+    "testedEnvironment": {
+      "pi": "1.2.0",
+      "node": "v26.12.0",
+      "cpu": "Intel i7-7700K",
+      "inference": "CPU only; no GPU layers; four threads",
+      "dependencies": "Existing Pi CLI, bash, curl, tar, sha256sum, Node.js; no npm dependencies"
+    }
+  },
+  "sourceHashesBefore": {
+    "smoke.mjs": "10c3489d4b05acbce5da232bd6e77025d8a8208930b0b5ececa0f2077bc29c01",
+    "piLocal.sh": "d191fe33c1753b1b83383a45f7a12c90fc48c5154975e11ddd184f77a2d65d70",
+    "server.sh": "1a06ecfd28674717731e176ef43dd7fb420a96b0897d776b7da4c272526f671d",
+    "smokeGuard.ts": "30965111b8c5346122e1946472c3241c3062d22e98a75576b3af67cd6d1de8f3",
+    "models.json": "c5e30e3a8a61ee2280a62e71f68bfff6025127c079ec7f129634b8e0758e35f6",
+    "sources.json": "fd7752c7b97102898a01cee413b0fb52c2bb83a8208e4cc0a7296f179d3bb4c9",
+    ".cache/piAgent/models.json": "c5e30e3a8a61ee2280a62e71f68bfff6025127c079ec7f129634b8e0758e35f6"
+  },
+  "publishedHashesBefore": {
+    "evidence.json": "14a12626f570922adb906f604dc1f321e92daffded45f5dc8338bae7e1265375",
+    "report.md": "7c822db9f326a625657b33846e248c92bf9dd5726a4e621fbc913b693f657051",
+    "sources.json": "fd7752c7b97102898a01cee413b0fb52c2bb83a8208e4cc0a7296f179d3bb4c9"
+  },
+  "process": {
+    "pid": 296033,
+    "pgid": 296033,
+    "startedUtc": "2026-11-05T12:41:01.981857+00:00",
+    "exitCode": 0,
+    "signal": null,
+    "timedOut": false,
+    "endedUtc": "2026-11-05T12:41:29.902895+00:00"
+  },
+  "stdout": {
+    "path": "experiments/memory/agentRuntime/.cache/pi15Verification.stdout.log",
+    "text": "{\n  \"result\": \"PASS\",\n  \"model\": \"qwen3-1.7b-local\",\n  \"endpoint\": \"http://127.0.0.1:18081\",\n  \"verificationCode\": \"SYNTHETIC-a0467931-5cd7-4568-80d5-2b12e779e9e7\",\n  \"realTool\": \"read\",\n  \"toolExecutions\": 1,\n  \"piMs\": 20693,\n  \"totalMs\": 22849,\n  \"usage\": [\n    {\n      \"input\": 383,\n      \"output\": 67,\n      \"cacheRead\": 1,\n      \"cacheWrite\": 0,\n      \"reasoning\": 0,\n      \"totalTokens\": 451,\n      \"cost\": {\n        \"input\": 0,\n        \"output\": 0,\n        \"cacheRead\": 0,\n        \"cacheWrite\": 0,\n        \"total\": 0,\n        \"totalFromProvider\": false\n      }\n    },\n    {\n      \"input\": 131,\n      \"output\": 51,\n      \"cacheRead\": 380,\n      \"cacheWrite\": 0,\n      \"reasoning\": 0,\n      \"totalTokens\": 562,\n      \"cost\": {\n        \"input\": 0,\n        \"output\": 0,\n        \"cacheRead\": 0,\n        \"cacheWrite\": 0,\n        \"total\": 0,\n        \"totalFromProvider\": false\n      }\n    }\n  ]\n}\n"
+  },
+  "stderr": {
+    "path": "experiments/memory/agentRuntime/.cache/pi15Verification.stderr.log",
+    "text": ""
+  },
+  "cleanup": [
+    "No residual owned process group"
+  ],
+  "portFreeAfter": true,
+  "portConfirmation": {
+    "initialNonReuseBindSucceeded": false,
+    "listenerCheckCommand": "ss -ltnp 'sport = :18081'",
+    "listenerCheckResult": "No listeners",
+    "reuseAddressBindAndListenSucceeded": true,
+    "note": "Follow-up port check only, not a smoke retry. SO_REUSEADDR matches Node net server semantics and allows rebinding after closed connections. No residual owned process group."
+  },
+  "publishedHashesAfter": {
+    "evidence.json": "14a12626f570922adb906f604dc1f321e92daffded45f5dc8338bae7e1265375",
+    "report.md": "7c822db9f326a625657b33846e248c92bf9dd5726a4e621fbc913b693f657051",
+    "sources.json": "fd7752c7b97102898a01cee413b0fb52c2bb83a8208e4cc0a7296f179d3bb4c9"
+  },
+  "publishedPreserved": true,
+  "sourceHashesAfter": {
+    "smoke.mjs": "10c3489d4b05acbce5da232bd6e77025d8a8208930b0b5ececa0f2077bc29c01",
+    "piLocal.sh": "d191fe33c1753b1b83383a45f7a12c90fc48c5154975e11ddd184f77a2d65d70",
+    "server.sh": "1a06ecfd28674717731e176ef43dd7fb420a96b0897d776b7da4c272526f671d",
+    "smokeGuard.ts": "30965111b8c5346122e1946472c3241c3062d22e98a75576b3af67cd6d1de8f3",
+    "models.json": "c5e30e3a8a61ee2280a62e71f68bfff6025127c079ec7f129634b8e0758e35f6",
+    "sources.json": "fd7752c7b97102898a01cee413b0fb52c2bb83a8208e4cc0a7296f179d3bb4c9",
+    ".cache/piAgent/models.json": "c5e30e3a8a61ee2280a62e71f68bfff6025127c079ec7f129634b8e0758e35f6"
+  },
+  "sourcesPreserved": true,
+  "cacheArtifactsBefore": {
+    "piSmoke.jsonl": {
+      "mtimeNs": 1793875659111740214,
+      "sha256": "d96e038b9375bd47df896faca866ea3cb2851778dc4ea739950f3f44ed0ef6c5"
+    },
+    "piSmoke.stderr.log": {
+      "mtimeNs": 1793875659111740214,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "serverSmoke.log": {
+      "mtimeNs": 1793875659113740208,
+      "sha256": "37398f41986e05fc4758fbaf68337aa303b98f5dcdd0fc98c3af6990e97f7e5e"
+    },
+    "chatSmoke.json": {
+      "mtimeNs": 1793875641623797367,
+      "sha256": "43f19219223f81f08663fb3a134236595bcb224143c4863973da1b652a285ea1"
+    },
+    "smokeResult.json": {
+      "mtimeNs": 1793875659112740211,
+      "sha256": "a00d11d49890280d4f2f8f86ecbbe1d24587a0a235fa3819d022955f73e5bed7"
+    },
+    "workspace/fixture.txt": {
+      "mtimeNs": 1793875641624797364,
+      "sha256": "da930e523f346612cbb6aada8f7cfd48dbffe3f3bb5939e4635b8194628bed7b"
+    }
+  },
+  "cacheArtifactsAfter": {
+    "piSmoke.jsonl": {
+      "path": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/piSmoke.jsonl",
+      "resolvedPath": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/piSmoke.jsonl",
+      "bytes": 38118,
+      "sha256": "004c0106ff032402f37ffd7497d9c56a3cf6321c0dee58d8063cfef6104aa422",
+      "fresh": true
+    },
+    "piSmoke.stderr.log": {
+      "path": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/piSmoke.stderr.log",
+      "resolvedPath": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/piSmoke.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "fresh": true
+    },
+    "serverSmoke.log": {
+      "path": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/serverSmoke.log",
+      "resolvedPath": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/serverSmoke.log",
+      "bytes": 3622,
+      "sha256": "59ff76238c451c445cdcff4c1267cc738b4d6c018db50592e28643e56088aa67",
+      "fresh": true
+    },
+    "chatSmoke.json": {
+      "path": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/chatSmoke.json",
+      "resolvedPath": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/chatSmoke.json",
+      "bytes": 817,
+      "sha256": "287cecfae8081fb536a95009cdecd5fa60107297ffd0145f661eb9dc423a57ff",
+      "fresh": true
+    },
+    "smokeResult.json": {
+      "path": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/smokeResult.json",
+      "resolvedPath": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/smokeResult.json",
+      "bytes": 896,
+      "sha256": "f25f09315a0abc81bd5bc6ea24a416fd1e19ee982ce977fcb965049b5f3f3fcc",
+      "fresh": true
+    },
+    "workspace/fixture.txt": {
+      "path": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/workspace/fixture.txt",
+      "resolvedPath": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/workspace/fixture.txt",
+      "bytes": 95,
+      "sha256": "40fe5575d62f69c37d9519e37ab08ad40f71cd0412f6cc6f3e0ac9cf0e705993",
+      "fresh": true
+    }
+  },
+  "fixture": {
+    "path": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/workspace/fixture.txt",
+    "fresh": true,
+    "text": "Synthetic memory experiment. Verification code: SYNTHETIC-a0467931-5cd7-4568-80d5-2b12e779e9e7\n",
+    "verificationCode": "SYNTHETIC-a0467931-5cd7-4568-80d5-2b12e779e9e7"
+  },
+  "piEvents": {
+    "path": "/home/leon/.t3/worktrees/matato-pi/t3-bc901172/experiments/memory/agentRuntime/.cache/piSmoke.jsonl",
+    "fresh": true,
+    "parseError": null,
+    "successfulReadToolEvents": [
+      {
+        "type": "tool_execution_end",
+        "toolCallId": "5aoNEcx8zXOIQw36OWtvlNMJoDgnzhUt",
+        "toolName": "read",
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Synthetic memory experiment. Verification code: SYNTHETIC-a0467931-5cd7-4568-80d5-2b12e779e9e7\n"
+            }
+          ],
+          "structuredContent": "Synthetic memory experiment. Verification code: SYNTHETIC-a0467931-5cd7-4568-80d5-2b12e779e9e7\n"
+        },
+        "isError": false,
+        "durationMs": 2
+      }
+    ],
+    "finalText": "The verification code for the synthetic memory experiment is: SYNTHETIC-a0467931-5cd7-4568-80d5-2b12e779e9e7.",
+    "finalStopReason": "stop"
+  },
+  "status": "PASS",
+  "failures": [],
+  "scope": "1.7B production-control baseline only; not full production/model acceptance. No timing comparison: parallel 7B work."
+}

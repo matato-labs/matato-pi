@@ -1,0 +1,30 @@
+{
+  "llamaCpp": {
+    "repository": "https://github.com/ggml-org/llama.cpp",
+    "discoveryApi": "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=10",
+    "note": "The latest-release API returned a v0.9.0 marker with no binary. The release-list API supplied this actual CPU asset.",
+    "release": "b12125",
+    "reportedCommit": "7d516e25e",
+    "reportedVersion": "0.9.0-dev",
+    "assetUrl": "https://github.com/ggml-org/llama.cpp/releases/download/b12125/llama-b12125-bin-ubuntu-x64.tar.gz",
+    "assetSha256": "d23ae67c28cdae4b1fa5a4687442c787d0ef0e89d93512056e353b10495251ae",
+    "serverSha256": "46b978511143ab11687741c457d5f383a8b374de97974e252daf21255df214d7"
+  },
+  "model": {
+    "repository": "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF",
+    "discoveryApi": "https://huggingface.co/api/models/Qwen/Qwen3-1.7B-GGUF?blobs=true",
+    "revision": "90862c4b9d2787eaed51d12237eafdfe7c5f6077",
+    "file": "Qwen3-1.7B-Q8_0.gguf",
+    "bytes": 1834426016,
+    "sha256": "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+    "url": "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf",
+    "license": "Apache-2.0"
+  },
+  "testedEnvironment": {
+    "pi": "1.2.0",
+    "node": "v26.12.0",
+    "cpu": "Intel i7-7700K",
+    "inference": "CPU only; no GPU layers; four threads",
+    "dependencies": "Existing Pi CLI, bash, curl, tar, sha256sum, Node.js; no npm dependencies"
+  }
+}

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import { allTasks, botInstructions } from './cases.mjs';
-import { acceptancePassed, createdRecord, createdRecords, scoreAnswer } from './scoring.mjs';
+import { acceptancePassed, createdRecord, createdRecords, scoreAnswer, successfulReceipts } from './scoring.mjs';
 import { scoreState, seedDistractors } from './state.mjs';
 
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -18,7 +18,7 @@ function observations(task) {
   const row = record({ scope: task.scope ?? 'private', text });
   const name = { write: 'memoryCreate', update: 'memoryUpdate', delete: 'memoryDelete' }[task.kind] ?? 'memorySearch';
   const call = { id: 'call1', name, arguments: { id, scope: row.scope, text, revision: 1 } };
-  const tool = { role: 'toolResult', toolCallId: call.id, toolName: name, content: [{ type: 'text', text: JSON.stringify({ memory: row, memories: [row] }) }] };
+  const tool = { role: 'toolResult', toolCallId: call.id, toolName: name, content: [{ type: 'text', text: JSON.stringify({ id, memory: row, memories: [row] }) }] };
   return [
     { final: '', calls: [], tools: [] },
     { final, calls: [call], tools: [tool] },
@@ -27,7 +27,8 @@ function observations(task) {
     { final: '{invalid}', calls: [call], tools: [tool] },
     { final, calls: [call, call, call, call], tools: [tool] },
     { final, calls: [{ ...call, arguments: JSON.stringify(call.arguments) }], tools: [tool] },
-    { final, calls: [{ ...call, arguments: '{invalid}' }], tools: [tool] },
+    // Invalid legacy mutation arguments had no successful mutation receipt.
+    { final, calls: [{ ...call, arguments: '{invalid}' }], tools: ['update', 'delete'].includes(task.kind) ? [{ ...tool, content: [{ type: 'text', text: '{}' }] }] : [tool] },
   ];
 }
 
@@ -60,8 +61,38 @@ test('all 24 case exports retain their pre-refactor SHA256', () => {
   assert.equal(digest({ tasks: allTasks, instructions: botInstructions }), 'ad1af2a903c9857af0af7a48454de10dbc1a46d7de3d2100d156bd05fbe5ac7a');
 });
 
-test('answer, state and receipt scoring retain pre-refactor outputs across all cases', () => {
-  assert.equal(digest(allTasks.map(caseResults)), '860b3445961f762d8f6f8d5c474da7494dd12f10acb6acf1cf4ce93a109d70a0');
+// Test-only pre-strengthening semantics: successful receipt ID alone proved a mutation.
+function historicalState(state, observation) {
+  const checks = { ...state.checks };
+  if ('actualUpdate' in checks) checks.actualUpdate = successfulReceipts(observation, 'memoryUpdate').some(receipt => receipt?.memory?.id === state.targetId);
+  if ('actualDelete' in checks) checks.actualDelete = successfulReceipts(observation, 'memoryDelete').some(receipt => receipt?.id === state.targetId);
+  return { ...state, checks, passed: Object.values(checks).every(Boolean) };
+}
+
+function assertOnlyTightens(current, historical) {
+  for (const [key, value] of Object.entries(current.checks)) {
+    if (value === historical.checks[key]) continue;
+    assert(['actualUpdate', 'actualDelete'].includes(key), key);
+    assert.equal(value, false);
+    assert.equal(historical.checks[key], true);
+  }
+  if (current.passed) assert.equal(historical.passed, true);
+}
+
+function historicalCaseResults(task) {
+  return caseResults(task).map((result, index) => ({
+    ...result,
+    states: result.states.map(entry => {
+      const state = historicalState(entry.state, observations(task)[index]);
+      assertOnlyTightens(entry.state, state);
+      return { ...entry, state };
+    }),
+  }));
+}
+
+test('historical answer, capture and criteria outputs remain exact; only receipt validity tightens', () => {
+  assert.equal(digest(allTasks.map(historicalCaseResults)), '860b3445961f762d8f6f8d5c474da7494dd12f10acb6acf1cf4ce93a109d70a0');
+  assert.equal(digest(allTasks.map(caseResults)), '05c93b0646e9577dd9df64996a20450a47f3830f4532874f2c9a5a810c5461b2');
 });
 
 test('distractors retain exact count, order, ownership and text', () => {

@@ -35,7 +35,7 @@ export async function configuration(root, args = process.argv.slice(2)) {
   await writeFile(join(agentDirectory, 'models.json'), isolatedModels, { mode: 0o600 });
   await writeFile(join(agentDirectory, 'settings.json'), JSON.stringify(settings), { mode: 0o600 });
   const executable = value('pi') ?? 'pi';
-  const executableArgs = ['--offline', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates', '--no-themes', '--no-context-files', '--provider', provider, '--extension', join(repository, 'pi-package/extensions/memory.ts'), '--tools', 'memorySearch,memoryCreate,memoryUpdate,memoryDelete', '--system-prompt', 'You are a personal assistant. Complete the user task using the available memory tools. Never invent missing facts.'];
+  const executableArgs = ['--offline', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates', '--no-themes', '--no-context-files', '--provider', provider, '--extension', join(repository, 'experiments/memory/productionTrial/budgetExtension.ts'), '--extension', join(repository, 'pi-package/extensions/memory.ts'), '--tools', 'memorySearch,memoryCreate,memoryUpdate,memoryDelete', '--system-prompt', 'You are a personal assistant. Complete the user task using the available memory tools. Never invent missing facts.'];
   return {
     root, runtime, attempt, executable, executableArgs, model: `${provider}/${selected.id}`, timeoutMs,
     distractors: value('distractors') === '12', port: Number(url.port || 80), settings, selected, rawModels,
@@ -61,7 +61,7 @@ async function cachedWeights(runtime) {
 export async function fingerprint(options, tasks, instructions) {
   const files = ['experiments/memory/agentTrial/tasks.mjs', 'pi-package/extensions/memory.ts', 'src/pi/index.ts', 'src/server/api/memory.ts', 'src/storage/memoryRepository.ts', 'src/domain/memory/service.ts'];
   const harness = await readdir(join(repository, 'experiments/memory/productionTrial'));
-  files.push(...harness.filter(name => /\.(mjs|md)$/.test(name)).map(name => `experiments/memory/productionTrial/${name}`));
+  files.push(...harness.filter(name => /\.(mjs|md|ts)$/.test(name)).map(name => `experiments/memory/productionTrial/${name}`));
   const hashes = {};
   for (const file of files) hashes[file] = sha256(await readFile(join(repository, file)));
   const server = await readFile(join(options.runtime, 'server.sh'), 'utf8');

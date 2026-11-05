@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { createMemoryService, MemoryError, type MemoryCaller } from '../src/domain/memory/index.js';
 import { createMemoryRepository } from '../src/storage/memoryRepository.js';
@@ -123,6 +123,48 @@ test('hides foreign private IDs and requires current permission plus global auth
   grant(true);
   expect(service.update(caller, { id: global.id, revision: 1, text: 'Allowed' }).revision).toBe(2);
   expect(service.delete(caller, { id: global.id, revision: 2 }).deleted).toBe(true);
+});
+
+test('blocks only NFC and outer-trim identical creates without changing stored data', () => {
+  const { service, repository, caller, foreign } = fixture();
+  const original = service.create(caller, { text: '  Café calibration  code\n' });
+
+  for (const text of ['  Café calibration  code\n', 'Cafe\u0301 calibration  code']) {
+    expect(() => service.create({ ...caller, sessionId: 'later' }, { text })).toThrow(
+      error('duplicate', 409),
+    );
+    expect(repository.getVisible(caller.agentId, original.id)).toEqual(original);
+    expect(service.search(caller).memories).toEqual([original]);
+  }
+  expect(service.create(caller, { text: 'café calibration  code' }).id).not.toBe(original.id);
+  expect(service.create(caller, { text: 'Café calibration code' }).id).not.toBe(original.id);
+  const foreignMemory = service.create(foreign, { text: original.text });
+  expect(foreignMemory.agent_id).toBe(foreign.agentId);
+  expect(service.search(foreign).memories).toEqual([foreignMemory]);
+  expect(service.search(caller).total).toBe(3);
+});
+
+test('validates and checks current global grant before identity lookup across global authors', () => {
+  const { service, repository, caller, foreign, grant } = fixture();
+  grant(true);
+  const global = service.create(foreign, { text: 'Shared exact code', scope: 'global' });
+  const lookup = vi.spyOn(repository, 'findIdentical');
+  grant(false);
+
+  expect(() => service.create(caller, { text: global.text, scope: 'global' })).toThrow(
+    error('global_permission', 403),
+  );
+  expect(lookup).not.toHaveBeenCalled();
+  grant(true);
+  expect(() => service.create(caller, { text: '\0', scope: 'global' })).toThrow(
+    error('invalid', 400),
+  );
+  expect(lookup).not.toHaveBeenCalled();
+  expect(() => service.create(caller, { text: global.text, scope: 'global' })).toThrow(
+    error('duplicate', 409),
+  );
+  expect(service.search(caller).memories).toEqual([global]);
+  expect(service.create(caller, { text: global.text }).scope).toBe('private');
 });
 
 test('validates exact UTF-8 byte bounds, NULs, blank content, limits, scopes and revisions', () => {

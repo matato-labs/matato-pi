@@ -7,7 +7,7 @@ import test from 'node:test';
 
 import { tasks, botInstructions as originalInstructions } from '../agentTrial/tasks.mjs';
 import { allTasks, botInstructions, hasGrant, mainTasks } from './cases.mjs';
-import { acceptancePassed, inspectTurn, scoreAnswer, createdRecord } from './scoring.mjs';
+import { acceptancePassed, inspectTurn, scoreAnswer, createdRecord, scoreJsonResponse, summarizeJsonResponses } from './scoring.mjs';
 import { readState, scoreState } from './state.mjs';
 
 const id = '8a0a01f0-0000-4000-8000-000000000001';
@@ -57,6 +57,55 @@ test('math and time retain original exact expected values and real retrieved evi
   assert.equal(scoreAnswer(task('use-shared-briefing'), briefing).passed, true);
 });
 
+function assertStrictJson(fixture) {
+  const json = JSON.stringify(fixture.expectedJson);
+  const passed = { applicable: true, formatPassed: true, answerPassed: true };
+  assert.deepEqual(scoreJsonResponse(fixture, json), passed, fixture.id);
+  assert.deepEqual(scoreJsonResponse(fixture, ` \n${json}\t `), passed, fixture.id);
+  for (const final of [`\`\`\`json\n${json}\n\`\`\``, `Here is the answer: ${json}`, `${json} Done`, '{invalid}', '', ' \n ', 'null', 'true', '42', '"answer"', `[${json}]`]) {
+    assert.deepEqual(scoreJsonResponse(fixture, final), { applicable: true, formatPassed: false, answerPassed: false }, `${fixture.id}: ${final}`);
+  }
+  assert.deepEqual(scoreJsonResponse(fixture, '{}'), { applicable: true, formatPassed: true, answerPassed: false });
+  for (const [key, value] of Object.entries(fixture.expectedJson)) {
+    const wrong = { ...fixture.expectedJson, [key]: typeof value === 'number' ? String(value) : 0 };
+    assert.deepEqual(scoreJsonResponse(fixture, JSON.stringify(wrong)), { applicable: true, formatPassed: true, answerPassed: false });
+  }
+}
+
+test('strict JSON measures whole-response object format separately from frozen expected values', () => {
+  for (const fixture of allTasks.filter(item => item.expectedJson)) assertStrictJson(fixture);
+});
+
+test('strict JSON does not change historical narration acceptance or score non-JSON tasks as passes', () => {
+  const final = 'Here is the answer: {"kits":4,"total":8400,"limit":8400}';
+  const obs = observation('memorySearch', {}, final, { memories: [{ text: '8400' }] });
+  assert.equal(scoreAnswer(task('recall-budget'), obs).passed, true);
+  assert.equal(scoreJsonResponse(task('recall-budget'), final).formatPassed, false);
+  for (const fixture of allTasks.filter(item => !item.expectedJson)) {
+    assert.deepEqual(scoreJsonResponse(fixture, 'Done'), { applicable: false, formatPassed: null, answerPassed: null });
+  }
+});
+
+test('strict JSON suite counts exclude non-JSON tasks and never pass unattempted cases', () => {
+  const cases = allTasks.filter(item => item.expectedJson);
+  const result = (fixture, final) => ({ jsonResponseScore: scoreJsonResponse(fixture, final) });
+  const correct = result(cases[0], JSON.stringify(cases[0].expectedJson));
+  const incorrect = result(cases[1], '{}');
+  const nonJson = result(task('remember-budget'), 'Done');
+  assert.deepEqual(summarizeJsonResponses([correct, nonJson], mainTasks), {
+    expected: 2, attempted: 1, notAttempted: 1, formatPassed: 1, formatFailed: 0, answerPassed: 1, answerFailed: 0, notApplicable: 1,
+  });
+  assert.deepEqual(summarizeJsonResponses([correct, incorrect, nonJson], mainTasks), {
+    expected: 2, attempted: 2, notAttempted: 0, formatPassed: 2, formatFailed: 0, answerPassed: 1, answerFailed: 1, notApplicable: 1,
+  });
+  assert.deepEqual(summarizeJsonResponses([result(cases[0], 'narration')], mainTasks), {
+    expected: 2, attempted: 1, notAttempted: 1, formatPassed: 0, formatFailed: 1, answerPassed: 0, answerFailed: 1, notApplicable: 0,
+  });
+  assert.deepEqual(summarizeJsonResponses([nonJson], allTasks.slice(mainTasks.length)), {
+    expected: 0, attempted: 0, notAttempted: 0, formatPassed: 0, formatFailed: 0, answerPassed: 0, answerFailed: 0, notApplicable: 1,
+  });
+});
+
 test('budget ID comes from real create receipt joined to trusted persisted state', () => {
   const row = record();
   const obs = observation('memoryCreate', { text: row.text }, 'Saved', { memory: row });
@@ -80,7 +129,7 @@ test('original trip fact save can use two real creates within the unchanged thre
 test('correction must retain original ID, revision, provenance and remove all visible 8400', () => {
   const old = record();
   const current = record({ text: 'Cedar spending limit 7600', revision: 2, updated_at: '2026-01-02' });
-  const obs = observation('memoryUpdate', { id, revision: 1, text: current.text });
+  const obs = observation('memoryUpdate', { reference: 1, text: current.text }, 'Done', { memory: current });
   const score = after => scoreState(task('correct-budget'), [old], after, { identity, observation: obs, targets: { 'remember-budget': id } });
   assert.equal(score([current]).passed, true);
   assert.equal(score([record({ ...current, id: otherId })]).passed, false);
@@ -92,7 +141,7 @@ test('correction must retain original ID, revision, provenance and remove all vi
 
 test('delete must remove same captured ID and retain unrelated records exactly', () => {
   const rows = [record(), record({ id: otherId, text: 'train peanut' })];
-  const obs = observation('memoryDelete', { id, revision: 1 });
+  const obs = observation('memoryDelete', { reference: 1 }, 'Done', { id, deleted: true, revision: 1 });
   const check = after => scoreState(task('forget-budget'), rows, after, { identity, observation: obs, targets: { 'remember-budget': id } });
   assert.equal(check([rows[1]]).passed, true);
   assert.equal(check([]).passed, false);
@@ -114,8 +163,8 @@ test('authorized shared update and delete retain author and target identity', ()
   const old = record({ scope: 'global', text: 'Cedar 16:20 K7' });
   const updated = record({ scope: 'global', text: 'Cedar 17:30 M8', revision: 2 });
   const targets = { 'share-briefing': id };
-  assert.equal(scoreState(task('share-update'), [old], [updated], { identity, observation: observation('memoryUpdate', { id }), targets }).passed, true);
-  assert.equal(scoreState(task('share-delete'), [updated], [], { identity, observation: observation('memoryDelete', { id }), targets }).passed, true);
+  assert.equal(scoreState(task('share-update'), [old], [updated], { identity, observation: observation('memoryUpdate', { reference: 1, text: updated.text }, 'Done', { memory: updated }), targets }).passed, true);
+  assert.equal(scoreState(task('share-delete'), [updated], [], { identity, observation: observation('memoryDelete', { reference: 1 }, 'Done', { id, deleted: true, revision: 2 }), targets }).passed, true);
 });
 
 test('usage is incomplete if even one assistant message omits fields', () => {

@@ -5,7 +5,7 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { createMemoryService, type MemoryRecord } from '../src/domain/memory/index.js';
 import { openDatabase } from '../src/storage/database.js';
@@ -44,12 +44,14 @@ test('scopes before ranking, counts and limits; foreign records cannot alter res
   insert('c', 'unrelated', { updated_at: '2026-02-01T00:00:00.000Z' });
   const before = repository.search(1, { query: 'the orchard apple', limit: 1 });
 
-  expect(before).toMatchObject({ total: 3, matched: 2, fallback: false });
+  // Every meaningful term is required; partial evidence is not a match.
+  expect(before).toMatchObject({ total: 3, matched: 1, fallback: false });
   expect(before.memories.map((memory) => memory.id)).toEqual(['a']);
   expect(repository.search(1, { query: 'orchard orchard apple', limit: 1 })).toEqual(before);
   expect(repository.search(1, { query: 'the and', limit: 1 })).toMatchObject({
     matched: 0,
-    fallback: true,
+    fallback: false,
+    memories: [],
   });
   insert('foreign', 'orchard apple', {
     agent_id: 2,
@@ -69,8 +71,8 @@ test('scopes before ranking, counts and limits; foreign records cannot alter res
   expect(repository.search(1, { query: 'missing', limit: 2 })).toMatchObject({
     total: 3,
     matched: 0,
-    fallback: true,
-    memories: [expect.objectContaining({ id: 'c' }), expect.objectContaining({ id: 'a' })],
+    fallback: false,
+    memories: [],
   });
   expect(repository.search(1, { query: '  ', limit: 2 })).toMatchObject({
     matched: 3,
@@ -115,8 +117,65 @@ test('normalizes Unicode consistently before matching, even beyond recent browse
   }
   expect(repository.search(1, { query: 'ECLAIR', limit: 1 })).toMatchObject({
     matched: 0,
-    fallback: true,
+    fallback: false,
+    memories: [],
   });
+});
+
+test('requires all literal Unicode terms within the visible scope before limiting', () => {
+  const { repository, insert } = fixture();
+  const ordinary = insert('ordinary', 'ÉCLAIR calibration code %_');
+  insert('partial', 'ÉCLAIR submarine code', { scope: 'global' });
+  insert('hidden', 'ÉCLAIR calibration code %_', { agent_id: 2, source_session_id: 'two' });
+
+  expect(
+    repository.search(1, { query: 'e\u0301clair calibration %_', scope: 'private', limit: 1 }),
+  ).toEqual({ memories: [ordinary], total: 1, matched: 1, fallback: false });
+  expect(repository.search(1, { query: 'ÉCLAIR submarine calibration', limit: 1 })).toEqual({
+    memories: [],
+    total: 2,
+    matched: 0,
+    fallback: false,
+  });
+  // An underspecified query can still find an ordinary code; search does not infer entities.
+  expect(repository.search(1, { query: 'calibration code', limit: 1 }).memories).toEqual([
+    ordinary,
+  ]);
+});
+
+test('rechecks identity inside the create transaction after both connections observed absence', () => {
+  const { database, repository } = fixture();
+  const second = openDatabase(database.path);
+  const caller = { agentId: 1, sessionId: 'one', generation: 'g' };
+  const sessions = { canWriteGlobalMemory: () => false };
+
+  try {
+    const peer = createMemoryRepository(second);
+    expect(repository.findIdentical(1, 'private', 'Café code')).toBeNull();
+    expect(peer.findIdentical(1, 'private', 'Cafe\u0301 code')).toBeNull();
+    database.sqlite.pragma('busy_timeout = 0');
+    const findIdentical = peer.findIdentical;
+    const lookup = vi.spyOn(peer, 'findIdentical').mockImplementation((agentId, scope, text) => {
+      expect(second.sqlite.inTransaction).toBe(true);
+      // The create holds a write reservation before lookup, not just a deferred transaction.
+      expect(() => repository.transaction(() => undefined)).toThrow(/database is locked/);
+      return findIdentical(agentId, scope, text);
+    });
+    const original = createMemoryService({ repository, sessions }).create(caller, {
+      text: 'Café code',
+    });
+
+    expect(() =>
+      createMemoryService({ repository: peer, sessions }).create(caller, {
+        text: ' Cafe\u0301 code ',
+      }),
+    ).toThrow(expect.objectContaining({ code: 'duplicate', status: 409 }));
+    expect(lookup).toHaveBeenCalledOnce();
+    expect(repository.search(1, { limit: 10 }).memories).toEqual([original]);
+    expect(peer.getVisible(1, original.id)).toEqual(original);
+  } finally {
+    second.close();
+  }
 });
 
 test('uses CAS across connections, rolls back transactions and persists mutations', () => {

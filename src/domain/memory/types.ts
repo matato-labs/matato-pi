@@ -33,6 +33,7 @@ export interface MemorySessionsPort {
 export interface MemoryRepository {
   search(agentId: number, params: MemorySearch & { limit: number }): MemorySearchResult;
   getVisible(agentId: number, id: string): MemoryRecord | null;
+  findIdentical(agentId: number, scope: MemoryScope, text: string): MemoryRecord | null;
   insert(memory: MemoryRecord): MemoryRecord;
   update(
     agentId: number,

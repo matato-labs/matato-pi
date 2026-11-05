@@ -5,6 +5,7 @@ import type {
   MemoryMutation,
   MemoryRepository,
   MemoryScope,
+  MemorySearch,
   MemoryService,
   MemorySessionsPort,
 } from './types.js';
@@ -15,6 +16,7 @@ export class MemoryError extends Error {
       | 'invalid'
       | 'not_found'
       | 'revision_conflict'
+      | 'duplicate'
       | 'global_permission'
       | 'foreign_global_author',
     public readonly status: 400 | 404 | 409 | 403,
@@ -53,6 +55,18 @@ function validateMutation({ id, revision }: MemoryMutation): void {
   }
 }
 
+function validateSearch(params: MemorySearch): MemorySearch & { limit: number } {
+  validateScope(params.scope);
+  if (params.query !== undefined) validateText(params.query, 256, false);
+  const limit = params.limit === undefined ? 5 : params.limit;
+
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10) {
+    throw new MemoryError('invalid', 400, 'Limit must be an integer from 1 to 10');
+  }
+
+  return { ...params, limit };
+}
+
 export function createMemoryService({
   repository,
   sessions,
@@ -88,33 +102,28 @@ export function createMemoryService({
   };
 
   return {
-    search(caller, params = {}) {
-      validateScope(params.scope);
-      if (params.query !== undefined) validateText(params.query, 256, false);
-      const limit = params.limit === undefined ? 5 : params.limit;
-
-      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10) {
-        throw new MemoryError('invalid', 400, 'Limit must be an integer from 1 to 10');
-      }
-
-      return repository.search(caller.agentId, { ...params, limit });
-    },
+    search: (caller, params = {}) => repository.search(caller.agentId, validateSearch(params)),
 
     create(caller, { text, scope = 'private' }) {
       validateText(text, 2048, true);
       validateScope(scope);
       if (scope === 'global') requireGlobalPermission(caller);
-      const timestamp = new Date().toISOString();
+      return repository.transaction(() => {
+        if (repository.findIdentical(caller.agentId, scope, text)) {
+          throw new MemoryError('duplicate', 409, 'Identical memory already exists');
+        }
+        const timestamp = new Date().toISOString();
 
-      return repository.insert({
-        id: randomUUID(),
-        agent_id: caller.agentId,
-        source_session_id: caller.sessionId,
-        scope,
-        text,
-        revision: 1,
-        inserted_at: timestamp,
-        updated_at: timestamp,
+        return repository.insert({
+          id: randomUUID(),
+          agent_id: caller.agentId,
+          source_session_id: caller.sessionId,
+          scope,
+          text,
+          revision: 1,
+          inserted_at: timestamp,
+          updated_at: timestamp,
+        });
       });
     },
 

@@ -27,8 +27,12 @@ test('runtime config preserves declared output limits and excludes discovered re
       assert.equal(options.executableArgs.includes('--no-session'), false);
       assert.equal(options.executableArgs.includes('--no-context-files'), true);
       assert.equal(options.executableArgs.includes('--no-mcp'), true);
-      assert.equal(options.executableArgs.filter(arg => arg === '--extension').length, 1);
+      assert.equal(options.executableArgs.filter(arg => arg === '--extension').length, 2);
       assert(options.executableArgs.some(arg => arg.endsWith('pi-package/extensions/memory.ts')));
+      assert(options.executableArgs.some(arg => arg.endsWith('productionTrial/budgetExtension.ts')));
+      const budgetIndex = options.executableArgs.findIndex(arg => arg.endsWith('productionTrial/budgetExtension.ts'));
+      const memoryIndex = options.executableArgs.findIndex(arg => arg.endsWith('pi-package/extensions/memory.ts'));
+      assert(budgetIndex < memoryIndex, 'Budget reservation must precede production reference preflight');
       assert.equal(options.timeoutMs, 180000);
       const models = JSON.parse(await readFile(join(options.environment.PI_CODING_AGENT_DIR, 'models.json'), 'utf8'));
       assert.equal(Object.keys(models.providers).length, 1);
@@ -63,6 +67,7 @@ test('fingerprint preserves prompt metadata and hashes every declared runtime fi
     assert.equal(metadata.hashes['experiments/memory/productionTrial/cases.mjs'], '085bfc0c60cfdf53ff31697f98376738ec9485559297ff8b82ac03bc6bb074b5');
     assert.equal(metadata.hashes['experiments/memory/agentTrial/tasks.mjs'], sha256(await readFile(new URL('../agentTrial/tasks.mjs', import.meta.url))));
     for (const key of ['runtime', 'model', 'selected', 'executableArgs', 'settings', 'timeoutMs']) assert.deepEqual(metadata[key], options[key]);
+    assert.equal(metadata.hashes['experiments/memory/productionTrial/budgetExtension.ts'], sha256(await readFile(new URL('./budgetExtension.ts', import.meta.url))));
     assert.equal(metadata.models, options.rawModels);
     assert.equal(metadata.piVersion, process.version);
     assert.match(metadata.commit, /^[0-9a-f]{40}$/);

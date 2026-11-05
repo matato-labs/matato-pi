@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createApplication } from '../../../src/server/bootstrap.ts';
 import { createPi } from '../../../src/pi/index.ts';
 import { botInstructions, hasGrant } from './cases.mjs';
+import { startFencedWorker } from './workerFence.mjs';
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -30,16 +31,9 @@ export async function startTrial(options) {
   const pi = {
     ...realPi,
     start(start) {
-      let completed = 0;
-      const worker = realPi.start({ ...start, onEvent(event) {
+      const worker = startFencedWorker(start, realPi, running.services.bridge, event => {
         runtimeEvents.push({ sessionId: start.session.id, event });
-        if (event.type === 'tool_execution_end' && /^memory(Search|Create|Update|Delete)$/.test(event.toolName)) {
-          completed += 1;
-          // No fourth memory HTTP action can use this worker's credential.
-          if (completed === 3) running.services.bridge.revoke(start.session.id, start.generation);
-        }
-        start.onEvent(event);
-      } });
+      });
       let checkedCold = false;
       return { ...worker, async request(command) {
         if (command.type === 'prompt' && !checkedCold) {

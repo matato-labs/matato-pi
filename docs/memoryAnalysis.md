@@ -2,7 +2,7 @@
 
 ## Scope and status
 
-Latest status: draft PR [#43](https://github.com/LeonFelipeCordero/matato-pi/pull/43) has a tested SQLite candidate, but the first production bot runs failed acceptance. The 1.7B control passed 12/24; 7B scored 15/24 diagnostically and exposed a broken three-call fence. A simpler reference-based tool contract and corrected budget enforcement are being implemented. There is no all-pass or readiness claim. The earlier application-bot trial did not establish a backend winner; its failures motivated safer tool contracts and current-task sharing permission rather than selecting vectors from retrieval accuracy alone.
+Latest status: draft PR [#43](https://github.com/LeonFelipeCordero/matato-pi/pull/43) has a tested SQLite candidate, but the first production bot runs failed acceptance. The 1.7B control passed 12/24; 7B scored 15/24 diagnostically and exposed a broken three-call fence. A simpler reference-based tool contract and corrected budget enforcement now pass independent review and deterministic verification; fresh frozen model trials remain pending. See `docs/memoryReferenceVerification.md`. There is no all-pass or readiness claim. The earlier application-bot trial did not establish a backend winner; its failures motivated safer tool contracts and current-task sharing permission rather than selecting vectors from retrieval accuracy alone.
 
 Use synthetic data only. Storage and inference must run locally inside this project. Public package/model downloads are setup, not remote inference. No application databases, real transcripts, or credentials belong in the benchmark.
 

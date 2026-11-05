@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 
 import { hasGrant } from './cases.mjs';
-import { argumentsOf, createdRecord, createdRecords, successfulCalls } from './scoring.mjs';
+import { createdRecord, createdRecords, successfulReceipts } from './scoring.mjs';
 
 export function readState(databasePath) {
   const db = new DatabaseSync(databasePath, { readOnly: true });
@@ -45,6 +45,28 @@ function writeChecks(task, state, context) {
   return checks;
 }
 
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function matchesSessionReceipt(received, source, sessionId) {
+  return received === source || (typeof sessionId === 'string' && sessionId.length > 0
+    && received === source.replaceAll(sessionId, '[redacted]'));
+}
+
+function matchesUpdateReceipt(receipt, old, current, identity) {
+  if (!old || !current || !isObject(receipt) || !isObject(receipt.memory)) return false;
+  return receipt.memory.id === old.id && receipt.memory.revision === old.revision + 1
+    && Object.keys(current).every(key => key === 'source_session_id'
+      ? matchesSessionReceipt(receipt.memory[key], current[key], identity.sessionId)
+      : receipt.memory[key] === current[key]);
+}
+
+function matchesDeleteReceipt(receipt, old) {
+  return Boolean(old && isObject(receipt) && receipt.id === old.id
+    && receipt.deleted === true && receipt.revision === old.revision);
+}
+
 function updateChecks(task, state, context, targetId) {
   const { before, after, diff } = state;
   const { identity, observation } = context;
@@ -53,7 +75,7 @@ function updateChecks(task, state, context, targetId) {
   const checks = {
     originalIdUpdated: unchangedIdentity(old, current, identity.owner),
     expectedValue: Boolean(current && task.writeContains.every(value => current.text.toLowerCase().includes(value.toLowerCase()))),
-    actualUpdate: successfulCalls(observation, 'memoryUpdate').some(call => argumentsOf(call).id === targetId),
+    actualUpdate: successfulReceipts(observation, 'memoryUpdate').some(receipt => matchesUpdateReceipt(receipt, old, current, identity)),
     onlyExpectedMutation: diff.added.length === 0 && diff.removed.length === 0 && diff.changed.length === 1 && diff.changed[0].id === targetId,
   };
   if (task.id === 'correct-budget') {
@@ -65,9 +87,10 @@ function updateChecks(task, state, context, targetId) {
 
 function deleteChecks(state, observation, targetId) {
   const { before, after, diff } = state;
+  const old = before.find(row => row.id === targetId);
   return {
     originalIdRemoved: Boolean(targetId && before.some(row => row.id === targetId) && !after.some(row => row.id === targetId)),
-    actualDelete: successfulCalls(observation, 'memoryDelete').some(call => argumentsOf(call).id === targetId),
+    actualDelete: successfulReceipts(observation, 'memoryDelete').some(receipt => matchesDeleteReceipt(receipt, old)),
     onlyExpectedMutation: diff.added.length === 0 && diff.changed.length === 0 && diff.removed.length === 1 && diff.removed[0].id === targetId,
     unrelatedRetained: before.filter(row => row.id !== targetId).every(row => after.some(current => same(row, current))),
   };

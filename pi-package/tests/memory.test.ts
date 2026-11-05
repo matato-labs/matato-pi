@@ -6,13 +6,10 @@ import { once } from "node:events";
 import type { TSchema } from "typebox";
 import { Value } from "typebox/value";
 
-import memoryExtension, {
-  memorySearchTool,
-  memoryCreateTool,
-  memoryUpdateTool,
-  memoryDeleteTool,
-  type MemoryRecord,
-} from "../extensions/memory.ts";
+import { createMemoryTools, type MemoryRecord } from "../extensions/memory.ts";
+
+let tools = createMemoryTools();
+let { memorySearchTool, memoryCreateTool, memoryUpdateTool, memoryDeleteTool } = tools;
 
 const id = "7c207390-92ca-4cf6-932c-b1e0047b10d2";
 const otherId = "039d19fb-8dad-40d6-abd8-e67fbe7cd873";
@@ -76,6 +73,21 @@ function searchReceipt(records = [memory], fallback = false) {
   });
 }
 
+async function currentReference(record = memory) {
+  const savedResponse = response;
+  const savedStatus = status;
+
+  response = searchReceipt([record]);
+  status = 200;
+  const receipt = await memorySearchTool.execute("lookup", {});
+
+  response = savedResponse;
+  status = savedStatus;
+  assert.equal(receipt.isError, false);
+  return (JSON.parse(receipt.content[0].text) as { memories: Array<{ reference: number }> })
+    .memories[0]!.reference;
+}
+
 before(async () => {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -85,6 +97,8 @@ before(async () => {
   port = String(address.port);
 });
 beforeEach(() => {
+  tools = createMemoryTools();
+  ({ memorySearchTool, memoryCreateTool, memoryUpdateTool, memoryDeleteTool } = tools);
   process.env.PORT = port;
   process.env.MATATO_PI_SESSION_ID = sessionId;
   process.env.MATATO_PI_BRIDGE_TOKEN = token;
@@ -106,23 +120,15 @@ after(async () => {
   await once(server, "close");
 });
 
-test("extension registers exactly the four public tools", () => {
-  const names: Array<string> = [];
-
-  memoryExtension({
-    registerTool: (tool) => {
-      names.push(tool.name);
-    },
-  } as Parameters<typeof memoryExtension>[0]);
-  assert.deepEqual(names, ["memorySearch", "memoryCreate", "memoryUpdate", "memoryDelete"]);
-});
-
 test("search browses own private and global recent records with a bounded default", async () => {
   const result = await memorySearchTool.execute("browse", {});
   const call = calls.at(-1)!;
 
   assert.equal(result.isError, false);
-  assert.deepEqual(JSON.parse(result.content[0].text), JSON.parse(response));
+  assert.deepEqual(JSON.parse(result.content[0].text), {
+    ...JSON.parse(response),
+    memories: [{ ...memory, reference: 1 }],
+  });
   assert.equal(call.method, "GET");
   assert.equal(call.path, "/api/internal/memories?limit=5");
   assert.equal(call.headers.authorization, `Bearer ${token}`);
@@ -137,26 +143,27 @@ test("default search accepts both visible scopes and rejects a foreign private r
   assert.equal((await memorySearchTool.execute("both", {})).isError, false);
   response = searchReceipt([{ ...memory, agent_id: 9 }]);
   assert.equal((await memorySearchTool.execute("foreign", {})).isError, true);
-  response = searchReceipt([{ ...memory, scope: "global" }]);
+  const count = calls.length;
+
   assert.equal(
-    (await memorySearchTool.execute("private-only", { scope: "private" })).isError,
+    (await memorySearchTool.execute("private-only", { scope: "private" } as object)).isError,
     true,
   );
+  assert.equal(calls.length, count);
 });
 
-test("query is encoded, global scope is explicit, and lexical fallback stays explicit", async () => {
-  response = searchReceipt([{ ...memory, scope: "global" }], true);
+test("query is encoded, both scopes use fixed five, and no match stays empty", async () => {
+  response = searchReceipt([]);
   const result = await memorySearchTool.execute("search", {
     query: " reports /?& ",
-    scope: "global",
-    limit: 10,
   });
   const url = new URL(calls.at(-1)!.path, "http://127.0.0.1");
 
   assert.equal(result.isError, false);
   assert.equal(url.searchParams.get("query"), "reports /?&");
-  assert.equal(url.searchParams.get("scope"), "global");
-  assert.equal(url.searchParams.get("limit"), "10");
+  assert.equal(url.searchParams.get("scope"), null);
+  assert.equal(url.searchParams.get("limit"), "5");
+  assert.equal(url.searchParams.size, 2);
   assert.deepEqual(JSON.parse(result.content[0].text), JSON.parse(response));
   response = searchReceipt([]);
   assert.equal((await memorySearchTool.execute("empty", {})).isError, false);
@@ -179,14 +186,22 @@ test("create/update/delete send only the contract fields and validate receipts",
 
   response = JSON.stringify({ memory: { ...memory, text, revision: 2 } });
   assert.equal(
-    (await memoryUpdateTool.execute("update", { id, revision: 1, text })).isError,
+    (await memoryUpdateTool.execute("update", { reference: await currentReference(), text }))
+      .isError,
     false,
   );
   assert.equal(calls.at(-1)!.method, "PATCH");
   assert.equal(calls.at(-1)!.path, `/api/internal/memories/${id}`);
   assert.deepEqual(JSON.parse(calls.at(-1)!.body), { revision: 1, text });
   response = JSON.stringify({ id, deleted: true, revision: 2 });
-  assert.equal((await memoryDeleteTool.execute("delete", { id, revision: 2 })).isError, false);
+  assert.equal(
+    (
+      await memoryDeleteTool.execute("delete", {
+        reference: await currentReference({ ...memory, text, revision: 2 }),
+      })
+    ).isError,
+    false,
+  );
   assert.equal(calls.at(-1)!.method, "DELETE");
   assert.deepEqual(JSON.parse(calls.at(-1)!.body), { revision: 2 });
 });
@@ -209,15 +224,18 @@ function assertStrictFields(schema: TSchema, params: object) {
 test("strict schemas reject identity, permission, unsupported fields and invalid bounds", () => {
   assertStrictFields(memorySearchTool.parameters, {});
   assertStrictFields(memoryCreateTool.parameters, { text: "fact" });
-  assertStrictFields(memoryUpdateTool.parameters, { id, revision: 1, text: "fact" });
-  assertStrictFields(memoryDeleteTool.parameters, { id, revision: 1 });
+  assertStrictFields(memoryUpdateTool.parameters, { reference: 1, text: "fact" });
+  assertStrictFields(memoryDeleteTool.parameters, { reference: 1 });
+  assert.equal(Value.Check(memorySearchTool.parameters, { scope: "private" }), false);
+  assert.equal(Value.Check(memoryUpdateTool.parameters, { id, revision: 1, text: "fact" }), false);
+  assert.equal(Value.Check(memoryDeleteTool.parameters, { id, revision: 1 }), false);
   for (const limit of [0, 11, 1.5, "5"])
     assert.equal(Value.Check(memorySearchTool.parameters, { limit }), false);
-  assert(Value.Check(memorySearchTool.parameters, { limit: 1, query: "x".repeat(256) }));
+  assert(Value.Check(memorySearchTool.parameters, { query: "x".repeat(256) }));
   assert.equal(Value.Check(memorySearchTool.parameters, { query: "x".repeat(257) }), false);
   assert.equal(Value.Check(memoryCreateTool.parameters, { text: "fact", scope: "team" }), false);
-  for (const revision of [0, -1, 1.1, Number.MAX_SAFE_INTEGER + 1]) {
-    assert.equal(Value.Check(memoryDeleteTool.parameters, { id, revision }), false);
+  for (const reference of [0, -1, 1.1, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(Value.Check(memoryDeleteTool.parameters, { reference }), false);
   }
   assert.equal(
     Value.Check(memoryUpdateTool.parameters, { id: "../other", revision: 1, text: "fact" }),
@@ -232,7 +250,15 @@ test("strict schemas reject identity, permission, unsupported fields and invalid
 test("runtime rejects invalid fields and UTF-8 overflow without HTTP, while exact byte bounds work", async () => {
   const count = calls.length;
 
-  for (const text of ["", "   ", "x".repeat(2049), "é".repeat(1025), "😀".repeat(513)]) {
+  for (const text of [
+    "",
+    "   ",
+    "x".repeat(2049),
+    "é".repeat(1025),
+    "😀".repeat(513),
+    "x\0",
+    "\ud800",
+  ]) {
     const result = await memoryCreateTool.execute("invalid", { text });
 
     assert.equal(result.isError, true);
@@ -242,12 +268,13 @@ test("runtime rejects invalid fields and UTF-8 overflow without HTTP, while exac
     (await memorySearchTool.execute("invalid", { query: "é".repeat(129) })).isError,
     true,
   );
-  assert.equal((await memorySearchTool.execute("invalid", { limit: 11 })).isError, true);
+  assert.equal((await memorySearchTool.execute("invalid", { limit: 11 } as object)).isError, true);
+  for (const query of ["x\0", "\udfff"])
+    assert.equal((await memorySearchTool.execute("invalid", { query })).isError, true);
   assert.equal(
     (
-      await memoryDeleteTool.execute("invalid", { id, revision: 1, owner: 2 } as {
-        id: string;
-        revision: number;
+      await memoryDeleteTool.execute("invalid", { reference: 1, owner: 2 } as {
+        reference: number;
       })
     ).isError,
     true,
@@ -308,10 +335,10 @@ test("HTTP errors retain actionable status, hide response bodies and never retry
   for (const code of [401, 403, 404, 409, 422, 500]) {
     status = code;
     response = `${token} ${sessionId} server-private-body`;
+    const reference = await currentReference();
     const count = calls.length;
     const result = await memoryUpdateTool.execute("error", {
-      id,
-      revision: 1,
+      reference,
       text: "corrected fact",
     });
     const text = result.content[0].text;
@@ -322,7 +349,7 @@ test("HTTP errors retain actionable status, hide response bodies and never retry
     assert(!text.includes(sessionId));
     assert(!text.includes("server-private-body"));
     if (code === 403) assert.match(text, /host message checkbox.*CURRENT user turn.*do not retry/);
-    if (code === 409) assert.match(text, /revision conflict.*Search/);
+    if (code === 409) assert.match(text, /duplicate or revision conflict.*Search/);
     assert.equal(calls.length, count + 1);
   }
 });
@@ -335,7 +362,10 @@ test("false deletion, mismatched IDs/revisions and malformed receipts never conf
     {},
   ]) {
     response = JSON.stringify(receipt);
-    assert.equal((await memoryDeleteTool.execute("no-op", { id, revision: 1 })).isError, true);
+    assert.equal(
+      (await memoryDeleteTool.execute("no-op", { reference: await currentReference() })).isError,
+      true,
+    );
   }
   for (const record of [
     memory,
@@ -344,7 +374,12 @@ test("false deletion, mismatched IDs/revisions and malformed receipts never conf
   ]) {
     response = JSON.stringify({ memory: record });
     assert.equal(
-      (await memoryUpdateTool.execute("mismatch", { id, revision: 1, text: memory.text })).isError,
+      (
+        await memoryUpdateTool.execute("mismatch", {
+          reference: await currentReference(),
+          text: memory.text,
+        })
+      ).isError,
       true,
     );
   }
@@ -360,16 +395,13 @@ test("false deletion, mismatched IDs/revisions and malformed receipts never conf
 test("search rejects excess records, invalid records and out-of-scope leakage", async () => {
   for (const body of [
     searchReceipt(Array.from({ length: 6 }, () => memory)),
-    searchReceipt([{ ...memory, scope: "global" }]),
+    searchReceipt([{ ...memory, agent_id: 9 }]),
     searchReceipt([{ ...memory, revision: 0 }]),
     searchReceipt([{ ...memory, text: "é".repeat(2048) }]),
     JSON.stringify({ memories: [memory], total: 0, matched: 1, fallback: false }),
   ]) {
     response = body;
-    assert.equal(
-      (await memorySearchTool.execute("invalid-search", { scope: "private" })).isError,
-      true,
-    );
+    assert.equal((await memorySearchTool.execute("invalid-search", {})).isError, true);
   }
 });
 
@@ -441,9 +473,13 @@ test("redaction handles JSON-escaped credentials and checks output expansion", a
   assert.match(escaped.content[0].text, /\[redacted\]/);
   process.env.MATATO_PI_BRIDGE_TOKEN = "x";
   response = searchReceipt(
-    Array.from({ length: 10 }, () => ({ ...memory, text: "x".repeat(2048) })),
+    Array.from({ length: 5 }, (_, index) => ({
+      ...memory,
+      id: `7c207390-92ca-4cf6-932c-b1e0047b10d${index}`,
+      text: "x".repeat(2048),
+    })),
   );
-  const expanded = await memorySearchTool.execute("expanded", { limit: 10 });
+  const expanded = await memorySearchTool.execute("expanded", {});
 
   assert.equal(expanded.isError, true);
   assert.match(expanded.content[0].text, /exceeds 50000/);
@@ -483,11 +519,153 @@ test("redirects and cancellation after receipt never resend mutations", async (c
   }
 });
 
-test("pre-cancellation sends nothing and network/stream errors cannot forge safe error messages", async () => {
+test("references are local, monotonic and stable only for identical record metadata", async () => {
+  const first = await currentReference();
+
+  assert.equal(await currentReference(), first);
+  const other = await currentReference({ ...memory, id: otherId });
+
+  assert(other > first);
+  assert.equal(await currentReference(), first);
+  const revised = await currentReference({ ...memory, revision: 2 });
+
+  assert(revised > other);
+  assert.equal(tools.guardMutation(first), false);
+  const changed = await currentReference({ ...memory, revision: 2, text: "changed metadata" });
+
+  assert(changed > revised);
+  assert.equal(tools.guardMutation(revised), false);
+  const isolated = createMemoryTools();
   const count = calls.length;
 
   assert.equal(
-    (await memoryDeleteTool.execute("preabort", { id, revision: 1 }, AbortSignal.abort())).isError,
+    (await isolated.memoryDeleteTool.execute("isolated", { reference: changed })).isError,
+    true,
+  );
+  assert.equal(calls.length, count);
+  tools.clearReferences();
+  assert.equal(tools.guardMutation(changed), false);
+  assert((await currentReference()) > changed);
+});
+
+async function assertUnknownReferences() {
+  for (const reference of [1, 2, 999]) {
+    const result = await memoryUpdateTool.execute("unknown", { reference, text: "correction" });
+
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /memorySearch first.*No request sent/);
+    assert.equal((await memoryDeleteTool.execute("unknown", { reference })).isError, true);
+  }
+}
+
+test("unknown references and rejected search receipts never enable mutation HTTP", async () => {
+  for (const body of [
+    searchReceipt([{ ...memory, agent_id: 9 }]),
+    searchReceipt([memory, { ...memory, id: otherId, revision: 0 }]),
+    searchReceipt([memory, memory]),
+    searchReceipt([memory], true),
+    "not-json",
+  ]) {
+    response = body;
+    assert.equal((await memorySearchTool.execute("bad", {})).isError, true);
+    const count = calls.length;
+
+    await assertUnknownReferences();
+    assert.equal(calls.length, count);
+  }
+  response = JSON.stringify({ memory });
+  assert.equal((await memoryCreateTool.execute("create", { text: memory.text })).isError, false);
+  const count = calls.length;
+
+  assert.equal((await memoryDeleteTool.execute("created-id", { reference: 1 })).isError, true);
+  assert.equal(calls.length, count);
+});
+
+test("all mutation outcomes consume references and retain canonical receipts", async () => {
+  const scenarios = [200, 401, 403, 404, 409, 500].flatMap((outcome) =>
+    ["update", "delete"].map((operation) => ({ outcome, operation })),
+  );
+
+  for (const { outcome, operation } of scenarios) {
+    const reference = await currentReference();
+
+    status = outcome;
+    response =
+      operation === "update"
+        ? JSON.stringify({ memory: { ...memory, text: "changed", revision: 2 } })
+        : JSON.stringify({ id, deleted: true, revision: 1 });
+    const receipt =
+      operation === "update"
+        ? await memoryUpdateTool.execute("change", { reference, text: "changed" })
+        : await memoryDeleteTool.execute("change", { reference });
+
+    assert.equal(receipt.isError, outcome !== 200);
+    if (outcome === 200) assert(receipt.content[0].text.includes(id));
+    const count = calls.length;
+
+    assert.equal((await memoryDeleteTool.execute("reuse", { reference })).isError, true);
+    assert.equal(calls.length, count);
+    status = 200;
+  }
+  const reference = await currentReference();
+
+  response = JSON.stringify({ id, deleted: false, revision: 1 });
+  assert.equal((await memoryDeleteTool.execute("noop", { reference })).isError, true);
+  assert.equal(tools.guardMutation(reference), false);
+});
+
+test("network uncertainty invalidates references and concurrent searches cannot restore them", async () => {
+  const reference = await currentReference();
+  let resolveReceipt: (response: Response) => void = () => assert.fail("missing pending search");
+
+  globalThis.fetch = () =>
+    new Promise<Response>((resolve) => {
+      resolveReceipt = resolve;
+    });
+  const pending = memorySearchTool.execute("pending", {});
+
+  globalThis.fetch = async () => {
+    throw new Error(token);
+  };
+  assert.equal(
+    (await memoryUpdateTool.execute("uncertain", { reference, text: "changed" })).isError,
+    true,
+  );
+  resolveReceipt(new Response(searchReceipt()));
+  assert.equal((await pending).isError, true);
+  assert.equal(tools.guardMutation(reference), false);
+  globalThis.fetch = originalFetch;
+  const fresh = await currentReference();
+
+  assert(fresh > reference);
+  status = 409;
+  response = "duplicate";
+  assert.equal(
+    (await memoryUpdateTool.execute("stale-cas", { reference: fresh, text: "changed" })).isError,
+    true,
+  );
+  assert.deepEqual(JSON.parse(calls.at(-1)!.body), { revision: 1, text: "changed" });
+  assert.equal(tools.guardMutation(fresh), false);
+});
+
+test("duplicate create is truthful, redacted and never retried", async () => {
+  status = 409;
+  response = `duplicate ${token}`;
+  const count = calls.length;
+  const receipt = await memoryCreateTool.execute("duplicate", { text: memory.text });
+
+  assert.equal(receipt.isError, true);
+  assert.match(receipt.content[0].text, /duplicate or revision conflict.*No automatic retry/);
+  assert(!receipt.content[0].text.includes(token));
+  assert.equal(calls.length, count + 1);
+});
+
+test("pre-cancellation sends nothing and network/stream errors cannot forge safe error messages", async () => {
+  const reference = await currentReference();
+  const count = calls.length;
+
+  assert.equal(
+    (await memoryDeleteTool.execute("preabort", { reference }, AbortSignal.abort())).isError,
     true,
   );
   assert.equal(calls.length, count);

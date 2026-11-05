@@ -7,7 +7,7 @@ import { allTasks, botInstructions, mainTasks } from './cases.mjs';
 import { configuration, fingerprint } from './configuration.mjs';
 import { clearContext, promptCommand, runPrompt, startTrial } from './application.mjs';
 import { assertPortFree, startLocalModel } from './localModel.mjs';
-import { acceptancePassed, createdRecord, inspectTurn, scoreAnswer } from './scoring.mjs';
+import { acceptancePassed, createdRecord, inspectTurn, scoreAnswer, scoreJsonResponse, summarizeJsonResponses } from './scoring.mjs';
 import { readState, scoreState, seedDistractors } from './state.mjs';
 
 const save = (path, value) => writeFile(path, JSON.stringify(value, null, 2), { mode: 0o600, flag: 'wx' });
@@ -74,7 +74,8 @@ async function executeTask(task, index, { options, bots, targets }) {
     id: task.id, suite: index < mainTasks.length ? 'main' : 'supplemental', kind: task.kind, bot: task.bot,
     passed: false,
     error, elapsedMs: performance.now() - started, turn, identity, final: observation.final,
-    answerScore, stateScore, toolCalls: observation.calls, executedCalls: executions.length, actualResults: results.length,
+    answerScore, jsonResponseScore: scoreJsonResponse(task, observation.final), stateScore,
+    toolCalls: observation.calls, executedCalls: executions.length, actualResults: results.length,
     toolErrors, usage: observation.usage, usageComplete: observation.usageComplete,
     usageMessages: observation.usageMessages, assistantMessages: observation.assistantMessages,
   };
@@ -90,8 +91,10 @@ async function executeTask(task, index, { options, bots, targets }) {
 function summarize(results) {
   return Object.fromEntries(['main', 'supplemental'].map(suite => {
     const rows = results.filter(result => result.suite === suite);
-    const expected = suite === 'main' ? mainTasks.length : allTasks.length - mainTasks.length;
-    return [suite, { expected, attempted: rows.length, passed: rows.filter(row => row.passed).length, failed: rows.filter(row => !row.passed).length, notAttempted: expected - rows.length, usageComplete: rows.length === expected && rows.every(row => row.usageComplete), passedAll: rows.length === expected && rows.every(row => row.passed) }];
+    const tasks = suite === 'main' ? mainTasks : allTasks.slice(mainTasks.length);
+    const expected = tasks.length;
+    const jsonResponse = summarizeJsonResponses(rows, tasks);
+    return [suite, { jsonResponse, expected, attempted: rows.length, passed: rows.filter(row => row.passed).length, failed: rows.filter(row => !row.passed).length, notAttempted: expected - rows.length, usageComplete: rows.length === expected && rows.every(row => row.usageComplete), passedAll: rows.length === expected && rows.every(row => row.passed) }];
   }));
 }
 

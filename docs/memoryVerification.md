@@ -1,5 +1,7 @@
 # Production memory verification
 
+This file retains the original verification rounds. See `memoryReferenceVerification.md` for the revised reference-contract checks and `memoryElectronBaseline.md` for the later Electron baseline comparison. Actual first production model failures remain in `../experiments/memory/productionTrial/runReport.md`.
+
 ## Scope and result
 
 Verification ran on 2026-11-05, 12:23–12:27 UTC, in the shared working tree. Total elapsed time was 236 seconds. Other agents were editing API tests, browser fixtures, and experiments. These results describe the files observed during execution, not a frozen commit.

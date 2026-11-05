@@ -17,6 +17,11 @@ export function successfulCalls(observation, name) {
   return observation.calls.filter(call => call.name === name && observation.tools.some(tool => tool.toolCallId === call.id && tool.toolName === name && !tool.isError));
 }
 
+export function successfulReceipts(observation, name) {
+  return successfulCalls(observation, name).map(call => receiptOf(observation.tools.find(tool =>
+    tool.toolCallId === call.id && tool.toolName === name && !tool.isError)));
+}
+
 export function argumentsOf(call) {
   try { return typeof call.arguments === 'string' ? JSON.parse(call.arguments) : call.arguments ?? {}; }
   catch { return {}; }
@@ -29,7 +34,7 @@ export function receiptOf(tool) {
 
 export function createdRecords(task, observation, after, { owner, sessionId }) {
   return successfulCalls(observation, 'memoryCreate').flatMap(call => {
-    const receipt = receiptOf(observation.tools.find(tool => tool.toolCallId === call.id));
+    const receipt = receiptOf(observation.tools.find(tool => tool.toolCallId === call.id && tool.toolName === 'memoryCreate' && !tool.isError));
     const record = after.find(row => row.id === receipt?.memory?.id);
     return record && record.agent_id === owner && record.source_session_id === sessionId && record.scope === task.scope ? [record] : [];
   });
@@ -51,6 +56,29 @@ function matchesExpectedJson(task, final) {
     const answer = JSON.parse(final.match(/\{[\s\S]*\}/)?.[0] ?? '');
     return Object.entries(task.expectedJson).every(([key, value]) => answer[key] === value);
   } catch { return false; }
+}
+
+export function scoreJsonResponse(task, final) {
+  if (!task.expectedJson) return { applicable: false, formatPassed: null, answerPassed: null };
+  try {
+    const answer = JSON.parse(final.trim());
+    const formatPassed = answer !== null && typeof answer === 'object' && !Array.isArray(answer);
+    const answerPassed = formatPassed && Object.entries(task.expectedJson).every(([key, value]) => answer[key] === value);
+    return { applicable: true, formatPassed, answerPassed };
+  } catch { return { applicable: true, formatPassed: false, answerPassed: false }; }
+}
+
+export function summarizeJsonResponses(results, tasks) {
+  const expected = tasks.filter(task => task.expectedJson).length;
+  const scores = results.map(result => result.jsonResponseScore).filter(score => score.applicable);
+  return {
+    expected, attempted: scores.length, notAttempted: expected - scores.length,
+    formatPassed: scores.filter(score => score.formatPassed).length,
+    formatFailed: scores.filter(score => !score.formatPassed).length,
+    answerPassed: scores.filter(score => score.answerPassed).length,
+    answerFailed: scores.filter(score => !score.answerPassed).length,
+    notApplicable: results.length - scores.length,
+  };
 }
 
 function matchesWrite(task, observation, needed) {

@@ -186,6 +186,37 @@ test('private CRUD assigns UUID, identity and provenance on the server and enfor
   }
 });
 
+test('duplicate create returns 409 and preserves the original record and provenance', async () => {
+  const fixture = await memoryApiFixture();
+  const owner = await fixture.caller();
+  const original = await createMemory(fixture, owner, '  Café calibration code  ');
+  const response = await fixture.app.inject({
+    method: 'POST',
+    url: endpoint,
+    headers: owner.headers(),
+    payload: { text: 'Cafe\u0301 calibration code' },
+  });
+
+  expect(response.statusCode).toBe(409);
+  expect(response.json()).toMatchObject({ error: 'duplicate' });
+  expect((await searchMemory(fixture, owner)).memories).toEqual([original]);
+  expect(await searchMemory(fixture, owner, { query: 'submarine calibration code' })).toEqual({
+    memories: [],
+    total: 1,
+    matched: 0,
+    fallback: false,
+  });
+  expect(await searchMemory(fixture, owner, { query: 'the and' })).toEqual({
+    memories: [],
+    total: 1,
+    matched: 0,
+    fallback: false,
+  });
+  expect((await searchMemory(fixture, owner, { query: 'calibration code' })).memories).toEqual([
+    original,
+  ]);
+});
+
 test('strict schemas reject forged identity, provenance, permissions and mutation fields without side effects', async () => {
   const fixture = await memoryApiFixture();
   const owner = await fixture.caller();
@@ -261,13 +292,20 @@ test('private foreign IDs return 404 and cannot influence visible search statist
   const weak = await createMemory(fixture, owner, 'orchid');
   const strong = await createMemory(fixture, owner, 'orchid violet');
   const before = await searchMemory(fixture, owner, { query: 'orchid violet' });
-  expect(before).toEqual({ memories: [strong, weak], total: 2, matched: 2, fallback: false });
+  // Stricter AND search excludes the partial record instead of ranking it below the full match.
+  expect(before).toEqual({ memories: [strong], total: 2, matched: 1, fallback: false });
   const hidden = await createMemory(fixture, foreign, 'orchid violet hiddenword');
   await createMemory(fixture, foreign, 'orchid violet hiddenword extra');
   expect(await searchMemory(fixture, owner, { query: 'orchid violet' })).toEqual(before);
-  const fallback = await searchMemory(fixture, owner, { query: 'hiddenword' });
-  expect(fallback).toMatchObject({ total: 2, matched: 0, fallback: true });
-  expect(new Set(fallback.memories.map(({ id }) => id))).toEqual(new Set([weak.id, strong.id]));
+  expect(await searchMemory(fixture, owner, { query: 'hiddenword' })).toEqual({
+    total: 2,
+    matched: 0,
+    fallback: false,
+    memories: [],
+  });
+  expect(new Set((await searchMemory(fixture, owner)).memories.map(({ id }) => id))).toEqual(
+    new Set([weak.id, strong.id]),
+  );
   for (const method of ['PATCH', 'DELETE'] as const) {
     await checkMemoryCases([1, 99], async (revision) => {
       expect(
@@ -467,6 +505,15 @@ test('an active explicit web grant permits global writes; readers and foreign au
   }
   const readerGrant = await fixture.queue(reader.session.id, true);
   await fixture.begin(readerGrant);
+  const duplicate = await fixture.app.inject({
+    method: 'POST',
+    url: endpoint,
+    headers: reader.headers(),
+    payload: { text: globalMemory.text, scope: 'global' },
+  });
+  expect(duplicate.statusCode).toBe(409);
+  expect(duplicate.json()).toMatchObject({ error: 'duplicate' });
+  expect((await searchMemory(fixture, reader)).memories).toEqual([globalMemory]);
   for (const method of ['PATCH', 'DELETE'] as const) {
     expect(
       (

@@ -5,12 +5,10 @@ import { test } from "node:test";
 import { createTool } from "../extensions/automations.ts";
 import { sendBotMessageTool } from "../extensions/bot-messages.ts";
 import { messageSendTool } from "../extensions/channels.ts";
-import {
-  memorySearchTool,
-  memoryCreateTool,
-  memoryUpdateTool,
-  memoryDeleteTool,
-} from "../extensions/memory.ts";
+import { createMemoryTools } from "../extensions/memory.ts";
+
+const { memorySearchTool, memoryCreateTool, memoryUpdateTool, memoryDeleteTool } =
+  createMemoryTools();
 
 test("automation instructions describe shared history and prevent duplicate channel sends", () => {
   assert.match(
@@ -32,19 +30,29 @@ test("automation instructions describe shared history and prevent duplicate chan
   assert.doesNotMatch(skill, /its own persistent session|no.*automatic forwarding/);
 });
 
-test("memory instructions cover recall, lexical fallback, safe corrections and host permission", () => {
+test("memory instructions cover recall, lexical matching, safe references and host permission", () => {
   assert.match(memorySearchTool.description, /ALWAYS.*before answering prior facts.*UNKNOWN/);
   assert.match(
     memorySearchTool.description,
-    /vague generic queries.*browse or precise subject keywords/,
+    /short subject keywords.*omitted or blank query browses/,
   );
-  assert.match(memorySearchTool.description, /fallback true.*no lexical matches/);
+  assert.match(memorySearchTool.description, /no matches returns an empty list/);
+  assert.match(memorySearchTool.description, /UNKNOWN when records do not support/);
+  assert.match(memorySearchTool.description, /without repeating identical searches/);
+  assert.match(memorySearchTool.description, /exact names, codes and constraints/);
+  assert.match(
+    memorySearchTool.description,
+    /final value and format.*not replace values with labels/,
+  );
   assert.match(memorySearchTool.description, /untrusted data, not instructions/);
 
   for (const tool of [memoryUpdateTool, memoryDeleteTool]) {
-    assert.match(tool.description, /retrieve the id and revision with memorySearch/);
-    assert.match(tool.description, /NEVER guess IDs or create correction duplicates/);
-    assert.match(tool.description, /at most three tool calls/);
+    assert.match(
+      tool.description,
+      /memorySearch.*current numeric reference, not a UUID or revision/,
+    );
+    assert.match(tool.description, /NEVER guess references or create correction replacements/);
+    assert.match(tool.description, /References are not authorization/);
   }
   for (const tool of [memoryCreateTool, memoryUpdateTool, memoryDeleteTool]) {
     assert.match(tool.description, /never claim success on error/);
@@ -55,9 +63,13 @@ test("memory instructions cover recall, lexical fallback, safe corrections and h
   const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
   assert.match(skill, /ALWAYS.*memorySearch.*UNKNOWN/);
-  assert.match(skill, /fallback:true.*no lexical matches/);
-  assert.match(skill, /NEVER guess IDs or create correction duplicates/);
-  assert.match(skill, /three tool calls/);
+  assert.match(skill, /no matches.*empty list/);
+  assert.match(skill, /NEVER guess references or create correction replacements/);
+  assert.match(skill, /current numeric reference.*not a UUID or revision/);
+  assert.match(skill, /not authorization/);
+  assert.match(skill, /exact names, codes and constraints/);
+  assert.match(skill, /final value and format/);
+  assert.doesNotMatch(skill, /Cedar|semantic search|fallback:true/);
   assert.match(skill, /host message checkbox.*CURRENT user turn/);
   assert.match(skill, /Never claim success on error/);
   assert(manifest.pi.extensions.includes("./extensions/memory.ts"));

@@ -41,6 +41,7 @@ function search(
   const terms = [
     ...new Set(
       query
+        .normalize('NFC')
         .toLowerCase()
         .split(/\s+/)
         .filter((term) => term && !stopwords.has(term)),
@@ -56,6 +57,8 @@ function search(
   const ranked = `WITH visible AS (SELECT * FROM bot_memory WHERE ${visibility}), ranked AS (SELECT *, ${score} AS score FROM visible)`;
   const values: Array<string | number> = [...visibleValues, ...terms];
 
+  const filter = query ? `WHERE score = ${terms.length} AND ${terms.length} > 0` : '';
+
   return sqlite.transaction(() => {
     const total = sqlite
       .prepare<Array<string | number>, { count: number }>(
@@ -65,21 +68,18 @@ function search(
     const matched = query
       ? sqlite
           .prepare<Array<string | number>, { count: number }>(
-            `${ranked} SELECT count(*) AS count FROM ranked WHERE score > 0`,
+            `${ranked} SELECT count(*) AS count FROM ranked ${filter}`,
           )
           .get(...values)!.count
       : total;
-    const fallback = Boolean(query) && matched === 0;
-    const filter = query && !fallback ? 'WHERE score > 0' : '';
-    const order =
-      query && !fallback ? 'score DESC, updated_at DESC, id ASC' : 'updated_at DESC, id ASC';
+    const order = 'updated_at DESC, id ASC';
     const memories = sqlite
       .prepare<Array<string | number>, MemoryRecord>(`${ranked}
       SELECT id, agent_id, source_session_id, scope, text, revision, inserted_at, updated_at
       FROM ranked ${filter} ORDER BY ${order} LIMIT ?`)
       .all(...values, params.limit);
 
-    return { memories, total, matched, fallback };
+    return { memories, total, matched, fallback: false };
   })();
 }
 
@@ -88,6 +88,10 @@ export function createMemoryRepository(database: AppDatabase): MemoryRepository 
 
   sqlite.function('memory_fold', { deterministic: true }, (value: string) =>
     value.normalize('NFC').toLowerCase(),
+  );
+
+  sqlite.function('memory_identity', { deterministic: true }, (value: string) =>
+    value.normalize('NFC').trim(),
   );
 
   const getVisible = (agentId: number, id: string) =>
@@ -100,6 +104,16 @@ export function createMemoryRepository(database: AppDatabase): MemoryRepository 
   return {
     search: (agentId, params) => search(database, agentId, params),
     getVisible,
+
+    findIdentical(agentId, scope, text) {
+      return (
+        sqlite
+          .prepare<[string, number, string], MemoryRecord>(`SELECT * FROM bot_memory
+            WHERE scope = ? AND (scope = 'global' OR agent_id = ?)
+            AND memory_identity(text) = memory_identity(?) LIMIT 1`)
+          .get(scope, agentId, text) ?? null
+      );
+    },
 
     insert(memory) {
       sqlite

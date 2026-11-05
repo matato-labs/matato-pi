@@ -24,20 +24,24 @@ Share in global memory that weekly reports are due on Friday.
 
 Only the record's author can update or delete it. Global updates and deletion also need the one-message permission. Automations and bot-to-bot messages cannot grant themselves global-write permission.
 
-Ask for corrections or forgetting in normal language. The bot must search for the existing ID and revision before changing it. It must not invent an ID or create a replacement record instead of correcting the old record.
+Ask for corrections or forgetting in normal language. The bot must search first, then select the numeric reference returned for that record. The trusted tool resolves the reference to the real ID and revision. The bot must not invent an ID or create a replacement record instead of correcting the old record.
 
 ## Tool contract
 
 | Tool | Behavior |
 | --- | --- |
-| `memorySearch({query?,scope?,limit?})` | Searches own-private plus global records. Omit query to browse recent records. Use scope only to restrict results. |
+| `memorySearch({query?})` | Searches own-private plus global records, at most five. Omit query to browse recent records. |
 | `memoryCreate({text,scope?})` | Creates a record with a server-issued ID and revision 1. Private by default. |
-| `memoryUpdate({id,revision,text})` | Replaces the resolved record's text, retains identity/provenance, and increments revision. |
-| `memoryDelete({id,revision})` | Deletes the resolved record. A missing record is an error, not success. |
+| `memoryUpdate({reference,text})` | Uses a current search reference to replace text, retain identity/provenance, and increment the server revision. |
+| `memoryDelete({reference})` | Deletes the resolved record. A missing or invalid reference is an error, not success. |
 
-Text is limited to 2048 UTF-8 bytes. Search queries are limited to 256 UTF-8 bytes. Search returns five records by default, at most ten. A search with no lexical matches may return recent records with `fallback:true`; those records are not proof of an answer.
+Text is limited to 2048 UTF-8 bytes. Search queries are limited to 256 UTF-8 bytes. The bot tool returns at most five records. Every meaningful query term must match; a nonblank query with no matches returns no records. Omit query explicitly for recent browsing. This is lexical search, not semantic proof that a record supports the requested fact.
 
-Tool receipts include the record ID, revision, and scope. A stale revision fails rather than replacing a concurrent change. Bots must not claim a change succeeded after an error or uncertain response. Search again to reconcile uncertain delivery; mutations do not retry automatically.
+Creating an identical fact returns a conflict without adding another record. Duplicate comparison uses NFC normalization and outer trimming, preserving case and internal whitespace. Private comparison is owner-only; global comparison uses shared records. Existing duplicates are not silently removed.
+
+Tool receipts retain the canonical record ID, revision, and scope. Search also supplies numeric references for the current prompt. References are conveniences, not permissions, and are not durable IDs. They do not silently rebind to another record/version. Mutation attempts invalidate that record's references; search again before another change.
+
+A stale server revision fails rather than replacing a concurrent change. Bots must not claim a change succeeded after an error or uncertain response. Search again to reconcile uncertain delivery; mutations do not retry automatically.
 
 ## Limits
 

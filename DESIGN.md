@@ -193,7 +193,7 @@ Buttons and links use color transitions. Buttons remove transitions under reduce
 
 ## Shapes
 
-Actions, navigation rows, and fields use 0.375rem corners. Shared `lg`, `xl`, and `2xl` tokens also resolve to 0.375rem; the composer uses 0.5rem (`rounded-3xl`). Only status dots and loading bars remain circular. Mobile drawer corners become square.
+Actions, navigation rows, and fields use 0.375rem corners. Shared `lg`, `xl`, and `2xl` tokens also resolve to 0.375rem; the composer uses 0.5rem (`rounded-3xl`). Status dots, loading bars, and the chat send/queue/stop control remain circular. Mobile drawer corners become square.
 
 Borderless means no visible separator stroke. A transparent structural border or keyboard focus outline is not a separator.
 
@@ -213,7 +213,7 @@ Bot rows use 0.375rem corners, 0.625rem padding, and minimum 3rem height. Only c
 
 ### Conversation and composer
 
-User articles have subtle fill; bot articles have transparent fill. Both use 0.375rem corners and 0.65rem × 0.9rem padding. Preserve wrapping and horizontal scrolling for code. The filled composer contains a transparent textarea; its focus outline belongs to the wrapper. Its base padding is 0.65rem, with responsive adjustments. Send is a 2.75rem primary control with 0.375rem corners.
+User articles have subtle fill; bot articles have transparent fill. Both use 0.375rem corners and 0.65rem × 0.9rem padding. Preserve wrapping and horizontal scrolling for code. The filled composer contains a transparent textarea; its focus outline belongs to the wrapper. Its base padding is 0.65rem, with responsive adjustments. Send is a circular 2.25rem primary control with a 2.75rem pointer target. The message textarea starts at one row with a 2.5rem minimum height.
 
 ### Feedback
 

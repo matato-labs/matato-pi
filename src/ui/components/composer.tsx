@@ -264,7 +264,7 @@ function ComposerToolbar({ props }: { props: ComposerProps }) {
     <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
       <button
         id="composer-action"
-        className="inline-flex size-11 shrink-0 items-center justify-center gap-[0.45rem] rounded-md border border-transparent bg-primary p-0 text-sm font-semibold text-primary-content enabled:hover:bg-primary/90"
+        className="relative inline-flex size-9 shrink-0 items-center justify-center gap-[0.45rem] rounded-full border border-transparent bg-primary p-0 text-sm font-semibold text-primary-content after:absolute after:-inset-1 after:rounded-full enabled:hover:bg-primary/90"
         aria-label={label}
         aria-busy={props.pending}
         title={label}
@@ -272,7 +272,7 @@ function ComposerToolbar({ props }: { props: ComposerProps }) {
         type={stopping ? 'button' : 'submit'}
         onClick={stopping ? props.stop : undefined}
       >
-        <Icon size={18} aria-hidden="true" />
+        <Icon size={16} aria-hidden="true" />
       </button>
     </div>
   );
@@ -309,7 +309,7 @@ export function Composer(props: ComposerProps) {
             <textarea
               ref={input}
               id="composer-message"
-              className="min-h-12 max-h-48 resize-none border-0 bg-transparent p-0 leading-[1.7] focus-visible:outline-none"
+              className="min-h-10 max-h-48 resize-none border-0 bg-transparent p-0 leading-[1.7] focus-visible:outline-none"
               name="message"
               aria-label="Message"
               aria-controls={picker.open ? 'slash-command-picker' : undefined}
@@ -317,7 +317,7 @@ export function Composer(props: ComposerProps) {
               aria-activedescendant={
                 picker.open && selected ? `slash-command-${selected.name}` : undefined
               }
-              rows={2}
+              rows={1}
               placeholder={`Message ${props.name || 'Pi'}…`}
               value={props.draft}
               onChange={(event) => change(event.target.value)}

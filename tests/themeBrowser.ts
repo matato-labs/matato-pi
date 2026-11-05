@@ -129,6 +129,12 @@ async function keyboardFocus(page: Page) {
 async function composerAppearance(page: Page) {
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
   const send = page.getByRole('button', { name: 'Send', exact: true });
+  await expect(send).toHaveCSS('width', '36px');
+  await expect(send).toHaveCSS('height', '36px');
+  expect(
+    await send.evaluate((node) => parseFloat(getComputedStyle(node).borderRadius)),
+  ).toBeGreaterThanOrEqual(18);
+  expect((await page.locator('#composer-box').boundingBox())!.height).toBeLessThan(110);
   // The textarea can be transparent inside a filled composer surface.
   expect(await surface(message)).not.toEqual(await surface(page.locator('[data-theme]')));
   await message.fill('');

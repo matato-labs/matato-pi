@@ -335,11 +335,11 @@ async function agentCrud(page: Page, url: string, value: string) {
   if (!(await page.getByRole('complementary', { name: 'Bot details', exact: true }).isVisible())) {
     await page.getByRole('button', { name: 'Bot details', exact: true }).click();
   }
-  await page.getByRole('link', { name: 'Edit bot', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit bot', exact: true }).click();
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill(`Updated ${value}`);
   await page.getByRole('button', { name: 'Save bot', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Edit bot', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit bot', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
     `Updated ${value}`,
   );

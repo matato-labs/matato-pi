@@ -74,6 +74,28 @@ it('preserves automation payload/envelopes and uses existing REST paths', async 
   );
 });
 
+it('PATCHes an existing bot without changing its conversation or including stored metadata', async () => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'));
+  const input = {
+    name: 'Updated bot',
+    instructions: 'Help carefully',
+    avatar_ref: 'UP',
+    model: 'test/model',
+    thinking_level: 'high' as const,
+  };
+
+  vi.stubGlobal('fetch', fetcher);
+  await api.saveAgent(input, 1);
+
+  expect(fetcher).toHaveBeenCalledExactlyOnceWith(
+    '/api/ui/agents/1',
+    expect.objectContaining({
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+  );
+});
+
 it('surfaces field validation and non-JSON server failures without discarding drafts', async () => {
   const fetcher = vi
     .fn<typeof fetch>()

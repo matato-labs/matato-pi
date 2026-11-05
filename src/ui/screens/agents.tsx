@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { Archive, Plus } from 'lucide-react';
+import { Archive, Check, Plus, Save, X } from 'lucide-react';
 
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
@@ -179,7 +179,15 @@ function AgentOverrides({
   );
 }
 
-function ArchiveAgent({ profile, reload }: { profile: Agent; reload: () => void }) {
+function ArchiveAgent({
+  profile,
+  reload,
+  onArchived,
+}: {
+  profile: Agent;
+  reload: () => void;
+  onArchived?: () => void;
+}) {
   const [confirm, setConfirm] = useState(false);
   const action = useAction();
   const navigate = useNavigate();
@@ -190,11 +198,13 @@ function ArchiveAgent({ profile, reload }: { profile: Agent; reload: () => void 
     return (
       <button
         id="archive-agent"
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+        className="inline-flex size-11 items-center justify-center rounded-md text-base-content hover:bg-base-content/10"
+        aria-label="Archive"
+        title="Archive bot"
         type="button"
         onClick={() => setConfirm(true)}
       >
-        <Archive size={16} /> Archive
+        <Archive size={18} aria-hidden="true" />
       </button>
     );
 
@@ -205,41 +215,117 @@ function ArchiveAgent({ profile, reload }: { profile: Agent; reload: () => void 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           id="confirm-archive-agent"
-          className="inline-flex min-h-11 items-center justify-center rounded-md px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          className="inline-flex size-11 items-center justify-center rounded-md text-base-content hover:bg-base-content/10"
+          aria-label="Archive bot"
+          title="Confirm archive bot"
           type="button"
           disabled={action.pending}
           onClick={() =>
             void action.run(async () => {
               await api.archiveAgent(profile.id);
               reload();
-              navigate('/agents');
+              if (onArchived) onArchived();
+              else navigate('/agents');
             })
           }
         >
-          Archive bot
+          <Check size={18} aria-hidden="true" />
         </button>
         <button
-          className="inline-flex min-h-11 items-center justify-center rounded-md px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          className="inline-flex size-11 items-center justify-center rounded-md text-base-content hover:bg-base-content/10"
+          aria-label="Cancel"
+          title="Cancel archive"
           type="button"
           onClick={() => setConfirm(false)}
         >
-          Cancel
+          <X size={18} aria-hidden="true" />
         </button>
       </div>
     </div>
   );
 }
 
-function AgentForm({
+function AgentFields({
+  value,
+  setValue,
+  models,
+  errors,
+  inline,
+  archived,
+}: {
+  value: AgentInput;
+  setValue: (value: AgentInput) => void;
+  models: Array<import('../api.js').Model>;
+  errors: Record<string, Array<string>>;
+  inline: boolean;
+  archived: boolean;
+}) {
+  return (
+    <>
+      <Field label="Name" errors={errors.name}>
+        <input
+          aria-invalid={!!errors.name}
+          id="agent-name"
+          autoFocus={inline}
+          name="name"
+          value={value.name}
+          required
+          maxLength={120}
+          onChange={(event) => setValue({ ...value, name: event.target.value })}
+        />
+      </Field>
+      <Field label="Instructions" errors={errors.instructions}>
+        <textarea
+          aria-invalid={!!errors.instructions}
+          id="agent-instructions"
+          name="instructions"
+          rows={7}
+          value={value.instructions}
+          onChange={(event) => setValue({ ...value, instructions: event.target.value })}
+        />
+      </Field>
+      {inline ? (
+        <details
+          open={
+            Object.keys(errors).some((field) =>
+              ['avatar_ref', 'model', 'thinking_level'].includes(field),
+            ) || undefined
+          }
+        >
+          <summary className="cursor-pointer rounded text-sm font-medium">
+            Avatar and model overrides
+          </summary>
+          <AgentOverrides value={value} setValue={setValue} models={models} errors={errors} />
+        </details>
+      ) : (
+        <AgentOverrides value={value} setValue={setValue} models={models} errors={errors} />
+      )}
+      {archived && (
+        <p
+          id="agent-archived-state"
+          className="my-3 rounded-2xl bg-warning/10 px-4 py-3 text-warning wrap-anywhere"
+        >
+          This bot is archived. Existing conversations are preserved.
+        </p>
+      )}
+    </>
+  );
+}
+
+export function AgentForm({
   profile,
   models,
   modelsError,
   reload,
+  onSaved,
+  onCancel,
 }: {
   profile?: Agent;
   models: Array<import('../api.js').Model>;
   modelsError: string;
   reload: () => void;
+  onSaved?: () => void;
+  onCancel?: () => void;
 }) {
   const [value, setValue] = useState<AgentInput>(
     profile
@@ -283,57 +369,53 @@ function AgentForm({
               { ...value, name: value.name.trim() },
               profile?.id,
             );
-            navigate(`/?agent=${agent.id}`);
+            if (onSaved) onSaved();
+            else navigate(`/?agent=${agent.id}`);
           });
         }}
       >
         <Feedback error={action.error} />
-        <Field label="Name" errors={action.fields.name}>
-          <input
-            aria-invalid={!!action.fields.name}
-            id="agent-name"
-            name="name"
-            value={value.name}
-            required
-            maxLength={120}
-            onChange={(event) => setValue({ ...value, name: event.target.value })}
-          />
-        </Field>
-        <Field label="Instructions" errors={action.fields.instructions}>
-          <textarea
-            aria-invalid={!!action.fields.instructions}
-            id="agent-instructions"
-            name="instructions"
-            rows={7}
-            value={value.instructions}
-            onChange={(event) => setValue({ ...value, instructions: event.target.value })}
-          />
-        </Field>
-        <AgentOverrides value={value} setValue={setValue} models={models} errors={action.fields} />
+        <AgentFields
+          value={value}
+          setValue={setValue}
+          models={models}
+          errors={action.fields}
+          inline={!!onCancel}
+          archived={!!profile?.archived_at}
+        />
         <Feedback error={modelsError} />
-        {profile?.archived_at && (
-          <p
-            id="agent-archived-state"
-            className="my-3 rounded-2xl bg-warning/10 px-4 py-3 text-warning wrap-anywhere"
-          >
-            This bot is archived. Existing conversations are preserved.
-          </p>
-        )}
         <div className="flex flex-wrap items-center gap-3 pt-5">
           <button
             id="save-agent"
-            className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
+            className="inline-flex size-11 items-center justify-center rounded-md bg-primary text-primary-content hover:bg-primary/90"
+            aria-label="Save bot"
+            title="Save bot"
+            aria-busy={action.pending}
             disabled={action.pending}
           >
-            {action.pending ? 'Saving…' : 'Save bot'}
+            <Save size={18} aria-hidden="true" />
           </button>
-          <Link
-            className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
-            to={profile ? `/?agent=${profile.id}` : '/'}
-          >
-            Cancel
-          </Link>
-          {profile && <ArchiveAgent profile={profile} reload={reload} />}
+          {onCancel ? (
+            <button
+              type="button"
+              className="inline-flex size-11 items-center justify-center rounded-md text-base-content hover:bg-base-content/10"
+              aria-label="Cancel"
+              title="Cancel"
+              onClick={onCancel}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          ) : (
+            <Link
+              className="inline-flex size-11 items-center justify-center rounded-md text-base-content hover:bg-base-content/10"
+              aria-label="Cancel"
+              title="Cancel"
+              to={profile ? `/?agent=${profile.id}` : '/'}
+            >
+              <X size={18} aria-hidden="true" />
+            </Link>
+          )}
+          {profile && <ArchiveAgent profile={profile} reload={reload} onArchived={onSaved} />}
         </div>
       </form>
     </section>

@@ -89,7 +89,7 @@ it('unsubscribes the old live session when navigating away', async () => {
 
   const socket = TestSocket.instances[0]!;
 
-  fireEvent.click(screen.getByRole('link', { name: 'Manage bots' }));
+  fireEvent.click(screen.getByRole('link', { name: 'New bot' }));
   await screen.findByRole('heading', { name: 'Bot settings' });
   await waitFor(() => expect(socket.closed).toBe(true));
 

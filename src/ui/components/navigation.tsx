@@ -7,7 +7,8 @@ import {
   MoreHorizontal,
   Settings,
   Trash2,
-  Users,
+  Plus,
+  Pencil,
   X,
 } from 'lucide-react';
 
@@ -21,6 +22,7 @@ import { Feedback, useAction } from './common.js';
 import { BotList } from './botNavigation.js';
 import { WorkspaceSelector } from './workspaceSelector.js';
 import { ThemePicker } from './theme.js';
+import { AutomationEditor } from './automationEditor.js';
 
 export { agentInitials } from './botNavigation.js';
 
@@ -75,13 +77,14 @@ function RowActions({
         type="button"
         className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         aria-label={`Actions for ${label}`}
+        title={`Actions for ${label}`}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
         <MoreHorizontal size={16} />
       </button>
       {open && (
-        <div className="absolute top-[calc(100%+0.25rem)] right-0 z-40 flex min-w-56 flex-col rounded-lg bg-base-100 p-1 shadow-lg [&>button]:justify-start [&>button]:rounded [&>button]:px-2.5 [&>button]:py-2 [&>button:hover]:bg-base-200">
+        <div className="absolute top-[calc(100%+0.25rem)] right-0 z-40 flex min-w-11 flex-col rounded-lg bg-base-100 p-1 shadow-lg [&>button]:justify-start [&>button]:rounded [&>button]:px-2.5 [&>button]:py-2 [&>button:hover]:bg-base-200">
           {children(close)}
         </div>
       )}
@@ -110,9 +113,10 @@ function InlineDelete({
         type="button"
         className="inline-flex items-center gap-1.5 rounded p-1 text-xs text-muted hover:text-base-content hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         aria-label={`Delete ${label}`}
+        title={`Delete ${label}`}
         onClick={() => setConfirm(true)}
       >
-        <Trash2 size={13} /> Delete
+        <Trash2 size={16} aria-hidden="true" />
       </button>
     );
 
@@ -124,6 +128,7 @@ function InlineDelete({
         className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-error hover:bg-error/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
         type="button"
         aria-label={`Confirm deletion of ${label}`}
+        title={`Confirm deletion of ${label}`}
         disabled={action.pending}
         onClick={() => void action.run(onDelete)}
       >
@@ -133,6 +138,7 @@ function InlineDelete({
         className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         type="button"
         aria-label="Cancel deletion"
+        title="Cancel deletion"
         onClick={() => setConfirm(false)}
       >
         <X size={15} />
@@ -148,6 +154,13 @@ function InlineDelete({
  * @returns Automation navigation, or null when no agent is selected.
  */
 export function Automations({ state }: { state: WorkspaceState }) {
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const finishEditing = () => {
+    const id = editingId;
+    setEditingId(null);
+    requestAnimationFrame(() => document.getElementById(`edit-automation-${id}`)?.focus());
+  };
+
   if (!state.selectedId) return null;
 
   const owned = state.catalog.automations.filter(
@@ -185,6 +198,19 @@ export function Automations({ state }: { state: WorkspaceState }) {
                 </span>
               </Link>
               {!state.selected?.archived_at && (
+                <button
+                  id={`edit-automation-${automation.id}`}
+                  type="button"
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  aria-label={`Edit automation ${automation.job_name}`}
+                  title={`Edit automation ${automation.job_name}`}
+                  aria-expanded={editingId === automation.id}
+                  onClick={() => setEditingId(editingId === automation.id ? null : automation.id)}
+                >
+                  <Pencil size={14} />
+                </button>
+              )}
+              {!state.selected?.archived_at && (
                 <RowActions label={`automation ${automation.job_name}`}>
                   {(close) => (
                     <InlineDelete
@@ -201,6 +227,17 @@ export function Automations({ state }: { state: WorkspaceState }) {
                 </RowActions>
               )}
             </div>
+            {editingId === automation.id && !state.selected?.archived_at && (
+              <AutomationEditor
+                key={automation.id}
+                automation={automation}
+                onSaved={() => {
+                  state.refresh();
+                  finishEditing();
+                }}
+                onCancel={finishEditing}
+              />
+            )}
           </div>
         ))}
         {!owned.length && <p className="px-2 py-3 text-xs text-muted">No automations yet.</p>}
@@ -226,10 +263,10 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
         <span>Matato Pi</span>
         <Link
           className="inline-flex items-center gap-1.5 rounded p-1 text-xs text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          to="/agents"
-          aria-label="Manage bots"
+          to="/agents/new"
+          aria-label="New bot"
         >
-          <Users size={16} aria-hidden="true" /> Bots
+          <Plus size={16} aria-hidden="true" /> New bot
         </Link>
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-4">
@@ -239,6 +276,7 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
             className="hidden size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-[900px]:inline-flex"
             type="button"
             aria-label="Close menu"
+            title="Close menu"
             onClick={state.drawer.close}
           >
             <X size={18} />

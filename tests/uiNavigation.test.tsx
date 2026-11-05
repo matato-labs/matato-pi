@@ -56,11 +56,11 @@ it('opens the first agent automatically and reuses one conversation when switchi
   expect(api.openSession).not.toHaveBeenCalled();
 });
 
-it('offers Create agent in an empty app and never requests a botless session', async () => {
+it('offers Create a bot in an empty app and never requests a botless session', async () => {
   vi.mocked(api.agents).mockResolvedValue({ agents: [] });
   mount('/');
 
-  const links = await screen.findAllByRole('link', { name: 'Create agent' });
+  const links = await screen.findAllByRole('link', { name: 'Create a bot' });
 
   expect(links.every((link) => link.getAttribute('href') === '/agents/new')).toBe(true);
   expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
@@ -106,7 +106,7 @@ it('keeps archived agents in the bot list and opens read-only history without Pi
     agents: [{ ...agent, archived_at: '2026-06-16T12:00:00Z' }],
   });
   mount('/');
-  await screen.findByText('This agent is archived. Conversation history is read-only.');
+  await screen.findByText('This bot is archived. Conversation history is read-only.');
 
   expect(screen.getByRole('link', { name: 'Support Agent' }).getAttribute('title')).toBe(
     'Support Agent (archived)',

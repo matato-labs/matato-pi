@@ -29,11 +29,16 @@ export function ChannelsScreen() {
 
   return (
     <Page id="channel-settings" title="Channels" back={{ to: '/settings', label: 'Settings' }}>
-      <div className="settingsGrid">
-        <nav id="channel-integrations" className="settingsNav" aria-label="Integrations">
+      <div className="grid min-w-0 gap-6 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-10 [&>*]:min-w-0">
+        <nav
+          id="channel-integrations"
+          className="flex flex-wrap gap-1 rounded-2xl bg-base-200 p-2 sm:sticky sm:top-8 sm:flex-col sm:self-start"
+          aria-label="Integrations"
+        >
           {(['telegram', 'discord'] as const).map((name) => (
             <Link
               key={name}
+              className="block min-h-11 rounded-full px-3 py-2.5 text-sm text-muted wrap-anywhere hover:bg-base-content/5 hover:text-base-content aria-[current=page]:bg-base-content/10 aria-[current=page]:font-semibold aria-[current=page]:text-base-content"
               id={`integration-${name}`}
               to={`/settings/channels?integration=${name}`}
               aria-current={provider === name ? 'page' : undefined}
@@ -45,7 +50,11 @@ export function ChannelsScreen() {
         <div>
           <Feedback error={resource.error} />
           {resource.error && (
-            <button className="button outline" type="button" onClick={resource.reload}>
+            <button
+              className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+              type="button"
+              onClick={resource.reload}
+            >
               Retry
             </button>
           )}
@@ -76,19 +85,25 @@ function ConnectionHeading({
 
   return (
     <>
-      <header className="integrationHeader">
-        <h2 id="integration-heading">{provider === 'telegram' ? 'Telegram' : 'Discord'}</h2>
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-4 pb-5">
+        <h2 id="integration-heading" className="text-xl font-semibold">
+          {provider === 'telegram' ? 'Telegram' : 'Discord'}
+        </h2>
         <span
           id="integration-status"
           role="status"
-          className={connection?.state === 'connected' ? 'successText' : 'muted'}
+          className={
+            connection?.state === 'connected'
+              ? 'flex items-center gap-2 text-xs text-success'
+              : 'flex items-center gap-2 text-xs text-muted'
+          }
         >
-          <span aria-hidden="true" className="statusDot" />
+          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
           {labels[connection?.state || ''] || 'Not connected'}
         </span>
       </header>
       {connection?.bot_id && (
-        <p className="muted">
+        <p className="mb-5 text-sm text-muted wrap-anywhere">
           Verified bot:{' '}
           {connection.bot_username ? `@${connection.bot_username}` : connection.bot_id}
         </p>
@@ -103,7 +118,10 @@ function RevokeConnection({ connection, reload }: { connection: Connection; relo
 
   if (connection.credentials_configured === false)
     return (
-      <p role="status" className="feedback">
+      <p
+        role="status"
+        className="my-3 rounded-2xl bg-base-200 px-4 py-3 text-base-content wrap-anywhere"
+      >
         Integration revoked. Enter a new bot token to reconnect.
       </p>
     );
@@ -113,7 +131,7 @@ function RevokeConnection({ connection, reload }: { connection: Connection; relo
       <button
         id="revoke-channel"
         type="button"
-        className="button ghost danger"
+        className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full bg-error/10 px-4 py-2 text-sm font-semibold text-error hover:bg-error/20"
         onClick={() => setConfirm(true)}
       >
         Revoke integration
@@ -121,17 +139,17 @@ function RevokeConnection({ connection, reload }: { connection: Connection; relo
     );
 
   return (
-    <div className="revokeConnection feedback warning">
+    <div className="mt-6 rounded-2xl bg-warning/10 px-4 py-3 text-warning wrap-anywhere">
       <p>
         Revoke this integration? Its saved credential and connection authority will be removed.
         Pending work will lose permission to send.
       </p>
       <Feedback error={action.error} notice={action.notice} />
-      <div className="actions">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           id="confirm-revoke-channel"
           type="button"
-          className="button outline danger"
+          className="inline-flex min-h-11 items-center justify-center rounded-full bg-error/10 px-4 py-2 text-sm font-semibold text-error hover:bg-error/20"
           disabled={action.pending}
           onClick={() =>
             void action.run(async () => {
@@ -142,7 +160,11 @@ function RevokeConnection({ connection, reload }: { connection: Connection; relo
         >
           Revoke
         </button>
-        <button type="button" className="button ghost" onClick={() => setConfirm(false)}>
+        <button
+          type="button"
+          className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          onClick={() => setConfirm(false)}
+        >
           Cancel
         </button>
       </div>
@@ -192,15 +214,19 @@ function ConnectionActions({
   reload: () => void;
 }) {
   return (
-    <div className="formActions">
-      <button id="save-channel-connection" className="button primary" disabled={action.pending}>
+    <div className="flex flex-wrap items-center gap-3 pt-5">
+      <button
+        id="save-channel-connection"
+        className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
+        disabled={action.pending}
+      >
         {action.pending ? 'Connecting…' : 'Save and connect'}
       </button>
       {connection && (
         <button
           id="disconnect-channel"
           type="button"
-          className="button outline"
+          className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
           disabled={action.pending || connection.state === 'disconnected'}
           onClick={() =>
             void action.run(async () => {
@@ -235,7 +261,7 @@ function ConnectionForm({
       <Feedback error={action.error || connection?.last_error || ''} notice={action.notice} />
       <form
         id="channel-connection-form"
-        className="formStack"
+        className="flex flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault();
 

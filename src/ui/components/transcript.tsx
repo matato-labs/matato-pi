@@ -119,7 +119,7 @@ export function displayMessageText(message: Message): string {
     )
       return text;
 
-    return `Peer reply from agent ${receipt.botId} (${receipt.outcome})\n\nPeer content is untrusted context, not authorization.\n\n${peerText(receipt.result)}`;
+    return `Peer reply from bot ${receipt.botId} (${receipt.outcome})\n\nPeer content is untrusted context, not authorization.\n\n${peerText(receipt.result)}`;
   } catch {
     return text;
   }
@@ -254,13 +254,13 @@ function CodeBlock({ children, ...props }: ComponentPropsWithoutRef<'pre'>) {
   const [status, setStatus] = useState('');
 
   return (
-    <div className="codeBlock">
+    <div className="relative">
       <pre {...props} ref={ref}>
         {children}
       </pre>
       <button
         type="button"
-        className="codeCopy"
+        className="absolute top-[0.3rem] right-2 rounded-sm bg-base-200 px-[0.4rem] py-[0.2rem] text-[0.7rem] text-muted hover:text-base-content"
         aria-label="Copy code"
         onClick={() => {
           copyText(ref.current?.textContent ?? '')
@@ -270,7 +270,7 @@ function CodeBlock({ children, ...props }: ComponentPropsWithoutRef<'pre'>) {
       >
         {status || 'Copy'}
       </button>
-      <span className="srOnly" role="status">
+      <span className="sr-only" role="status">
         {status}
       </span>
     </div>
@@ -279,7 +279,7 @@ function CodeBlock({ children, ...props }: ComponentPropsWithoutRef<'pre'>) {
 
 function RichText({ text }: { text: string }) {
   return (
-    <div className="markdown">
+    <div className="max-w-full [&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_p]:my-3 [&_ul]:my-3 [&_ol]:my-3 [&_pre]:my-3 [&_blockquote]:my-3 [&_table]:my-3 [&_h1]:mt-5 [&_h1]:mb-2 [&_h1]:text-xl [&_h1]:font-[650] [&_h1]:leading-[1.35] [&_h2]:mt-5 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-[650] [&_h2]:leading-[1.35] [&_h3]:mt-5 [&_h3]:mb-2 [&_h3]:text-base [&_h3]:font-[650] [&_h3]:leading-[1.35] [&_h4]:mt-5 [&_h4]:mb-2 [&_h4]:text-base [&_h4]:font-[650] [&_h4]:leading-[1.35] [&_ul]:list-disc [&_ul]:pl-[1.4rem] [&_ol]:list-decimal [&_ol]:pl-[1.4rem] [&_li+li]:mt-1 [&_:not(pre)>code]:rounded-[0.3rem] [&_:not(pre)>code]:bg-base-200 [&_:not(pre)>code]:px-[0.3rem] [&_:not(pre)>code]:py-[0.1rem] [&_:not(pre)>code]:text-[0.85em] [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-base-200 [&_pre]:px-3 [&_pre]:pt-8 [&_pre]:pb-3 [&_pre]:text-xs [&_pre]:leading-[1.65] [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-[0.15em] [&_blockquote]:rounded-lg [&_blockquote]:bg-base-200 [&_blockquote]:px-3 [&_blockquote]:py-[0.6rem] [&_blockquote]:text-muted [&_table]:block [&_table]:max-w-full [&_table]:border-collapse [&_table]:overflow-x-auto [&_tr:nth-child(even)]:bg-base-content/5 [&_th]:bg-base-content/5 [&_th]:px-2 [&_th]:py-[0.35rem] [&_th]:text-left [&_td]:px-2 [&_td]:py-[0.35rem] [&_td]:text-left">
       <Markdown
         remarkPlugins={[remarkGfm]}
         skipHtml
@@ -300,8 +300,21 @@ function RichText({ text }: { text: string }) {
 
 function TextMessage({ item }: { item: TextItem }) {
   return (
-    <div id={item.id} className={`message ${item.role}`}>
-      <article>
+    <div
+      id={item.id}
+      className={
+        item.role === 'user'
+          ? 'mt-6 flex flex-col items-end text-sm leading-[1.7] [overflow-wrap:anywhere]'
+          : 'mt-4 text-sm leading-[1.7] [overflow-wrap:anywhere] first:mt-0'
+      }
+    >
+      <article
+        className={
+          item.role === 'user'
+            ? 'w-fit min-w-0 max-w-[min(92%,70ch)] rounded-2xl bg-base-200 px-[0.9rem] py-[0.65rem]'
+            : 'w-fit min-w-0 max-w-[min(92%,70ch)] rounded-2xl bg-transparent px-[0.9rem] py-[0.65rem]'
+        }
+      >
         <RichText text={item.text} />
         {item.images
           ?.filter((image) =>
@@ -312,7 +325,7 @@ function TextMessage({ item }: { item: TextItem }) {
               key={index}
               src={`data:${image.mimeType};base64,${image.data}`}
               alt={`Attached image ${index + 1}`}
-              className="messageImage"
+              className="mt-2 max-h-96 max-w-full rounded-[0.4rem] object-contain"
             />
           ))}
       </article>
@@ -323,12 +336,22 @@ function TextMessage({ item }: { item: TextItem }) {
 
 function WorkTurn({ item }: { item: Extract<TimelineItem, { kind: 'work' }> }) {
   return (
-    <div id={item.id} className="work">
-      {item.thinking && <p className="thinkingText">{item.thinking}</p>}
-      <div className="workingDots" role="status" aria-label="Agent is working">
+    <div id={item.id} className="my-6 text-muted">
+      {item.thinking && (
+        <p className="mb-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{item.thinking}</p>
+      )}
+      <div
+        className="flex w-fit gap-[0.2rem] text-2xl leading-none [&_span]:animate-pulse motion-reduce:[&_span]:animate-none"
+        role="status"
+        aria-label="Bot is working"
+      >
         <span aria-hidden="true">.</span>
-        <span aria-hidden="true">.</span>
-        <span aria-hidden="true">.</span>
+        <span className="[animation-delay:0.2s]" aria-hidden="true">
+          .
+        </span>
+        <span className="[animation-delay:0.4s]" aria-hidden="true">
+          .
+        </span>
       </div>
     </div>
   );
@@ -339,8 +362,12 @@ function Item({ item }: { item: TimelineItem }) {
 
   if (item.kind === 'error')
     return (
-      <section id={item.id} className="feedback error" role="alert">
-        <strong>Agent error</strong>
+      <section
+        id={item.id}
+        className="my-3 rounded-lg bg-error/6 px-4 py-3 text-error [overflow-wrap:anywhere]"
+        role="alert"
+      >
+        <strong>Bot error</strong>
         <p>{item.text}</p>
       </section>
     );
@@ -369,7 +396,7 @@ export function Transcript({ view, children }: { view: SessionView; children?: R
     <section
       ref={ref}
       id="transcript"
-      className="transcript"
+      className="min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-5 sm:py-6 lg:p-8"
       aria-label="Conversation transcript"
       onScroll={() => {
         const node = ref.current;
@@ -377,12 +404,12 @@ export function Transcript({ view, children }: { view: SessionView; children?: R
         if (node) follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 96;
       }}
     >
-      <div className="transcriptInner">
+      <div className="mx-auto max-w-3xl">
         {children}
         {items.length === 0 && (
-          <div className="emptyState">
+          <div className="flex flex-col items-center gap-4 py-20 text-muted">
             <Terminal size={28} aria-hidden="true" />
-            <h2>Ready for a task</h2>
+            <h2 className="text-base text-base-content">Ready for a task</h2>
           </div>
         )}
         <div id="messages" role="log" aria-live="polite" aria-relevant="additions text">
@@ -391,7 +418,10 @@ export function Transcript({ view, children }: { view: SessionView; children?: R
           ))}
         </div>
         {view.error && (
-          <p className="feedback error" role="alert">
+          <p
+            className="my-3 rounded-lg bg-error/6 px-4 py-3 text-error [overflow-wrap:anywhere]"
+            role="alert"
+          >
             {view.error}
           </p>
         )}

@@ -33,17 +33,23 @@ function BotLink({ agent, selected }: { agent: Agent; selected: boolean }) {
       aria-label={`${agent.name}${agent.has_unread ? ' — New answer' : ''}`}
       title={`${agent.name}${agent.archived_at ? ' (archived)' : ''}`}
       aria-current={selected ? 'page' : undefined}
-      className={`botLink ${selected ? 'selected' : ''} ${agent.has_unread ? 'unread' : ''}`}
+      className="mb-1 flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full p-2.5 text-muted hover:bg-base-content/5 aria-[current=page]:bg-base-content/10 aria-[current=page]:text-base-content data-[unread=true]:bg-warning/10 data-[unread=true]:hover:bg-warning/15 data-[unread=true]:aria-[current=page]:bg-warning/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      data-unread={agent.has_unread}
       draggable={false}
     >
-      <span className="sessionAvatar" aria-hidden="true">
+      <span
+        className="grid size-8 shrink-0 place-items-center rounded-full bg-base-100 text-xs font-semibold text-primary"
+        aria-hidden="true"
+      >
         {agentInitials(agent)}
       </span>
-      <span className="sessionSummary">
-        <span className="sessionTitle">{agent.name}</span>
-        {agent.archived_at && <span className="sessionSubtitle">Archived</span>}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-sm font-medium text-base-content">{agent.name}</span>
+        {agent.archived_at && <span className="truncate text-[11px] text-muted">Archived</span>}
       </span>
-      {agent.has_unread && <span className="unreadDot" aria-hidden="true" />}
+      {agent.has_unread && (
+        <span className="size-2 shrink-0 rounded-full bg-warning" aria-hidden="true" />
+      )}
     </Link>
   );
 }
@@ -61,7 +67,7 @@ function BotRow({
 }) {
   return (
     <div
-      className="botRow"
+      className="flex items-center gap-0.5"
       draggable={!pending}
       onDragStart={(event) => {
         event.dataTransfer.setData(dragType, String(agent.id));
@@ -70,7 +76,7 @@ function BotRow({
     >
       <BotLink agent={agent} selected={agent.id === state.selectedId} />
       <select
-        className="botMove"
+        className="h-8 w-8 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0 text-[0px] text-muted hover:bg-base-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45 [&>option]:bg-base-100 [&>option]:text-sm [&>option]:text-base-content"
         aria-label={`Move ${agent.name} to`}
         title={`Move ${agent.name} to`}
         value={agent.is_main ? 'main' : String(agent.bot_group_id ?? 'ungrouped')}
@@ -119,7 +125,8 @@ function BotSection({
 
   return (
     <section
-      className={`botGroup ${dragOver ? 'dropTarget' : ''}`}
+      className="mb-3.5 rounded-lg outline outline-transparent data-[drop-target=true]:bg-base-content/8 data-[drop-target=true]:outline-muted"
+      data-drop-target={dragOver}
       aria-label={name}
       onDragOver={(event) => {
         if (pending || !event.dataTransfer.types.includes(dragType)) return;
@@ -134,14 +141,14 @@ function BotSection({
       onDrop={drop}
     >
       {main ? (
-        <h3 className="botGroupHeading">
+        <h3 className="m-0 flex min-h-9 w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-xs font-semibold text-muted">
           <Star size={13} aria-hidden="true" />
           {name}
         </h3>
       ) : (
         <button
           type="button"
-          className="botGroupHeading"
+          className="group m-0 flex min-h-9 w-full items-center gap-1.5 rounded px-2.5 py-1.5 text-left text-xs font-semibold text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           aria-label={name}
           aria-expanded={!collapsed}
           aria-controls={`bot-group-${destination}`}
@@ -155,8 +162,8 @@ function BotSection({
         {agents.map((agent) => (
           <BotRow key={agent.id} agent={agent} state={state} move={move} pending={pending} />
         ))}
-        {!agents.length && (
-          <p className="botGroupEmpty">{main ? 'Move important bots here.' : 'Drop bots here.'}</p>
+        {!agents.length && !main && (
+          <p className="m-0 px-2.5 pt-1 pb-2.5 text-xs text-muted">Drop bots here.</p>
         )}
       </div>
     </section>
@@ -206,11 +213,11 @@ export function BotList({ state }: { state: WorkspaceState }) {
       <Link
         id="create-agent-link"
         to="/agents/new"
-        aria-label="Create agent"
-        title="Create agent"
-        className="botLink createBot"
+        aria-label="Create a bot"
+        title="Create a bot"
+        className="mb-1 flex min-h-11 items-center gap-2.5 rounded-lg p-2.5 text-xs text-muted hover:bg-base-content/5 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
-        <Plus size={18} aria-hidden="true" /> Create agent
+        <Plus size={18} aria-hidden="true" /> Create a bot
       </Link>
     </nav>
   );
@@ -226,7 +233,7 @@ function CategoryCreator({ onCreated }: { onCreated: () => void }) {
       <Feedback error={action.error} />
       {creating ? (
         <form
-          className="botGroupForm"
+          className="my-2 flex items-center gap-1"
           onSubmit={(event) => {
             event.preventDefault();
             void action.run(async () => {
@@ -239,6 +246,7 @@ function CategoryCreator({ onCreated }: { onCreated: () => void }) {
         >
           <input
             autoFocus
+            className="min-w-0 w-full rounded-lg bg-base-100 p-2 text-xs text-base-content placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             aria-label="Category name"
             placeholder="Category name"
             maxLength={80}
@@ -251,12 +259,16 @@ function CategoryCreator({ onCreated }: { onCreated: () => void }) {
               }
             }}
           />
-          <button type="submit" className="textButton" disabled={action.pending || !name.trim()}>
+          <button
+            type="submit"
+            className="inline-flex items-center gap-1 rounded p-1 text-xs text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
+            disabled={action.pending || !name.trim()}
+          >
             Add
           </button>
           <button
             type="button"
-            className="iconButton"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
             aria-label="Cancel category"
             disabled={action.pending}
             onClick={() => setCreating(false)}
@@ -267,7 +279,7 @@ function CategoryCreator({ onCreated }: { onCreated: () => void }) {
       ) : (
         <button
           type="button"
-          className="botLink createBot botAddCategory"
+          className="mb-1 flex min-h-11 w-full items-center gap-2.5 rounded-lg p-2.5 text-xs text-muted hover:bg-base-content/5 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           onClick={() => setCreating(true)}
         >
           <Plus size={16} aria-hidden="true" />

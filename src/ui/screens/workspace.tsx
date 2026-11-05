@@ -24,7 +24,7 @@ function RenameConversation({ state, cancel }: { state: WorkspaceState; cancel: 
 
   return (
     <form
-      className="renameForm"
+      className="flex min-w-0 flex-1 items-center gap-2"
       onSubmit={(event) => {
         event.preventDefault();
 
@@ -39,20 +39,30 @@ function RenameConversation({ state, cancel }: { state: WorkspaceState; cancel: 
         });
       }}
     >
-      <label className="srOnly" htmlFor="conversation-name">
+      <label className="sr-only" htmlFor="conversation-name">
         Conversation name
       </label>
       <input
         autoFocus
         id="conversation-name"
+        className="w-full min-w-0 rounded-lg bg-base-200 px-3 py-2 text-sm text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         value={name}
         maxLength={240}
         onChange={(event) => setName(event.target.value)}
       />
-      <button className="iconButton" aria-label="Save name" disabled={action.pending}>
+      <button
+        className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-base-200 text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
+        aria-label="Save name"
+        disabled={action.pending}
+      >
         <Check size={16} />
       </button>
-      <button className="iconButton" type="button" aria-label="Cancel rename" onClick={cancel}>
+      <button
+        className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-base-200 text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        type="button"
+        aria-label="Cancel rename"
+        onClick={cancel}
+      >
         <X size={16} />
       </button>
       <Feedback error={action.error} />
@@ -68,9 +78,13 @@ function ChatHeading({
   agentName?: string;
 }) {
   return (
-    <div className="chatHeading">
-      <h1>{current?.name || agentName || 'Matato Pi'}</h1>
-      <p>{current ? current.status.replaceAll('_', ' ') : 'Select an agent'}</p>
+    <div className="min-w-0">
+      <h1 className="truncate text-sm font-semibold tracking-tight">
+        {current?.name || agentName || 'Matato Pi'}
+      </h1>
+      <p className="truncate text-[11px] text-muted">
+        {current ? current.status.replaceAll('_', ' ') : 'Select a bot'}
+      </p>
     </div>
   );
 }
@@ -85,11 +99,14 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
   const current = state.record?.id === state.id ? state.record : null;
 
   return (
-    <header id="chat-header" className="chatHeader">
+    <header
+      id="chat-header"
+      className="flex h-16 shrink-0 items-center gap-2 bg-base-100 px-6 max-[900px]:px-4"
+    >
       <button
         id="mobile-menu-button"
         type="button"
-        className="iconButton mobileOnly"
+        className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-base-200 text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-[900px]:inline-flex"
         aria-controls="session-sidebar"
         aria-expanded={state.drawer.open}
         aria-label={state.drawer.open ? 'Close menu' : 'Open menu'}
@@ -97,7 +114,10 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
       >
         <Menu size={20} />
       </button>
-      <span className="headerAvatar" aria-hidden="true">
+      <span
+        className="mr-1 grid size-8 shrink-0 place-items-center rounded-full bg-base-200 text-[11px] font-semibold text-primary"
+        aria-hidden="true"
+      >
         {state.selected ? agentInitials(state.selected) : <MessageSquare size={18} />}
       </span>
       {renaming ? (
@@ -107,7 +127,7 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
           <ChatHeading current={current} agentName={state.selected?.name} />
           {current && !state.selected?.archived_at && (
             <button
-              className="iconButton"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-base-200 text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               type="button"
               aria-label="Rename conversation"
               onClick={() => setRenaming(true)}
@@ -120,10 +140,10 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
       <button
         id="details-button"
         type="button"
-        className="iconButton detailsToggle"
+        className="ml-auto inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-base-200 text-muted hover:bg-base-content/10 hover:text-base-content aria-expanded:bg-primary/10 aria-expanded:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         aria-controls="context-sidebar"
         aria-expanded={state.details.open}
-        aria-label="Agent details"
+        aria-label="Bot details"
         onClick={state.details.toggle}
       >
         <PanelRight size={19} />
@@ -134,12 +154,16 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
 
 function EmptyWorkspace({ state }: { state: WorkspaceState }) {
   return (
-    <div className="newConversation">
-      <div>
+    <div className="grid flex-1 place-items-center overflow-y-auto p-6">
+      <div className="w-full max-w-lg">
         {state.error ? (
           <>
             <Feedback error={state.error} />
-            <button className="button outline" type="button" onClick={state.refresh}>
+            <button
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-base-200 px-4 py-2 text-sm font-semibold hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              type="button"
+              onClick={state.refresh}
+            >
               Retry conversation
             </button>
           </>
@@ -147,8 +171,12 @@ function EmptyWorkspace({ state }: { state: WorkspaceState }) {
           <Loading label="Opening conversation…" />
         ) : (
           !state.catalog.error && (
-            <Link id="start-agent-link" className="button primary" to="/agents/new">
-              <Plus size={16} /> Create agent
+            <Link
+              id="start-agent-link"
+              className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              to="/agents/new"
+            >
+              <Plus size={16} /> Create a bot
             </Link>
           )
         )}
@@ -164,7 +192,7 @@ function SidebarBackdrops({ state }: { state: WorkspaceState }) {
         <button
           type="button"
           id="mobile-sidebar-backdrop"
-          className="sidebarBackdrop"
+          className="fixed inset-0 z-20 hidden cursor-pointer bg-base-300/75 max-[900px]:block"
           aria-label="Close menu"
           onClick={state.drawer.close}
         />
@@ -172,8 +200,8 @@ function SidebarBackdrops({ state }: { state: WorkspaceState }) {
       {state.details.open && (
         <button
           type="button"
-          className="sidebarBackdrop contextBackdrop"
-          aria-label="Dismiss agent details"
+          className="fixed inset-0 z-20 hidden cursor-pointer bg-base-300/75 max-[900px]:block"
+          aria-label="Dismiss bot details"
           onClick={state.details.close}
         />
       )}
@@ -198,10 +226,16 @@ export function Workspace() {
   usePanelFocus(state.narrow ? panel : null);
 
   return (
-    <div className={`workspace ${state.details.open ? 'withContext' : ''}`}>
+    <div
+      className="grid h-dvh grid-cols-[17rem_minmax(0,1fr)] overflow-hidden bg-base-300 text-base-content data-[details=true]:grid-cols-[17rem_minmax(0,1fr)_20rem] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:data-[details=true]:grid-cols-[minmax(0,1fr)]"
+      data-details={state.details.open}
+    >
       <SessionSidebar state={state} />
       <SidebarBackdrops state={state} />
-      <main className="conversationMain" aria-hidden={covered}>
+      <main
+        className="col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden max-[900px]:col-start-1"
+        aria-hidden={covered}
+      >
         <ChatHeader state={state} />
         {state.id ? (
           <Conversation

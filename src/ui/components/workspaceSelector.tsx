@@ -17,9 +17,10 @@ export function WorkspaceSelector() {
   const state = resource.value;
 
   return (
-    <div className="workspaceSelector">
+    <div className="px-4 py-3">
       <Field label="Workspace">
         <select
+          className="w-full min-w-0 rounded-lg bg-base-100 px-3 py-2 text-sm text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45 [&>option]:bg-base-100"
           value={state?.loadedId ?? state?.pendingId ?? ''}
           disabled={!state || action.pending}
           onChange={(event) => {
@@ -40,7 +41,11 @@ export function WorkspaceSelector() {
       </Field>
       <Feedback error={resource.error || action.error || state?.error || ''} />
       {resource.error && (
-        <button type="button" className="textButton" onClick={resource.reload}>
+        <button
+          type="button"
+          className="inline-flex items-center gap-1.5 rounded p-1 text-xs text-muted hover:text-base-content hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          onClick={resource.reload}
+        >
           Retry workspace list
         </button>
       )}

@@ -10,16 +10,27 @@ import { agentInitials, Automations } from './navigation.js';
 
 function AgentProfile({ agent }: { agent: WorkspaceState['selected'] }) {
   return (
-    <section className="agentProfile" aria-label="Agent profile">
-      <span className="profileAvatar" aria-hidden="true">
+    <section
+      className="flex flex-col items-center px-2 pt-2 pb-6 text-center"
+      aria-label="Bot profile"
+    >
+      <span
+        className="grid size-16 shrink-0 place-items-center rounded-full bg-base-100 text-xl font-semibold text-primary"
+        aria-hidden="true"
+      >
         {agent ? agentInitials(agent) : <MessageSquare size={28} />}
       </span>
-      <h3>{agent?.name || 'No agent selected'}</h3>
-      {agent?.archived_at && <p className="muted">Archived agent</p>}
-      {!agent && <p className="muted">Create an agent to start a conversation</p>}
+      <h3 className="mt-3 mb-1 text-base font-semibold wrap-anywhere">
+        {agent?.name || 'No bot selected'}
+      </h3>
+      {agent?.archived_at && <p className="mb-2 text-xs text-muted">Archived bot</p>}
+      {!agent && <p className="mb-2 text-xs text-muted">Create a bot to start a conversation</p>}
       {agent && (
-        <Link className="textButton" to={`/agents/${agent.id}/edit`}>
-          <Settings size={14} aria-hidden="true" /> Edit agent
+        <Link
+          className="inline-flex items-center gap-1.5 rounded-full bg-base-100 px-3 py-2 text-xs text-muted hover:text-base-content hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          to={`/agents/${agent.id}/edit`}
+        >
+          <Settings size={14} aria-hidden="true" /> Edit bot
         </Link>
       )}
     </section>
@@ -37,40 +48,49 @@ export function ContextSidebar({ state }: { state: WorkspaceState }) {
   return (
     <aside
       id="context-sidebar"
-      className={`contextSidebar ${state.details.open ? 'open' : ''}`}
-      aria-label="Agent details"
+      className="col-start-3 row-start-1 m-3 ml-0 flex min-h-0 flex-col rounded-2xl bg-base-200 data-[open=false]:hidden max-[900px]:m-0 max-[900px]:rounded-none max-[900px]:fixed max-[900px]:inset-y-0 max-[900px]:right-0 max-[900px]:z-30 max-[900px]:w-[min(20rem,calc(100vw-3rem))]"
+      data-open={state.details.open}
+      aria-label="Bot details"
     >
-      <header className="contextHeader">
-        <h2>Agent details</h2>
+      <header className="flex h-16 shrink-0 items-center justify-between px-4">
+        <h2 className="m-0 text-xs font-semibold text-muted">Bot details</h2>
         <button
           type="button"
-          className="iconButton"
-          aria-label="Close agent details"
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          aria-label="Close bot details"
           onClick={state.details.close}
         >
           <X size={18} />
         </button>
       </header>
-      <div className="contextContent">
+      <div className="min-h-0 overflow-y-auto px-4 py-6">
         <AgentProfile agent={agent} />
         <Feedback error={state.catalog.error} />
         {state.catalog.error && (
-          <button type="button" className="textButton" onClick={state.refresh}>
-            Retry agent details
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded p-1 text-xs text-muted hover:text-base-content hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            onClick={state.refresh}
+          >
+            Retry bot details
           </button>
         )}
         {agent && (
           <>
-            <details className="agentInstructions">
-              <summary>Instructions</summary>
-              <p className="prewrap">{agent.instructions || 'No custom instructions.'}</p>
+            <details className="px-2 pt-4 text-xs text-muted">
+              <summary className="cursor-pointer rounded text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                Instructions
+              </summary>
+              <p className="mt-3 whitespace-pre-wrap wrap-anywhere">
+                {agent.instructions || 'No custom instructions.'}
+              </p>
             </details>
             <Automations state={state} />
           </>
         )}
         {!agent && !state.catalog.error && (
-          <p className="contextHint muted">
-            Select an agent to see its instructions and automations.
+          <p className="px-2 py-4 text-xs text-muted">
+            Select a bot to see its instructions and automations.
           </p>
         )}
       </div>

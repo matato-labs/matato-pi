@@ -6,6 +6,8 @@ import { BrowserRouter } from 'react-router-dom';
 
 import { App } from './App.js';
 
+import { ThemeProvider } from './components/theme.js';
+
 import './styles.css';
 
 const root = document.getElementById('root');
@@ -14,8 +16,10 @@ if (!root) throw new Error('Application root is missing');
 
 createRoot(root).render(
   <StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </ThemeProvider>
   </StrictMode>,
 );

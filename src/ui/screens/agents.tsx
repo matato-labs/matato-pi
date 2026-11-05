@@ -39,33 +39,46 @@ export function AgentsScreen() {
   const profile = resource.value?.agents.find((agent) => String(agent.id) === id);
 
   return (
-    <Page id="agent-settings" title="Agent settings">
-      <div className="pageActions">
-        <Link id="new-agent-link" className="button outline" to="/agents/new">
-          <Plus size={16} /> New agent
+    <Page id="agent-settings" title="Bot settings">
+      <div className="mb-6 flex justify-end">
+        <Link
+          id="new-agent-link"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          to="/agents/new"
+        >
+          <Plus size={16} /> New bot
         </Link>
       </div>
       <Feedback error={resource.error} />
       <Feedback error={navigation?.error} />
       {resource.error && (
-        <button type="button" className="button outline" onClick={resource.reload}>
+        <button
+          type="button"
+          className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          onClick={resource.reload}
+        >
           Retry
         </button>
       )}
       {!resource.value ? (
-        <>{!resource.error && <Loading label="Loading agents…" />}</>
+        <>{!resource.error && <Loading label="Loading bots…" />}</>
       ) : (
-        <div className="settingsGrid">
-          <nav id="agent-settings-list" className="settingsNav" aria-label="Agent settings">
+        <div className="grid min-w-0 gap-6 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-10 [&>*]:min-w-0">
+          <nav
+            id="agent-settings-list"
+            className="flex flex-wrap gap-1 rounded-2xl bg-base-200 p-2 sm:sticky sm:top-8 sm:flex-col sm:self-start"
+            aria-label="Bot settings"
+          >
             {resource.value?.agents.map((agent) => (
               <Link
+                className="block min-h-11 rounded-full px-3 py-2.5 text-sm text-muted wrap-anywhere hover:bg-base-content/5 hover:text-base-content aria-[current=page]:bg-base-content/10 aria-[current=page]:font-semibold aria-[current=page]:text-base-content"
                 id={`edit-agent-${agent.id}`}
                 key={agent.id}
                 to={`/agents/${agent.id}/edit`}
                 aria-current={profile?.id === agent.id ? 'page' : undefined}
               >
                 {agent.name}
-                {agent.archived_at && <small>Archived</small>}
+                {agent.archived_at && <small className="block text-xs text-muted">Archived</small>}
               </Link>
             ))}
           </nav>
@@ -90,10 +103,10 @@ function MissingAgent() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    navigate('/agents', { replace: true, state: { error: 'Agent not found' } });
+    navigate('/agents', { replace: true, state: { error: 'Bot not found' } });
   }, [navigate]);
 
-  return <p role="status">Agent not found</p>;
+  return <p role="status">Bot not found</p>;
 }
 
 function AgentOverrides({
@@ -108,13 +121,15 @@ function AgentOverrides({
   errors: Record<string, Array<string>>;
 }) {
   return (
-    <section className="agentOverrides" aria-labelledby="agent-overrides-heading">
-      <h3 id="agent-overrides-heading">Avatar and model overrides</h3>
-      <div className="formStack">
+    <section className="py-4" aria-labelledby="agent-overrides-heading">
+      <h3 id="agent-overrides-heading" className="mb-5 text-sm font-medium text-muted">
+        Avatar and model overrides
+      </h3>
+      <div className="flex flex-col gap-5">
         <Field
           label="Avatar initials"
           errors={errors.avatar_ref}
-          hint="Up to three letters or numbers. Leave blank to use the agent’s name."
+          hint="Up to three letters or numbers. Leave blank to use the bot’s name."
         >
           <input
             aria-invalid={!!errors.avatar_ref}
@@ -175,7 +190,7 @@ function ArchiveAgent({ profile, reload }: { profile: Agent; reload: () => void 
     return (
       <button
         id="archive-agent"
-        className="button outline"
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
         type="button"
         onClick={() => setConfirm(true)}
       >
@@ -184,13 +199,13 @@ function ArchiveAgent({ profile, reload }: { profile: Agent; reload: () => void 
     );
 
   return (
-    <div className="feedback warning">
-      <p>Archive this agent? Conversations will be preserved.</p>
+    <div className="my-3 rounded-2xl bg-warning/10 px-4 py-3 text-warning wrap-anywhere">
+      <p>Archive this bot? Conversations will be preserved.</p>
       <Feedback error={action.error} />
-      <div className="actions">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           id="confirm-archive-agent"
-          className="button outline small"
+          className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
           type="button"
           disabled={action.pending}
           onClick={() =>
@@ -201,9 +216,13 @@ function ArchiveAgent({ profile, reload }: { profile: Agent; reload: () => void 
             })
           }
         >
-          Archive agent
+          Archive bot
         </button>
-        <button className="button ghost small" type="button" onClick={() => setConfirm(false)}>
+        <button
+          className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          type="button"
+          onClick={() => setConfirm(false)}
+        >
           Cancel
         </button>
       </div>
@@ -238,10 +257,12 @@ function AgentForm({
 
   return (
     <section aria-labelledby="agent-form-title">
-      <h2 id="agent-form-title">{profile ? `Edit ${profile.name}` : 'Create an agent'}</h2>
+      <h2 id="agent-form-title" className="mb-6 text-xl font-semibold">
+        {profile ? `Edit ${profile.name}` : 'Create a bot'}
+      </h2>
       <form
         id="agent-form"
-        className="formStack"
+        className="flex flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault();
 
@@ -291,15 +312,25 @@ function AgentForm({
         <AgentOverrides value={value} setValue={setValue} models={models} errors={action.fields} />
         <Feedback error={modelsError} />
         {profile?.archived_at && (
-          <p id="agent-archived-state" className="feedback warning">
-            This agent is archived. Existing conversations are preserved.
+          <p
+            id="agent-archived-state"
+            className="my-3 rounded-2xl bg-warning/10 px-4 py-3 text-warning wrap-anywhere"
+          >
+            This bot is archived. Existing conversations are preserved.
           </p>
         )}
-        <div className="formActions">
-          <button id="save-agent" className="button primary" disabled={action.pending}>
-            {action.pending ? 'Saving…' : 'Save agent'}
+        <div className="flex flex-wrap items-center gap-3 pt-5">
+          <button
+            id="save-agent"
+            className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
+            disabled={action.pending}
+          >
+            {action.pending ? 'Saving…' : 'Save bot'}
           </button>
-          <Link className="button ghost" to={profile ? `/?agent=${profile.id}` : '/'}>
+          <Link
+            className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+            to={profile ? `/?agent=${profile.id}` : '/'}
+          >
             Cancel
           </Link>
           {profile && <ArchiveAgent profile={profile} reload={reload} />}

@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-05T06:57:40.000Z",
+  "title": "Design System: Matato Pi",
+  "extensions": {
+    "colorMeta": {
+      "light-canvas": { "role": "neutral", "displayName": "Light white canvas", "tonalRamp": ["oklch(15% 0 0)", "oklch(26.43% 0 0)", "oklch(37.86% 0 0)", "oklch(49.29% 0 0)", "oklch(60.71% 0 0)", "oklch(72.14% 0 0)", "oklch(83.57% 0 0)", "oklch(95% 0 0)"] },
+      "light-panel": { "role": "neutral", "displayName": "Light white panel", "tonalRamp": ["oklch(15% 0 0)", "oklch(26.43% 0 0)", "oklch(37.86% 0 0)", "oklch(49.29% 0 0)", "oklch(60.71% 0 0)", "oklch(72.14% 0 0)", "oklch(83.57% 0 0)", "oklch(95% 0 0)"] },
+      "light-subtle": { "role": "neutral", "displayName": "Light soft gray fill", "tonalRamp": ["oklch(15% 0 0)", "oklch(26.43% 0 0)", "oklch(37.86% 0 0)", "oklch(49.29% 0 0)", "oklch(60.71% 0 0)", "oklch(72.14% 0 0)", "oklch(83.57% 0 0)", "oklch(95% 0 0)"] },
+      "light-ink": { "role": "neutral", "displayName": "Light charcoal text", "tonalRamp": ["oklch(15% 0 0)", "oklch(26.43% 0 0)", "oklch(37.86% 0 0)", "oklch(49.29% 0 0)", "oklch(60.71% 0 0)", "oklch(72.14% 0 0)", "oklch(83.57% 0 0)", "oklch(95% 0 0)"] },
+      "light-muted": { "role": "neutral", "displayName": "Light supporting gray", "tonalRamp": ["oklch(15% 0 0)", "oklch(26.43% 0 0)", "oklch(37.86% 0 0)", "oklch(49.29% 0 0)", "oklch(60.71% 0 0)", "oklch(72.14% 0 0)", "oklch(83.57% 0 0)", "oklch(95% 0 0)"] },
+      "light-accent": { "role": "primary", "displayName": "Light monochrome action", "tonalRamp": ["oklch(15% 0 0)", "oklch(26.43% 0 0)", "oklch(37.86% 0 0)", "oklch(49.29% 0 0)", "oklch(60.71% 0 0)", "oklch(72.14% 0 0)", "oklch(83.57% 0 0)", "oklch(95% 0 0)"] },
+      "light-accent-ink": { "role": "neutral", "displayName": "Light inverse action text", "tonalRamp": ["oklch(15% 0 0)", "oklch(26.43% 0 0)", "oklch(37.86% 0 0)", "oklch(49.29% 0 0)", "oklch(60.71% 0 0)", "oklch(72.14% 0 0)", "oklch(83.57% 0 0)", "oklch(95% 0 0)"] },
+      "light-danger": { "role": "error", "displayName": "Light error red — synthetic preview ramp", "tonalRamp": ["oklch(15% .18 20)", "oklch(26.43% .18 20)", "oklch(37.86% .18 20)", "oklch(49.29% .18 20)", "oklch(60.71% .18 20)", "oklch(72.14% .18 20)", "oklch(83.57% .18 20)", "oklch(95% .18 20)"] },
+      "light-caution": { "role": "warning", "displayName": "Light warning ochre — synthetic preview ramp", "tonalRamp": ["oklch(15% .10 75)", "oklch(26.43% .10 75)", "oklch(37.86% .10 75)", "oklch(49.29% .10 75)", "oklch(60.71% .10 75)", "oklch(72.14% .10 75)", "oklch(83.57% .10 75)", "oklch(95% .10 75)"] },
+      "light-positive": { "role": "success", "displayName": "Light success green — synthetic preview ramp", "tonalRamp": ["oklch(15% .09 155)", "oklch(26.43% .09 155)", "oklch(37.86% .09 155)", "oklch(49.29% .09 155)", "oklch(60.71% .09 155)", "oklch(72.14% .09 155)", "oklch(83.57% .09 155)", "oklch(95% .09 155)"] },
+      "dark-canvas": { "role": "neutral", "displayName": "Dark near-black canvas", "tonalRamp": ["oklch(15% 0 0)", "oklch(26.43% 0 0)", "oklch(37.86% 0 0)", "oklch(49.29% 0 0)", "oklch(60.71% 0 0)", "oklch(72.14% 0 0)", "oklch(83.57% 0 0)", "oklch(95% 0 0)"] },
+      "dark-panel": { "role": "neutral", "displayName": "Dark near-black panel", "tonalRamp": ["oklch(15% 0 0)", "oklch(26.43% 0 0)", "oklch(37.86% 0 0)", "oklch(49.29% 0 0)", "oklch(60.71% 0 0)", "oklch(72.14% 0 0)", "oklch(83.57% 0 0)", "oklch(95% 0 0)"] },
+      "dark-subtle": { "role": "neutral", "displayName": "Dark charcoal fill", "tonalRamp": ["oklch(15% 0 0)", "oklch(26.43% 0 0)", "oklch(37.86% 0 0)", "oklch(49.29% 0 0)", "oklch(60.71% 0 0)", "oklch(72.14% 0 0)", "oklch(83.57% 0 0)", "oklch(95% 0 0)"] },
+      "dark-ink": { "role": "neutral", "displayName": "Dark pale text", "tonalRamp": ["oklch(15% 0 0)", "oklch(26.43% 0 0)", "oklch(37.86% 0 0)", "oklch(49.29% 0 0)", "oklch(60.71% 0 0)", "oklch(72.14% 0 0)", "oklch(83.57% 0 0)", "oklch(95% 0 0)"] },
+      "dark-muted": { "role": "neutral", "displayName": "Dark supporting gray", "tonalRamp": ["oklch(15% 0 0)", "oklch(26.43% 0 0)", "oklch(37.86% 0 0)", "oklch(49.29% 0 0)", "oklch(60.71% 0 0)", "oklch(72.14% 0 0)", "oklch(83.57% 0 0)", "oklch(95% 0 0)"] },
+      "dark-accent": { "role": "primary", "displayName": "Dark monochrome action", "tonalRamp": ["oklch(15% 0 0)", "oklch(26.43% 0 0)", "oklch(37.86% 0 0)", "oklch(49.29% 0 0)", "oklch(60.71% 0 0)", "oklch(72.14% 0 0)", "oklch(83.57% 0 0)", "oklch(95% 0 0)"] },
+      "dark-accent-ink": { "role": "neutral", "displayName": "Dark inverse action text", "tonalRamp": ["oklch(15% 0 0)", "oklch(26.43% 0 0)", "oklch(37.86% 0 0)", "oklch(49.29% 0 0)", "oklch(60.71% 0 0)", "oklch(72.14% 0 0)", "oklch(83.57% 0 0)", "oklch(95% 0 0)"] },
+      "dark-danger": { "role": "error", "displayName": "Dark error rose — synthetic preview ramp", "tonalRamp": ["oklch(15% .12 10)", "oklch(26.43% .12 10)", "oklch(37.86% .12 10)", "oklch(49.29% .12 10)", "oklch(60.71% .12 10)", "oklch(72.14% .12 10)", "oklch(83.57% .12 10)", "oklch(95% .12 10)"] },
+      "dark-caution": { "role": "warning", "displayName": "Dark warning gold — synthetic preview ramp", "tonalRamp": ["oklch(15% .11 85)", "oklch(26.43% .11 85)", "oklch(37.86% .11 85)", "oklch(49.29% .11 85)", "oklch(60.71% .11 85)", "oklch(72.14% .11 85)", "oklch(83.57% .11 85)", "oklch(95% .11 85)"] },
+      "dark-positive": { "role": "success", "displayName": "Dark success mint — synthetic preview ramp", "tonalRamp": ["oklch(15% .09 165)", "oklch(26.43% .09 165)", "oklch(37.86% .09 165)", "oklch(49.29% .09 165)", "oklch(60.71% .09 165)", "oklch(72.14% .09 165)", "oklch(83.57% .09 165)", "oklch(95% .09 165)"] }
+    },
+    "typographyMeta": {
+      "body": { "displayName": "System UI body", "purpose": "Shared provider default; installed Tailwind sans stack, no downloaded font." },
+      "button": { "displayName": "Form action", "purpose": "Semibold primary and secondary action labels." },
+      "message": { "displayName": "Conversation prose", "purpose": "1.7 leading, article width capped at min(92%,70ch)." },
+      "label": { "displayName": "Supporting label", "purpose": "Field hints, navigation groups, and ordinary metadata." },
+      "compact-meta": { "displayName": "Compact metadata", "purpose": "11px archived bot status, workspace subtitle/avatar initials, and conversation-row metadata; not body text." },
+      "composer-hint": { "displayName": "Composer footer hint", "purpose": "0.65rem small text in the composer footer, hidden below sm." },
+      "code-copy": { "displayName": "Code-copy control", "purpose": "0.7rem copy action inside transcript code blocks." }
+    },
+    "shadows": [
+      { "name": "row-action-menu", "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)", "purpose": "Tailwind shadow-lg for overlay menus only." },
+      { "name": "slash-command-picker", "value": "0 12px 24px #0000004d", "purpose": "Composer command-picker overlay only." }
+    ],
+    "motion": [
+      { "name": "control-color-transition", "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Tailwind transition-colors on buttons and links. Buttons suppress transitions under reduced motion." },
+      { "name": "working-pulse", "value": "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite", "purpose": "Working dots; reduced motion suppresses animation." }
+    ],
+    "breakpoints": [
+      { "name": "workspace-desktop-min", "value": "900px" },
+      { "name": "tailwind-sm", "value": "40rem" },
+      { "name": "tailwind-lg", "value": "64rem" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary action — Light",
+      "kind": "button",
+      "refersTo": "button-primary-light",
+      "description": "Light-mode form action; literal source values keep this preview independent of the panel theme.",
+      "html": "<button class=\"ds-primary-light\">Save bot</button>",
+      "css": ".ds-primary-light{display:inline-flex;min-height:2.75rem;align-items:center;justify-content:center;border:0;border-radius:9999px;background:#171717;color:#ffffff;padding:.5rem 1rem;font-family:system-ui,sans-serif;font-size:.875rem;font-weight:600;line-height:1.25rem;cursor:pointer;transition:background-color 150ms cubic-bezier(.4,0,.2,1)}.ds-primary-light:hover{background:color-mix(in oklab,#171717 90%,transparent)}.ds-primary-light:focus-visible{outline:2px solid #171717;outline-offset:3px}.ds-primary-light:disabled{opacity:.45;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-primary-light{transition:none}}"
+    },
+    {
+      "name": "Primary action — Dark",
+      "kind": "button",
+      "refersTo": "button-primary-dark",
+      "description": "Dark-mode form action with inverse monochrome fill and text.",
+      "html": "<button class=\"ds-primary-dark\">Save bot</button>",
+      "css": ".ds-primary-dark{display:inline-flex;min-height:2.75rem;align-items:center;justify-content:center;border:0;border-radius:9999px;background:#ededed;color:#111111;padding:.5rem 1rem;font-family:system-ui,sans-serif;font-size:.875rem;font-weight:600;line-height:1.25rem;cursor:pointer;transition:background-color 150ms cubic-bezier(.4,0,.2,1)}.ds-primary-dark:hover{background:color-mix(in oklab,#ededed 90%,transparent)}.ds-primary-dark:focus-visible{outline:2px solid #ededed;outline-offset:3px}.ds-primary-dark:disabled{opacity:.45;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-primary-dark{transition:none}}"
+    },
+    {
+      "name": "Secondary action",
+      "kind": "button",
+      "refersTo": "button-secondary-light",
+      "description": "Filled secondary action. Theme variables inherit when available; Light values are standalone fallbacks.",
+      "html": "<button class=\"ds-secondary\">Add secret</button>",
+      "css": ".ds-secondary{display:inline-flex;min-height:2.75rem;align-items:center;justify-content:center;border:0;border-radius:9999px;background:var(--subtle,#f3f3f3);color:var(--ink,#171717);padding:.5rem 1rem;font-family:system-ui,sans-serif;font-size:.875rem;font-weight:600;line-height:1.25rem;cursor:pointer;transition:background-color 150ms cubic-bezier(.4,0,.2,1)}.ds-secondary:hover{background:color-mix(in oklab,var(--ink,#171717) 10%,transparent)}.ds-secondary:focus-visible{outline:2px solid var(--accent,#171717);outline-offset:3px}.ds-secondary:disabled{opacity:.45;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-secondary{transition:none}}"
+    },
+    {
+      "name": "Labeled field",
+      "kind": "input",
+      "refersTo": "input-light",
+      "description": "Borderless filled field with label and hint; source provider radius is 1rem.",
+      "html": "<label class=\"ds-field\"><span>Name</span><input class=\"ds-input\" placeholder=\"Bot name\"><small class=\"ds-hint\">Choose a name for this bot.</small></label>",
+      "css": ".ds-field{display:flex;min-width:0;flex-direction:column;gap:.5rem;color:var(--ink,#171717);font-family:system-ui,sans-serif;font-size:.875rem}.ds-input{width:100%;min-width:0;border:0;border-radius:var(--radius-lg,1rem);background:var(--subtle,#f3f3f3);color:var(--ink,#171717);padding:.625rem .75rem;font-size:.875rem;caret-color:var(--accent,#171717)}.ds-input::placeholder{color:var(--muted,#626262)}.ds-input:focus-visible{outline:2px solid var(--accent,#171717);outline-offset:3px}.ds-input[aria-invalid=true]{background:color-mix(in oklab,var(--danger,#b42332) 10%,transparent)}.ds-hint{font-size:.75rem;line-height:1.625;color:var(--muted,#626262)}"
+    },
+    {
+      "name": "Current bot row",
+      "kind": "nav",
+      "refersTo": "bot-row-light",
+      "description": "Pill navigation row with ink/10 selected fill and circular initials.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Bots\"><a class=\"ds-row\" href=\"#planner\" aria-current=\"page\"><span class=\"ds-avatar\" aria-hidden=\"true\">PL</span><span class=\"ds-name\">Planner</span></a></nav>",
+      "css": ".ds-nav{background:var(--subtle,#f3f3f3);padding:.75rem;font-family:system-ui,sans-serif}.ds-row{display:flex;min-width:0;min-height:3rem;align-items:center;gap:.625rem;border-radius:9999px;padding:.625rem;color:var(--muted,#626262);text-decoration:none;font-size:.875rem;line-height:1.25rem;transition:background-color 150ms cubic-bezier(.4,0,.2,1)}.ds-row:hover{background:color-mix(in oklab,var(--ink,#171717) 5%,transparent)}.ds-row[aria-current=page]{background:color-mix(in oklab,var(--ink,#171717) 10%,transparent);color:var(--ink,#171717)}.ds-row[data-unread=true]{background:color-mix(in oklab,var(--caution,#835400) 10%,transparent)}.ds-row[data-unread=true]:hover,.ds-row[data-unread=true][aria-current=page]{background:color-mix(in oklab,var(--caution,#835400) 15%,transparent)}.ds-row:focus-visible{outline:2px solid var(--accent,#171717);outline-offset:2px}.ds-avatar{display:grid;width:2rem;height:2rem;flex-shrink:0;place-items:center;border-radius:9999px;background:var(--panel,#ffffff);color:var(--accent,#171717);font-size:.75rem;font-weight:600}.ds-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--ink,#171717)}"
+    },
+    {
+      "name": "User message",
+      "kind": "card",
+      "refersTo": "user-message-light",
+      "description": "Filled user article; bot articles use transparent fill instead.",
+      "html": "<article class=\"ds-message\"><p class=\"ds-message-text\">Help me plan today's tasks.</p></article>",
+      "css": ".ds-message{width:fit-content;min-width:0;max-width:min(92%,70ch);border:0;border-radius:1rem;background:var(--subtle,#f3f3f3);color:var(--ink,#171717);padding:.65rem .9rem;font-family:system-ui,sans-serif;font-size:.875rem;line-height:1.7;overflow-wrap:anywhere}.ds-message-text{margin:0}"
+    },
+    {
+      "name": "Composer",
+      "kind": "custom",
+      "refersTo": "composer-light",
+      "description": "Base-size composer preview; the source adds responsive padding and workflow controls.",
+      "html": "<div class=\"ds-composer\"><textarea class=\"ds-draft\" aria-label=\"Message\" placeholder=\"Message your bot\"></textarea><button class=\"ds-send\" aria-label=\"Send message\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m5 12 7-7 7 7M12 19V5\"/></svg></button></div>",
+      "css": ".ds-composer{border-radius:1.5rem;background:var(--subtle,#f3f3f3);color:var(--ink,#171717);padding:.65rem}.ds-composer:focus-within{outline:2px solid var(--accent,#171717);outline-offset:2px}.ds-draft{width:100%;min-height:3rem;max-height:12rem;resize:none;border:0;background:transparent;color:var(--ink,#171717);padding:0;font-family:system-ui,sans-serif;font-size:.875rem;line-height:1.7;caret-color:var(--accent,#171717)}.ds-draft::placeholder{color:var(--muted,#626262)}.ds-draft:focus-visible{outline:none}.ds-send{display:inline-flex;width:2.75rem;height:2.75rem;align-items:center;justify-content:center;border:0;border-radius:9999px;background:var(--accent,#171717);color:var(--accent-ink,#ffffff);padding:0;cursor:pointer;transition:background-color 150ms cubic-bezier(.4,0,.2,1)}.ds-send:hover{background:color-mix(in oklab,var(--accent,#171717) 90%,transparent)}.ds-send:focus-visible{outline:2px solid var(--accent,#171717);outline-offset:3px}.ds-send:disabled{opacity:.45;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-send{transition:none}}"
+    },
+    {
+      "name": "Error feedback",
+      "kind": "custom",
+      "description": "Source alert with semantic text and danger/10 fill, without a border.",
+      "html": "<p class=\"ds-feedback\" role=\"alert\">Request failed. Please try again.</p>",
+      "css": ".ds-feedback{margin:.75rem 0;border:0;border-radius:1rem;background:color-mix(in oklab,var(--danger,#b42332) 10%,transparent);color:var(--danger,#b42332);padding:.75rem 1rem;overflow-wrap:anywhere;font-family:system-ui,sans-serif;font-size:.875rem;line-height:1.625}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Soft: one workspace, two neutral modes.",
+    "overview": "Soft uses filled controls, spacing, and inset surfaces instead of contrasting separator borders. Light and Dark share the same compact layout, system typography, Lucide icons, and rounded component language. Use “bot” in application-owned labels.\n\nThe user selected the actual-app prototypes `.impeccable/mocks/soft-light.png` and `.impeccable/mocks/soft-dark.png`. `PRODUCT.md` and `.impeccable/surfaces/src-ui-app-tsx.md` bind that selection. Current source, not prototype measurements, defines the tokens and implementation below.",
+    "keyCharacteristics": [
+      "Two neutral modes with monochrome primary actions.",
+      "Borderless, filled controls and inset desktop side panels.",
+      "Compact system typography with readable conversation measures.",
+      "Theme changes preserve routes, drafts, conversations, and form state."
+    ],
+    "rules": [
+      { "name": "The No-Line Rule", "body": "Separate content with spacing and filled surfaces, not contrasting separator borders. Preserve focus outlines and validation feedback.", "section": "colors" }
+    ],
+    "dos": [
+      "**Do** use semantic Tailwind color utilities across every route.",
+      "**Do** preserve shared layout, drafts, conversations, and form state when changing modes.",
+      "**Do** preserve labels, visible focus, validation text, keyboard access, and long-content wrapping.",
+      "**Do** use “bot” in application-owned visible copy and accessible labels."
+    ],
+    "donts": [
+      "**Don't** add contrasting separator borders or a `line` color token.",
+      "**Don't** add custom CSS selectors or inline style objects; `styles.css` contains only the Tailwind import with `source(none)`, the source glob, and `@theme inline` mappings.",
+      "**Don't** expand compact metadata sizes into general reading text.",
+      "**Don't** infer live-provider or visual-review approval from source documentation or fixture checks."
+    ]
+  }
+}

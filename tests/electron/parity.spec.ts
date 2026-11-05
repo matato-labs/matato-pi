@@ -97,7 +97,7 @@ test('packaged archived agent keeps its canonical conversation accessible as rea
 
   await expect(page).toHaveURL(sessionUrl);
   await expect(
-    page.getByText('This agent is archived. Conversation history is read-only.', { exact: true }),
+    page.getByText('This bot is archived. Conversation history is read-only.', { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText('Fixture reply: Retained archived history', { exact: true }),
@@ -139,7 +139,7 @@ test('packaged archived bot can finish its admitted dialog but cannot start anot
   await page.reload();
 
   await expect(
-    page.getByText('This agent is archived. Conversation history is read-only.', { exact: true }),
+    page.getByText('This bot is archived. Conversation history is read-only.', { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
@@ -162,7 +162,7 @@ test('packaged transcript replaces latest thinking and working dots with the set
 
   await openConversation(page);
   await sendPrompt(page, 'Stream parity fixture');
-  const working = page.getByRole('status', { name: 'Agent is working' });
+  const working = page.getByRole('status', { name: 'Bot is working' });
   const thinking = page.getByText('Checking the response before sending the final answer.', {
     exact: true,
   });
@@ -359,7 +359,13 @@ test('packaged transcript follows at 95px but preserves reading position at the 
   await sendPrompt(page, longPrompt);
 
   await expect.poll(async () => (await snapshot(page)).view.status).toBe('settled');
-  await expect(page.locator('#messages .message.agent')).toBeVisible();
+  await expect(
+    page
+      .getByRole('log')
+      .getByText('Fixture reply: Paragraph 1: local transcript scrolling fixture.', {
+        exact: true,
+      }),
+  ).toBeVisible();
   await expect.poll(() => scrollGap(page)).toBeLessThan(1);
 
   await scrollFromBottom(page, 95);

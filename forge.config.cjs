@@ -15,7 +15,9 @@ module.exports = {
     asar: { unpackDir: 'dist/piPackage' },
     executableName: 'matatoPi',
     extraResource: [join(__dirname, 'src/cli/launcher.sh')],
-    ignore: [/^\/(src|tests|test|lib|priv|assets|config|docs|pi-package|\.git|\.github|out)(\/|$)/],
+    ignore: [
+      /^\/(src|tests|test|lib|priv|assets|config|docs|pi-package|\.git|\.github|\.impeccable|out)(\/|$)/,
+    ],
   },
   rebuildConfig: {},
   makers: [

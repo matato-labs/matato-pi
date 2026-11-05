@@ -34,28 +34,35 @@ function LocalConnections() {
 
   return (
     <section id="settings-connections">
-      <h2>Desktop connections</h2>
+      <h2 className="mb-6 text-xl font-semibold">Desktop connections</h2>
       <Feedback error={resource.error || action.error} notice={action.notice} />
       {resource.error && (
-        <button type="button" className="button outline" onClick={resource.reload}>
+        <button
+          type="button"
+          className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          onClick={resource.reload}
+        >
           Retry connections
         </button>
       )}
       {!resource.value && !resource.error && <Loading label="Loading connections…" />}
-      <div className="recordList">
+      <div className="my-6 space-y-3 [&>p]:py-6">
         {resource.value?.remotes.length === 0 && (
-          <p className="muted">No remote connections saved.</p>
+          <p className="text-muted">No remote connections saved.</p>
         )}
         {resource.value?.remotes.map((remote) => (
-          <div key={remote.id} className="secretRow">
+          <div
+            key={remote.id}
+            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-base-200 p-4 [&>div]:min-w-0"
+          >
             <div>
               <p>{remote.name}</p>
-              <small className="breakWords">{remote.origin}</small>
+              <small className="text-xs text-muted wrap-anywhere">{remote.origin}</small>
             </div>
-            <div className="actions">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                className="button ghost small"
+                className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-100 px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
                 disabled={action.pending}
                 onClick={() => setEditing(remote)}
                 aria-label={`Edit ${remote.name}`}
@@ -67,7 +74,7 @@ function LocalConnections() {
                   <span>Delete connection?</span>
                   <button
                     type="button"
-                    className="button outline small danger"
+                    className="inline-flex min-h-11 items-center justify-center rounded-full bg-error/10 px-3 py-2 text-sm font-semibold text-error hover:bg-error/20"
                     disabled={action.pending}
                     onClick={() =>
                       void action.run(async () => {
@@ -82,7 +89,7 @@ function LocalConnections() {
                   </button>
                   <button
                     type="button"
-                    className="button ghost small"
+                    className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-100 px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
                     onClick={() => setDeleting(null)}
                   >
                     Cancel deletion
@@ -91,7 +98,7 @@ function LocalConnections() {
               ) : (
                 <button
                   type="button"
-                  className="button ghost small danger"
+                  className="inline-flex min-h-11 items-center justify-center rounded-full bg-error/10 px-3 py-2 text-sm font-semibold text-error hover:bg-error/20"
                   disabled={action.pending}
                   onClick={() => setDeleting(remote.id)}
                   aria-label={`Delete ${remote.name}`}
@@ -130,7 +137,7 @@ function ConnectionForm({
 
   return (
     <form
-      className="formStack"
+      className="flex flex-col gap-5"
       onSubmit={(event) => {
         event.preventDefault();
         void action.run(async () => {
@@ -140,7 +147,9 @@ function ConnectionForm({
         }, 'Connection saved');
       }}
     >
-      <h3>{initial ? `Edit ${initial.name}` : 'Add connection'}</h3>
+      <h3 className="text-base font-semibold">
+        {initial ? `Edit ${initial.name}` : 'Add connection'}
+      </h3>
       <Feedback error={action.error} notice={action.notice} />
       <Field label="Name">
         <input
@@ -161,14 +170,17 @@ function ConnectionForm({
           onChange={(event) => setValue({ ...value, origin: event.target.value })}
         />
       </Field>
-      <div className="formActions">
-        <button className="button primary" disabled={action.pending}>
+      <div className="flex flex-wrap items-center gap-3 pt-5">
+        <button
+          className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
+          disabled={action.pending}
+        >
           {action.pending ? 'Saving…' : 'Save connection'}
         </button>
         {initial && (
           <button
             type="button"
-            className="button outline"
+            className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
             disabled={action.pending}
             onClick={cancel}
           >

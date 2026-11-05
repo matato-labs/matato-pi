@@ -49,8 +49,8 @@ it('shows an accessible new-answer label on the agent card and clears it after o
   const unread = await screen.findByRole('link', { name: 'Support Agent — New answer' });
   await screen.findByText('Ready for review');
 
-  expect(unread.classList.contains('unread')).toBe(true);
-  expect(unread.querySelector('.unreadDot')?.getAttribute('aria-hidden')).toBe('true');
+  expect(unread.getAttribute('aria-label')).toBe('Support Agent — New answer');
+  expect(unread.querySelector('[aria-hidden="true"]:empty')).not.toBeNull();
   expect(unread.textContent).toBe('SASupport Agent');
   expect(api.readAnswers).not.toHaveBeenCalled();
 
@@ -58,8 +58,8 @@ it('shows an accessible new-answer label on the agent card and clears it after o
   fireEvent.focus(window);
   const read = await screen.findByRole('link', { name: 'Support Agent' });
 
-  expect(read.classList.contains('unread')).toBe(false);
-  expect(read.querySelector('.unreadDot')).toBeNull();
+  expect(read.getAttribute('aria-label')).toBe('Support Agent');
+  expect(read.querySelector('[aria-hidden="true"]:empty')).toBeNull();
   expect(screen.queryByText('New answer')).toBeNull();
   expect(api.readAnswers).toHaveBeenCalledExactlyOnceWith('chat', ['answer']);
 });

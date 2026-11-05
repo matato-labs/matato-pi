@@ -16,7 +16,8 @@ import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 
 const roots: Array<string> = [];
-const { hooks } = createRequire(import.meta.url)('../forge.config.cjs') as {
+const { hooks, packagerConfig } = createRequire(import.meta.url)('../forge.config.cjs') as {
+  packagerConfig: { ignore: Array<RegExp> };
   hooks: {
     postPackage: (
       config: null,
@@ -27,6 +28,13 @@ const { hooks } = createRequire(import.meta.url)('../forge.config.cjs') as {
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+test('desktop packaging excludes design artifacts without excluding the runtime', () => {
+  expect(
+    packagerConfig.ignore.some((rule) => rule.test('/.impeccable/surfaces/workspace.md')),
+  ).toBe(true);
+  expect(packagerConfig.ignore.some((rule) => rule.test('/dist/ui/index.html'))).toBe(false);
 });
 
 test('CLI documents Tailscale mode and rejects removed commands and extra arguments', () => {

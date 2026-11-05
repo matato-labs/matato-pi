@@ -38,13 +38,13 @@ async function sandbox(page: Page) {
 async function createAgent(page: Page) {
   await page
     .getByRole('navigation', { name: 'Bots', exact: true })
-    .getByRole('link', { name: 'Create agent', exact: true })
+    .getByRole('link', { name: 'Create a bot', exact: true })
     .click();
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Desktop Agent');
   await page
     .getByRole('textbox', { name: 'Instructions', exact: true })
     .fill('Fixture-only desktop parity check.');
-  await page.getByRole('button', { name: 'Save agent', exact: true }).click();
+  await page.getByRole('button', { name: 'Save bot', exact: true }).click();
 
   await expect(
     page

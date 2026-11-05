@@ -1,0 +1,21 @@
+{
+  "checks": [
+    "light/desktop capture and persistence",
+    "dark/desktop capture and persistence",
+    "desktop details and automation controls",
+    "light bot CRUD and form preservation",
+    "light settings and form preservation",
+    "light channels and form preservation",
+    "dark bot CRUD and form preservation",
+    "dark settings and form preservation",
+    "dark channels and form preservation",
+    "light/mobile capture and persistence",
+    "dark/mobile capture and persistence",
+    "mobile details and automation controls",
+    "899px CSS visibility and ARIA boundary",
+    "900px CSS visibility and ARIA boundary",
+    "browser/network errors"
+  ],
+  "failures": [],
+  "errors": []
+}

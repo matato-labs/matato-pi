@@ -209,7 +209,7 @@ Fields use subtle fill, 0.375rem corners, muted placeholders, and accent carets.
 
 ### Navigation
 
-Bot rows use 0.375rem corners, 0.625rem padding, and minimum 3rem height. Only current rows receive a background (ink at 10%). Unread rows retain their warning dot and accessible label, not a background. Initials have no filled container. Settings navigation follows the same selection language. Navigation groups and side panels have no contrasting resting fill; automation links do not add a second box inside the selected row.
+Bot rows use 0.375rem corners, 0.625rem padding, and minimum 3rem height. Only current rows receive a background (ink at 10%). Unread rows retain their warning dot and accessible label, not a background. Initials have no filled container. Settings navigation follows the same selection language. Navigation groups and side panels have no contrasting resting fill; automation links do not add a second box inside the selected row. Add category (FolderPlus) and Create a bot (Bot) are icon-only actions above the bot groups. Settings (gear) and the desktop machine switcher (Monitor) sit together in the footer. Each icon has a descriptive hover title and accessible name.
 
 ### Conversation and composer
 

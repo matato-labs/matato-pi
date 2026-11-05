@@ -232,7 +232,6 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
           <Users size={16} aria-hidden="true" /> Bots
         </Link>
       </div>
-      <WorkspaceSelector />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-4">
         <div className="mb-3 flex items-center justify-between px-1.5">
           <h2 className="m-0 truncate text-xs font-semibold text-muted">Bots</h2>
@@ -250,13 +249,18 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
       </div>
       <footer className="space-y-3 px-4 py-3">
         <ThemePicker />
-        <Link
-          id="project-settings-link"
-          to="/settings"
-          className="flex items-center gap-2.5 rounded py-1 text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <Settings size={17} aria-hidden="true" /> Settings
-        </Link>
+        <div className="flex items-center gap-1">
+          <Link
+            id="project-settings-link"
+            to="/settings"
+            aria-label="Settings"
+            title="Settings"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <Settings size={18} aria-hidden="true" />
+          </Link>
+          <WorkspaceSelector />
+        </div>
       </footer>
     </aside>
   );

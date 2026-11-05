@@ -63,6 +63,20 @@ it('places Main Bots first, keeps Create a bot available, and shows status below
   expect(within(bots).getByRole('link', { name: 'Create a bot' }).getAttribute('href')).toBe(
     '/agents/new',
   );
+  for (const control of [
+    within(bots).getByRole('button', { name: 'Add category' }),
+    within(bots).getByRole('link', { name: 'Create a bot' }),
+  ]) {
+    expect(control.getAttribute('title')).toBe(control.getAttribute('aria-label'));
+    expect(control.textContent).toBe('');
+    expect(
+      control.compareDocumentPosition(within(bots).getAllByRole('region')[0]!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  }
+  const settings = screen.getByRole('link', { name: 'Settings' });
+  expect(settings.title).toBe('Settings');
+  expect(settings.textContent).toBe('');
   const heading = screen.getByRole('heading', { level: 1, name: 'Review' });
   const status = within(heading.parentElement!).getByText(session.status);
 

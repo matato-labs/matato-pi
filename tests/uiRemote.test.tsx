@@ -126,11 +126,16 @@ it('never requests the Local registry from remote settings, including a direct c
 });
 
 it.each([true, false])(
-  'shows the main-page workspace selector in Local=%s and switches explicitly',
+  'opens the machine switcher in Local=%s and closes after a successful switch',
   async (selectedLocal) => {
     await registry.save({ name: 'Office', origin: 'https://office.example' });
     local = selectedLocal;
     render(<WorkspaceSelector />);
+    const trigger = screen.getByRole('button', { name: 'Switch machine' });
+    expect(trigger.title).toBe('Switch machine');
+    expect(trigger.closest('details')?.open).toBe(false);
+    fireEvent.click(trigger);
+    expect(trigger.closest('details')?.open).toBe(true);
     const select = await screen.findByRole('combobox', { name: 'Workspace' });
     await waitFor(() => expect(select.hasAttribute('disabled')).toBe(false));
     expect(screen.getByRole('option', { name: 'Local' })).toBeTruthy();
@@ -138,9 +143,70 @@ it.each([true, false])(
     const id = selectedLocal ? registry.value.remotes[0]!.id : 'local';
     fireEvent.change(select, { target: { value: id } });
     await waitFor(() => expect(bridge.workspaces.connect).toHaveBeenCalledExactlyOnceWith(id));
+    await waitFor(() => expect(trigger.closest('details')?.open).toBe(false));
+    expect(document.activeElement).toBe(trigger);
+    expect(stored.activeId).toBe(id);
     expect(bridge.connections.list).not.toHaveBeenCalled();
   },
 );
+
+it('closes the machine switcher with Escape and returns focus to its trigger', async () => {
+  render(<WorkspaceSelector />);
+  const trigger = screen.getByRole('button', { name: 'Switch machine' });
+  fireEvent.click(trigger);
+  const select = await screen.findByRole('combobox', { name: 'Workspace' });
+  await waitFor(() => expect(select.hasAttribute('disabled')).toBe(false));
+  select.focus();
+  fireEvent.keyDown(select, { key: 'Escape' });
+  expect(trigger.closest('details')?.open).toBe(false);
+  expect(document.activeElement).toBe(trigger);
+  expect(bridge.workspaces.connect).not.toHaveBeenCalled();
+});
+
+it.each(['rejected', 'returned'])(
+  'keeps the machine switcher open after a %s connection error',
+  async (failure) => {
+    await registry.save({ name: 'Office', origin: 'https://office.example' });
+    const error = 'Could not connect to Office';
+    if (failure === 'rejected') {
+      vi.mocked(bridge.workspaces.connect).mockRejectedValueOnce(new Error(error));
+    } else {
+      vi.mocked(bridge.workspaces.connect).mockResolvedValueOnce({ ...state(), error });
+      vi.mocked(bridge.workspaces.state).mockResolvedValue({ ...state(), error });
+    }
+    render(<WorkspaceSelector />);
+    const trigger = screen.getByRole('button', { name: 'Switch machine' });
+    fireEvent.click(trigger);
+    const select = await screen.findByRole('combobox', { name: 'Workspace' });
+    await waitFor(() => expect(select.hasAttribute('disabled')).toBe(false));
+    fireEvent.change(select, { target: { value: registry.value.remotes[0]!.id } });
+    expect((await screen.findByRole('alert')).textContent).toContain(error);
+    expect(trigger.closest('details')?.open).toBe(true);
+    await waitFor(() => expect(select.hasAttribute('disabled')).toBe(false));
+    expect((select as HTMLSelectElement).value).toBe('local');
+    expect(stored.activeId).toBe('local');
+  },
+);
+
+it('keeps workspace-list feedback and retry inside the machine switcher', async () => {
+  vi.mocked(bridge.workspaces.state).mockRejectedValueOnce(new Error('Workspace list unavailable'));
+  render(<WorkspaceSelector />);
+  const trigger = screen.getByRole('button', { name: 'Switch machine' });
+  fireEvent.click(trigger);
+  expect((await screen.findByRole('alert')).textContent).toContain('Workspace list unavailable');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry workspace list' }));
+  const select = await screen.findByRole('combobox', { name: 'Workspace' });
+  await waitFor(() => expect(select.hasAttribute('disabled')).toBe(false));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(trigger.closest('details')?.open).toBe(true);
+});
+
+it('does not render the machine switcher on the web', () => {
+  vi.stubGlobal('desktop', undefined);
+  const view = render(<WorkspaceSelector />);
+  expect(view.container.childElementCount).toBe(0);
+  expect(bridge.workspaces.state).not.toHaveBeenCalled();
+});
 
 it('reports connection-list failures and retries in place', async () => {
   vi.mocked(bridge.connections.list).mockRejectedValueOnce(new Error('Database unavailable'));

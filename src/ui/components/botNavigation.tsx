@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react';
 
-import { ChevronDown, ChevronRight, Plus, Star, X } from 'lucide-react';
+import { Bot, ChevronDown, ChevronRight, FolderPlus, Star, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { api, type Agent } from '../api.js';
@@ -194,6 +194,18 @@ export function BotList({ state }: { state: WorkspaceState }) {
 
   return (
     <nav id="bot-list" aria-label="Bots">
+      <div className="mb-3 flex flex-wrap items-center gap-1">
+        <CategoryCreator onCreated={state.refresh} />
+        <Link
+          id="create-agent-link"
+          to="/agents/new"
+          aria-label="Create a bot"
+          title="Create a bot"
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <Bot size={18} aria-hidden="true" />
+        </Link>
+      </div>
       {sections.map((section) => (
         <BotSection
           key={section.destination}
@@ -209,16 +221,6 @@ export function BotList({ state }: { state: WorkspaceState }) {
         />
       ))}
       <Feedback error={action.error} />
-      <CategoryCreator onCreated={state.refresh} />
-      <Link
-        id="create-agent-link"
-        to="/agents/new"
-        aria-label="Create a bot"
-        title="Create a bot"
-        className="mb-1 flex min-h-11 items-center gap-2.5 rounded-lg p-2.5 text-xs text-muted hover:bg-base-content/5 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-      >
-        <Plus size={18} aria-hidden="true" /> Create a bot
-      </Link>
     </nav>
   );
 }
@@ -233,7 +235,7 @@ function CategoryCreator({ onCreated }: { onCreated: () => void }) {
       <Feedback error={action.error} />
       {creating ? (
         <form
-          className="my-2 flex items-center gap-1"
+          className="my-2 flex w-full items-center gap-1"
           onSubmit={(event) => {
             event.preventDefault();
             void action.run(async () => {
@@ -279,11 +281,12 @@ function CategoryCreator({ onCreated }: { onCreated: () => void }) {
       ) : (
         <button
           type="button"
-          className="mb-1 flex min-h-11 w-full items-center gap-2.5 rounded-lg p-2.5 text-xs text-muted hover:bg-base-content/5 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          aria-label="Add category"
+          title="Add category"
           onClick={() => setCreating(true)}
         >
-          <Plus size={16} aria-hidden="true" />
-          Add category
+          <FolderPlus size={18} aria-hidden="true" />
         </button>
       )}
     </>

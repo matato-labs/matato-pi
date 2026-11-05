@@ -1,10 +1,11 @@
 import { useState, type DragEvent } from 'react';
 
-import { Bot, ChevronDown, ChevronRight, FolderPlus, Star, X } from 'lucide-react';
+import { Bot, Check, ChevronDown, ChevronRight, FolderPlus, Star, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { api, type Agent } from '../api.js';
 import type { WorkspaceState } from '../hooks/useWorkspace.js';
+import { Action, ActionLink } from './actions.js';
 import { Feedback, useAction } from './common.js';
 
 /** Return an explicit avatar label or up to two initials from the agent name. */
@@ -86,10 +87,10 @@ function BotRow({
         }}
       >
         <summary
-          className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-md px-2 text-xs text-muted hover:bg-base-content/10 [&::-webkit-details-marker]:hidden"
+          className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-md px-2 text-sm font-medium text-muted hover:bg-base-content/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
           aria-label={`Move ${agent.name}`}
         >
-          Move <ChevronDown size={14} aria-hidden="true" />
+          Move <ChevronDown size={18} aria-hidden="true" />
         </summary>
         <label className="absolute top-full right-0 z-40 flex w-48 flex-col gap-2 rounded-md bg-base-200 p-3 text-xs text-muted shadow-lg">
           Move to category
@@ -173,17 +174,14 @@ function BotSection({
           {name}
         </h3>
       ) : (
-        <button
-          type="button"
-          className="group m-0 flex min-h-9 w-full items-center gap-1.5 rounded px-2.5 py-1.5 text-left text-xs font-semibold text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          aria-label={name}
+        <Action
+          className="w-full justify-start"
+          label={name}
+          icon={collapsed ? ChevronRight : ChevronDown}
           aria-expanded={!collapsed}
           aria-controls={`bot-group-${destination}`}
           onClick={() => setCollapsed(!collapsed)}
-        >
-          {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-          {name}
-        </button>
+        />
       )}
       <div id={`bot-group-${destination}`} hidden={!main && collapsed}>
         {agents.map((agent) => (
@@ -225,15 +223,13 @@ export function BotList({ state }: { state: WorkspaceState }) {
     <nav id="bot-list" aria-label="Bots">
       <div className="mb-3 flex flex-wrap items-center gap-1">
         <CategoryCreator onCreated={state.refresh} />
-        <Link
+        <ActionLink
           id="create-agent-link"
           to="/agents/new"
-          aria-label="Create a bot"
-          title="Create a bot"
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <Bot size={18} aria-hidden="true" />
-        </Link>
+          label="Create a bot"
+          icon={Bot}
+          iconOnly
+        />
       </div>
       {sections.map((section) => (
         <BotSection
@@ -290,33 +286,21 @@ function CategoryCreator({ onCreated }: { onCreated: () => void }) {
               }
             }}
           />
-          <button
+          <Action
             type="submit"
-            className="inline-flex min-h-11 items-center gap-1 rounded px-2 text-xs text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
+            label="Add"
+            icon={Check}
             disabled={action.pending || !name.trim()}
-          >
-            Add
-          </button>
-          <button
-            type="button"
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
-            aria-label="Cancel category"
+          />
+          <Action
+            label="Cancel category"
+            icon={X}
             disabled={action.pending}
             onClick={() => setCreating(false)}
-          >
-            <X size={14} />
-          </button>
+          />
         </form>
       ) : (
-        <button
-          type="button"
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          aria-label="Add category"
-          title="Add category"
-          onClick={() => setCreating(true)}
-        >
-          <FolderPlus size={18} aria-hidden="true" />
-        </button>
+        <Action label="Add category" icon={FolderPlus} iconOnly onClick={() => setCreating(true)} />
       )}
     </>
   );

@@ -9,6 +9,7 @@ function useCatalog(revision: number) {
   const [groups, setGroups] = useState<Array<BotGroup>>([]);
   const [automations, setAutomations] = useState<Array<Automation>>([]);
   const [error, setError] = useState('');
+  const [initialLoading, setInitialLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -24,6 +25,9 @@ function useCatalog(revision: number) {
         })
         .catch((error: Error) => {
           if (!cancelled) setError(error.message);
+        })
+        .finally(() => {
+          if (!cancelled) setInitialLoading(false);
         });
     void load();
 
@@ -37,7 +41,7 @@ function useCatalog(revision: number) {
     };
   }, [revision]);
 
-  return { agents, automations, groups, error };
+  return { agents, automations, groups, error, initialLoading };
 }
 
 function usePanels() {

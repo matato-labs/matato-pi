@@ -5,12 +5,13 @@ import { RefreshCw } from 'lucide-react';
 import { api, type Diagnostics } from '../api.js';
 
 import { Feedback, Loading, useResource } from '../components/common.js';
+import { Action } from '../components/actions.js';
 
 import { SettingsLayout } from './settings.js';
 
 function Facts({ value }: { value: Diagnostics }) {
   return (
-    <dl className="my-6 space-y-1 text-sm tabular-nums [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-3 [&>div]:py-3 [&_dt]:text-muted [&_dd]:m-0 [&_dd]:wrap-anywhere">
+    <dl className="my-6 max-w-2xl space-y-1 text-sm tabular-nums [&>div]:grid [&>div]:grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] [&>div]:gap-3 [&>div]:py-3 [&_dt]:text-muted [&_dd]:m-0 [&_dd]:wrap-anywhere">
       <div>
         <dt>Status</dt>
         <dd>{value.status}</dd>
@@ -85,7 +86,7 @@ function Workers({ value }: { value: Diagnostics }) {
             {value.workers.map((worker) => (
               <tr key={worker.name}>
                 <td>{worker.name}</td>
-                <td>{worker.state}</td>
+                <td className="whitespace-nowrap">{worker.state}</td>
                 <td>{worker.pending ?? '—'}</td>
                 <td>{worker.last_error || '—'}</td>
               </tr>
@@ -103,12 +104,13 @@ function Metrics({ value }: { value: Diagnostics }) {
   return (
     <>
       <h3 className="mt-7 mb-3 text-base font-semibold">Metrics</h3>
-      <dl className="my-6 space-y-1 text-sm tabular-nums [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-3 [&>div]:py-3 [&_dt]:text-muted [&_dd]:m-0 [&_dd]:wrap-anywhere">
+      <dl className="my-6 max-w-2xl space-y-1 text-sm tabular-nums [&>div]:grid [&>div]:grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] [&>div]:gap-3 [&>div]:py-3 [&_dt]:text-muted [&_dd]:m-0 [&_dd]:wrap-anywhere">
         {value.metrics.map((metric) => (
           <div key={metric.name}>
             <dt>{metric.name}</dt>
             <dd>
-              {metric.value} {metric.unit}
+              {new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(metric.value)}{' '}
+              {metric.unit}
             </dd>
           </div>
         ))}
@@ -165,9 +167,45 @@ function Logs({ logs }: { logs: Diagnostics['logs'] }) {
  * Show runtime health and logs with optional five-second background refreshes.
  * @returns Diagnostics settings content with manual refresh and log filtering.
  */
+function DiagnosticsStatus({
+  resource,
+  manual,
+}: {
+  resource: ReturnType<typeof useResource<Diagnostics>>;
+  manual: boolean;
+}) {
+  const message = resource.loading
+    ? 'Refreshing diagnostics…'
+    : resource.error
+      ? 'Could not refresh. Displayed values may be out of date.'
+      : manual
+        ? 'Diagnostics refreshed.'
+        : 'Diagnostics loaded.';
+  return (
+    <p role="status" className="mt-2 text-xs text-muted">
+      {message}
+      {resource.updatedAt !== null && (
+        <>
+          {' '}
+          Last successful update:{' '}
+          <time dateTime={new Date(resource.updatedAt).toISOString()}>
+            {new Intl.DateTimeFormat(undefined, {
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+            }).format(resource.updatedAt)}
+          </time>
+          .
+        </>
+      )}
+    </p>
+  );
+}
+
 export function DiagnosticsScreen() {
   const resource = useResource(api.diagnostics);
   const [live, setLive] = useState(true);
+  const [manual, setManual] = useState(false);
 
   useEffect(() => {
     if (!live) return;
@@ -186,16 +224,16 @@ export function DiagnosticsScreen() {
       <section id="diagnostics">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4 pb-5">
           <h2 className="text-xl font-semibold">Diagnostics</h2>
-          <button
+          <Action
             id="refresh-diagnostics"
-            className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
-            title="Refresh"
-            aria-label="Refresh"
-            type="button"
-            onClick={resource.reload}
-          >
-            <RefreshCw size={12} aria-hidden="true" />
-          </button>
+            label="Refresh"
+            icon={RefreshCw}
+            aria-busy={resource.loading}
+            onClick={() => {
+              setManual(true);
+              resource.reload();
+            }}
+          />
         </div>
         <label className="flex min-h-11 items-center gap-2.5 text-sm text-muted">
           <input
@@ -205,6 +243,7 @@ export function DiagnosticsScreen() {
           />{' '}
           Live updates every 5 seconds
         </label>
+        <DiagnosticsStatus resource={resource} manual={manual} />
         <Feedback error={resource.error} />
         {!value && !resource.error && <Loading label="Loading diagnostics…" />}
         {value && (

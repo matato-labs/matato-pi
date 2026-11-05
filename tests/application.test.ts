@@ -75,6 +75,32 @@ async function establishRoute(
   await channels.flush();
 }
 
+it('renders the app not-found page for browser navigation without masking API or asset failures', async () => {
+  const app = await application();
+  const headers = { Accept: 'text/html' };
+  const page = await fetch(`${app.url}/missing-page`, { headers });
+  expect(page.status).toBe(404);
+  expect(page.headers.get('content-type')).toContain('text/html');
+  expect(page.headers.get('cache-control')).toBe('no-store');
+  expect(page.headers.get('vary')).toContain('Accept');
+  expect(await page.text()).toContain('<div id="root"></div>');
+  for (const accept of ['application/json', '*/*']) {
+    const representation = await fetch(`${app.url}/missing-page`, { headers: { Accept: accept } });
+    expect(representation.status).toBe(404);
+    expect(representation.headers.get('content-type')).toContain('application/json');
+    expect(representation.headers.get('cache-control')).toBe('no-store');
+    expect(representation.headers.get('vary')).toContain('Accept');
+  }
+  for (const path of ['/api/missing', '/internal/missing', '/assets/missing.js']) {
+    const response = await fetch(`${app.url}${path}`, { headers });
+    expect(response.status).toBe(404);
+    expect(response.headers.get('content-type')).toContain('application/json');
+  }
+  const method = await fetch(`${app.url}/missing-page`, { method: 'POST', headers });
+  expect(method.status).toBe(404);
+  expect(method.headers.get('content-type')).toContain('application/json');
+});
+
 it('serves the private UI and prevents a second owner of the same database', async () => {
   const app = await application();
 

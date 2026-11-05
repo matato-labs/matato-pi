@@ -44,6 +44,20 @@ async function registerPages(app: FastifyInstance, directory: string) {
   ]) {
     app.get(page, (_request, reply) => reply.sendFile('index.html', { cacheControl: false }));
   }
+  app.setNotFoundHandler((request, reply) => {
+    reply.header('Cache-Control', 'no-store').header('Vary', 'Accept');
+    const path = request.url.split('?')[0] ?? '/';
+    const browserPage = request.method === 'GET' && request.headers.accept?.includes('text/html');
+    const servicePath = /^\/(api|internal|assets)(\/|$)/.test(path);
+    if (browserPage && !servicePath)
+      return reply.code(404).sendFile('index.html', { cacheControl: false });
+
+    return reply.code(404).send({
+      message: `Route ${request.method}:${request.url} not found`,
+      error: 'Not Found',
+      statusCode: 404,
+    });
+  });
 }
 
 function diagnostics(

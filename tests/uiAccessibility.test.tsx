@@ -126,7 +126,7 @@ it('announces requests without moving focus and restores focus after dismissal',
       respond={vi.fn()}
     />,
   );
-  expect(screen.getByRole('status').textContent).toContain('Bot needs your response');
+  expect(screen.getByRole('status').textContent).toBe('Answer this request using these controls.');
   expect(document.activeElement).toBe(outside);
   screen.getByRole('textbox', { name: 'Your response' }).focus();
   unmount();

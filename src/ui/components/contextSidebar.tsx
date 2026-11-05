@@ -7,6 +7,7 @@ import { AgentForm } from '../screens/agents.js';
 
 import type { WorkspaceState } from '../hooks/useWorkspace.js';
 
+import { Action } from './actions.js';
 import { Feedback, useResource } from './common.js';
 
 import { agentInitials, Automations } from './navigation.js';
@@ -21,41 +22,29 @@ function AgentProfile({
   onEdit: () => void;
 }) {
   return (
-    <section
-      className="flex flex-col items-center px-2 pt-2 pb-6 text-center"
-      aria-label="Bot profile"
-    >
+    <section className="flex items-center gap-3 px-2 pt-2 pb-6" aria-label="Bot profile">
       <span
-        className="grid size-16 shrink-0 place-items-center rounded-md text-xl font-semibold text-primary"
+        className="grid size-10 shrink-0 place-items-center rounded-md bg-base-200 text-sm font-semibold text-primary"
         aria-hidden="true"
       >
         {agent ? agentInitials(agent) : <MessageSquare size={28} />}
       </span>
-      <h3 className="mt-3 mb-1 text-base font-semibold wrap-anywhere">
-        {agent?.name || 'No bot selected'}
-      </h3>
-      {agent?.archived_at && <p className="mb-2 text-xs text-muted">Archived bot</p>}
-      {!agent && <p className="mb-2 text-xs text-muted">Create a bot to start a conversation</p>}
-      {agent && (
-        <button
-          ref={editButton}
-          type="button"
-          onClick={onEdit}
-          aria-label="Edit bot"
-          title="Edit bot"
-          className="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary pointer-coarse:size-11"
-        >
-          <Pencil size={12} aria-hidden="true" />
-        </button>
-      )}
+      <div className="min-w-0 flex-1">
+        <h3 className="text-base font-semibold wrap-anywhere">
+          {agent?.name || 'No bot selected'}
+        </h3>
+        {agent?.archived_at && <p className="text-xs text-muted">Archived bot</p>}
+        {!agent && <p className="text-xs text-muted">Create a bot to start a conversation</p>}
+      </div>
+      {agent && <Action ref={editButton} label="Edit bot" icon={Pencil} onClick={onEdit} />}
     </section>
   );
 }
 
 function BotInstructions({ agent }: { agent: NonNullable<WorkspaceState['selected']> }) {
   return (
-    <details className="px-2 pt-4 text-xs text-muted">
-      <summary className="cursor-pointer rounded text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+    <details className="px-2 pt-4 text-sm text-muted">
+      <summary className="min-h-11 cursor-pointer rounded py-3 text-base-content hover:bg-base-content/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
         Instructions
       </summary>
       <p className="mt-3 whitespace-pre-wrap wrap-anywhere">
@@ -95,15 +84,7 @@ function BotDetails({ state }: { state: WorkspaceState }) {
     >
       <header className="flex h-16 shrink-0 items-center justify-between px-4">
         <h2 className="m-0 text-xs font-semibold text-muted">Bot details</h2>
-        <button
-          type="button"
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary pointer-coarse:size-11"
-          aria-label="Close bot details"
-          title="Close bot details"
-          onClick={state.details.close}
-        >
-          <X size={12} aria-hidden="true" />
-        </button>
+        <Action label="Close bot details" icon={X} onClick={state.details.close} />
       </header>
       <div className="min-h-0 overflow-y-auto px-4 py-6">
         {editing && agent ? (
@@ -123,15 +104,7 @@ function BotDetails({ state }: { state: WorkspaceState }) {
         )}
         <Feedback error={state.catalog.error} />
         {state.catalog.error && (
-          <button
-            type="button"
-            className="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary pointer-coarse:size-11"
-            aria-label="Retry bot details"
-            title="Retry bot details"
-            onClick={state.refresh}
-          >
-            <RotateCw size={12} aria-hidden="true" />
-          </button>
+          <Action label="Retry bot details" icon={RotateCw} onClick={state.refresh} />
         )}
         {agent && (
           <>

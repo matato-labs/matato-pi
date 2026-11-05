@@ -1,4 +1,8 @@
+import { RotateCw, Square } from 'lucide-react';
+
 import { api, type SessionRecord, type SessionView } from '../api.js';
+
+import { Action } from '../components/actions.js';
 
 import { AgentDialog, Composer } from '../components/composer.js';
 
@@ -89,14 +93,7 @@ function ArchivedConversationControls({ state }: { state: ReturnType<typeof useC
     <div className="my-3 rounded-lg bg-warning/5 px-4 py-3 text-warning [overflow-wrap:anywhere]">
       <p role="status">This bot is archived. Conversation history is read-only.</p>
       {state.view && activeStatus(state.view.status) && (
-        <button
-          className="inline-flex min-h-8 items-center justify-center gap-[0.45rem] rounded-lg bg-base-100 px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
-          type="button"
-          disabled={state.action.pending}
-          onClick={state.stop}
-        >
-          Stop
-        </button>
+        <Action label="Stop" icon={Square} aria-busy={state.action.pending} onClick={state.stop} />
       )}
     </div>
   );
@@ -111,13 +108,12 @@ function ConversationLoading({
     <div className="p-8">
       <Feedback error={session.error} />
       {session.error ? (
-        <button
-          className="inline-flex min-h-10 items-center justify-center gap-[0.45rem] rounded-lg bg-base-200 px-[0.9rem] py-[0.55rem] text-sm font-semibold text-base-content enabled:hover:bg-base-content/6"
-          type="button"
+        <Action
+          label="Retry"
+          icon={RotateCw}
+          appearance="primary"
           onClick={() => void session.refresh()}
-        >
-          Retry
-        </button>
+        />
       ) : (
         <Loading label="Loading conversation…" />
       )}

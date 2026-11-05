@@ -157,9 +157,8 @@ it('retains automation validation on error, retries, and cancels without saving'
   conversationStayed(draft);
 });
 
-function iconAction(name: string, title = name, root: HTMLElement = document.body) {
+function iconAction(name: string, _title = name, root: HTMLElement = document.body) {
   const button = within(root).getByRole('button', { name });
-  expect(button.getAttribute('title')).toBe(title);
   expect(button.getAttribute('aria-label') || button.textContent?.trim()).toBe(name);
   return button;
 }

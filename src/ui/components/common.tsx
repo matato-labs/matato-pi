@@ -10,9 +10,8 @@ import {
 
 import { ArrowLeft, Check, Copy } from 'lucide-react';
 
-import { Link } from 'react-router-dom';
-
 import { ApiError, type Model } from '../api.js';
+import { Action, ActionLink } from './actions.js';
 
 /**
  * Track one form action with pending state and API validation feedback.
@@ -54,7 +53,7 @@ export function useAction() {
     }
   };
 
-  return { pending, error, notice, fields, run, setError };
+  return { pending, error, notice, fields, run, setError, setFields };
 }
 
 /**
@@ -66,6 +65,8 @@ export function useResource<T>(loader: () => Promise<T>) {
   const [value, setValue] = useState<T | null>(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
 
   /**
    * Request another load while retaining the last successful value.
@@ -76,12 +77,18 @@ export function useResource<T>(loader: () => Promise<T>) {
   useEffect(() => {
     let cancelled = false;
     setError('');
+    setLoading(true);
     loader()
       .then((value) => {
-        if (!cancelled) setValue(value);
+        if (cancelled) return;
+        setValue(value);
+        setUpdatedAt(Date.now());
       })
       .catch((error: Error) => {
         if (!cancelled) setError(error.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
 
     return () => {
@@ -89,7 +96,7 @@ export function useResource<T>(loader: () => Promise<T>) {
     };
   }, [loader, revision]);
 
-  return { value, error, reload };
+  return { value, error, reload, loading, updatedAt };
 }
 
 /**
@@ -152,14 +159,7 @@ export function Page({
     <main id={id} className="min-h-dvh bg-base-300 px-5 py-6 text-base-content sm:px-10 sm:py-8">
       <div className="mx-auto w-full max-w-5xl">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <Link
-            className="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-base-content/10 hover:text-base-content pointer-coarse:size-11"
-            aria-label={back.label}
-            title={back.label}
-            to={back.to}
-          >
-            <ArrowLeft size={12} aria-hidden="true" />
-          </Link>
+          <ActionLink label={back.label} icon={ArrowLeft} to={back.to} />
         </div>
         <h1 className="mt-5 mb-6 text-2xl font-semibold tracking-tight sm:mb-10 sm:text-3xl">
           {title}
@@ -293,19 +293,16 @@ export function CopyButton({ text, label = 'Copy message' }: { text: string; lab
 
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-      <button
-        type="button"
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-content/10 hover:text-base-content"
-        aria-label={label}
-        title={label}
+      <Action
+        label={label}
+        icon={state === 'copied' ? Check : Copy}
+        iconOnly
         onClick={() => {
           copyText(text)
             .then(() => setState('copied'))
             .catch(() => setState('failed'));
         }}
-      >
-        {state === 'copied' ? <Check size={15} /> : <Copy size={15} />}
-      </button>
+      />
       <span role="status">
         {state === 'copied'
           ? 'Copied'

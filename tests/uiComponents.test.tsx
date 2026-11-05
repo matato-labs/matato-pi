@@ -183,9 +183,9 @@ it.each([
   { status: 'stopped', draft: 'Hello', label: 'Send', disabled: false },
   { status: 'working', draft: '', label: 'Stop', disabled: false },
   { status: 'working', draft: '   ', label: 'Stop', disabled: false },
-  { status: 'working', draft: 'Next task', label: 'Queue', disabled: false },
+  { status: 'working', draft: 'Next task', label: 'Queue follow-up', disabled: false },
   { status: 'waiting_for_input', draft: '', label: 'Stop', disabled: false },
-  { status: 'retrying', draft: 'Next task', label: 'Queue', disabled: false },
+  { status: 'retrying', draft: 'Next task', label: 'Queue follow-up', disabled: false },
   { status: 'compacting', draft: '', label: 'Stop', disabled: false },
 ] as const)(
   'shows $label for $status with draft "$draft"',
@@ -207,14 +207,18 @@ it.each([
 
     const button = screen.getByRole('button', { name: label }) as HTMLButtonElement;
 
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getAllByRole('button')).toHaveLength(label === 'Queue follow-up' ? 2 : 1);
+    if (label === 'Queue follow-up') {
+      fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+      expect(stop).toHaveBeenCalledOnce();
+      expect(send).not.toHaveBeenCalled();
+    }
     expect(button.disabled).toBe(disabled);
-    expect(button.title).toBe(label);
-    expect(button.textContent).toBe('');
+    expect(button.querySelector('svg')).not.toBeNull();
     fireEvent.click(button);
 
     expect(send).toHaveBeenCalledTimes(!disabled && label !== 'Stop' ? 1 : 0);
-    expect(stop).toHaveBeenCalledTimes(label === 'Stop' ? 1 : 0);
+    expect(stop).toHaveBeenCalledTimes(label === 'Stop' || label === 'Queue follow-up' ? 1 : 0);
   },
 );
 
@@ -236,11 +240,14 @@ it.each(['', 'Next task'])(
       />,
     );
 
-    const button = screen.getByRole('button') as HTMLButtonElement;
+    const buttons = screen.getAllByRole('button') as Array<HTMLButtonElement>;
 
-    expect(button.disabled).toBe(true);
-    expect(button.getAttribute('aria-busy')).toBe('true');
-    fireEvent.click(button);
+    expect(buttons).toHaveLength(draft ? 2 : 1);
+    for (const button of buttons) {
+      expect(button.disabled).toBe(true);
+      expect(button.getAttribute('aria-busy')).toBe('true');
+      fireEvent.click(button);
+    }
     expect(send).not.toHaveBeenCalled();
     expect(stop).not.toHaveBeenCalled();
   },

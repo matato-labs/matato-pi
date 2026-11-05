@@ -1,5 +1,7 @@
 # UX and UI review
 
+This is the first audit. The later button refinement and maintained 90-point per-page scorecards are in [uxUi90Review.md](uxUi90Review.md).
+
 ## Method
 
 Independent assessments used `openai-codex/gpt-6.1-sol` and `openai-codex/gpt-6.1-terra`. Both reviewed every screen and shared UI component under `src/ui`. Sol also checked bot creation, theme switching, and channel validation in isolated Brave sessions. Terra's initial assessment was source-based. Its `impeccable detect --json src/ui` scan returned no findings; that result does not establish usability or accessibility conformance.

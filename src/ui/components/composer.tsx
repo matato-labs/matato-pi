@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
-import { ArrowUp, ListPlus, LoaderCircle, Square } from 'lucide-react';
+import { ArrowUp, Check, ListPlus, LoaderCircle, Square, X } from 'lucide-react';
 
 import type { ExtensionDialog, DialogResponse, SessionView, SlashCommand } from '../api.js';
 
+import { Action } from './actions.js';
 import { activeStatus } from './transcript.js';
 
 /**
@@ -180,13 +181,12 @@ function CommandPicker({ picker }: { picker: PickerState }) {
       aria-label="Slash commands"
     >
       {picker.options.map((command, index) => (
-        <button
+        <div
           id={`slash-command-${command.name}`}
           key={command.name}
           className="flex w-full items-start gap-3 rounded-lg bg-transparent px-3 py-[0.6rem] text-left text-base-content hover:bg-base-200 aria-selected:bg-base-200"
           role="option"
           aria-selected={picker.index === index}
-          type="button"
           title={command.sourceInfo?.path}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => picker.select(command.name)}
@@ -198,7 +198,7 @@ function CommandPicker({ picker }: { picker: PickerState }) {
               {command.source} · {command.sourceInfo?.scope ?? 'unknown'}
             </small>
           </span>
-        </button>
+        </div>
       ))}
       {!picker.options.length && (
         <p id="slash-command-empty" className="p-3 text-muted">
@@ -246,34 +246,26 @@ function Queue({ view }: { view: SessionView }) {
   );
 }
 
-function composerAction(active: boolean, hasDraft: boolean) {
-  if (!active) return { label: 'Send', icon: ArrowUp };
-  if (hasDraft) return { label: 'Queue', icon: ListPlus };
-
-  return { label: 'Stop', icon: Square };
-}
-
 function ComposerToolbar({ props }: { props: ComposerProps }) {
   const active = activeStatus(props.view.status);
   const hasDraft = Boolean(props.draft.trim());
-  const { label, icon } = composerAction(active, hasDraft);
-  const stopping = label === 'Stop';
-  const Icon = props.pending ? LoaderCircle : icon;
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
-      <button
-        id="composer-action"
-        className="relative inline-flex size-9 shrink-0 items-center justify-center gap-[0.45rem] rounded-full border border-transparent bg-primary p-0 text-sm font-semibold text-primary-content after:absolute after:-inset-1 after:rounded-full enabled:hover:bg-primary/90"
-        aria-label={label}
-        aria-busy={props.pending}
-        title={label}
-        disabled={props.pending || (!active && !hasDraft)}
-        type={stopping ? 'button' : 'submit'}
-        onClick={stopping ? props.stop : undefined}
-      >
-        <Icon size={16} aria-hidden="true" />
-      </button>
+      {active && (
+        <Action label="Stop" icon={Square} aria-busy={props.pending} onClick={props.stop} />
+      )}
+      {(!active || hasDraft) && (
+        <Action
+          id="composer-action"
+          label={active ? 'Queue follow-up' : 'Send'}
+          icon={props.pending ? LoaderCircle : active ? ListPlus : ArrowUp}
+          appearance="primary"
+          aria-busy={props.pending}
+          disabled={!hasDraft}
+          type="submit"
+        />
+      )}
     </div>
   );
 }
@@ -289,6 +281,12 @@ export function Composer(props: ComposerProps) {
   const active = activeStatus(props.view.status);
   const selected = picker.options[picker.index];
 
+  useLayoutEffect(() => {
+    if (!input.current) return;
+    input.current.style.height = 'auto';
+    input.current.style.height = `${input.current.scrollHeight}px`;
+  }, [props.draft]);
+
   return (
     <footer className="shrink-0 px-2 py-[0.65rem] sm:px-5 sm:py-3 lg:px-8 lg:pt-3 lg:pb-[0.65rem]">
       <div className="mx-auto max-w-3xl">
@@ -298,7 +296,7 @@ export function Composer(props: ComposerProps) {
           className="relative"
           onSubmit={(event) => {
             event.preventDefault();
-            props.send();
+            if (!props.pending) props.send();
           }}
         >
           <CommandPicker picker={picker} />
@@ -309,9 +307,9 @@ export function Composer(props: ComposerProps) {
             <textarea
               ref={input}
               id="composer-message"
-              className="min-h-10 max-h-48 resize-none border-0 bg-transparent p-0 leading-[1.7] focus-visible:outline-none"
+              className="min-h-10 max-h-48 w-full resize-none overflow-y-auto border-0 bg-transparent p-0 leading-[1.7] focus-visible:outline-none"
               name="message"
-              aria-label="Message"
+              aria-label={props.view.dialog ? 'Queue follow-up' : 'Message'}
               aria-controls={picker.open ? 'slash-command-picker' : undefined}
               aria-expanded={picker.open}
               aria-activedescendant={
@@ -323,6 +321,11 @@ export function Composer(props: ComposerProps) {
               onChange={(event) => change(event.target.value)}
               onKeyDown={keydown}
             />
+            {props.view.dialog && (
+              <p className="text-sm text-muted">
+                This follow-up does not answer the request above.
+              </p>
+            )}
             <ComposerToolbar props={props} />
           </div>
           <div className="mt-[0.3rem] flex flex-wrap items-center justify-between gap-1 [&_small]:hidden [&_small]:text-[0.65rem] sm:[&_small]:block">
@@ -359,13 +362,14 @@ function DialogInput({ dialog, pending, respond }: DialogProps) {
       className="mt-[0.6rem]"
       onSubmit={(event) => {
         event.preventDefault();
-        respond({ ...base, value });
+        if (!pending) respond({ ...base, value });
       }}
     >
       <label className="flex min-w-0 flex-col gap-2 [&>span]:text-xs [&>span]:text-muted">
         <span>{dialog.method === 'editor' ? 'Editor' : 'Your response'}</span>
         <textarea
           aria-label="Your response"
+          disabled={pending}
           rows={dialog.method === 'editor' ? 5 : 1}
           placeholder={dialog.placeholder}
           value={value}
@@ -373,20 +377,19 @@ function DialogInput({ dialog, pending, respond }: DialogProps) {
         />
       </label>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          className="inline-flex min-h-11 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-primary px-[0.65rem] py-[0.35rem] text-xs font-semibold text-primary-content enabled:hover:bg-primary/90"
-          disabled={pending}
-        >
-          Send response
-        </button>
-        <button
-          type="button"
-          className="inline-flex min-h-11 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
-          disabled={pending}
+        <Action
+          label="Send response"
+          icon={ArrowUp}
+          appearance="primary"
+          type="submit"
+          aria-busy={pending}
+        />
+        <Action
+          label="Cancel"
+          icon={X}
+          aria-busy={pending}
           onClick={() => respond({ ...base, cancelled: true })}
-        >
-          Cancel
-        </button>
+        />
       </div>
     </form>
   );
@@ -399,6 +402,7 @@ function DialogInput({ dialog, pending, respond }: DialogProps) {
  */
 export function AgentDialog({ dialog, pending, respond }: DialogProps) {
   const section = useRef<HTMLElement>(null);
+  const focused = useRef(false);
   const base = { type: 'extension_ui_response' as const, id: dialog.id };
 
   useLayoutEffect(() => {
@@ -407,7 +411,8 @@ export function AgentDialog({ dialog, pending, respond }: DialogProps) {
 
     return () => {
       if (
-        current?.contains(document.activeElement) &&
+        (current?.contains(document.activeElement) ||
+          (focused.current && document.activeElement === document.body)) &&
         previous instanceof HTMLElement &&
         previous.isConnected
       )
@@ -419,13 +424,19 @@ export function AgentDialog({ dialog, pending, respond }: DialogProps) {
     <section
       id="agent-dialog"
       ref={section}
+      onFocusCapture={() => {
+        focused.current = true;
+      }}
+      onBlurCapture={(event) => {
+        if (event.relatedTarget) focused.current = false;
+      }}
       className="max-h-[40dvh] overflow-y-auto bg-warning/5 p-3 sm:px-8 sm:py-4"
       aria-labelledby="dialog-title"
     >
-      <div className="mx-auto max-w-3xl">
-        <p role="status" className="text-xs text-muted">
-          Bot needs your response.
-        </p>
+      <p role="status" className="mx-auto max-w-3xl text-sm text-muted">
+        {pending ? 'Sending response…' : 'Answer this request using these controls.'}
+      </p>
+      <div className="mx-auto max-w-3xl" aria-busy={pending}>
         <h2 id="dialog-title" className="mb-[0.4rem] text-[0.9rem]">
           {dialog.title || 'Bot needs input'}
         </h2>
@@ -433,48 +444,42 @@ export function AgentDialog({ dialog, pending, respond }: DialogProps) {
         {dialog.method === 'select' && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {dialog.options?.map((option, index) => (
-              <button
+              <Action
                 id={`dialog-option-${index}`}
-                type="button"
-                className="inline-flex min-h-11 items-center justify-center gap-[0.45rem] rounded-lg bg-base-100 px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
-                disabled={pending}
-                key={option}
+                label={option}
+                icon={Check}
+                appearance="primary"
+                aria-busy={pending}
+                key={`${option}-${index}`}
                 onClick={() => respond({ ...base, value: option })}
-              >
-                {option}
-              </button>
+              />
             ))}
-            <button
+            <Action
               id="dialog-cancel"
-              type="button"
-              className="inline-flex min-h-11 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
-              disabled={pending}
+              label="Cancel"
+              icon={X}
+              aria-busy={pending}
               onClick={() => respond({ ...base, cancelled: true })}
-            >
-              Cancel
-            </button>
+            />
           </div>
         )}
         {dialog.method === 'confirm' && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button
+            <Action
               id="dialog-confirm"
-              type="button"
-              className="inline-flex min-h-11 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-primary px-[0.65rem] py-[0.35rem] text-xs font-semibold text-primary-content enabled:hover:bg-primary/90"
-              disabled={pending}
+              label="Confirm"
+              icon={Check}
+              appearance="primary"
+              aria-busy={pending}
               onClick={() => respond({ ...base, confirmed: true })}
-            >
-              Confirm
-            </button>
-            <button
+            />
+            <Action
               id="dialog-decline"
-              type="button"
-              className="inline-flex min-h-11 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
-              disabled={pending}
+              label="Decline"
+              icon={X}
+              aria-busy={pending}
               onClick={() => respond({ ...base, confirmed: false })}
-            >
-              Decline
-            </button>
+            />
           </div>
         )}
         {['input', 'editor'].includes(dialog.method) && (

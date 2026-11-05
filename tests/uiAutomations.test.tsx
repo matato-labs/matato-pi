@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
 
 import type { DesktopBridge, WorkspaceState } from '../src/shared/desktop.js';
 import { App } from '../src/ui/App.js';
@@ -86,6 +87,157 @@ it('creates a paused weekday automation for the selected bot and preserves the c
   expect(screen.getByText('First reply')).toBeTruthy();
   expect(api.createSession).not.toHaveBeenCalled();
 });
+
+function pendingAutomationSave() {
+  let resolve!: (value: Awaited<ReturnType<typeof api.saveAutomation>>) => void;
+  let reject!: (error: ApiError) => void;
+  const promise = new Promise<Awaited<ReturnType<typeof api.saveAutomation>>>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+const pendingAutomationInput = {
+  agent_id: 1,
+  job_name: 'Pending task',
+  user_prompt: 'Keep this scheduled prompt',
+  enabled: true,
+  can_overlap: true,
+};
+
+async function fillPendingAutomation(user: ReturnType<typeof userEvent.setup>, editing: boolean) {
+  await screen.findByText(/Europe\/Berlin/);
+  const name = screen.getByLabelText('Automation name');
+  await user.clear(name);
+  await user.type(name, pendingAutomationInput.job_name);
+  const prompt = screen.getByLabelText('Prompt');
+  await user.clear(prompt);
+  await user.type(prompt, pendingAutomationInput.user_prompt);
+  const repeat = screen.getByLabelText('Repeat');
+  await user.selectOptions(repeat, editing ? 'custom' : 'weekly');
+  const schedule = screen.getByLabelText(editing ? 'Schedule' : 'Time');
+  if (editing) {
+    await user.clear(schedule);
+    await user.type(schedule, '0 */2 * * *');
+  } else {
+    fireEvent.change(schedule, { target: { value: '08:30' } });
+    await user.selectOptions(screen.getByLabelText('Day'), '5');
+  }
+  await user.click(screen.getByLabelText('Enabled'));
+  await user.click(screen.getByText('Advanced run options', { selector: 'summary' }));
+  await user.click(screen.getByLabelText('Allow overlapping runs'));
+  return { name, prompt, repeat, schedule };
+}
+
+type AutomationControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
+function automationSnapshot(controls: Array<AutomationControl>) {
+  return controls.map((field) => ({
+    value: field.value,
+    checked: field instanceof HTMLInputElement ? field.checked : null,
+  }));
+}
+
+function expectAutomationControls(controls: Array<HTMLElement>, disabled: boolean) {
+  for (const field of controls) expect(field.matches(':disabled')).toBe(disabled);
+}
+
+const initialPendingAutomation = {
+  id: 7,
+  session_id: 'chat',
+  agent_id: 1,
+  job_name: 'Daily review',
+  user_prompt: 'Review',
+  schedule: '0 9 * * *',
+  enabled: false,
+  can_overlap: false,
+};
+
+function mountPendingAutomation(editing: boolean) {
+  const onSaved = vi.fn(() => view.unmount());
+  const onCancel = vi.fn(() => view.unmount());
+  const view = render(
+    <MemoryRouter>
+      <AutomationEditor
+        automation={editing ? initialPendingAutomation : undefined}
+        agentId={1}
+        onSaved={onSaved}
+        onCancel={onCancel}
+      />
+    </MemoryRouter>,
+  );
+  return { onSaved, onCancel };
+}
+
+it.each(['create', 'edit'] as const)(
+  'locks automation %s fields, schedule and run options during save and permits a retained retry',
+  async (mode) => {
+    const editing = mode === 'edit';
+    const id = editing ? initialPendingAutomation.id : undefined;
+    const first = pendingAutomationSave();
+    const retry = pendingAutomationSave();
+    const save = vi
+      .spyOn(api, 'saveAutomation')
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(retry.promise);
+    const { onSaved, onCancel } = mountPendingAutomation(editing);
+    const user = userEvent.setup();
+    const fields = await fillPendingAutomation(user, editing);
+    const controls = Array.from(
+      screen.getByRole('form').querySelectorAll<AutomationControl>('input, textarea, select'),
+    );
+    const snapshot = automationSnapshot(controls);
+    const payload = { ...pendingAutomationInput, schedule: editing ? '0 */2 * * *' : '30 8 * * 5' };
+    const submit = screen.getByRole('button', { name: 'Save automation' });
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    await user.click(submit);
+    expectAutomationControls([...controls, submit, cancel], true);
+    await user.type(fields.name, ' changed');
+    await user.type(fields.prompt, ' changed');
+    await user.type(fields.schedule, editing ? 'changed' : '11:00');
+    await user.selectOptions(fields.repeat, 'daily');
+    if (!editing) await user.selectOptions(screen.getByLabelText('Day'), '1');
+    await user.click(screen.getByLabelText('Enabled'));
+    await user.click(screen.getByLabelText('Allow overlapping runs'));
+    await user.click(submit);
+    await user.click(cancel);
+    expect(automationSnapshot(controls)).toEqual(snapshot);
+    expect(save).toHaveBeenCalledExactlyOnceWith(payload, id);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole('form')).toBeTruthy();
+
+    await act(async () =>
+      first.reject(
+        new ApiError('Check automation fields', 422, {
+          schedule: ['Schedule needs correction'],
+          job_name: ['Name needs correction'],
+        }),
+      ),
+    );
+    await screen.findByText('Name needs correction');
+    expect(screen.getByText('Check automation fields')).toBeTruthy();
+    expect(automationSnapshot(controls)).toEqual(snapshot);
+    expectAutomationControls([...controls, submit, cancel], false);
+    expect(document.activeElement).toBe(fields.name);
+    await user.click(submit);
+    expectAutomationControls([...controls, submit, cancel], true);
+    expect(automationSnapshot(controls)).toEqual(snapshot);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenNthCalledWith(2, payload, id);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.getByRole('form')).toBeTruthy();
+    await act(async () =>
+      retry.resolve({ automation: { ...initialPendingAutomation, ...payload } }),
+    );
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(
+      editing ? 'Automation changes saved.' : 'Automation created. Scheduled runs enabled.',
+    );
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.queryByRole('form')).toBeNull();
+  },
+);
 
 it('requires a known timezone and offers recovery before saving', async () => {
   vi.mocked(api.settings).mockRejectedValueOnce(new Error('Offline'));
@@ -205,6 +357,47 @@ it.each([
     );
   },
 );
+
+it('explains the enabled state truthfully and announces creation after the editor closes', async () => {
+  vi.spyOn(api, 'saveAutomation').mockResolvedValue({
+    automation: {
+      id: 9,
+      session_id: 'new',
+      agent_id: 1,
+      job_name: 'Daily task',
+      schedule: '0 9 * * *',
+      user_prompt: 'Review my plan',
+      enabled: true,
+      can_overlap: false,
+    },
+  });
+  const form = await mount();
+  fireEvent.change(form.getByLabelText('Automation name'), { target: { value: 'Daily task' } });
+  fireEvent.change(form.getByLabelText('Prompt'), { target: { value: 'Review my plan' } });
+  expect(form.getByText('Paused. Enable scheduled runs when you are ready.')).toBeTruthy();
+  fireEvent.click(form.getByLabelText('Enabled'));
+  expect(form.getByText('Scheduled runs will start at the next matching time.')).toBeTruthy();
+  fireEvent.click(form.getByRole('button', { name: 'Save automation' }));
+  await screen.findByText('Automation created. Scheduled runs enabled.');
+  expect(screen.queryByRole('form', { name: 'New automation' })).toBeNull();
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'New automation' })),
+  );
+});
+
+it('focuses the automation field that needs correction without losing its value', async () => {
+  vi.spyOn(api, 'saveAutomation').mockRejectedValue(
+    new ApiError('Check prompt', 422, { user_prompt: ['Add more detail'] }),
+  );
+  const form = await mount();
+  fireEvent.change(form.getByLabelText('Automation name'), { target: { value: 'Task' } });
+  const prompt = form.getByLabelText('Prompt');
+  fireEvent.change(prompt, { target: { value: 'Keep this' } });
+  fireEvent.click(form.getByRole('button', { name: 'Save automation' }));
+  await screen.findByText('Add more detail');
+  expect(document.activeElement).toBe(prompt);
+  expect((prompt as HTMLTextAreaElement).value).toBe('Keep this');
+});
 
 it('does not offer new automation for an archived bot', async () => {
   vi.mocked(api.agents).mockResolvedValue({ agents: [{ ...agent, archived_at: '2026-11-05' }] });

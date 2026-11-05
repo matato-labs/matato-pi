@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { Check, Menu, MessageSquare, PanelRight, Pencil, Plus, X } from 'lucide-react';
+import { Check, Menu, MessageSquare, PanelRight, Pencil, Plus, RotateCw, X } from 'lucide-react';
 
-import { Link } from 'react-router-dom';
+import { api, type SessionStatus } from '../api.js';
 
-import { api } from '../api.js';
+import { Action, ActionLink } from '../components/actions.js';
 
 import { Feedback, Loading, useAction } from '../components/common.js';
 
@@ -47,28 +47,40 @@ function RenameConversation({ state, cancel }: { state: WorkspaceState; cancel: 
         id="conversation-name"
         className="w-full min-w-0 rounded-lg bg-base-200 px-3 py-2 text-sm text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         value={name}
+        disabled={action.pending}
         maxLength={240}
         onChange={(event) => setName(event.target.value)}
       />
-      <button
-        className="inline-flex size-11 min-[900px]:size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
+      <Action
+        label="Save"
         aria-label="Save name"
-        disabled={action.pending}
-      >
-        <Check size={16} />
-      </button>
-      <button
-        className="inline-flex size-11 min-[900px]:size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        type="button"
+        icon={Check}
+        type="submit"
+        aria-busy={action.pending}
+      />
+      <Action
+        label="Cancel"
         aria-label="Cancel rename"
+        icon={X}
+        disabled={action.pending}
         onClick={cancel}
-      >
-        <X size={16} />
-      </button>
+      />
       <Feedback error={action.error} />
     </form>
   );
 }
+
+const statusLabels: Record<SessionStatus, string> = {
+  starting: 'Starting',
+  settled: 'Ready',
+  working: 'Working',
+  waiting_for_input: 'Waiting for your response',
+  retrying: 'Reconnecting',
+  compacting: 'Preparing conversation',
+  stopped: 'Stopped',
+  interrupted: 'Interrupted',
+  failed: 'Failed',
+};
 
 function ChatHeading({
   current,
@@ -78,19 +90,37 @@ function ChatHeading({
   agentName?: string;
 }) {
   return (
-    <div className="min-w-0">
-      <h1 className="truncate text-sm font-semibold tracking-tight">
+    <div className="min-w-0 flex-1">
+      <h1 className="line-clamp-2 text-sm font-semibold tracking-tight wrap-anywhere">
         {current?.name || agentName || 'Matato Pi'}
       </h1>
       <p className="truncate text-xs text-muted">
-        {current ? current.status.replaceAll('_', ' ') : 'Select a bot'}
+        {current
+          ? (statusLabels[current.status as SessionStatus] ?? 'Status unavailable')
+          : 'Select a bot'}
       </p>
     </div>
   );
 }
 
+function ChatAvatar({ agent }: { agent: WorkspaceState['selected'] }) {
+  return (
+    <span
+      className="grid size-8 shrink-0 place-items-center rounded-md text-xs font-medium"
+      aria-hidden="true"
+    >
+      {agent ? agentInitials(agent) : <MessageSquare size={18} />}
+    </span>
+  );
+}
+
 function ChatHeader({ state }: { state: WorkspaceState }) {
   const [renaming, setRenaming] = useState(false);
+  const renameTrigger = useRef<HTMLButtonElement>(null);
+  const finishRenaming = () => {
+    setRenaming(false);
+    requestAnimationFrame(() => renameTrigger.current?.focus());
+  };
 
   useEffect(() => {
     setRenaming(false);
@@ -101,54 +131,85 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
   return (
     <header
       id="chat-header"
-      className="flex h-16 shrink-0 items-center gap-2 bg-base-100 px-6 max-[900px]:px-4"
+      className="flex min-h-16 shrink-0 items-center gap-3 bg-base-100 px-6 max-[900px]:flex-col max-[900px]:items-stretch max-[900px]:gap-1 max-[900px]:px-3 max-[900px]:py-2"
     >
-      <button
-        id="mobile-menu-button"
-        type="button"
-        className="hidden size-11 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-[900px]:inline-flex"
-        aria-controls="session-sidebar"
-        aria-expanded={state.drawer.open}
-        aria-label={state.drawer.open ? 'Close menu' : 'Open menu'}
-        onClick={state.drawer.toggle}
-      >
-        <Menu size={20} />
-      </button>
-      <span
-        className="mr-1 grid size-8 shrink-0 place-items-center rounded-md text-[11px] font-semibold text-primary"
-        aria-hidden="true"
-      >
-        {state.selected ? agentInitials(state.selected) : <MessageSquare size={18} />}
-      </span>
-      {renaming ? (
-        <RenameConversation state={state} cancel={() => setRenaming(false)} />
-      ) : (
-        <>
-          <ChatHeading current={current} agentName={state.selected?.name} />
-          {current && !state.selected?.archived_at && (
-            <button
-              className="inline-flex size-11 min-[900px]:size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              type="button"
-              aria-label="Rename conversation"
-              onClick={() => setRenaming(true)}
-            >
-              <Pencil size={14} />
-            </button>
-          )}
-        </>
-      )}
-      <button
-        id="details-button"
-        type="button"
-        className="ml-auto inline-flex size-11 min-[900px]:size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content aria-expanded:bg-primary/10 aria-expanded:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        aria-controls="context-sidebar"
-        aria-expanded={state.details.open}
-        aria-label="Bot details"
-        onClick={state.details.toggle}
-      >
-        <PanelRight size={19} />
-      </button>
+      <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
+        {!renaming && <ChatAvatar agent={state.selected} />}
+        {renaming ? (
+          <RenameConversation state={state} cancel={finishRenaming} />
+        ) : (
+          <>
+            <ChatHeading current={current} agentName={state.selected?.name} />
+            {current && !state.selected?.archived_at && (
+              <Action
+                ref={renameTrigger}
+                label="Rename"
+                aria-label="Rename conversation"
+                icon={Pencil}
+                iconOnly
+                onClick={() => setRenaming(true)}
+              />
+            )}
+          </>
+        )}
+      </div>
+      <div className="flex shrink-0 items-center justify-between gap-2">
+        <Action
+          id="mobile-menu-button"
+          className="min-[900px]:hidden"
+          aria-controls="session-sidebar"
+          aria-expanded={state.drawer.open}
+          label={state.drawer.open ? 'Close menu' : 'Menu'}
+          aria-label={state.drawer.open ? 'Close menu' : 'Open menu'}
+          icon={Menu}
+          onClick={state.drawer.toggle}
+        />
+        <Action
+          id="details-button"
+          className="aria-expanded:bg-base-content/5"
+          aria-controls="context-sidebar"
+          aria-expanded={state.details.open}
+          label="Details"
+          aria-label="Bot details and automations"
+          icon={PanelRight}
+          onClick={state.details.toggle}
+        />
+      </div>
     </header>
+  );
+}
+
+function EmptyWorkspaceContent({ state }: { state: WorkspaceState }) {
+  if (state.catalog.initialLoading) return <Loading label="Loading bots…" />;
+  if (state.catalog.error || state.error) {
+    return (
+      <>
+        <Feedback error={state.catalog.error || state.error} />
+        <Action
+          label={state.catalog.error ? 'Retry loading bots' : 'Retry conversation'}
+          icon={RotateCw}
+          onClick={state.refresh}
+        />
+      </>
+    );
+  }
+  if (state.opening || state.selectedId) return <Loading label="Opening conversation…" />;
+
+  return (
+    <>
+      <h2 className="mb-2 text-xl font-semibold">Create your first bot</h2>
+      <p className="mb-4 text-sm text-muted">
+        Give your bot a name and describe its responsibility in its instructions. You can create
+        more bots for different tasks.
+      </p>
+      <ActionLink
+        id="start-agent-link"
+        to="/agents/new"
+        label="Create a bot"
+        icon={Plus}
+        appearance="primary"
+      />
+    </>
   );
 }
 
@@ -156,37 +217,7 @@ function EmptyWorkspace({ state }: { state: WorkspaceState }) {
   return (
     <div className="grid flex-1 place-items-center overflow-y-auto p-6">
       <div className="w-full max-w-lg">
-        {state.error ? (
-          <>
-            <Feedback error={state.error} />
-            <button
-              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              type="button"
-              onClick={state.refresh}
-            >
-              Retry conversation
-            </button>
-          </>
-        ) : state.opening || state.selectedId ? (
-          <Loading label="Opening conversation…" />
-        ) : (
-          !state.catalog.error && (
-            <>
-              <h2 className="mb-2 text-xl font-semibold">Create your first bot</h2>
-              <p className="mb-4 text-sm text-muted">
-                Give your bot a name and describe its responsibility in its instructions. You can
-                create more bots for different tasks.
-              </p>
-              <Link
-                id="start-agent-link"
-                className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                to="/agents/new"
-              >
-                <Plus size={16} /> Create a bot
-              </Link>
-            </>
-          )
-        )}
+        <EmptyWorkspaceContent state={state} />
       </div>
     </div>
   );
@@ -244,6 +275,12 @@ export function Workspace() {
         aria-hidden={covered}
       >
         <ChatHeader state={state} />
+        {state.id && state.catalog.error && (
+          <div className="px-6 py-2">
+            <Feedback error={state.catalog.error} />
+            <Action label="Retry loading bots" icon={RotateCw} onClick={state.refresh} />
+          </div>
+        )}
         {state.id ? (
           <Conversation
             key={state.id}

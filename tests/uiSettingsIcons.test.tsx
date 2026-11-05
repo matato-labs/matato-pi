@@ -41,15 +41,10 @@ function mount(path: string) {
 function iconButton(name: string) {
   const button = screen.getByRole('button', { name });
 
-  expect(button.getAttribute('title')).toBe(name);
   expect(button.getAttribute('aria-label')).toBe(name);
-  const visibleAction = ['Save defaults', 'Save and connect', 'Delete', 'Revoke'].includes(name);
-  expect(button.textContent?.trim()).toBe(visibleAction ? name : '');
-  expect(button.classList.contains(visibleAction ? 'min-h-11' : 'size-8')).toBe(true);
-  if (!visibleAction) expect(button.classList.contains('pointer-coarse:size-11')).toBe(true);
+  expect(button.textContent).toContain(name);
+  expect(button.classList.contains('min-h-11')).toBe(true);
   expect(button.querySelectorAll('svg')).toHaveLength(1);
-  expect(button.querySelector('svg')?.getAttribute('width')).toBe(visibleAction ? '16' : '12');
-  expect(button.querySelector('svg')?.getAttribute('height')).toBe(visibleAction ? '16' : '12');
   expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 
   return button;
@@ -77,7 +72,7 @@ it('keeps the save action stable and preserves edits made during the save', asyn
   fireEvent.change(screen.getByRole('combobox', { name: 'Thinking level' }), {
     target: { value: 'high' },
   });
-  fireEvent.change(screen.getByRole('textbox', { name: 'Timezone' }), {
+  fireEvent.change(screen.getByRole('combobox', { name: 'Timezone' }), {
     target: { value: 'America/New_York' },
   });
   const save = iconButton('Save defaults');
@@ -91,7 +86,7 @@ it('keeps the save action stable and preserves edits made during the save', asyn
   expect(iconButton('Save defaults')).toBe(save);
   expect(save.hasAttribute('disabled')).toBe(true);
   expect(save.getAttribute('aria-busy')).toBe('true');
-  fireEvent.change(screen.getByRole('textbox', { name: 'Timezone' }), {
+  fireEvent.change(screen.getByRole('combobox', { name: 'Timezone' }), {
     target: { value: 'Asia/Tokyo' },
   });
 
@@ -135,11 +130,15 @@ it('keeps secret confirmation text and a visible destructive action', async () =
   mount('/settings?section=secrets');
   await screen.findByText('service.apiKey');
   fireEvent.click(iconButton('Delete service.apiKey'));
-  expect(screen.getByText('Delete permanently?')).toBeTruthy();
+  expect(screen.getByText(/Delete service.apiKey permanently\?/)).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
   iconButton('Delete');
   expect(api.deleteSecret).not.toHaveBeenCalled();
   fireEvent.click(iconButton('Cancel'));
-  expect(screen.queryByText('Delete permanently?')).toBeNull();
+  expect(screen.queryByText(/Delete service.apiKey permanently\?/)).toBeNull();
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Delete service.apiKey' }),
+  );
   expect(api.deleteSecret).not.toHaveBeenCalled();
 
   fireEvent.click(iconButton('Delete service.apiKey'));
@@ -147,6 +146,7 @@ it('keeps secret confirmation text and a visible destructive action', async () =
   fireEvent.click(iconButton('Delete'));
   await screen.findByText('No secrets saved yet.');
   expect(api.deleteSecret).toHaveBeenCalledExactlyOnceWith('service.apiKey');
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Secrets' }));
 });
 
 it.each(['telegram', 'discord'] as const)(
@@ -188,10 +188,11 @@ it.each(['telegram', 'discord'] as const)(
 
     fireEvent.click(iconButton('Revoke integration'));
     expect(screen.getByText(/Revoke this integration\? Its saved credential/)).toBeTruthy();
-    iconButton('Revoke');
+    expect(document.activeElement).toBe(iconButton('Cancel'));
     expect(api.revokeConnection).not.toHaveBeenCalled();
     fireEvent.click(iconButton('Cancel'));
     expect(screen.queryByText(/Revoke this integration\?/)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Revoke integration' }));
     expect(api.revokeConnection).not.toHaveBeenCalled();
 
     fireEvent.click(iconButton('Revoke integration'));

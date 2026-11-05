@@ -102,7 +102,7 @@ it('saves the labelled timezone and exposes server validation without losing the
   );
   mount('/settings');
 
-  const timezone = await screen.findByRole('textbox', { name: 'Timezone' });
+  const timezone = await screen.findByRole('combobox', { name: 'Timezone' });
 
   expect((timezone as HTMLInputElement).value).toBe('Europe/Berlin');
   expect(timezone.getAttribute('placeholder')).toBe('Europe/Berlin');
@@ -114,6 +114,7 @@ it('saves the labelled timezone and exposes server validation without losing the
   await screen.findByText('must be a valid IANA timezone');
 
   expect(timezone.getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(timezone);
   expect((timezone as HTMLInputElement).value).toBe('Invalid/Timezone');
 
   fireEvent.change(timezone, { target: { value: 'America/New_York' } });
@@ -178,6 +179,7 @@ it('keeps validation failures visible without navigating away from an agent form
   await screen.findByText('name: has already been taken');
 
   expect(document.getElementById('agent-name')?.getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(screen.getByLabelText('Name'));
   expect(screen.getByText('has already been taken')).toBeTruthy();
   expect((screen.getByLabelText('Instructions') as HTMLTextAreaElement).value).toBe(
     'Careful instructions',
@@ -456,6 +458,7 @@ it('opens collapsed bot overrides for native and API field errors', async () => 
   await screen.findByText('model: unavailable');
   expect(disclosure.open).toBe(true);
   expect(screen.getByLabelText('Model').getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(screen.getByLabelText('Model'));
 });
 
 it('discards a bot draft on explicit Cancel and reopens the saved profile', async () => {

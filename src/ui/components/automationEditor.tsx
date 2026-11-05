@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { RotateCw, Save, X } from 'lucide-react';
 
 import { api, type Automation, type AutomationInput } from '../api.js';
 import {
@@ -10,6 +11,8 @@ import {
 
 import { Feedback, Field, Loading, useAction, useResource } from './common.js';
 import { AutomationSchedule, scheduleDescription } from './automationSchedule.js';
+import { Action } from './actions.js';
+import { useInvalidFocus } from '../hooks/useInvalidFocus.js';
 
 function ScheduleTimezone({
   schedule,
@@ -34,9 +37,7 @@ function ScheduleTimezone({
       ) : error ? (
         <>
           <Feedback error={`Could not load the schedule timezone. ${error}`} />
-          <button type="button" className="min-h-11 underline underline-offset-4" onClick={reload}>
-            Retry timezone
-          </button>
+          <Action label="Retry timezone" icon={RotateCw} onClick={reload} />
         </>
       ) : (
         <Loading label="Loading schedule timezone…" />
@@ -66,7 +67,9 @@ function RunOptions({
       </label>
       {creating && (
         <p className="text-xs leading-relaxed text-muted">
-          Starts paused. Enable it when you are ready for scheduled runs.
+          {value.enabled
+            ? 'Scheduled runs will start at the next matching time.'
+            : 'Paused. Enable scheduled runs when you are ready.'}
         </p>
       )}
       <details>
@@ -122,26 +125,57 @@ function AutomationActions({
 }) {
   return (
     <div className="flex flex-wrap gap-2">
-      <button
-        className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
-        aria-label="Save automation"
-        title="Save automation"
+      <Action
+        type="submit"
+        label="Save automation"
+        icon={Save}
+        appearance="primary"
         aria-busy={pending}
-        disabled={pending || !ready}
-      >
-        Save automation
-      </button>
-      <button
-        className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
-        type="button"
-        title="Cancel"
-        onClick={onCancel}
-        disabled={pending}
-      >
-        Cancel
-      </button>
+        disabled={!ready}
+      />
+      <Action label="Cancel" icon={X} onClick={onCancel} disabled={pending} />
     </div>
   );
+}
+
+function AutomationPrompt({
+  value,
+  onChange,
+  errors,
+  id,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  errors?: Array<string>;
+  id: string;
+}) {
+  return (
+    <Field
+      label="Prompt"
+      errors={errors}
+      hint="Tell this bot what to do on each run. Each automation has its own conversation."
+    >
+      <textarea
+        id={id}
+        rows={5}
+        required
+        value={value}
+        aria-invalid={!!errors}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </Field>
+  );
+}
+
+function automationInput(agentId: number, automation?: Automation): AutomationInput {
+  return {
+    job_name: automation?.job_name ?? '',
+    agent_id: agentId,
+    schedule: automation?.schedule ?? '0 9 * * *',
+    user_prompt: automation?.user_prompt ?? '',
+    enabled: automation?.enabled ?? false,
+    can_overlap: automation?.can_overlap ?? false,
+  };
 }
 
 export function AutomationEditor({
@@ -152,17 +186,10 @@ export function AutomationEditor({
 }: {
   automation?: Automation;
   agentId: number;
-  onSaved: () => void;
+  onSaved: (notice: string) => void;
   onCancel: () => void;
 }) {
-  const initial: AutomationInput = {
-    job_name: automation?.job_name ?? '',
-    agent_id: agentId,
-    schedule: automation?.schedule ?? '0 9 * * *',
-    user_prompt: automation?.user_prompt ?? '',
-    enabled: automation?.enabled ?? false,
-    can_overlap: automation?.can_overlap ?? false,
-  };
+  const initial = automationInput(agentId, automation);
   const draft = useFormDraft(`automation:${automation?.id ?? `new:${agentId}`}`, initial, (value) =>
     restoreAutomationDraft(value, agentId),
   );
@@ -171,11 +198,13 @@ export function AutomationEditor({
   const action = useAction();
   const settings = useResource(api.settings);
   const prefix = `automation-${automation?.id ?? 'new'}`;
+  useInvalidFocus(action.fields, `${prefix}-form`);
 
   if (!draft.ready) return <Loading label="Loading automation draft…" />;
 
   return (
     <form
+      id={`${prefix}-form`}
       className="flex flex-col gap-4 px-2 py-4"
       aria-label={automation ? `Edit automation ${automation.job_name}` : 'New automation'}
       onSubmit={(event) => {
@@ -185,7 +214,13 @@ export function AutomationEditor({
         void action.run(async () => {
           await api.saveAutomation(value, automation?.id);
           draft.clear(value);
-          onSaved();
+          onSaved(
+            automation
+              ? 'Automation changes saved.'
+              : value.enabled
+                ? 'Automation created. Scheduled runs enabled.'
+                : 'Automation created. Paused.',
+          );
         });
       }}
     >
@@ -194,51 +229,47 @@ export function AutomationEditor({
         error={action.error}
         notice={draft.recovered ? 'Recovered your unsaved automation.' : undefined}
       />
-      <Field label="Automation name" errors={action.fields.job_name}>
-        <input
-          autoFocus
-          id={`${prefix}-name`}
-          required
-          value={value.job_name}
-          aria-invalid={!!action.fields.job_name}
-          onChange={(event) => setValue({ ...value, job_name: event.target.value })}
+      {action.pending && <p role="status">Saving automation…</p>}
+      <fieldset disabled={action.pending} className="flex min-w-0 flex-col gap-4">
+        <legend className="sr-only">Automation details</legend>
+        <Field label="Automation name" errors={action.fields.job_name}>
+          <input
+            autoFocus
+            id={`${prefix}-name`}
+            required
+            value={value.job_name}
+            aria-invalid={!!action.fields.job_name}
+            onChange={(event) => setValue({ ...value, job_name: event.target.value })}
+          />
+        </Field>
+        <AutomationSchedule
+          schedule={value.schedule}
+          onChange={(schedule) => setValue({ ...value, schedule })}
+          errors={action.fields.schedule}
         />
-      </Field>
-      <AutomationSchedule
-        schedule={value.schedule}
-        onChange={(schedule) => setValue({ ...value, schedule })}
-        errors={action.fields.schedule}
-      />
-      <ScheduleTimezone
-        schedule={value.schedule}
-        timezone={settings.value?.configuration.timezone}
-        error={settings.error}
-        reload={settings.reload}
-      />
-      <Field
-        label="Prompt"
-        errors={action.fields.user_prompt}
-        hint="Tell this bot what to do on each run. Each automation has its own conversation."
-      >
-        <textarea
+        <ScheduleTimezone
+          schedule={value.schedule}
+          timezone={settings.value?.configuration.timezone}
+          error={settings.error}
+          reload={settings.reload}
+        />
+        <AutomationPrompt
           id={`${prefix}-prompt`}
-          rows={5}
-          required
           value={value.user_prompt}
-          aria-invalid={!!action.fields.user_prompt}
-          onChange={(event) => setValue({ ...value, user_prompt: event.target.value })}
+          errors={action.fields.user_prompt}
+          onChange={(user_prompt) => setValue({ ...value, user_prompt })}
         />
-      </Field>
-      <RunOptions value={value} setValue={setValue} creating={!automation} />
-      <AutomationActions
-        pending={action.pending}
-        ready={!!settings.value && draft.ready}
-        onCancel={() => {
-          draft.setValue(initial);
-          draft.clear(initial);
-          onCancel();
-        }}
-      />
+        <RunOptions value={value} setValue={setValue} creating={!automation} />
+        <AutomationActions
+          pending={action.pending}
+          ready={!!settings.value && draft.ready}
+          onCancel={() => {
+            draft.setValue(initial);
+            draft.clear(initial);
+            onCancel();
+          }}
+        />
+      </fieldset>
     </form>
   );
 }

@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { Pencil, RotateCw, Save, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Pencil, RotateCw, Save, Trash2, X } from 'lucide-react';
 
 import type { RemoteConnection, RemoteInput } from '../../shared/desktop.js';
 
 import { Feedback, Field, Loading, useAction, useResource } from '../components/common.js';
 import { useDesktopWorkspace } from '../components/workspaceSelector.js';
+import { Action, ActionLink } from '../components/actions.js';
 import {
   draftFields,
   useFormDraft,
@@ -32,10 +33,21 @@ const loadConnections = async () => {
 
 export function ConnectionsSettings() {
   const workspace = useDesktopWorkspace();
-  if (!workspace.value) return <Feedback error={workspace.error} />;
+  if (!workspace.value)
+    return workspace.error ? (
+      <Feedback error={workspace.error} />
+    ) : (
+      <Loading label="Loading workspace…" />
+    );
   if (!workspace.value.local)
     return (
-      <p>Switch to Local to edit desktop connections. Other settings belong to this server.</p>
+      <section>
+        <p className="mb-3">
+          Switch to Local to edit desktop connections. Other settings belong to this server. Open
+          Conversations, then use Switch machine to select Local.
+        </p>
+        <ActionLink to="/" label="Conversations" icon={ArrowLeft} />
+      </section>
     );
 
   return (
@@ -51,21 +63,27 @@ function LocalConnections() {
   const action = useAction();
   const [editing, setEditing] = useState<RemoteConnection | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const restoreFocus = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!deleting && !action.pending && restoreFocus.current) {
+      document.getElementById(restoreFocus.current)?.focus();
+      restoreFocus.current = null;
+    }
+  }, [deleting, editing, action.pending]);
 
   return (
     <section id="settings-connections">
-      <h2 className="mb-6 text-xl font-semibold">Desktop connections</h2>
+      <h2 id="connections-heading" tabIndex={-1} className="mb-3 text-xl font-semibold">
+        Desktop connections
+      </h2>
+      <p className="mb-6 text-sm text-muted">
+        Save server addresses here. Saving a connection does not switch machines. Open Conversations
+        and use Switch machine to connect.
+      </p>
       <Feedback error={resource.error || action.error} notice={action.notice} />
       {resource.error && (
-        <button
-          type="button"
-          className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
-          title="Retry connections"
-          aria-label="Retry connections"
-          onClick={resource.reload}
-        >
-          <RotateCw size={12} aria-hidden="true" />
-        </button>
+        <Action label="Retry connections" icon={RotateCw} onClick={resource.reload} />
       )}
       {!resource.value && !resource.error && <Loading label="Loading connections…" />}
       <div className="my-6 space-y-3 [&>p]:py-6">
@@ -74,74 +92,107 @@ function LocalConnections() {
         )}
         {resource.value?.remotes.map((remote) => (
           <ConnectionRow key={remote.id} remote={remote}>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
-                title={`Edit ${remote.name}`}
-                disabled={action.pending}
-                onClick={() => setEditing(remote)}
-                aria-label={`Edit ${remote.name}`}
-              >
-                <Pencil size={12} aria-hidden="true" />
-              </button>
-              {deleting === remote.id ? (
-                <>
-                  <span>Delete connection?</span>
-                  <button
-                    type="button"
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-error/10 px-4 py-2 text-sm font-semibold text-error hover:bg-error/20"
-                    title={`Confirm delete ${remote.name}`}
-                    aria-label={`Confirm delete ${remote.name}`}
-                    aria-busy={action.pending}
-                    disabled={action.pending}
-                    onClick={() =>
-                      void action.run(async () => {
-                        await window.desktop?.connections.remove(remote.id);
-                        if (editing?.id === remote.id) setEditing(null);
-                        setDeleting(null);
-                        resource.reload();
-                      }, 'Connection deleted')
-                    }
-                  >
-                    <Trash2 size={16} aria-hidden="true" /> Delete connection
-                  </button>
-                  <button
-                    type="button"
-                    className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
-                    title="Cancel deletion"
-                    aria-label="Cancel deletion"
-                    onClick={() => setDeleting(null)}
-                  >
-                    <X size={12} aria-hidden="true" />
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  className="inline-flex size-8 items-center justify-center rounded-md bg-error/10 text-error hover:bg-error/20 pointer-coarse:size-11"
-                  title={`Delete ${remote.name}`}
-                  disabled={action.pending}
-                  onClick={() => setDeleting(remote.id)}
-                  aria-label={`Delete ${remote.name}`}
-                >
-                  <Trash2 size={12} aria-hidden="true" />
-                </button>
-              )}
-            </div>
+            <RemoteActions
+              remote={remote}
+              action={action}
+              confirming={deleting === remote.id}
+              edit={() => setEditing(remote)}
+              confirm={() => setDeleting(remote.id)}
+              cancel={() => {
+                restoreFocus.current = `delete-remote-${remote.id}`;
+                setDeleting(null);
+              }}
+              deleted={() => {
+                if (editing?.id === remote.id) setEditing(null);
+                restoreFocus.current = 'connections-heading';
+                setDeleting(null);
+                resource.reload();
+              }}
+            />
           </ConnectionRow>
         ))}
       </div>
       <ConnectionForm
         key={editing?.id ?? 'new'}
         initial={editing}
+        action={action}
         saved={() => {
+          restoreFocus.current = editing ? `edit-remote-${editing.id}` : 'connections-heading';
           setEditing(null);
           resource.reload();
         }}
-        cancel={() => setEditing(null)}
+        cancel={() => {
+          restoreFocus.current = editing ? `edit-remote-${editing.id}` : 'connections-heading';
+          setEditing(null);
+        }}
       />
     </section>
+  );
+}
+
+function RemoteActions({
+  remote,
+  action,
+  confirming,
+  edit,
+  confirm,
+  cancel,
+  deleted,
+}: {
+  remote: RemoteConnection;
+  action: ReturnType<typeof useAction>;
+  confirming: boolean;
+  edit: () => void;
+  confirm: () => void;
+  cancel: () => void;
+  deleted: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Action
+        id={`edit-remote-${remote.id}`}
+        label={`Edit ${remote.name}`}
+        icon={Pencil}
+        disabled={action.pending}
+        onClick={edit}
+      />
+      {confirming ? (
+        <>
+          <span>Delete connection?</span>
+          <Action
+            label={`Confirm delete ${remote.name}`}
+            icon={Trash2}
+            appearance="danger"
+            aria-busy={action.pending}
+            disabled={action.pending}
+            onClick={() =>
+              void action.run(async () => {
+                if (!window.desktop)
+                  throw new Error('Desktop connection settings are unavailable.');
+                await window.desktop.connections.remove(remote.id);
+                deleted();
+              }, 'Connection deleted')
+            }
+          />
+          <Action
+            label="Cancel deletion"
+            icon={X}
+            autoFocus
+            disabled={action.pending}
+            onClick={cancel}
+          />
+        </>
+      ) : (
+        <Action
+          id={`delete-remote-${remote.id}`}
+          label={`Delete ${remote.name}`}
+          icon={Trash2}
+          appearance="danger"
+          disabled={action.pending}
+          onClick={confirm}
+        />
+      )}
+    </div>
   );
 }
 
@@ -165,11 +216,12 @@ function ConnectionRow({
 
 interface ConnectionFormProps {
   initial: RemoteConnection | null;
+  action: ReturnType<typeof useAction>;
   saved: () => void;
   cancel: () => void;
 }
 
-function ConnectionForm({ initial, saved, cancel }: ConnectionFormProps) {
+function ConnectionForm({ initial, action, saved, cancel }: ConnectionFormProps) {
   const draft = useFormDraft<RemoteInput>(
     `desktop-connection:${initial?.id ?? 'new'}`,
     { name: initial?.name ?? '', origin: initial?.origin ?? '' },
@@ -177,7 +229,6 @@ function ConnectionForm({ initial, saved, cancel }: ConnectionFormProps) {
   );
   const { value, setValue } = draft;
   useUnsavedFormWarning(draft.dirty && !draft.available);
-  const action = useAction();
   if (!draft.ready) return <Loading label="Loading connection draft…" />;
 
   return (
@@ -200,7 +251,6 @@ function ConnectionForm({ initial, saved, cancel }: ConnectionFormProps) {
       <h3 className="text-base font-semibold">
         {initial ? `Edit ${initial.name}` : 'Add connection'}
       </h3>
-      <Feedback error={action.error} notice={action.notice} />
       {draft.recovered && (
         <p role="status" className="text-sm text-muted">
           Recovered your unsaved connection draft.
@@ -213,6 +263,7 @@ function ConnectionForm({ initial, saved, cancel }: ConnectionFormProps) {
       )}
       <Field label="Name">
         <input
+          autoFocus={!!initial}
           required
           maxLength={100}
           placeholder="Office server"
@@ -221,7 +272,10 @@ function ConnectionForm({ initial, saved, cancel }: ConnectionFormProps) {
           onChange={(event) => setValue({ ...value, name: event.target.value })}
         />
       </Field>
-      <Field label="Server URL">
+      <Field
+        label="Server URL"
+        hint="The HTTPS address of a running Matato Pi server, not this device. Saving stores the address only."
+      >
         <input
           required
           type="url"
@@ -233,29 +287,24 @@ function ConnectionForm({ initial, saved, cancel }: ConnectionFormProps) {
         />
       </Field>
       <div className="flex flex-wrap items-center gap-3 pt-5">
-        <button
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
-          title="Save connection"
-          aria-label="Save connection"
+        <Action
+          type="submit"
+          label="Save connection"
+          icon={Save}
+          appearance="primary"
           aria-busy={action.pending}
           disabled={action.pending}
-        >
-          <Save size={16} aria-hidden="true" /> Save connection
-        </button>
+        />
         {initial && (
-          <button
-            type="button"
-            className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
-            title="Cancel edit"
-            aria-label="Cancel edit"
+          <Action
+            label="Cancel edit"
+            icon={X}
             disabled={action.pending}
             onClick={() => {
               draft.clear(value);
               cancel();
             }}
-          >
-            <X size={12} aria-hidden="true" />
-          </button>
+          />
         )}
       </div>
     </form>

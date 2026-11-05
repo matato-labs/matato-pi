@@ -87,10 +87,7 @@ async function navigationAppearance(page: Page) {
   expect(await surface(selected)).not.toEqual(
     await surface(page.getByRole('link', { name: 'Research', exact: true })),
   );
-  for (const control of [
-    page.getByRole('link', { name: 'Research', exact: true }),
-    page.getByRole('combobox', { name: 'Theme', exact: true }),
-  ]) {
+  for (const control of [page.getByRole('link', { name: 'Research', exact: true })]) {
     await expect(control).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(control).toHaveCSS('border-radius', '6px');
   }
@@ -190,7 +187,11 @@ async function workspace(page: Page, sessionUrl: string, mobile: boolean) {
 async function captures(page: Page, sessionUrl: string, mobile: boolean) {
   for (const value of themes) {
     await check(`${value}/${mobile ? 'mobile' : 'desktop'} capture and persistence`, async () => {
+      await page.goto(`${new URL(sessionUrl).origin}/settings`);
+      await theme(page, value);
+      await keyboardFocus(page);
       await workspace(page, sessionUrl, mobile);
+      await expect(page.getByRole('combobox', { name: 'Theme', exact: true })).toHaveCount(0);
       const message = page.getByRole('textbox', { name: 'Message', exact: true });
       // The drawer hides the transcript from accessibility while it is open.
       if (mobile) {
@@ -200,14 +201,11 @@ async function captures(page: Page, sessionUrl: string, mobile: boolean) {
           .click();
         await message.fill('Keep this unsent draft.');
         await page.getByRole('button', { name: 'Open menu', exact: true }).click();
-        await theme(page, value);
       } else {
         await message.fill('Keep this unsent draft.');
-        await theme(page, value);
       }
       expect(page.url()).toBe(sessionUrl);
       await navigationAppearance(page);
-      await keyboardFocus(page);
       if (mobile)
         await page
           .getByRole('complementary', { name: 'Sessions', exact: true })
@@ -308,15 +306,17 @@ async function details(page: Page, sessionUrl: string) {
 }
 
 async function agentCrud(page: Page, url: string, value: string) {
+  await page.goto(`${url}/settings`);
+  await theme(page, value);
   await page.goto(`${url}/agents/new`);
-  await theme(page, value === 'light' ? 'dark' : 'light');
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill(`Theme check ${value}`);
   await page
     .getByRole('textbox', { name: 'Instructions', exact: true })
     .fill('Synthetic verification bot.');
   const route = page.url();
-  await theme(page, value);
+  await expect(page.getByRole('combobox', { name: 'Theme', exact: true })).toHaveCount(0);
   expect(page.url()).toBe(route);
+  await canvas(page, value);
   for (const label of ['Name', 'Instructions']) {
     await expect(page.getByRole('textbox', { name: label, exact: true })).toHaveCSS(
       'border-radius',
@@ -388,14 +388,16 @@ async function settings(page: Page, url: string, value: string) {
 }
 
 async function channels(page: Page, url: string, value: string) {
+  await page.goto(`${url}/settings`);
+  await theme(page, value);
   await page.goto(`${url}/settings/channels`);
-  await theme(page, value === 'light' ? 'dark' : 'light');
   await expect(page.getByRole('heading', { name: 'Telegram', exact: true })).toBeVisible();
   await page.getByLabel(/^Bot token/).fill('synthetic-token-not-a-secret');
   await page.getByRole('textbox', { name: /^Allow list/ }).fill('123456');
   const route = page.url();
-  await theme(page, value);
+  await expect(page.getByRole('combobox', { name: 'Theme', exact: true })).toHaveCount(0);
   expect(page.url()).toBe(route);
+  await canvas(page, value);
   await expect(page.getByLabel(/^Bot token/)).toHaveValue('synthetic-token-not-a-secret');
   await expect(page.getByRole('textbox', { name: /^Allow list/ })).toHaveValue('123456');
   await borderless(page);
@@ -417,6 +419,28 @@ try {
   page.on('response', (response) => {
     if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
   });
+  await check(
+    'General Settings preference survives return to Conversations without saving defaults',
+    async () => {
+      const settingsWrites: Array<string> = [];
+      page.on('request', (request) => {
+        if (request.method() !== 'GET' && new URL(request.url()).pathname === '/api/ui/settings')
+          settingsWrites.push(request.method());
+      });
+      await page.goto(backend.sessionUrl);
+      await page.getByRole('link', { name: 'Settings', exact: true }).click();
+      await theme(page, 'dark');
+      await page.getByRole('link', { name: 'Conversations', exact: true }).click();
+      await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
+      await expect(page.locator('[data-theme]')).toHaveAttribute('data-theme', 'dark');
+      expect(await page.evaluate(() => localStorage.getItem('matato-pi-theme'))).toBe('dark');
+      await expect(
+        page.locator('#session-sidebar').getByRole('combobox', { name: 'Theme', exact: true }),
+      ).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Theme', exact: true })).toHaveCount(0);
+      expect(settingsWrites).toEqual([]);
+    },
+  );
   await captures(page, backend.sessionUrl, false);
   await check('desktop details and automation controls', () => details(page, backend.sessionUrl));
   for (const value of themes) {

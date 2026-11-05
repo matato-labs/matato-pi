@@ -1,7 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 
-import { Palette } from 'lucide-react';
-
 export type Theme = 'light' | 'dark';
 
 const storageKey = 'matato-pi-theme';
@@ -65,18 +63,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Keep theme selection available without adding explanatory interface copy. */
+/** Apply the local appearance preference immediately from General settings. */
 export function ThemePicker() {
   const context = useContext(ThemeContext);
 
   if (!context) return null;
 
   return (
-    <label className="flex min-w-0 items-center gap-2 text-xs text-muted">
-      <Palette size={16} aria-hidden="true" />
-      <span className="sr-only">Theme</span>
+    <label className="flex min-w-0 flex-col gap-2">
+      <span className="text-sm font-medium text-base-content">Theme</span>
       <select
-        className="rounded-md bg-transparent"
         aria-label="Theme"
         value={context.theme}
         onChange={(event) => {

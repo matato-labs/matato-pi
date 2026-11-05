@@ -6,8 +6,6 @@ import { Link } from 'react-router-dom';
 
 import { ApiError, type Model } from '../api.js';
 
-import { ThemePicker } from './theme.js';
-
 /**
  * Track one form action with pending state and API validation feedback.
  * @returns Action status, feedback setters, and a guarded action runner.
@@ -154,9 +152,6 @@ export function Page({
           >
             <ArrowLeft size={12} aria-hidden="true" />
           </Link>
-          <div className="w-36">
-            <ThemePicker />
-          </div>
         </div>
         <h1 className="mt-5 mb-6 text-2xl font-semibold tracking-tight sm:mb-10 sm:text-3xl">
           {title}

@@ -11,6 +11,12 @@ const errors: Array<string> = [];
 const screenshots: Array<string> = [];
 
 async function capture(page: Page, name: string, mobile: boolean, theme: string) {
+  const picker = page.getByRole('combobox', { name: 'Theme', exact: true });
+  await expect(picker).toHaveCount(name === 'general' ? 1 : 0);
+  if (name === 'general') await expect(picker).toHaveValue(theme);
+  await expect(
+    page.locator('header').getByRole('combobox', { name: 'Theme', exact: true }),
+  ).toHaveCount(0);
   for (const button of await page.locator('main button').all()) {
     const label = await button.getAttribute('aria-label');
     expect(label).toBeTruthy();
@@ -33,6 +39,8 @@ async function settingsSurfaces(page: Page, mobile: boolean, theme: string) {
   await page.goto(`${backend.url}/settings`);
   await expect(page.getByRole('button', { name: 'Save defaults', exact: true })).toBeVisible();
   await expect(page.locator('#models-loading')).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Theme', exact: true }).selectOption(theme);
+  expect(await page.evaluate(() => localStorage.getItem('matato-pi-theme'))).toBe(theme);
   await capture(page, 'general', mobile, theme);
   await page.getByRole('textbox', { name: 'Timezone', exact: true }).fill('Europe/Berlin');
   await page.getByRole('button', { name: 'Save defaults', exact: true }).click();

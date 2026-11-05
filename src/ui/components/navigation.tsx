@@ -21,7 +21,6 @@ import type { WorkspaceState } from '../hooks/useWorkspace.js';
 import { Feedback, useAction } from './common.js';
 import { BotList } from './botNavigation.js';
 import { WorkspaceSelector } from './workspaceSelector.js';
-import { ThemePicker } from './theme.js';
 import { AutomationEditor } from './automationEditor.js';
 
 export { agentInitials } from './botNavigation.js';
@@ -286,7 +285,6 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
         <BotList state={state} />
       </div>
       <footer className="space-y-3 px-4 py-3">
-        <ThemePicker />
         <div className="flex items-center gap-1">
           <Link
             id="project-settings-link"

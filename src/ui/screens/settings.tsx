@@ -7,6 +7,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, thinkingLevels, type Configuration, type ThinkingLevel } from '../api.js';
 import { useDesktopWorkspace } from '../components/workspaceSelector.js';
 import { ConnectionsSettings } from './connectionsSettings.js';
+import { ThemePicker } from '../components/theme.js';
 
 import {
   Feedback,
@@ -95,6 +96,9 @@ function GeneralSettings() {
   return (
     <section id="settings-general">
       <h2 className="mb-6 text-xl font-semibold">Settings</h2>
+      <div className="mb-5">
+        <ThemePicker />
+      </div>
       <Feedback error={settings.error} />
       {settings.error && (
         <button

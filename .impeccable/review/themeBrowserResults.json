@@ -1,5 +1,6 @@
 {
   "checks": [
+    "General Settings preference survives return to Conversations without saving defaults",
     "light/desktop capture and persistence",
     "dark/desktop capture and persistence",
     "desktop details and automation controls",

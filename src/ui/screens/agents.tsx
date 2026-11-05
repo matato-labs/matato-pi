@@ -396,6 +396,60 @@ function agentInput(profile?: Agent): AgentInput {
   return { name, instructions, avatar_ref, model, thinking_level };
 }
 
+function AgentCategory({
+  profile,
+  action,
+  reload,
+}: {
+  profile: Agent;
+  action: ReturnType<typeof useAction>;
+  reload: () => void;
+}) {
+  const groups = useResource(api.botGroups);
+  const current = profile.is_main ? 'main' : String(profile.bot_group_id ?? 'ungrouped');
+  const [category, setCategory] = useState(current);
+
+  useEffect(() => setCategory(current), [current, profile.id]);
+
+  return (
+    <div>
+      <Field label="Category" hint="Category changes save immediately.">
+        <select
+          id="agent-category"
+          value={category}
+          disabled={action.pending || groups.loading || !!groups.error}
+          onChange={(event) => {
+            if (action.pending || groups.loading || groups.error) return;
+            const destination = event.target.value;
+            void action.run(async () => {
+              const { agent } = await api.moveBot(
+                profile.id,
+                /^\d+$/.test(destination) ? Number(destination) : null,
+                destination === 'main',
+              );
+              setCategory(agent.is_main ? 'main' : String(agent.bot_group_id ?? 'ungrouped'));
+              reload();
+            }, 'Category saved.');
+          }}
+        >
+          <option value="main">Main Bots</option>
+          <option value="ungrouped">Ungrouped</option>
+          {!groups.value?.groups.some((group) => String(group.id) === category) &&
+            /^\d+$/.test(category) && <option value={category}>Current category</option>}
+          {groups.value?.groups.map((group) => (
+            <option key={group.id} value={group.id}>
+              {group.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {groups.loading && <p role="status">Loading categories…</p>}
+      <Feedback error={groups.error} />
+      {groups.error && <Action label="Retry categories" icon={RotateCw} onClick={groups.reload} />}
+    </div>
+  );
+}
+
 export function AgentForm({
   profile,
   models,
@@ -432,6 +486,8 @@ export function AgentForm({
         onSubmit={(event) => {
           event.preventDefault();
 
+          if (action.pending) return;
+
           const error = agentValidationError(value);
           if (error) {
             action.setError(error);
@@ -452,7 +508,7 @@ export function AgentForm({
           });
         }}
       >
-        <Feedback error={action.error} />
+        <Feedback error={action.error} notice={action.notice} />
         {draft.recovered && (
           <p role="status" className="text-sm text-muted">
             Recovered your unsaved bot draft.
@@ -464,9 +520,10 @@ export function AgentForm({
           </p>
         )}
         <Feedback error={modelsError} />
-        {action.pending && <p role="status">Saving bot…</p>}
+        {action.pending && <p role="status">Saving changes…</p>}
         <fieldset disabled={action.pending} className="flex min-w-0 flex-col gap-5">
           <legend className="sr-only">Bot details</legend>
+          {profile && <AgentCategory profile={profile} action={action} reload={reload} />}
           <AgentFields
             value={value}
             setValue={setValue}

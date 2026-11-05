@@ -139,3 +139,7 @@ All images use synthetic content under [screenshots/uxUi90/final](screenshots/ux
 ## Remaining validation priorities
 
 Observe first-time users completing real tasks. Test physical screen readers, touch devices and software keyboards, live channel setup/recovery, actual scheduled execution, and packaged Electron. Packaging remains blocked on this machine by missing `dpkg`; packaged Electron tests were not passed. These are explicit limits of the evidence, not solved by the 90-point expert scores.
+
+## Follow-up: bot category control
+
+After these historical scorecards, the per-row Move disclosures moved to the shared bot edit form. The Category selector retains Main Bots, Ungrouped, and custom categories, saves immediately, and leaves unsaved profile fields intact. Navigation drag/drop remains available. This narrow relocation does not rescore or replace the historical review.

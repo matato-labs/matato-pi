@@ -92,7 +92,7 @@ it('reads offline history without starting Pi, preserves drafts and keeps reject
   const input = await screen.findByRole('textbox', { name: 'Message' });
 
   expect(api.openSession).not.toHaveBeenCalled();
-  expect(api.models).not.toHaveBeenCalled();
+  expect(api.models).toHaveBeenCalledExactlyOnceWith();
   expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
   expect(document.getElementById('offline-session')).toBeNull();
 
@@ -239,7 +239,7 @@ it('submits extension editor responses without composer model or thinking overri
 
   expect(screen.queryByRole('combobox', { name: 'Model' })).toBeNull();
   expect(screen.queryByRole('combobox', { name: 'Thinking level' })).toBeNull();
-  expect(api.models).not.toHaveBeenCalled();
+  expect(api.models).toHaveBeenCalledExactlyOnceWith();
   expect(api.command).not.toHaveBeenCalled();
 });
 

@@ -1,0 +1,21 @@
+{
+  "scope": "PR41 icon-only bot and automation actions followup",
+  "check": { "command": "npm run check", "result": "pass", "architectureTests": 12 },
+  "focused": {
+    "command": "vitest run tests/uiInlineEditors.test.tsx tests/uiWorkspaceLayout.test.tsx tests/uiParity.test.tsx tests/uiApi.test.ts",
+    "result": "pass",
+    "filesPassed": 4,
+    "testsPassed": 27
+  },
+  "suite": { "command": "npm test", "result": "pass", "filesPassed": 129, "filesSkipped": 1, "testsPassed": 1074, "testsSkipped": 1 },
+  "newRegressionTests": 3,
+  "assertions": [
+    "Action buttons contain SVG, have no visible text, and retain accessible names and hover titles",
+    "Bot and automation save retain accessible names and expose disabled aria-busy pending states",
+    "Archive and automation deletion confirmation cancellation does not call the destructive API",
+    "Conversation route, transcript, composer draft and snapshot identity remain unchanged"
+  ],
+  "detector": { "source": "/tmp/pr41IconDetector.json", "result": "pass", "findings": [] },
+  "sourceEditsByVerifier": false,
+  "limits": ["No packaging, Electron, real providers or live scheduled execution", "One existing repository test remains skipped", "Existing Vitest worker-isolation performance advisory"]
+}

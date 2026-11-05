@@ -1,10 +1,13 @@
 import { useState, type ReactNode } from 'react';
 
+import { RotateCw, Save, Trash2, X } from 'lucide-react';
+
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { api, thinkingLevels, type Configuration, type ThinkingLevel } from '../api.js';
 import { useDesktopWorkspace } from '../components/workspaceSelector.js';
 import { ConnectionsSettings } from './connectionsSettings.js';
+import { ThemePicker } from '../components/theme.js';
 
 import {
   Feedback,
@@ -32,11 +35,16 @@ export function SettingsLayout({ section, children }: { section: string; childre
 
   return (
     <Page id={section === 'secrets' ? 'project-secrets' : 'project-settings'} title="Settings">
-      <div className="settingsGrid">
-        <nav id="settings-navigation" className="settingsNav" aria-label="Settings">
+      <div className="grid min-w-0 gap-6 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-10 [&>*]:min-w-0">
+        <nav
+          id="settings-navigation"
+          className="flex flex-wrap gap-1 sm:sticky sm:top-8 sm:flex-col sm:self-start"
+          aria-label="Settings"
+        >
           {links.map((link) => (
             <Link
               key={link.key}
+              className="block min-h-11 rounded-md px-3 py-2.5 text-sm text-muted wrap-anywhere hover:text-base-content aria-[current=page]:bg-base-content/10 aria-[current=page]:font-semibold aria-[current=page]:text-base-content"
               id={`settings-nav-${link.key}`}
               to={link.path}
               aria-current={section === link.key ? 'page' : undefined}
@@ -47,6 +55,7 @@ export function SettingsLayout({ section, children }: { section: string; childre
           {workspace.value?.local && (
             <Link
               to="/settings?section=connections"
+              className="block min-h-11 rounded-md px-3 py-2.5 text-sm text-muted wrap-anywhere hover:text-base-content aria-[current=page]:bg-base-content/10 aria-[current=page]:font-semibold aria-[current=page]:text-base-content"
               aria-current={section === 'connections' ? 'page' : undefined}
             >
               Desktop connections
@@ -86,11 +95,20 @@ function GeneralSettings() {
 
   return (
     <section id="settings-general">
-      <h2>Settings</h2>
+      <h2 className="mb-6 text-xl font-semibold">Settings</h2>
+      <div className="mb-5">
+        <ThemePicker />
+      </div>
       <Feedback error={settings.error} />
       {settings.error && (
-        <button type="button" className="button outline" onClick={settings.reload}>
-          Retry
+        <button
+          type="button"
+          className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+          title="Retry"
+          aria-label="Retry"
+          onClick={settings.reload}
+        >
+          <RotateCw size={12} aria-hidden="true" />
         </button>
       )}
       {settings.value ? (
@@ -110,7 +128,7 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
   return (
     <form
       id="project-settings-form"
-      className="formStack"
+      className="flex flex-col gap-5"
       onSubmit={(event) => {
         event.preventDefault();
         void action.run(() => api.saveSettings(value), 'Project defaults saved');
@@ -128,15 +146,21 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
         </select>
       </Field>
       {!models.value && !models.error && (
-        <p id="models-loading" className="muted" role="status">
+        <p id="models-loading" className="text-muted" role="status">
           Loading models…
         </p>
       )}
       {models.error && (
-        <p id="models-error" className="warningText" role="status">
+        <p id="models-error" className="text-sm text-warning" role="status">
           Could not load available models from Pi.{' '}
-          <button className="textButton" type="button" onClick={models.reload}>
-            Retry
+          <button
+            className="inline-flex size-8 items-center justify-center rounded-md bg-warning/10 text-warning hover:bg-warning/20 pointer-coarse:size-11"
+            title="Retry"
+            aria-label="Retry"
+            type="button"
+            onClick={models.reload}
+          >
+            <RotateCw size={12} aria-hidden="true" />
           </button>
         </p>
       )}
@@ -166,9 +190,16 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
           onChange={(event) => setValue({ ...value, timezone: event.target.value })}
         />
       </Field>
-      <div className="formActions">
-        <button id="save-project-settings" className="button primary" disabled={action.pending}>
-          {action.pending ? 'Saving…' : 'Save defaults'}
+      <div className="flex flex-wrap items-center gap-3 pt-5">
+        <button
+          id="save-project-settings"
+          className="inline-flex size-8 items-center justify-center rounded-md bg-primary text-primary-content hover:bg-primary/90 pointer-coarse:size-11"
+          title="Save defaults"
+          aria-label="Save defaults"
+          aria-busy={action.pending}
+          disabled={action.pending}
+        >
+          <Save size={12} aria-hidden="true" />
         </button>
       </div>
     </form>
@@ -188,7 +219,11 @@ function SecretStorageNotice({ configured }: { configured?: boolean }) {
   if (configured !== false) return null;
 
   return (
-    <p id="secrets-unavailable" className="feedback warning" role="status">
+    <p
+      id="secrets-unavailable"
+      className="my-3 rounded-2xl bg-warning/10 px-4 py-3 text-warning wrap-anywhere"
+      role="status"
+    >
       Secret storage is unavailable. Set the deployment’s MATATO_PI_SECRETS_KEY to a base64-encoded
       32-byte key, then restart the server.
     </p>
@@ -202,32 +237,46 @@ function Secrets() {
 
   return (
     <section id="settings-secrets">
-      <h2>Secrets</h2>
+      <h2 className="mb-6 text-xl font-semibold">Secrets</h2>
       <Feedback error={resource.error || action.error} notice={action.notice} />
       {resource.error && (
-        <button type="button" className="button outline" onClick={resource.reload}>
-          Retry
+        <button
+          type="button"
+          className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+          title="Retry"
+          aria-label="Retry"
+          onClick={resource.reload}
+        >
+          <RotateCw size={12} aria-hidden="true" />
         </button>
       )}
       {!resource.value && !resource.error && <Loading label="Loading secrets…" />}
       <SecretStorageNotice configured={resource.value?.configured} />
-      <div id="saved-secrets" className="recordList">
+      <div id="saved-secrets" className="my-6 space-y-3 [&>p]:py-6">
         {resource.value?.secrets.length === 0 && (
-          <p id="secrets-empty" className="muted">
+          <p id="secrets-empty" className="text-muted">
             No secrets saved yet.
           </p>
         )}
         {resource.value?.secrets.map((secret) => (
-          <div className="secretRow" key={secret.key}>
+          <div
+            className="flex flex-wrap items-center justify-between gap-4 py-4 [&>div]:min-w-0"
+            key={secret.key}
+          >
             <div>
-              <p className="mono breakWords">{secret.key}</p>
-              <small>Configured · updated {secretUpdatedAt(secret.updated_at)}</small>
+              <p className="font-mono wrap-anywhere">{secret.key}</p>
+              <small className="text-xs text-muted">
+                Configured · updated {secretUpdatedAt(secret.updated_at)}
+              </small>
             </div>
             {deleting === secret.key ? (
-              <div className="actions">
+              <div className="flex flex-wrap items-center gap-2">
                 <span>Delete permanently?</span>
                 <button
-                  className="button outline small danger"
+                  className="inline-flex size-8 items-center justify-center rounded-md bg-error/10 text-error hover:bg-error/20 pointer-coarse:size-11"
+                  title="Delete"
+                  aria-label="Delete"
+                  aria-busy={action.pending}
                   type="button"
                   disabled={action.pending}
                   onClick={() =>
@@ -238,25 +287,28 @@ function Secrets() {
                     }, 'Secret deleted')
                   }
                 >
-                  Delete
+                  <Trash2 size={12} aria-hidden="true" />
                 </button>
                 <button
-                  className="button ghost small"
+                  className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+                  title="Cancel"
+                  aria-label="Cancel"
                   type="button"
                   onClick={() => setDeleting(null)}
                 >
-                  Cancel
+                  <X size={12} aria-hidden="true" />
                 </button>
               </div>
             ) : (
               <button
-                className="button ghost small danger"
+                className="inline-flex size-8 items-center justify-center rounded-md bg-error/10 text-error hover:bg-error/20 pointer-coarse:size-11"
+                title={`Delete ${secret.key}`}
                 type="button"
                 disabled={action.pending}
                 aria-label={`Delete ${secret.key}`}
                 onClick={() => setDeleting(secret.key)}
               >
-                Delete
+                <Trash2 size={12} aria-hidden="true" />
               </button>
             )}
           </div>

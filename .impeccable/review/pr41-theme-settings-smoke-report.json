@@ -1,0 +1,10 @@
+{
+  "result": "PASS",
+  "url": "http://127.0.0.1:43971",
+  "scenario": "Theme preference in General Settings",
+  "failures": [],
+  "cleanupComplete": true,
+  "artifacts": "Temporary runner artifacts inspected and deleted with runBrowser.ts --cleanup",
+  "screenshot": ".impeccable/review/pr41-theme-settings-runner-smoke.png",
+  "limitation": "PASS covers snapshot assertions only. Read console/network evidence and inspect the screenshot. HTTP request logs do not inspect WebSocket messages."
+}

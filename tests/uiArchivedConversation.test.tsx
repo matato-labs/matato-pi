@@ -24,7 +24,7 @@ test('archived history retains dialog and stop controls for already admitted wor
     }),
   });
   render(<Conversation id="chat" readOnly onMetadata={() => {}} />);
-  await screen.findByText('This agent is archived. Conversation history is read-only.');
+  await screen.findByText('This bot is archived. Conversation history is read-only.');
 
   expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();

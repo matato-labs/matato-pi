@@ -14,12 +14,20 @@ function SessionNotices({ view }: { view: SessionView }) {
   return (
     <>
       {view.status === 'starting' && (
-        <p id="starting-session" className="feedback" role="status">
+        <p
+          id="starting-session"
+          className="my-3 rounded-lg bg-base-200 px-4 py-3 [overflow-wrap:anywhere]"
+          role="status"
+        >
           Starting Pi…
         </p>
       )}
       {view.status === 'interrupted' && (
-        <p id="interrupted-run" className="feedback warning" role="status">
+        <p
+          id="interrupted-run"
+          className="my-3 rounded-lg bg-warning/5 px-4 py-3 text-warning [overflow-wrap:anywhere]"
+          role="status"
+        >
           The previous run was interrupted. Completed history was restored; prompts were not
           replayed.
         </p>
@@ -29,7 +37,11 @@ function SessionNotices({ view }: { view: SessionView }) {
         .map((notice, index) => (
           <p
             key={index}
-            className={`feedback ${notice.type}`}
+            className={
+              notice.type === 'error'
+                ? 'my-3 rounded-lg bg-error/6 px-4 py-3 text-error [overflow-wrap:anywhere]'
+                : 'my-3 rounded-lg bg-warning/5 px-4 py-3 text-warning [overflow-wrap:anywhere]'
+            }
             role={notice.type === 'error' ? 'alert' : 'status'}
           >
             {notice.message}
@@ -41,7 +53,7 @@ function SessionNotices({ view }: { view: SessionView }) {
 
 function ConversationFeedback({ state }: { state: ReturnType<typeof useConversation> }) {
   return (
-    <div id="session-error" className="conversationFeedback">
+    <div id="session-error" className="px-3 empty:hidden sm:px-6">
       <Feedback error={state.action.error || state.session.error} />
     </div>
   );
@@ -74,11 +86,11 @@ function ConversationComposer({
 
 function ArchivedConversationControls({ state }: { state: ReturnType<typeof useConversation> }) {
   return (
-    <div className="feedback warning">
-      <p role="status">This agent is archived. Conversation history is read-only.</p>
+    <div className="my-3 rounded-lg bg-warning/5 px-4 py-3 text-warning [overflow-wrap:anywhere]">
+      <p role="status">This bot is archived. Conversation history is read-only.</p>
       {state.view && activeStatus(state.view.status) && (
         <button
-          className="button outline small"
+          className="inline-flex min-h-8 items-center justify-center gap-[0.45rem] rounded-lg bg-base-100 px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
           type="button"
           disabled={state.action.pending}
           onClick={state.stop}
@@ -96,10 +108,14 @@ function ConversationLoading({
   session: ReturnType<typeof useConversation>['session'];
 }) {
   return (
-    <div className="conversationLoading">
+    <div className="p-8">
       <Feedback error={session.error} />
       {session.error ? (
-        <button className="button outline" type="button" onClick={() => void session.refresh()}>
+        <button
+          className="inline-flex min-h-10 items-center justify-center gap-[0.45rem] rounded-lg bg-base-200 px-[0.9rem] py-[0.55rem] text-sm font-semibold text-base-content enabled:hover:bg-base-content/6"
+          type="button"
+          onClick={() => void session.refresh()}
+        >
           Retry
         </button>
       ) : (
@@ -143,7 +159,11 @@ export function Conversation({
   return (
     <>
       {session.connection !== 'live' && (
-        <p id="connection-status" role="status" className="connectionStatus">
+        <p
+          id="connection-status"
+          role="status"
+          className="bg-base-200 px-6 py-[0.45rem] text-xs text-warning"
+        >
           {session.connection === 'connecting'
             ? 'Connecting to live updates…'
             : 'Connection lost. Attempting to reconnect…'}

@@ -93,12 +93,15 @@ export function Feedback({ error, notice }: { error?: string; notice?: string })
   return (
     <>
       {error && (
-        <p className="feedback error" role="alert">
+        <p className="my-3 rounded-2xl bg-error/10 px-4 py-3 text-error wrap-anywhere" role="alert">
           {error}
         </p>
       )}
       {notice && (
-        <p className="feedback success" role="status">
+        <p
+          className="my-3 rounded-2xl bg-success/10 px-4 py-3 text-success wrap-anywhere"
+          role="status"
+        >
           {notice}
         </p>
       )}
@@ -113,10 +116,10 @@ export function Feedback({ error, notice }: { error?: string; notice?: string })
  */
 export function Loading({ label = 'Loading…' }: { label?: string }) {
   return (
-    <div className="loading" role="status">
+    <div className="py-6 text-muted" role="status">
       <span>{label}</span>
-      <div />
-      <div />
+      <div className="mt-3 h-2.5 w-3/4 rounded-full bg-base-200" />
+      <div className="mt-3 h-2.5 w-1/2 rounded-full bg-base-200" />
     </div>
   );
 }
@@ -138,12 +141,21 @@ export function Page({
   back?: { to: string; label: string };
 }) {
   return (
-    <main id={id} className="page">
-      <div className="pageInner">
-        <Link className="backLink" to={back.to}>
-          <ArrowLeft size={16} aria-hidden="true" /> {back.label}
-        </Link>
-        <h1>{title}</h1>
+    <main id={id} className="min-h-dvh bg-base-300 px-5 py-6 text-base-content sm:px-10 sm:py-8">
+      <div className="mx-auto w-full max-w-5xl">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <Link
+            className="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-base-content/10 hover:text-base-content pointer-coarse:size-11"
+            aria-label={back.label}
+            title={back.label}
+            to={back.to}
+          >
+            <ArrowLeft size={12} aria-hidden="true" />
+          </Link>
+        </div>
+        <h1 className="mt-5 mb-6 text-2xl font-semibold tracking-tight sm:mb-10 sm:text-3xl">
+          {title}
+        </h1>
         {children}
       </div>
     </main>
@@ -167,12 +179,12 @@ export function Field({
   errors?: Array<string>;
 }) {
   return (
-    <label className="field">
-      <span>{label}</span>
+    <label className="flex min-w-0 flex-col gap-2 [&_input]:min-h-11 [&_select]:min-h-11 [&_textarea]:min-h-11 [&_[aria-invalid=true]]:bg-error/10">
+      <span className="text-sm font-medium text-base-content">{label}</span>
       {children}
-      {hint && <small>{hint}</small>}
+      {hint && <small className="text-xs leading-relaxed text-muted">{hint}</small>}
       {errors?.map((message) => (
-        <small className="errorText" key={message}>
+        <small className="text-xs text-error" key={message}>
           {message}
         </small>
       ))}
@@ -237,10 +249,10 @@ export function CopyButton({ text, label = 'Copy message' }: { text: string; lab
   }, [state]);
 
   return (
-    <span className="copyControl">
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted">
       <button
         type="button"
-        className="iconButton"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-content/10 hover:text-base-content"
         aria-label={label}
         title={label}
         onClick={() => {

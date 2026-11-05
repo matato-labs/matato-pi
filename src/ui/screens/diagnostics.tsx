@@ -10,7 +10,7 @@ import { SettingsLayout } from './settings.js';
 
 function Facts({ value }: { value: Diagnostics }) {
   return (
-    <dl className="diagnosticFacts">
+    <dl className="my-6 space-y-1 text-sm tabular-nums [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-3 [&>div]:py-3 [&_dt]:text-muted [&_dd]:m-0 [&_dd]:wrap-anywhere">
       <div>
         <dt>Status</dt>
         <dd>{value.status}</dd>
@@ -67,9 +67,12 @@ function Facts({ value }: { value: Diagnostics }) {
 function Workers({ value }: { value: Diagnostics }) {
   return (
     <>
-      <h3>Workers</h3>
-      <div className="tableScroll">
-        <table id="diagnostics-workers">
+      <h3 className="mt-7 mb-3 text-base font-semibold">Workers</h3>
+      <div className="max-w-full overflow-x-auto">
+        <table
+          id="diagnostics-workers"
+          className="w-full text-left text-xs [&_thead]:bg-base-content/5 [&_tbody_tr:nth-child(even)]:bg-base-content/5 [&_th]:p-3 [&_th]:font-semibold [&_th]:text-muted [&_td]:p-3 [&_td]:wrap-anywhere"
+        >
           <thead>
             <tr>
               <th>Name</th>
@@ -99,8 +102,8 @@ function Metrics({ value }: { value: Diagnostics }) {
 
   return (
     <>
-      <h3>Metrics</h3>
-      <dl className="diagnosticFacts">
+      <h3 className="mt-7 mb-3 text-base font-semibold">Metrics</h3>
+      <dl className="my-6 space-y-1 text-sm tabular-nums [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-3 [&>div]:py-3 [&_dt]:text-muted [&_dd]:m-0 [&_dd]:wrap-anywhere">
         {value.metrics.map((metric) => (
           <div key={metric.name}>
             <dt>{metric.name}</dt>
@@ -122,12 +125,13 @@ function Logs({ logs }: { logs: Diagnostics['logs'] }) {
 
   return (
     <>
-      <div className="integrationHeader">
-        <h3>Logs</h3>
-        <label>
-          <span className="srOnly">Filter logs</span>
+      <div className="mt-7 mb-6 flex flex-wrap items-center justify-between gap-4 pb-5">
+        <h3 className="text-base font-semibold">Logs</h3>
+        <label className="w-full sm:w-auto">
+          <span className="sr-only">Filter logs</span>
           <input
             id="diagnostics-filter"
+            className="min-h-11"
             type="search"
             placeholder="Filter logs…"
             value={filter}
@@ -135,16 +139,20 @@ function Logs({ logs }: { logs: Diagnostics['logs'] }) {
           />
         </label>
       </div>
-      <div className="logList" id="diagnostics-logs" aria-label="Recent logs">
+      <div
+        className="max-h-120 space-y-3 overflow-auto font-mono text-xs"
+        id="diagnostics-logs"
+        aria-label="Recent logs"
+      >
         {shown.map((log, index) => (
-          <div key={`${log.timestamp}:${index}`} className="logRow">
-            <time>{log.timestamp}</time>
-            <strong className={log.level === 'error' ? 'errorText' : ''}>{log.level}</strong>
-            <p>{log.message}</p>
+          <div key={`${log.timestamp}:${index}`} className="flex flex-wrap gap-x-3 gap-y-1 py-2">
+            <time className="text-muted">{log.timestamp}</time>
+            <strong className={log.level === 'error' ? 'text-error' : ''}>{log.level}</strong>
+            <p className="w-full whitespace-pre-wrap wrap-anywhere">{log.message}</p>
           </div>
         ))}
         {!shown.length && (
-          <p className="muted">
+          <p className="text-muted">
             {filter ? 'No logs match your filter.' : 'No recent log entries.'}
           </p>
         )}
@@ -176,18 +184,20 @@ export function DiagnosticsScreen() {
   return (
     <SettingsLayout section="diagnostics">
       <section id="diagnostics">
-        <div className="integrationHeader">
-          <h2>Diagnostics</h2>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 pb-5">
+          <h2 className="text-xl font-semibold">Diagnostics</h2>
           <button
             id="refresh-diagnostics"
-            className="button outline small"
+            className="inline-flex size-8 items-center justify-center rounded-md text-base-content hover:bg-base-content/10 pointer-coarse:size-11"
+            title="Refresh"
+            aria-label="Refresh"
             type="button"
             onClick={resource.reload}
           >
-            <RefreshCw size={14} /> Refresh
+            <RefreshCw size={12} aria-hidden="true" />
           </button>
         </div>
-        <label className="checkboxLabel">
+        <label className="flex min-h-11 items-center gap-2.5 text-sm text-muted">
           <input
             type="checkbox"
             checked={live}

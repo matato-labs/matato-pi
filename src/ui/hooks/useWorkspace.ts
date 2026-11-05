@@ -43,7 +43,7 @@ function useCatalog(revision: number) {
 function usePanels() {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [wide, setWide] = useState(window.innerWidth >= 1024);
+  const [wide, setWide] = useState(window.innerWidth >= 900);
   const [detailsOpen, setDetailsOpen] = useState(wide);
 
   /**
@@ -67,12 +67,12 @@ function usePanels() {
   useEffect(() => {
     setMenuOpen(false);
 
-    if (window.innerWidth < 1024) setDetailsOpen(false);
+    if (window.innerWidth < 900) setDetailsOpen(false);
   }, [location]);
 
   useEffect(() => {
     const resize = () => {
-      const nextWide = window.innerWidth >= 1024;
+      const nextWide = window.innerWidth >= 900;
 
       if (wide === nextWide) return;
 
@@ -110,7 +110,7 @@ function usePanels() {
       toggle: () => {
         setMenuOpen((open) => !open);
 
-        if (window.innerWidth < 1024) setDetailsOpen(false);
+        if (window.innerWidth < 900) setDetailsOpen(false);
       },
     },
     details: {

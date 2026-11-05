@@ -1,0 +1,26 @@
+{
+  "screenshots": [
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-light-desktop-settings-general.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-light-desktop-settings-secrets.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-light-desktop-settings-channels.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-light-desktop-settings-diagnostics.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-light-desktop-settings-connections.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-dark-desktop-settings-general.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-dark-desktop-settings-secrets.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-dark-desktop-settings-channels.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-dark-desktop-settings-diagnostics.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-dark-desktop-settings-connections.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-light-mobile-settings-general.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-light-mobile-settings-secrets.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-light-mobile-settings-channels.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-light-mobile-settings-diagnostics.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-light-mobile-settings-connections.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-dark-mobile-settings-general.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-dark-mobile-settings-secrets.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-dark-mobile-settings-channels.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-dark-mobile-settings-diagnostics.png",
+    "/home/leon/.t3/worktrees/matato-pi/t3-b2fad6af/.impeccable/review/pr41-dark-mobile-settings-connections.png"
+  ],
+  "errors": [],
+  "remoteConnections": "Screenshot-only desktop bridge fixture"
+}

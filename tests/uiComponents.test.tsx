@@ -68,7 +68,7 @@ it('renders safe Markdown and code copy without completed thinking or tool calls
   expect(screen.queryByText('Plan')).toBeNull();
   expect(screen.queryByText('Checked')).toBeNull();
   expect(screen.queryByText('bash')).toBeNull();
-  expect(screen.queryByRole('status', { name: 'Agent is working' })).toBeNull();
+  expect(screen.queryByRole('status', { name: 'Bot is working' })).toBeNull();
 
   fireEvent.click(screen.getAllByRole('button', { name: 'Copy message' })[0]!);
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('Inspect code'));
@@ -87,8 +87,8 @@ it('replaces the latest thinking and dots with the final answer', () => {
 
   expect(screen.getByText('Latest thinking')).toBeTruthy();
   expect(screen.queryByText('Old thinking')).toBeNull();
-  expect(screen.getByRole('status', { name: 'Agent is working' })).toBeTruthy();
-  expect(container.querySelector('.work svg')).toBeNull();
+  expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Bot is working' }).querySelector('svg')).toBeNull();
   expect(container.querySelector('#messages details')).toBeNull();
 
   rerender(
@@ -105,7 +105,7 @@ it('replaces the latest thinking and dots with the final answer', () => {
   expect(screen.getByText('Final answer')).toBeTruthy();
   expect(screen.queryByText('Latest thinking')).toBeNull();
   expect(screen.queryByText('Old thinking')).toBeNull();
-  expect(screen.queryByRole('status', { name: 'Agent is working' })).toBeNull();
+  expect(screen.queryByRole('status', { name: 'Bot is working' })).toBeNull();
 });
 
 it.each(['aborted', 'error'] as const)('removes the work indicator after %s', (stopReason) => {
@@ -118,7 +118,7 @@ it.each(['aborted', 'error'] as const)('removes the work indicator after %s', (s
     />,
   );
 
-  expect(screen.getByRole('status', { name: 'Agent is working' })).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
 
   rerender(
     <Transcript
@@ -137,7 +137,7 @@ it.each(['aborted', 'error'] as const)('removes the work indicator after %s', (s
     />,
   );
 
-  expect(screen.queryByRole('status', { name: 'Agent is working' })).toBeNull();
+  expect(screen.queryByRole('status', { name: 'Bot is working' })).toBeNull();
   expect(screen.queryByText('Interrupted')).toBeNull();
   if (stopReason === 'error') expect(screen.getByRole('alert').textContent).toContain('Failed');
 });

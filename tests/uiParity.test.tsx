@@ -27,9 +27,9 @@ function mount(path: string) {
 
 it('redirects a missing agent to the list with an error rather than an editable phantom', async () => {
   mount('/agents/999/edit');
-  await screen.findByRole('heading', { name: 'Create an agent' });
+  await screen.findByRole('heading', { name: 'Create a bot' });
 
-  expect(screen.getByText('Agent not found')).toBeTruthy();
+  expect(screen.getByText('Bot not found')).toBeTruthy();
   expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('');
 });
 
@@ -39,9 +39,9 @@ it('refreshes the archived agent list and preserves history navigation', async (
 
   const archive = await screen.findByRole('button', { name: 'Archive' });
 
-  expect(archive.classList.contains('outline')).toBe(true);
+  expect(archive.getAttribute('type')).toBe('button');
   expect(archive.parentElement).toBe(
-    screen.getByRole('button', { name: 'Save agent' }).parentElement,
+    screen.getByRole('button', { name: 'Save bot' }).parentElement,
   );
 
   fireEvent.click(archive);
@@ -51,9 +51,9 @@ it('refreshes the archived agent list and preserves history navigation', async (
   vi.mocked(api.agents).mockResolvedValue({
     agents: [{ ...agent, archived_at: '2026-06-16T12:00:00Z' }],
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Archive agent' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Archive bot' }));
   await screen.findByText('Archived');
-  await screen.findByRole('heading', { name: 'Create an agent' });
+  await screen.findByRole('heading', { name: 'Create a bot' });
 
   expect(api.archiveAgent).toHaveBeenCalledWith(1);
   expect(screen.getByRole('link', { name: /Support Agent.*Archived/ }).getAttribute('href')).toBe(
@@ -89,8 +89,8 @@ it('unsubscribes the old live session when navigating away', async () => {
 
   const socket = TestSocket.instances[0]!;
 
-  fireEvent.click(screen.getByRole('link', { name: 'Manage agents' }));
-  await screen.findByRole('heading', { name: 'Agent settings' });
+  fireEvent.click(screen.getByRole('link', { name: 'New bot' }));
+  await screen.findByRole('heading', { name: 'Bot settings' });
   await waitFor(() => expect(socket.closed).toBe(true));
 
   expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();

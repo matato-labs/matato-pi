@@ -1,0 +1,10 @@
+{
+  "result": "PASS",
+  "url": "http://127.0.0.1:41491",
+  "scenario": "Soft Light Dark draft and settings save",
+  "failures": [],
+  "cleanupComplete": true,
+  "artifacts": "/tmp/matatoBrowserH8sm4i",
+  "screenshot": "/tmp/matatoBrowserH8sm4i/result.png",
+  "limitation": "PASS covers snapshot assertions only. Read console/network evidence and inspect the screenshot. HTTP request logs do not inspect WebSocket messages."
+}

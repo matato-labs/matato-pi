@@ -175,7 +175,7 @@ function CommandPicker({ picker }: { picker: PickerState }) {
   return (
     <div
       id="slash-command-picker"
-      className="commandPicker"
+      className="absolute inset-x-0 bottom-[calc(100%+0.5rem)] z-15 max-h-[min(18rem,35dvh)] overflow-y-auto rounded-xl bg-base-100 p-1 shadow-[0_12px_24px_#0000004d]"
       role="listbox"
       aria-label="Slash commands"
     >
@@ -183,6 +183,7 @@ function CommandPicker({ picker }: { picker: PickerState }) {
         <button
           id={`slash-command-${command.name}`}
           key={command.name}
+          className="flex w-full items-start gap-3 rounded-lg bg-transparent px-3 py-[0.6rem] text-left text-base-content hover:bg-base-200 aria-selected:bg-base-200"
           role="option"
           aria-selected={picker.index === index}
           type="button"
@@ -190,16 +191,20 @@ function CommandPicker({ picker }: { picker: PickerState }) {
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => picker.select(command.name)}
         >
-          <strong>/{command.name}</strong>
+          <strong className="font-mono text-primary">/{command.name}</strong>
           <span>
             {command.description}
-            <small>
+            <small className="block">
               {command.source} · {command.sourceInfo?.scope ?? 'unknown'}
             </small>
           </span>
         </button>
       ))}
-      {!picker.options.length && <p id="slash-command-empty">No commands match this session.</p>}
+      {!picker.options.length && (
+        <p id="slash-command-empty" className="p-3 text-muted">
+          No commands match this session.
+        </p>
+      )}
     </div>
   );
 }
@@ -210,7 +215,7 @@ function Queue({ view }: { view: SessionView }) {
       {!!view.queue?.steering.length && (
         <section
           id="queued-steering"
-          className="queue"
+          className="mb-2 max-h-36 overflow-y-auto rounded-lg bg-base-200 px-3 py-[0.6rem] [&_p]:whitespace-pre-wrap [&_p+p]:mt-2 [&_small]:mt-[0.3rem] [&_small]:block"
           aria-label="Queued steering message"
           role="status"
         >
@@ -221,7 +226,11 @@ function Queue({ view }: { view: SessionView }) {
         </section>
       )}
       {!!view.queue?.followUp.length && (
-        <section id="queued-follow-up" className="queue followUp" role="status">
+        <section
+          id="queued-follow-up"
+          className="mb-2 max-h-36 overflow-y-auto rounded-lg bg-base-200 px-3 py-[0.6rem] [&_p]:whitespace-pre-wrap [&_p+p]:mt-2 [&_strong]:text-xs [&_strong]:text-warning"
+          role="status"
+        >
           <strong>Up next</strong>
           {view.queue.followUp.map((text, index) => (
             <p key={index}>{text}</p>
@@ -229,7 +238,7 @@ function Queue({ view }: { view: SessionView }) {
         </section>
       )}
       {view.commands_error && (
-        <p id="command-discovery-error" className="warningText" role="status">
+        <p id="command-discovery-error" className="text-xs text-warning" role="status">
           {view.commands_error}
         </p>
       )}
@@ -252,10 +261,10 @@ function ComposerToolbar({ props }: { props: ComposerProps }) {
   const Icon = props.pending ? LoaderCircle : icon;
 
   return (
-    <div className="composerToolbar">
+    <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
       <button
         id="composer-action"
-        className="button primary composerAction"
+        className="relative inline-flex size-9 shrink-0 items-center justify-center gap-[0.45rem] rounded-full border border-transparent bg-primary p-0 text-sm font-semibold text-primary-content after:absolute after:-inset-1 after:rounded-full enabled:hover:bg-primary/90"
         aria-label={label}
         aria-busy={props.pending}
         title={label}
@@ -263,7 +272,7 @@ function ComposerToolbar({ props }: { props: ComposerProps }) {
         type={stopping ? 'button' : 'submit'}
         onClick={stopping ? props.stop : undefined}
       >
-        <Icon size={18} aria-hidden="true" />
+        <Icon size={16} aria-hidden="true" />
       </button>
     </div>
   );
@@ -281,21 +290,26 @@ export function Composer(props: ComposerProps) {
   const selected = picker.options[picker.index];
 
   return (
-    <footer className="composerFooter">
-      <div className="composerInner">
+    <footer className="shrink-0 px-2 py-[0.65rem] sm:px-5 sm:py-3 lg:px-8 lg:pt-3 lg:pb-[0.65rem]">
+      <div className="mx-auto max-w-3xl">
         <Queue view={props.view} />
         <form
           id="composer-form"
+          className="relative"
           onSubmit={(event) => {
             event.preventDefault();
             props.send();
           }}
         >
           <CommandPicker picker={picker} />
-          <div id="composer-box" className="composerBox">
+          <div
+            id="composer-box"
+            className="rounded-3xl bg-base-200 p-[0.65rem] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary sm:px-4 sm:pt-3 sm:pb-[0.4rem]"
+          >
             <textarea
               ref={input}
               id="composer-message"
+              className="min-h-10 max-h-48 resize-none border-0 bg-transparent p-0 leading-[1.7] focus-visible:outline-none"
               name="message"
               aria-label="Message"
               aria-controls={picker.open ? 'slash-command-picker' : undefined}
@@ -303,7 +317,7 @@ export function Composer(props: ComposerProps) {
               aria-activedescendant={
                 picker.open && selected ? `slash-command-${selected.name}` : undefined
               }
-              rows={2}
+              rows={1}
               placeholder={`Message ${props.name || 'Pi'}…`}
               value={props.draft}
               onChange={(event) => change(event.target.value)}
@@ -311,7 +325,7 @@ export function Composer(props: ComposerProps) {
             />
             <ComposerToolbar props={props} />
           </div>
-          <div className="composerHelp">
+          <div className="mt-[0.3rem] flex flex-wrap items-center justify-between gap-1 [&_small]:hidden [&_small]:text-[0.65rem] sm:[&_small]:block">
             <small>
               {active
                 ? 'Enter to queue · Esc to abort and restore queue · Shift + Enter for a new line'
@@ -342,12 +356,13 @@ function DialogInput({ dialog, pending, respond }: DialogProps) {
   return (
     <form
       id="dialog-form"
+      className="mt-[0.6rem]"
       onSubmit={(event) => {
         event.preventDefault();
         respond({ ...base, value });
       }}
     >
-      <label className="field">
+      <label className="flex min-w-0 flex-col gap-2 [&>span]:text-xs [&>span]:text-muted">
         <span>{dialog.method === 'editor' ? 'Editor' : 'Your response'}</span>
         <textarea
           aria-label="Your response"
@@ -357,13 +372,16 @@ function DialogInput({ dialog, pending, respond }: DialogProps) {
           onChange={(event) => setValue(event.target.value)}
         />
       </label>
-      <div className="actions">
-        <button className="button primary small" disabled={pending}>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          className="inline-flex min-h-8 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-primary px-[0.65rem] py-[0.35rem] text-xs font-semibold text-primary-content enabled:hover:bg-primary/90"
+          disabled={pending}
+        >
           Submit
         </button>
         <button
           type="button"
-          className="button ghost small"
+          className="inline-flex min-h-8 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
           disabled={pending}
           onClick={() => respond({ ...base, cancelled: true })}
         >
@@ -383,17 +401,23 @@ export function AgentDialog({ dialog, pending, respond }: DialogProps) {
   const base = { type: 'extension_ui_response' as const, id: dialog.id };
 
   return (
-    <section id="agent-dialog" className="agentDialog" aria-labelledby="dialog-title">
-      <div className="composerInner">
-        <h2 id="dialog-title">{dialog.title || 'Agent needs input'}</h2>
-        {dialog.message && <p>{dialog.message}</p>}
+    <section
+      id="agent-dialog"
+      className="max-h-[40dvh] overflow-y-auto bg-warning/5 p-3 sm:px-8 sm:py-4"
+      aria-labelledby="dialog-title"
+    >
+      <div className="mx-auto max-w-3xl">
+        <h2 id="dialog-title" className="mb-[0.4rem] text-[0.9rem]">
+          {dialog.title || 'Bot needs input'}
+        </h2>
+        {dialog.message && <p className="text-muted">{dialog.message}</p>}
         {dialog.method === 'select' && (
-          <div className="actions">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             {dialog.options?.map((option, index) => (
               <button
                 id={`dialog-option-${index}`}
                 type="button"
-                className="button outline small"
+                className="inline-flex min-h-8 items-center justify-center gap-[0.45rem] rounded-lg bg-base-100 px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
                 disabled={pending}
                 key={option}
                 onClick={() => respond({ ...base, value: option })}
@@ -404,7 +428,7 @@ export function AgentDialog({ dialog, pending, respond }: DialogProps) {
             <button
               id="dialog-cancel"
               type="button"
-              className="button ghost small"
+              className="inline-flex min-h-8 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
               disabled={pending}
               onClick={() => respond({ ...base, cancelled: true })}
             >
@@ -413,11 +437,11 @@ export function AgentDialog({ dialog, pending, respond }: DialogProps) {
           </div>
         )}
         {dialog.method === 'confirm' && (
-          <div className="actions">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               id="dialog-confirm"
               type="button"
-              className="button primary small"
+              className="inline-flex min-h-8 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-primary px-[0.65rem] py-[0.35rem] text-xs font-semibold text-primary-content enabled:hover:bg-primary/90"
               disabled={pending}
               onClick={() => respond({ ...base, confirmed: true })}
             >
@@ -426,7 +450,7 @@ export function AgentDialog({ dialog, pending, respond }: DialogProps) {
             <button
               id="dialog-decline"
               type="button"
-              className="button ghost small"
+              className="inline-flex min-h-8 items-center justify-center gap-[0.45rem] rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-xs font-semibold text-base-content enabled:hover:bg-base-content/6"
               disabled={pending}
               onClick={() => respond({ ...base, confirmed: false })}
             >

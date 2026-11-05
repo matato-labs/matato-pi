@@ -46,7 +46,7 @@ it('hides desktop connection settings in a normal web browser', () => {
   expect(screen.queryByRole('link', { name: 'Desktop connections' })).toBeNull();
 });
 
-it('returns from Channels to Settings without an Agents menu entry', async () => {
+it('returns from Channels to Settings without a Bots menu entry', async () => {
   mount('/settings/channels');
   await screen.findByRole('heading', { name: 'Channels' });
 
@@ -59,7 +59,7 @@ it('returns from Channels to Settings without an Agents menu entry', async () =>
   await screen.findByRole('button', { name: 'Save defaults' });
 
   expect(screen.getByRole('navigation', { name: 'Settings' })).toBeTruthy();
-  expect(screen.queryByRole('link', { name: 'Agents' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Bots' })).toBeNull();
   expect(screen.getByRole('link', { name: 'Conversations' }).getAttribute('href')).toBe('/');
 });
 
@@ -166,7 +166,7 @@ it('keeps validation failures visible without navigating away from an agent form
   fireEvent.change(screen.getByLabelText('Instructions'), {
     target: { value: 'Careful instructions' },
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Save agent' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save bot' }));
   await screen.findByText('name: has already been taken');
 
   expect(document.getElementById('agent-name')?.getAttribute('aria-invalid')).toBe('true');
@@ -189,7 +189,7 @@ it('keeps validation failures visible without navigating away from an agent form
 it('opens the agent’s canonical conversation immediately after saving', async () => {
   mount('/agents/new');
   fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Support Agent' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save agent' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save bot' }));
   await screen.findByRole('textbox', { name: 'Message' });
 
   expect(api.createSession).toHaveBeenCalledExactlyOnceWith(agent.id);
@@ -201,7 +201,7 @@ it('retries conversation lookup without creating the saved agent again', async (
   vi.mocked(api.createSession).mockRejectedValueOnce(new Error('Conversation unavailable'));
   mount('/agents/new');
   fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Support Agent' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save agent' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save bot' }));
   await screen.findByText('Conversation unavailable');
   fireEvent.click(screen.getByRole('button', { name: 'Retry conversation' }));
   await screen.findByRole('textbox', { name: 'Message' });

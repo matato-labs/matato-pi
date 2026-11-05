@@ -30,7 +30,8 @@ it('groups agents and sessions on the left and scopes details and automations to
   mount();
 
   const sessions = screen.getByRole('complementary', { name: 'Sessions' });
-  const context = screen.getByRole('complementary', { name: 'Agent details' });
+  await screen.findByRole('link', { name: 'Daily review' });
+  const context = screen.getByRole('complementary', { name: 'Bot details' });
 
   await within(sessions).findByRole('link', { name: 'Support Agent' });
 
@@ -41,29 +42,46 @@ it('groups agents and sessions on the left and scopes details and automations to
     '/sessions/chat',
   );
   expect(within(context).getByText('Paused')).toBeTruthy();
-  expect(within(context).getByRole('link', { name: 'Edit agent' }).getAttribute('href')).toBe(
-    '/agents/1/edit',
-  );
+  expect(within(context).getByRole('button', { name: 'Edit bot' })).toBeTruthy();
   expect(within(context).queryByRole('link', { name: 'Other job' })).toBeNull();
 
   fireEvent.click(within(sessions).getByRole('link', { name: 'Other Agent' }));
-  await within(context).findByRole('link', { name: 'Other job' });
+  await screen.findByRole('link', { name: 'Other job' });
 
-  expect(within(context).getByText('0 9 * * *')).toBeTruthy();
-  expect(within(context).queryByRole('link', { name: 'Daily review' })).toBeNull();
+  const updatedContext = screen.getByRole('complementary', { name: 'Bot details' });
+  expect(within(updatedContext).getByText('0 9 * * *')).toBeTruthy();
+  expect(within(updatedContext).queryByRole('link', { name: 'Daily review' })).toBeNull();
 });
 
-it('places Main Bots first, keeps Create agent available, and shows status below the chat title', async () => {
+it('places Main Bots first, keeps Create a bot available, and shows status below the chat title', async () => {
   mount();
   await screen.findByRole('textbox', { name: 'Message' });
 
   const bots = screen.getByRole('navigation', { name: 'Bots' });
 
   expect(within(bots).getAllByRole('region')[0]?.getAttribute('aria-label')).toBe('Main Bots');
-  expect(within(bots).getByRole('link', { name: 'Create agent' }).getAttribute('href')).toBe(
+  expect(within(bots).getByRole('link', { name: 'Create a bot' }).getAttribute('href')).toBe(
     '/agents/new',
   );
-  expect(document.querySelector('#chat-header .chatHeading > p')?.textContent).toBe(session.status);
+  for (const control of [
+    within(bots).getByRole('button', { name: 'Add category' }),
+    within(bots).getByRole('link', { name: 'Create a bot' }),
+  ]) {
+    expect(control.getAttribute('title')).toBe(control.getAttribute('aria-label'));
+    expect(control.textContent).toBe('');
+    expect(
+      control.compareDocumentPosition(within(bots).getAllByRole('region')[0]!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  }
+  const settings = screen.getByRole('link', { name: 'Settings' });
+  expect(settings.title).toBe('Settings');
+  expect(settings.textContent).toBe('');
+  const heading = screen.getByRole('heading', { level: 1, name: 'Review' });
+  const status = within(heading.parentElement!).getByText(session.status);
+
+  expect(status.tagName).toBe('P');
+  expect(heading.nextElementSibling).toBe(status);
 });
 
 it('keeps automation deletion confirmation and failure recovery in the details panel', async () => {
@@ -97,14 +115,11 @@ it('keeps automation deletion confirmation and failure recovery in the details p
 it('shows the automatically selected agent’s profile and automations on entry', async () => {
   mount('/');
 
-  const context = screen.getByRole('complementary', { name: 'Agent details' });
+  await screen.findByRole('link', { name: 'Daily review' });
+  const context = screen.getByRole('complementary', { name: 'Bot details' });
 
-  await within(context).findByRole('link', { name: 'Daily review' });
-
-  expect(within(context).queryByText('Personal agent')).toBeNull();
-  expect(within(context).getByRole('link', { name: 'Edit agent' }).getAttribute('href')).toBe(
-    '/agents/1/edit',
-  );
+  expect(within(context).queryByText('Personal bot')).toBeNull();
+  expect(within(context).getByRole('button', { name: 'Edit bot' })).toBeTruthy();
   expect(within(context).queryByRole('link', { name: 'Other job' })).toBeNull();
 });
 
@@ -115,9 +130,23 @@ it('does not close agent details when the composer handles Escape', async () => 
 
   fireEvent.keyDown(draft, { key: 'Escape' });
 
-  expect(screen.getByRole('button', { name: 'Agent details' }).getAttribute('aria-expanded')).toBe(
+  expect(screen.getByRole('button', { name: 'Bot details' }).getAttribute('aria-expanded')).toBe(
     'true',
   );
+});
+
+it.each([899, 900])('matches the drawer breakpoint at %ipx', async (width) => {
+  vi.stubGlobal('innerWidth', width);
+  mount('/sessions/chat');
+  await screen.findByRole('textbox', { name: 'Message' });
+
+  const toggle = screen.getByRole('button', { name: 'Bot details' });
+
+  expect(toggle.getAttribute('aria-expanded')).toBe(String(width >= 900));
+
+  if (width < 900) fireEvent.click(toggle);
+
+  expect(document.querySelector('main')?.getAttribute('aria-hidden')).toBe(String(width < 900));
 });
 
 it('collapses panels on narrow windows, contains focus, and restores focus without losing the draft', async () => {
@@ -129,14 +158,14 @@ it('collapses panels on narrow windows, contains focus, and restores focus witho
   vi.stubGlobal('innerWidth', 390);
   fireEvent(window, new Event('resize'));
 
-  const toggle = screen.getByRole('button', { name: 'Agent details' });
+  const toggle = screen.getByRole('button', { name: 'Bot details' });
 
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
 
   fireEvent.click(toggle);
 
-  const context = screen.getByRole('complementary', { name: 'Agent details' });
-  const close = within(context).getByRole('button', { name: 'Close agent details' });
+  const context = screen.getByRole('complementary', { name: 'Bot details' });
+  const close = within(context).getByRole('button', { name: 'Close bot details' });
 
   expect(document.activeElement).toBe(close);
 
@@ -158,7 +187,7 @@ it('collapses panels on narrow windows, contains focus, and restores focus witho
 
   fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
 
-  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Manage agents' }));
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'New bot' }));
 
   fireEvent.keyDown(document, { key: 'Escape' });
 

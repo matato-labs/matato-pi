@@ -83,10 +83,10 @@ export async function openConversation(page: Page) {
   if (!new URL(page.url()).pathname.startsWith('/sessions/')) {
     await page
       .getByRole('navigation', { name: 'Bots', exact: true })
-      .getByRole('link', { name: 'Create agent', exact: true })
+      .getByRole('link', { name: 'Create a bot', exact: true })
       .click();
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Parity Agent');
-    await page.getByRole('button', { name: 'Save agent', exact: true }).click();
+    await page.getByRole('button', { name: 'Save bot', exact: true }).click();
   }
 
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();

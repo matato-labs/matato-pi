@@ -1,8 +1,16 @@
 @import 'tailwindcss' source(none);
-@import './shell.css';
-@import './botNavigation.css';
-@import './conversation.css';
-@import './settings.css';
-@import './context.css';
-@import './responsive.css';
-@source "./**/*.{ts,tsx}";
+
+@source './**/*.{ts,tsx}';
+
+@theme inline {
+  --color-base-100: var(--panel);
+  --color-base-200: var(--subtle);
+  --color-base-300: var(--canvas);
+  --color-base-content: var(--ink);
+  --color-muted: var(--muted);
+  --color-primary: var(--accent);
+  --color-primary-content: var(--accent-ink);
+  --color-error: var(--danger);
+  --color-warning: var(--caution);
+  --color-success: var(--positive);
+}

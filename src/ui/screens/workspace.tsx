@@ -51,14 +51,14 @@ function RenameConversation({ state, cancel }: { state: WorkspaceState; cancel: 
         onChange={(event) => setName(event.target.value)}
       />
       <button
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-base-200 text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
+        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
         aria-label="Save name"
         disabled={action.pending}
       >
         <Check size={16} />
       </button>
       <button
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-base-200 text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         type="button"
         aria-label="Cancel rename"
         onClick={cancel}
@@ -106,7 +106,7 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
       <button
         id="mobile-menu-button"
         type="button"
-        className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-base-200 text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-[900px]:inline-flex"
+        className="hidden size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-[900px]:inline-flex"
         aria-controls="session-sidebar"
         aria-expanded={state.drawer.open}
         aria-label={state.drawer.open ? 'Close menu' : 'Open menu'}
@@ -115,7 +115,7 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
         <Menu size={20} />
       </button>
       <span
-        className="mr-1 grid size-8 shrink-0 place-items-center rounded-full bg-base-200 text-[11px] font-semibold text-primary"
+        className="mr-1 grid size-8 shrink-0 place-items-center rounded-md text-[11px] font-semibold text-primary"
         aria-hidden="true"
       >
         {state.selected ? agentInitials(state.selected) : <MessageSquare size={18} />}
@@ -127,7 +127,7 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
           <ChatHeading current={current} agentName={state.selected?.name} />
           {current && !state.selected?.archived_at && (
             <button
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-base-200 text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               type="button"
               aria-label="Rename conversation"
               onClick={() => setRenaming(true)}
@@ -140,7 +140,7 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
       <button
         id="details-button"
         type="button"
-        className="ml-auto inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-base-200 text-muted hover:bg-base-content/10 hover:text-base-content aria-expanded:bg-primary/10 aria-expanded:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="ml-auto inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content aria-expanded:bg-primary/10 aria-expanded:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         aria-controls="context-sidebar"
         aria-expanded={state.details.open}
         aria-label="Bot details"
@@ -160,7 +160,7 @@ function EmptyWorkspace({ state }: { state: WorkspaceState }) {
           <>
             <Feedback error={state.error} />
             <button
-              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-base-200 px-4 py-2 text-sm font-semibold hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               type="button"
               onClick={state.refresh}
             >

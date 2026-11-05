@@ -39,7 +39,7 @@ function LocalConnections() {
       {resource.error && (
         <button
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
           onClick={resource.reload}
         >
           Retry connections
@@ -53,7 +53,7 @@ function LocalConnections() {
         {resource.value?.remotes.map((remote) => (
           <div
             key={remote.id}
-            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-base-200 p-4 [&>div]:min-w-0"
+            className="flex flex-wrap items-center justify-between gap-4 py-4 [&>div]:min-w-0"
           >
             <div>
               <p>{remote.name}</p>
@@ -62,7 +62,7 @@ function LocalConnections() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-100 px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+                className="inline-flex min-h-11 items-center justify-center rounded-md px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
                 disabled={action.pending}
                 onClick={() => setEditing(remote)}
                 aria-label={`Edit ${remote.name}`}
@@ -74,7 +74,7 @@ function LocalConnections() {
                   <span>Delete connection?</span>
                   <button
                     type="button"
-                    className="inline-flex min-h-11 items-center justify-center rounded-full bg-error/10 px-3 py-2 text-sm font-semibold text-error hover:bg-error/20"
+                    className="inline-flex min-h-11 items-center justify-center rounded-md bg-error/10 px-3 py-2 text-sm font-semibold text-error hover:bg-error/20"
                     disabled={action.pending}
                     onClick={() =>
                       void action.run(async () => {
@@ -89,7 +89,7 @@ function LocalConnections() {
                   </button>
                   <button
                     type="button"
-                    className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-100 px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+                    className="inline-flex min-h-11 items-center justify-center rounded-md px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
                     onClick={() => setDeleting(null)}
                   >
                     Cancel deletion
@@ -98,7 +98,7 @@ function LocalConnections() {
               ) : (
                 <button
                   type="button"
-                  className="inline-flex min-h-11 items-center justify-center rounded-full bg-error/10 px-3 py-2 text-sm font-semibold text-error hover:bg-error/20"
+                  className="inline-flex min-h-11 items-center justify-center rounded-md bg-error/10 px-3 py-2 text-sm font-semibold text-error hover:bg-error/20"
                   disabled={action.pending}
                   onClick={() => setDeleting(remote.id)}
                   aria-label={`Delete ${remote.name}`}
@@ -172,7 +172,7 @@ function ConnectionForm({
       </Field>
       <div className="flex flex-wrap items-center gap-3 pt-5">
         <button
-          className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
+          className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
           disabled={action.pending}
         >
           {action.pending ? 'Saving…' : 'Save connection'}
@@ -180,7 +180,7 @@ function ConnectionForm({
         {initial && (
           <button
             type="button"
-            className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+            className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
             disabled={action.pending}
             onClick={cancel}
           >

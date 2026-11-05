@@ -67,10 +67,10 @@ typography:
 rounded:
   sm: "0.25rem"
   md: "0.375rem"
-  lg: "1rem"
-  xl: "1.5rem"
-  2xl: "1rem"
-  3xl: "1.5rem"
+  lg: "0.375rem"
+  xl: "0.375rem"
+  2xl: "0.375rem"
+  3xl: "0.5rem"
   full: "calc(infinity * 1px)"
 spacing:
   "1": "0.25rem"
@@ -87,19 +87,19 @@ components:
   button-primary-light:
     backgroundColor: "{colors.light-accent}"
     textColor: "{colors.light-accent-ink}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.md}"
     padding: "0.5rem 1rem"
     typography: "{typography.button}"
   button-primary-dark:
     backgroundColor: "{colors.dark-accent}"
     textColor: "{colors.dark-accent-ink}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.md}"
     padding: "0.5rem 1rem"
     typography: "{typography.button}"
   button-secondary-light:
-    backgroundColor: "{colors.light-subtle}"
+    backgroundColor: "transparent"
     textColor: "{colors.light-ink}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.md}"
     padding: "0.5rem 1rem"
     typography: "{typography.button}"
   input-light:
@@ -109,7 +109,7 @@ components:
     padding: "0.625rem 0.75rem"
   bot-row-light:
     textColor: "{colors.light-muted}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.md}"
     padding: "0.625rem"
   user-message-light:
     backgroundColor: "{colors.light-subtle}"
@@ -130,13 +130,13 @@ components:
 
 **Creative North Star: "Soft: one workspace, two neutral modes."**
 
-Soft uses filled controls, spacing, and inset surfaces instead of contrasting separator borders. Light and Dark share the same compact layout, system typography, Lucide icons, and rounded component language. Use “bot” in application-owned labels.
+Soft uses spacing, selected-row fills, and functional field surfaces instead of contrasting separator borders. Light and Dark share the same compact layout, system typography, Lucide icons, and compact corner language. Use “bot” in application-owned labels.
 
 The user selected the actual-app prototypes `.impeccable/mocks/soft-light.png` and `.impeccable/mocks/soft-dark.png`. `PRODUCT.md` and `.impeccable/surfaces/src-ui-app-tsx.md` bind that selection. Current source, not prototype measurements, defines the tokens and implementation below.
 
 **Key Characteristics:**
 - Two neutral modes with monochrome primary actions.
-- Borderless, filled controls and inset desktop side panels.
+- Borderless controls and flat desktop side panels.
 - Compact system typography with readable conversation measures.
 - Theme changes preserve routes, drafts, conversations, and form state.
 
@@ -193,7 +193,7 @@ Buttons and links use color transitions. Buttons remove transitions under reduce
 
 ## Shapes
 
-Primary and secondary form actions, bot rows, and theme selection use pills. Fields use rounded `lg`; the provider sets `--radius-lg` to 1rem and `--radius-xl` to 1.5rem. These overrides differ from Tailwind defaults. Desktop panels and message articles use 1rem corners; the composer uses 1.5rem corners (`rounded-3xl`). Mobile drawer corners become square. Compact command and queue actions retain their local rounded shapes.
+Actions, navigation rows, and fields use 0.375rem corners. Shared `lg`, `xl`, and `2xl` tokens also resolve to 0.375rem; the composer uses 0.5rem (`rounded-3xl`). Only status dots and loading bars remain circular. Mobile drawer corners become square.
 
 Borderless means no visible separator stroke. A transparent structural border or keyboard focus outline is not a separator.
 
@@ -201,23 +201,23 @@ Borderless means no visible separator stroke. A transparent structural border or
 
 ### Buttons
 
-Primary form actions invert monochrome fill and text, use pill corners, minimum 2.75rem height, and 0.5rem × 1rem padding. Secondary actions use neutral fill; destructive actions use semantic tinted fill and text. Hover changes fill, disabled buttons use 45% opacity and a not-allowed cursor. Shared focus is a 2px accent outline with 3px offset; local controls can use 2px offset.
+Primary form actions invert monochrome fill and text, use 0.375rem corners, minimum 2.75rem height, and 0.5rem × 1rem padding. Secondary actions are transparent at rest; destructive actions use semantic tinted fill and text. Hover changes fill, disabled buttons use 45% opacity and a not-allowed cursor. Shared focus is a 2px accent outline with 3px offset; local controls can use 2px offset.
 
 ### Inputs / Fields
 
-Fields use subtle fill, 1rem corners, muted placeholders, and accent carets. Inputs and textareas use 0.625rem × 0.75rem padding; selects use 0.5rem × 0.75rem and minimum 2.75rem height. Labels, hints, error text, and focus outlines must remain visible. Invalid fields use a 10% danger fill and semantic error text, not a separator border.
+Fields use subtle fill, 0.375rem corners, muted placeholders, and accent carets. Inputs and textareas use 0.625rem × 0.75rem padding; selects use 0.5rem × 0.75rem and minimum 2.75rem height. Labels, hints, error text, and focus outlines must remain visible. Invalid fields use a 10% danger fill and semantic error text, not a separator border.
 
 ### Navigation
 
-Bot rows use pill corners, 0.625rem padding, and minimum 3rem height. Hover uses ink at 5%; current rows use ink at 10%; unread rows use warning at 10%, rising to 15% when hovered or current. Initials sit in a filled circle. Keep truncation and accessible names. Settings navigation follows the same filled selection language.
+Bot rows use 0.375rem corners, 0.625rem padding, and minimum 3rem height. Only current rows receive a background (ink at 10%). Unread rows retain their warning dot and accessible label, not a background. Initials have no filled container. Settings navigation follows the same selection language. Navigation groups and side panels have no contrasting resting fill; automation links do not add a second box inside the selected row.
 
 ### Conversation and composer
 
-User articles have subtle fill; bot articles have transparent fill. Both use 1rem corners and 0.65rem × 0.9rem padding. Preserve wrapping and horizontal scrolling for code. The filled composer contains a transparent textarea; its focus outline belongs to the wrapper. Its base padding is 0.65rem, with responsive adjustments. Send is a circular 2.75rem primary control.
+User articles have subtle fill; bot articles have transparent fill. Both use 0.375rem corners and 0.65rem × 0.9rem padding. Preserve wrapping and horizontal scrolling for code. The filled composer contains a transparent textarea; its focus outline belongs to the wrapper. Its base padding is 0.65rem, with responsive adjustments. Send is a 2.75rem primary control with 0.375rem corners.
 
 ### Feedback
 
-Errors use danger text and a 10% danger fill with alert semantics. Success uses positive text and a 10% positive fill with status semantics. Both use 1rem corners and 0.75rem × 1rem padding. Do not rely on color alone.
+Errors use danger text and a 10% danger fill with alert semantics. Success uses positive text and a 10% positive fill with status semantics. Both use 0.375rem corners and 0.75rem × 1rem padding. Do not rely on color alone.
 
 ## Do's and Don'ts
 

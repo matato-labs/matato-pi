@@ -32,13 +32,13 @@ export function ChannelsScreen() {
       <div className="grid min-w-0 gap-6 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-10 [&>*]:min-w-0">
         <nav
           id="channel-integrations"
-          className="flex flex-wrap gap-1 rounded-2xl bg-base-200 p-2 sm:sticky sm:top-8 sm:flex-col sm:self-start"
+          className="flex flex-wrap gap-1 sm:sticky sm:top-8 sm:flex-col sm:self-start"
           aria-label="Integrations"
         >
           {(['telegram', 'discord'] as const).map((name) => (
             <Link
               key={name}
-              className="block min-h-11 rounded-full px-3 py-2.5 text-sm text-muted wrap-anywhere hover:bg-base-content/5 hover:text-base-content aria-[current=page]:bg-base-content/10 aria-[current=page]:font-semibold aria-[current=page]:text-base-content"
+              className="block min-h-11 rounded-md px-3 py-2.5 text-sm text-muted wrap-anywhere hover:text-base-content aria-[current=page]:bg-base-content/10 aria-[current=page]:font-semibold aria-[current=page]:text-base-content"
               id={`integration-${name}`}
               to={`/settings/channels?integration=${name}`}
               aria-current={provider === name ? 'page' : undefined}
@@ -51,7 +51,7 @@ export function ChannelsScreen() {
           <Feedback error={resource.error} />
           {resource.error && (
             <button
-              className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+              className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
               type="button"
               onClick={resource.reload}
             >
@@ -131,7 +131,7 @@ function RevokeConnection({ connection, reload }: { connection: Connection; relo
       <button
         id="revoke-channel"
         type="button"
-        className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full bg-error/10 px-4 py-2 text-sm font-semibold text-error hover:bg-error/20"
+        className="mt-6 inline-flex min-h-11 items-center justify-center rounded-md bg-error/10 px-4 py-2 text-sm font-semibold text-error hover:bg-error/20"
         onClick={() => setConfirm(true)}
       >
         Revoke integration
@@ -149,7 +149,7 @@ function RevokeConnection({ connection, reload }: { connection: Connection; relo
         <button
           id="confirm-revoke-channel"
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-full bg-error/10 px-4 py-2 text-sm font-semibold text-error hover:bg-error/20"
+          className="inline-flex min-h-11 items-center justify-center rounded-md bg-error/10 px-4 py-2 text-sm font-semibold text-error hover:bg-error/20"
           disabled={action.pending}
           onClick={() =>
             void action.run(async () => {
@@ -162,7 +162,7 @@ function RevokeConnection({ connection, reload }: { connection: Connection; relo
         </button>
         <button
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
           onClick={() => setConfirm(false)}
         >
           Cancel
@@ -217,7 +217,7 @@ function ConnectionActions({
     <div className="flex flex-wrap items-center gap-3 pt-5">
       <button
         id="save-channel-connection"
-        className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
+        className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
         disabled={action.pending}
       >
         {action.pending ? 'Connecting…' : 'Save and connect'}
@@ -226,7 +226,7 @@ function ConnectionActions({
         <button
           id="disconnect-channel"
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
           disabled={action.pending || connection.state === 'disconnected'}
           onClick={() =>
             void action.run(async () => {

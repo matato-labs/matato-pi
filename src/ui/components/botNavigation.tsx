@@ -33,12 +33,12 @@ function BotLink({ agent, selected }: { agent: Agent; selected: boolean }) {
       aria-label={`${agent.name}${agent.has_unread ? ' — New answer' : ''}`}
       title={`${agent.name}${agent.archived_at ? ' (archived)' : ''}`}
       aria-current={selected ? 'page' : undefined}
-      className="mb-1 flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full p-2.5 text-muted hover:bg-base-content/5 aria-[current=page]:bg-base-content/10 aria-[current=page]:text-base-content data-[unread=true]:bg-warning/10 data-[unread=true]:hover:bg-warning/15 data-[unread=true]:aria-[current=page]:bg-warning/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      className="mb-1 flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-md p-2.5 text-muted hover:text-base-content aria-[current=page]:bg-base-content/10 aria-[current=page]:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       data-unread={agent.has_unread}
       draggable={false}
     >
       <span
-        className="grid size-8 shrink-0 place-items-center rounded-full bg-base-100 text-xs font-semibold text-primary"
+        className="grid size-8 shrink-0 place-items-center rounded-md text-xs font-semibold text-primary"
         aria-hidden="true"
       >
         {agentInitials(agent)}

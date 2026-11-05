@@ -161,7 +161,7 @@ export function Automations({ state }: { state: WorkspaceState }) {
         {owned.map((automation) => (
           <div
             key={automation.id}
-            className={`mb-1 rounded-2xl ${state.id === automation.session_id ? 'bg-base-content/8 text-base-content' : 'text-muted hover:bg-base-content/5'}`}
+            className={`mb-1 rounded-2xl ${state.id === automation.session_id ? 'bg-base-content/8 text-base-content' : 'text-muted'}`}
           >
             <div className="flex items-center gap-1 px-1.5 py-1">
               <Link
@@ -170,7 +170,7 @@ export function Automations({ state }: { state: WorkspaceState }) {
                 aria-current={state.id === automation.session_id ? 'page' : undefined}
                 title={automation.job_name}
                 aria-label={automation.job_name}
-                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-full bg-base-100 px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&>svg]:shrink-0"
+                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&>svg]:shrink-0"
               >
                 {automation.enabled ? (
                   <Clock3 size={16} className="text-success" aria-hidden="true" />
@@ -218,7 +218,7 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
   return (
     <aside
       id="session-sidebar"
-      className="col-start-1 row-start-1 m-3 mr-0 flex min-h-0 flex-col rounded-2xl bg-base-200 max-[900px]:m-0 max-[900px]:rounded-none max-[900px]:fixed max-[900px]:inset-y-0 max-[900px]:left-0 max-[900px]:z-30 max-[900px]:w-[min(17rem,calc(100vw-3rem))] max-[900px]:data-[open=false]:hidden"
+      className="col-start-1 row-start-1 m-3 mr-0 flex min-h-0 flex-col rounded-2xl bg-base-100 max-[900px]:m-0 max-[900px]:rounded-none max-[900px]:fixed max-[900px]:inset-y-0 max-[900px]:left-0 max-[900px]:z-30 max-[900px]:w-[min(17rem,calc(100vw-3rem))] max-[900px]:data-[open=false]:hidden"
       data-open={state.drawer.open}
       aria-label="Sessions"
     >

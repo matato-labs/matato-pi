@@ -264,7 +264,7 @@ function ComposerToolbar({ props }: { props: ComposerProps }) {
     <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
       <button
         id="composer-action"
-        className="inline-flex size-11 shrink-0 items-center justify-center gap-[0.45rem] rounded-full border border-transparent bg-primary p-0 text-sm font-semibold text-primary-content enabled:hover:bg-primary/90"
+        className="inline-flex size-11 shrink-0 items-center justify-center gap-[0.45rem] rounded-md border border-transparent bg-primary p-0 text-sm font-semibold text-primary-content enabled:hover:bg-primary/90"
         aria-label={label}
         aria-busy={props.pending}
         title={label}

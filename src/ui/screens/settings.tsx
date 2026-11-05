@@ -35,13 +35,13 @@ export function SettingsLayout({ section, children }: { section: string; childre
       <div className="grid min-w-0 gap-6 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-10 [&>*]:min-w-0">
         <nav
           id="settings-navigation"
-          className="flex flex-wrap gap-1 rounded-2xl bg-base-200 p-2 sm:sticky sm:top-8 sm:flex-col sm:self-start"
+          className="flex flex-wrap gap-1 sm:sticky sm:top-8 sm:flex-col sm:self-start"
           aria-label="Settings"
         >
           {links.map((link) => (
             <Link
               key={link.key}
-              className="block min-h-11 rounded-full px-3 py-2.5 text-sm text-muted wrap-anywhere hover:bg-base-content/5 hover:text-base-content aria-[current=page]:bg-base-content/10 aria-[current=page]:font-semibold aria-[current=page]:text-base-content"
+              className="block min-h-11 rounded-md px-3 py-2.5 text-sm text-muted wrap-anywhere hover:text-base-content aria-[current=page]:bg-base-content/10 aria-[current=page]:font-semibold aria-[current=page]:text-base-content"
               id={`settings-nav-${link.key}`}
               to={link.path}
               aria-current={section === link.key ? 'page' : undefined}
@@ -52,7 +52,7 @@ export function SettingsLayout({ section, children }: { section: string; childre
           {workspace.value?.local && (
             <Link
               to="/settings?section=connections"
-              className="block min-h-11 rounded-full px-3 py-2.5 text-sm text-muted wrap-anywhere hover:bg-base-content/5 hover:text-base-content aria-[current=page]:bg-base-content/10 aria-[current=page]:font-semibold aria-[current=page]:text-base-content"
+              className="block min-h-11 rounded-md px-3 py-2.5 text-sm text-muted wrap-anywhere hover:text-base-content aria-[current=page]:bg-base-content/10 aria-[current=page]:font-semibold aria-[current=page]:text-base-content"
               aria-current={section === 'connections' ? 'page' : undefined}
             >
               Desktop connections
@@ -97,7 +97,7 @@ function GeneralSettings() {
       {settings.error && (
         <button
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
           onClick={settings.reload}
         >
           Retry
@@ -146,7 +146,7 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
         <p id="models-error" className="text-sm text-warning" role="status">
           Could not load available models from Pi.{' '}
           <button
-            className="inline-flex min-h-11 items-center rounded-full bg-warning/10 px-3 py-2 text-sm font-semibold text-warning hover:bg-warning/20 hover:underline"
+            className="inline-flex min-h-11 items-center rounded-md bg-warning/10 px-3 py-2 text-sm font-semibold text-warning hover:bg-warning/20 hover:underline"
             type="button"
             onClick={models.reload}
           >
@@ -183,7 +183,7 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
       <div className="flex flex-wrap items-center gap-3 pt-5">
         <button
           id="save-project-settings"
-          className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
+          className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:bg-primary/90"
           disabled={action.pending}
         >
           {action.pending ? 'Saving…' : 'Save defaults'}
@@ -229,7 +229,7 @@ function Secrets() {
       {resource.error && (
         <button
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-200 px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+          className="inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
           onClick={resource.reload}
         >
           Retry
@@ -245,7 +245,7 @@ function Secrets() {
         )}
         {resource.value?.secrets.map((secret) => (
           <div
-            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-base-200 p-4 [&>div]:min-w-0"
+            className="flex flex-wrap items-center justify-between gap-4 py-4 [&>div]:min-w-0"
             key={secret.key}
           >
             <div>
@@ -258,7 +258,7 @@ function Secrets() {
               <div className="flex flex-wrap items-center gap-2">
                 <span>Delete permanently?</span>
                 <button
-                  className="inline-flex min-h-11 items-center justify-center rounded-full bg-error/10 px-3 py-2 text-sm font-semibold text-error hover:bg-error/20"
+                  className="inline-flex min-h-11 items-center justify-center rounded-md bg-error/10 px-3 py-2 text-sm font-semibold text-error hover:bg-error/20"
                   type="button"
                   disabled={action.pending}
                   onClick={() =>
@@ -272,7 +272,7 @@ function Secrets() {
                   Delete
                 </button>
                 <button
-                  className="inline-flex min-h-11 items-center justify-center rounded-full bg-base-100 px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+                  className="inline-flex min-h-11 items-center justify-center rounded-md px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
                   type="button"
                   onClick={() => setDeleting(null)}
                 >
@@ -281,7 +281,7 @@ function Secrets() {
               </div>
             ) : (
               <button
-                className="inline-flex min-h-11 items-center justify-center rounded-full bg-error/10 px-3 py-2 text-sm font-semibold text-error hover:bg-error/20"
+                className="inline-flex min-h-11 items-center justify-center rounded-md bg-error/10 px-3 py-2 text-sm font-semibold text-error hover:bg-error/20"
                 type="button"
                 disabled={action.pending}
                 aria-label={`Delete ${secret.key}`}

@@ -147,7 +147,7 @@ export function Page({
       <div className="mx-auto w-full max-w-5xl">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <Link
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-base-200 px-4 text-sm text-muted hover:bg-base-content/10 hover:text-base-content"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md px-4 text-sm text-muted hover:bg-base-content/10 hover:text-base-content"
             to={back.to}
           >
             <ArrowLeft size={16} aria-hidden="true" /> {back.label}
@@ -255,7 +255,7 @@ export function CopyButton({ text, label = 'Copy message' }: { text: string; lab
     <span className="inline-flex items-center gap-1.5 text-xs text-muted">
       <button
         type="button"
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-base-200 text-muted hover:bg-base-content/10 hover:text-base-content"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-content/10 hover:text-base-content"
         aria-label={label}
         title={label}
         onClick={() => {

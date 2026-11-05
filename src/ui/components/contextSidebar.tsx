@@ -15,7 +15,7 @@ function AgentProfile({ agent }: { agent: WorkspaceState['selected'] }) {
       aria-label="Bot profile"
     >
       <span
-        className="grid size-16 shrink-0 place-items-center rounded-full bg-base-100 text-xl font-semibold text-primary"
+        className="grid size-16 shrink-0 place-items-center rounded-md text-xl font-semibold text-primary"
         aria-hidden="true"
       >
         {agent ? agentInitials(agent) : <MessageSquare size={28} />}
@@ -27,7 +27,7 @@ function AgentProfile({ agent }: { agent: WorkspaceState['selected'] }) {
       {!agent && <p className="mb-2 text-xs text-muted">Create a bot to start a conversation</p>}
       {agent && (
         <Link
-          className="inline-flex items-center gap-1.5 rounded-full bg-base-100 px-3 py-2 text-xs text-muted hover:text-base-content hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-xs text-muted hover:text-base-content hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           to={`/agents/${agent.id}/edit`}
         >
           <Settings size={14} aria-hidden="true" /> Edit bot
@@ -48,7 +48,7 @@ export function ContextSidebar({ state }: { state: WorkspaceState }) {
   return (
     <aside
       id="context-sidebar"
-      className="col-start-3 row-start-1 m-3 ml-0 flex min-h-0 flex-col rounded-2xl bg-base-200 data-[open=false]:hidden max-[900px]:m-0 max-[900px]:rounded-none max-[900px]:fixed max-[900px]:inset-y-0 max-[900px]:right-0 max-[900px]:z-30 max-[900px]:w-[min(20rem,calc(100vw-3rem))]"
+      className="col-start-3 row-start-1 m-3 ml-0 flex min-h-0 flex-col rounded-2xl bg-base-100 data-[open=false]:hidden max-[900px]:m-0 max-[900px]:rounded-none max-[900px]:fixed max-[900px]:inset-y-0 max-[900px]:right-0 max-[900px]:z-30 max-[900px]:w-[min(20rem,calc(100vw-3rem))]"
       data-open={state.details.open}
       aria-label="Bot details"
     >

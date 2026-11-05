@@ -10,7 +10,7 @@ import { SettingsLayout } from './settings.js';
 
 function Facts({ value }: { value: Diagnostics }) {
   return (
-    <dl className="my-6 space-y-1 rounded-2xl bg-base-200 p-4 text-sm tabular-nums [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-3 [&>div]:py-3 [&_dt]:text-muted [&_dd]:m-0 [&_dd]:wrap-anywhere">
+    <dl className="my-6 space-y-1 text-sm tabular-nums [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-3 [&>div]:py-3 [&_dt]:text-muted [&_dd]:m-0 [&_dd]:wrap-anywhere">
       <div>
         <dt>Status</dt>
         <dd>{value.status}</dd>
@@ -68,7 +68,7 @@ function Workers({ value }: { value: Diagnostics }) {
   return (
     <>
       <h3 className="mt-7 mb-3 text-base font-semibold">Workers</h3>
-      <div className="max-w-full overflow-x-auto rounded-2xl bg-base-200">
+      <div className="max-w-full overflow-x-auto">
         <table
           id="diagnostics-workers"
           className="w-full text-left text-xs [&_thead]:bg-base-content/5 [&_tbody_tr:nth-child(even)]:bg-base-content/5 [&_th]:p-3 [&_th]:font-semibold [&_th]:text-muted [&_td]:p-3 [&_td]:wrap-anywhere"
@@ -103,7 +103,7 @@ function Metrics({ value }: { value: Diagnostics }) {
   return (
     <>
       <h3 className="mt-7 mb-3 text-base font-semibold">Metrics</h3>
-      <dl className="my-6 space-y-1 rounded-2xl bg-base-200 p-4 text-sm tabular-nums [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-3 [&>div]:py-3 [&_dt]:text-muted [&_dd]:m-0 [&_dd]:wrap-anywhere">
+      <dl className="my-6 space-y-1 text-sm tabular-nums [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-3 [&>div]:py-3 [&_dt]:text-muted [&_dd]:m-0 [&_dd]:wrap-anywhere">
         {value.metrics.map((metric) => (
           <div key={metric.name}>
             <dt>{metric.name}</dt>
@@ -140,7 +140,7 @@ function Logs({ logs }: { logs: Diagnostics['logs'] }) {
         </label>
       </div>
       <div
-        className="max-h-120 space-y-3 overflow-auto rounded-2xl bg-base-200 p-4 font-mono text-xs"
+        className="max-h-120 space-y-3 overflow-auto font-mono text-xs"
         id="diagnostics-logs"
         aria-label="Recent logs"
       >
@@ -188,7 +188,7 @@ export function DiagnosticsScreen() {
           <h2 className="text-xl font-semibold">Diagnostics</h2>
           <button
             id="refresh-diagnostics"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-base-200 px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-semibold text-base-content hover:bg-base-content/10"
             type="button"
             onClick={resource.reload}
           >

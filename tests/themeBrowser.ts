@@ -66,9 +66,13 @@ async function surface(control: Locator, parent = false) {
 
 async function expectFilledSurface(control: Locator) {
   await expect(control).toBeVisible();
-  expect(await surface(control), 'Control must differ from its parent by fill').not.toEqual(
-    await surface(control, true),
-  );
+  await expect
+    .poll(
+      async () =>
+        JSON.stringify(await surface(control)) !== JSON.stringify(await surface(control, true)),
+      { message: 'Control must differ from its parent by fill' },
+    )
+    .toBe(true);
 }
 
 async function canvas(page: Page, value: string) {
@@ -83,7 +87,19 @@ async function navigationAppearance(page: Page) {
   expect(await surface(selected)).not.toEqual(
     await surface(page.getByRole('link', { name: 'Research', exact: true })),
   );
-  await expectFilledSurface(page.getByRole('combobox', { name: 'Theme', exact: true }));
+  for (const control of [
+    page.getByRole('link', { name: 'Research', exact: true }),
+    page.getByRole('combobox', { name: 'Theme', exact: true }),
+  ]) {
+    await expect(control).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(control).toHaveCSS('border-radius', '6px');
+  }
+  await page.getByRole('link', { name: 'Research', exact: true }).hover();
+  await expect(page.getByRole('link', { name: 'Research', exact: true })).toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  );
+  await expect(selected).toHaveCSS('border-radius', '6px');
   await borderless(page);
 }
 
@@ -204,6 +220,7 @@ async function captures(page: Page, sessionUrl: string, mobile: boolean) {
       await message.blur();
       await page.screenshot({
         path: resolve(output, `soft-${value}-${mobile ? 'mobile' : 'desktop'}.png`),
+        animations: 'disabled',
       });
     });
   }
@@ -259,6 +276,9 @@ async function details(page: Page, sessionUrl: string) {
     await page.getByRole('button', { name: 'Bot details', exact: true }).click();
   }
   await expect(page.getByRole('complementary', { name: 'Bot details', exact: true })).toBeVisible();
+  const automation = page.getByRole('link', { name: 'Morning review', exact: true });
+  await expect(automation).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(automation).toHaveCSS('border-radius', '6px');
   await page.getByText('Instructions', { exact: true }).click();
   await expect(
     page.getByText(
@@ -291,6 +311,12 @@ async function agentCrud(page: Page, url: string, value: string) {
   const route = page.url();
   await theme(page, value);
   expect(page.url()).toBe(route);
+  for (const label of ['Name', 'Instructions']) {
+    await expect(page.getByRole('textbox', { name: label, exact: true })).toHaveCSS(
+      'border-radius',
+      '6px',
+    );
+  }
   await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
     `Theme check ${value}`,
   );
@@ -325,9 +351,26 @@ async function settings(page: Page, url: string, value: string) {
   await theme(page, value);
   expect(page.url()).toBe(route);
   await expectFilledSurface(timezone);
+  const navigation = page.getByRole('navigation', { name: 'Settings', exact: true });
+  await expect(navigation).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expectFilledSurface(navigation.getByRole('link', { name: 'Settings', exact: true }));
+  await expect(navigation.getByRole('link', { name: 'Channels', exact: true })).toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  );
+  for (const field of [
+    timezone,
+    page.getByRole('combobox', { name: 'Model', exact: true }),
+    page.getByRole('combobox', { name: 'Thinking level', exact: true }),
+  ]) {
+    await expect(field).toHaveCSS('border-radius', '6px');
+  }
   await canvas(page, value);
   await borderless(page);
-  await page.screenshot({ path: resolve(output, `soft-${value}-settings-desktop.png`) });
+  await page.screenshot({
+    path: resolve(output, `soft-${value}-settings-desktop.png`),
+    animations: 'disabled',
+  });
   await expect(page.getByRole('textbox', { name: 'Timezone', exact: true })).toHaveValue(
     'Europe/Berlin',
   );

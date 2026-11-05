@@ -1,14 +1,25 @@
 import { MessageSquare, Settings, X } from 'lucide-react';
 
-import { Link } from 'react-router-dom';
+import { useRef, useState, type RefObject } from 'react';
+
+import { api } from '../api.js';
+import { AgentForm } from '../screens/agents.js';
 
 import type { WorkspaceState } from '../hooks/useWorkspace.js';
 
-import { Feedback } from './common.js';
+import { Feedback, useResource } from './common.js';
 
 import { agentInitials, Automations } from './navigation.js';
 
-function AgentProfile({ agent }: { agent: WorkspaceState['selected'] }) {
+function AgentProfile({
+  agent,
+  editButton,
+  onEdit,
+}: {
+  agent: WorkspaceState['selected'];
+  editButton: RefObject<HTMLButtonElement | null>;
+  onEdit: () => void;
+}) {
   return (
     <section
       className="flex flex-col items-center px-2 pt-2 pb-6 text-center"
@@ -26,12 +37,14 @@ function AgentProfile({ agent }: { agent: WorkspaceState['selected'] }) {
       {agent?.archived_at && <p className="mb-2 text-xs text-muted">Archived bot</p>}
       {!agent && <p className="mb-2 text-xs text-muted">Create a bot to start a conversation</p>}
       {agent && (
-        <Link
+        <button
+          ref={editButton}
+          type="button"
+          onClick={onEdit}
           className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-xs text-muted hover:text-base-content hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          to={`/agents/${agent.id}/edit`}
         >
           <Settings size={14} aria-hidden="true" /> Edit bot
-        </Link>
+        </button>
       )}
     </section>
   );
@@ -44,6 +57,19 @@ function AgentProfile({ agent }: { agent: WorkspaceState['selected'] }) {
  */
 export function ContextSidebar({ state }: { state: WorkspaceState }) {
   const agent = state.selected;
+
+  return <BotDetails key={agent?.id ?? 'none'} state={state} />;
+}
+
+function BotDetails({ state }: { state: WorkspaceState }) {
+  const agent = state.selected;
+  const [editing, setEditing] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const models = useResource(api.models);
+  const finishEditing = () => {
+    setEditing(false);
+    requestAnimationFrame(() => editButton.current?.focus());
+  };
 
   return (
     <aside
@@ -64,7 +90,22 @@ export function ContextSidebar({ state }: { state: WorkspaceState }) {
         </button>
       </header>
       <div className="min-h-0 overflow-y-auto px-4 py-6">
-        <AgentProfile agent={agent} />
+        {!editing && (
+          <AgentProfile agent={agent} editButton={editButton} onEdit={() => setEditing(true)} />
+        )}
+        {editing && agent && (
+          <AgentForm
+            profile={agent}
+            models={models.value?.models ?? []}
+            modelsError={models.error}
+            reload={state.refresh}
+            onSaved={() => {
+              state.refresh();
+              finishEditing();
+            }}
+            onCancel={finishEditing}
+          />
+        )}
         <Feedback error={state.catalog.error} />
         {state.catalog.error && (
           <button
@@ -77,14 +118,16 @@ export function ContextSidebar({ state }: { state: WorkspaceState }) {
         )}
         {agent && (
           <>
-            <details className="px-2 pt-4 text-xs text-muted">
-              <summary className="cursor-pointer rounded text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-                Instructions
-              </summary>
-              <p className="mt-3 whitespace-pre-wrap wrap-anywhere">
-                {agent.instructions || 'No custom instructions.'}
-              </p>
-            </details>
+            {!editing && (
+              <details className="px-2 pt-4 text-xs text-muted">
+                <summary className="cursor-pointer rounded text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                  Instructions
+                </summary>
+                <p className="mt-3 whitespace-pre-wrap wrap-anywhere">
+                  {agent.instructions || 'No custom instructions.'}
+                </p>
+              </details>
+            )}
             <Automations state={state} />
           </>
         )}

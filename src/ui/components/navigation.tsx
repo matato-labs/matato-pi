@@ -7,7 +7,8 @@ import {
   MoreHorizontal,
   Settings,
   Trash2,
-  Users,
+  Plus,
+  Pencil,
   X,
 } from 'lucide-react';
 
@@ -21,6 +22,7 @@ import { Feedback, useAction } from './common.js';
 import { BotList } from './botNavigation.js';
 import { WorkspaceSelector } from './workspaceSelector.js';
 import { ThemePicker } from './theme.js';
+import { AutomationEditor } from './automationEditor.js';
 
 export { agentInitials } from './botNavigation.js';
 
@@ -148,6 +150,13 @@ function InlineDelete({
  * @returns Automation navigation, or null when no agent is selected.
  */
 export function Automations({ state }: { state: WorkspaceState }) {
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const finishEditing = () => {
+    const id = editingId;
+    setEditingId(null);
+    requestAnimationFrame(() => document.getElementById(`edit-automation-${id}`)?.focus());
+  };
+
   if (!state.selectedId) return null;
 
   const owned = state.catalog.automations.filter(
@@ -185,6 +194,18 @@ export function Automations({ state }: { state: WorkspaceState }) {
                 </span>
               </Link>
               {!state.selected?.archived_at && (
+                <button
+                  id={`edit-automation-${automation.id}`}
+                  type="button"
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  aria-label={`Edit automation ${automation.job_name}`}
+                  aria-expanded={editingId === automation.id}
+                  onClick={() => setEditingId(editingId === automation.id ? null : automation.id)}
+                >
+                  <Pencil size={14} />
+                </button>
+              )}
+              {!state.selected?.archived_at && (
                 <RowActions label={`automation ${automation.job_name}`}>
                   {(close) => (
                     <InlineDelete
@@ -201,6 +222,17 @@ export function Automations({ state }: { state: WorkspaceState }) {
                 </RowActions>
               )}
             </div>
+            {editingId === automation.id && !state.selected?.archived_at && (
+              <AutomationEditor
+                key={automation.id}
+                automation={automation}
+                onSaved={() => {
+                  state.refresh();
+                  finishEditing();
+                }}
+                onCancel={finishEditing}
+              />
+            )}
           </div>
         ))}
         {!owned.length && <p className="px-2 py-3 text-xs text-muted">No automations yet.</p>}
@@ -226,10 +258,10 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
         <span>Matato Pi</span>
         <Link
           className="inline-flex items-center gap-1.5 rounded p-1 text-xs text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          to="/agents"
-          aria-label="Manage bots"
+          to="/agents/new"
+          aria-label="New bot"
         >
-          <Users size={16} aria-hidden="true" /> Bots
+          <Plus size={16} aria-hidden="true" /> New bot
         </Link>
       </div>
       <WorkspaceSelector />

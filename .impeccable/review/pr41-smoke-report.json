@@ -1,0 +1,17 @@
+{
+  "head": "5e2e6d3e41905d777c3c9288ab0a14b979fad469",
+  "result": "PASS",
+  "consoleErrors": 0,
+  "consoleWarnings": 0,
+  "failedHttpResponses": 0,
+  "botPatchStatus": 200,
+  "screenshotInspected": true,
+  "temporaryArtifactsRemoved": true,
+  "url": "http://127.0.0.1:43891",
+  "scenario": "Edit the selected bot inline after rebase",
+  "failures": [],
+  "cleanupComplete": true,
+  "artifacts": "/tmp/matatoBrowseryNQmdu",
+  "screenshot": ".impeccable/review/pr41-runner-smoke.png",
+  "limitation": "PASS covers snapshot assertions only. Read console/network evidence and inspect the screenshot. HTTP request logs do not inspect WebSocket messages."
+}

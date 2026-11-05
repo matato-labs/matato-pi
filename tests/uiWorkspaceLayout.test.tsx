@@ -30,6 +30,7 @@ it('groups agents and sessions on the left and scopes details and automations to
   mount();
 
   const sessions = screen.getByRole('complementary', { name: 'Sessions' });
+  await screen.findByRole('link', { name: 'Daily review' });
   const context = screen.getByRole('complementary', { name: 'Bot details' });
 
   await within(sessions).findByRole('link', { name: 'Support Agent' });
@@ -41,16 +42,15 @@ it('groups agents and sessions on the left and scopes details and automations to
     '/sessions/chat',
   );
   expect(within(context).getByText('Paused')).toBeTruthy();
-  expect(within(context).getByRole('link', { name: 'Edit bot' }).getAttribute('href')).toBe(
-    '/agents/1/edit',
-  );
+  expect(within(context).getByRole('button', { name: 'Edit bot' })).toBeTruthy();
   expect(within(context).queryByRole('link', { name: 'Other job' })).toBeNull();
 
   fireEvent.click(within(sessions).getByRole('link', { name: 'Other Agent' }));
-  await within(context).findByRole('link', { name: 'Other job' });
+  await screen.findByRole('link', { name: 'Other job' });
 
-  expect(within(context).getByText('0 9 * * *')).toBeTruthy();
-  expect(within(context).queryByRole('link', { name: 'Daily review' })).toBeNull();
+  const updatedContext = screen.getByRole('complementary', { name: 'Bot details' });
+  expect(within(updatedContext).getByText('0 9 * * *')).toBeTruthy();
+  expect(within(updatedContext).queryByRole('link', { name: 'Daily review' })).toBeNull();
 });
 
 it('places Main Bots first, keeps Create a bot available, and shows status below the chat title', async () => {
@@ -101,14 +101,11 @@ it('keeps automation deletion confirmation and failure recovery in the details p
 it('shows the automatically selected agent’s profile and automations on entry', async () => {
   mount('/');
 
+  await screen.findByRole('link', { name: 'Daily review' });
   const context = screen.getByRole('complementary', { name: 'Bot details' });
 
-  await within(context).findByRole('link', { name: 'Daily review' });
-
   expect(within(context).queryByText('Personal bot')).toBeNull();
-  expect(within(context).getByRole('link', { name: 'Edit bot' }).getAttribute('href')).toBe(
-    '/agents/1/edit',
-  );
+  expect(within(context).getByRole('button', { name: 'Edit bot' })).toBeTruthy();
   expect(within(context).queryByRole('link', { name: 'Other job' })).toBeNull();
 });
 
@@ -176,7 +173,7 @@ it('collapses panels on narrow windows, contains focus, and restores focus witho
 
   fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
 
-  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Manage bots' }));
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'New bot' }));
 
   fireEvent.keyDown(document, { key: 'Escape' });
 

@@ -203,6 +203,8 @@ Borderless means no visible separator stroke. A transparent structural border or
 
 Save, Cancel, recovery, and consequential confirmation actions retain visible labels. Familiar repeated tools can use icon-only presentation on fine-pointer devices. Their immediate hover and keyboard-focus tooltips portal into the theme root, stay within the viewport, and dismiss on Escape. Coarse-pointer devices show the action label. Contextual accessible names can be longer than concise visible labels such as Edit or More. Busy actions keep their accessible name and prevent duplicate submission.
 
+Bot create/edit forms omit Cancel. Edit forms place Archive beside Save; archive confirmation retains Cancel and focuses it first.
+
 ### Inputs / Fields
 
 Fields use subtle fill, 0.375rem corners, muted placeholders, and accent carets. Inputs and textareas use 0.625rem × 0.75rem padding; selects use 0.5rem × 0.75rem and minimum 2.75rem height. Labels, hints, error text, and focus outlines must remain visible. Labels name controls; hints and errors are separate, associated descriptions. Invalid fields use a 10% danger fill and semantic error text, not a separator border. Non-secret configuration drafts recover by origin, workspace, and resource; explicit Cancel discards the matching draft. Tokens remain memory-only.

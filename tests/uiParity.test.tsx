@@ -40,7 +40,7 @@ it('refreshes the archived agent list and preserves history navigation', async (
   const archive = await screen.findByRole('button', { name: 'Archive' });
 
   expect(archive.getAttribute('type')).toBe('button');
-  expect(archive.parentElement).not.toBe(
+  expect(archive.parentElement).toBe(
     screen.getByRole('button', { name: 'Save bot' }).parentElement,
   );
 

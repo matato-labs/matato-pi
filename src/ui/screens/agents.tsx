@@ -387,7 +387,7 @@ interface AgentFormProps {
   modelsError: string;
   reload: () => void;
   onSaved?: () => void;
-  onCancel?: () => void;
+  inline?: boolean;
 }
 
 function agentInput(profile?: Agent): AgentInput {
@@ -402,7 +402,7 @@ export function AgentForm({
   modelsError,
   reload,
   onSaved,
-  onCancel,
+  inline = false,
 }: AgentFormProps) {
   const draft = useFormDraft<AgentInput>(
     `bot:${profile?.id ?? 'new'}`,
@@ -472,17 +472,10 @@ export function AgentForm({
             setValue={setValue}
             models={models}
             errors={action.fields}
-            inline={!!onCancel}
+            inline={inline}
             archived={!!profile?.archived_at}
           />
-          <AgentFormActions
-            profile={profile}
-            action={action}
-            reload={reload}
-            onSaved={onSaved}
-            onCancel={onCancel}
-            cancelDraft={() => draft.clear(value)}
-          />
+          <AgentFormActions profile={profile} action={action} reload={reload} onSaved={onSaved} />
         </fieldset>
       </form>
     </section>
@@ -494,48 +487,23 @@ function AgentFormActions({
   action,
   reload,
   onSaved,
-  onCancel,
-  cancelDraft,
 }: {
   profile?: Agent;
   action: ReturnType<typeof useAction>;
   reload: () => void;
   onSaved?: () => void;
-  onCancel?: () => void;
-  cancelDraft: () => void;
 }) {
   return (
-    <div className="space-y-8 pt-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <Action
-          id="save-agent"
-          type="submit"
-          label="Save bot"
-          icon={Save}
-          appearance="primary"
-          aria-busy={action.pending}
-          disabled={action.pending}
-        />
-        {onCancel ? (
-          <Action
-            label="Cancel"
-            icon={X}
-            disabled={action.pending}
-            onClick={() => {
-              cancelDraft();
-              onCancel();
-            }}
-          />
-        ) : (
-          <ActionLink
-            label="Cancel"
-            icon={X}
-            aria-disabled={action.pending}
-            onClick={cancelDraft}
-            to={profile ? `/?agent=${profile.id}` : '/'}
-          />
-        )}
-      </div>
+    <div className="flex flex-wrap items-center gap-3 pt-5">
+      <Action
+        id="save-agent"
+        type="submit"
+        label="Save bot"
+        icon={Save}
+        appearance="primary"
+        aria-busy={action.pending}
+        disabled={action.pending}
+      />
       {profile && (
         <ArchiveAgent profile={profile} action={action} reload={reload} onArchived={onSaved} />
       )}

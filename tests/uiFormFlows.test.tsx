@@ -77,14 +77,18 @@ it('focuses bot creation without the existing-bot navigation and retains navigat
   await screen.findByRole('heading', { name: 'Create a bot' });
   expect(screen.queryByRole('navigation', { name: 'Bot settings' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'New bot' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
   create.unmount();
   mount('/agents/1/edit');
   await screen.findByRole('navigation', { name: 'Bot settings' });
   const archive = screen.getByRole('button', { name: 'Archive' });
   expect(archive.textContent).toContain('Archive');
-  expect(archive.parentElement).not.toBe(
+  expect(archive.parentElement).toBe(
     screen.getByRole('button', { name: 'Save bot' }).parentElement,
   );
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
   fireEvent.click(archive);
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -92,7 +96,7 @@ it('focuses bot creation without the existing-bot navigation and retains navigat
   expect(api.archiveAgent).not.toHaveBeenCalled();
 });
 
-it('keeps Cancel and Archive inactive during a bot save without discarding the draft', async () => {
+it('locks fields and Archive during a bot save without discarding the draft', async () => {
   let fail!: (error: Error) => void;
   vi.spyOn(api, 'saveAgent').mockImplementationOnce(
     () =>
@@ -104,10 +108,10 @@ it('keeps Cancel and Archive inactive during a bot save without discarding the d
   const name = await screen.findByLabelText('Name');
   fireEvent.change(name, { target: { value: 'Unsaved bot name' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save bot' }));
-  const cancel = screen.getByRole('link', { name: 'Cancel' });
-  expect(cancel.getAttribute('aria-disabled')).toBe('true');
+  expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  expect(name.matches(':disabled')).toBe(true);
   expect(screen.getByRole('button', { name: 'Archive' }).hasAttribute('disabled')).toBe(true);
-  fireEvent.click(cancel);
   expect(screen.getByLabelText('Name')).toBe(name);
   expect(Object.values(localStorage).join('')).toContain('Unsaved bot name');
   expect(api.archiveAgent).not.toHaveBeenCalled();
@@ -172,7 +176,6 @@ it.each(['create', 'edit'] as const)(
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(retry.promise);
     const onSaved = vi.fn(() => view.unmount());
-    const onCancel = vi.fn(() => view.unmount());
     const view = render(
       <MemoryRouter>
         <AgentForm
@@ -181,14 +184,15 @@ it.each(['create', 'edit'] as const)(
           modelsError=""
           reload={vi.fn()}
           onSaved={onSaved}
-          onCancel={onCancel}
+          inline
         />
       </MemoryRouter>,
     );
     const user = userEvent.setup();
     const fields = await fillLockedBot(user);
     const submit = screen.getByRole('button', { name: 'Save bot' });
-    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
     await user.click(submit);
     expectLockedBot(fields, true);
     await user.type(fields.name, ' changed');
@@ -197,7 +201,6 @@ it.each(['create', 'edit'] as const)(
     await user.selectOptions(fields.model, '');
     await user.selectOptions(fields.thinking, 'off');
     await user.click(submit);
-    await user.click(cancel);
     if (mode === 'edit') {
       const archive = screen.getByRole('button', { name: 'Archive' });
       expect(archive.matches(':disabled')).toBe(true);
@@ -206,11 +209,9 @@ it.each(['create', 'edit'] as const)(
     }
     expectLockedBot(fields, true);
     expect(submit.matches(':disabled')).toBe(true);
-    expect(cancel.matches(':disabled')).toBe(true);
     expect(save).toHaveBeenCalledExactlyOnceWith(lockedBotInput, mode === 'edit' ? 1 : undefined);
     expect(api.archiveAgent).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
-    expect(onCancel).not.toHaveBeenCalled();
 
     await act(async () =>
       first.reject(
@@ -224,7 +225,7 @@ it.each(['create', 'edit'] as const)(
     expect(screen.getByText('Check bot fields')).toBeTruthy();
     expectLockedBot(fields, false);
     expect(document.activeElement).toBe(fields.name);
-    expect(cancel.matches(':disabled')).toBe(false);
+    expect(submit.matches(':disabled')).toBe(false);
     await user.click(submit);
     expectLockedBot(fields, true);
     expect(save).toHaveBeenCalledTimes(2);
@@ -233,7 +234,6 @@ it.each(['create', 'edit'] as const)(
     expect(screen.getByLabelText('Name')).toBe(fields.name);
     await act(async () => retry.resolve({ agent: { ...agent, ...lockedBotInput } }));
     expect(onSaved).toHaveBeenCalledTimes(1);
-    expect(onCancel).not.toHaveBeenCalled();
     expect(api.archiveAgent).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('Name')).toBeNull();
   },

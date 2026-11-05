@@ -8,6 +8,8 @@ These are heuristic quality judgments, not measured task-success percentages, te
 
 The first audit and its limitations remain in [uxUiReview.md](uxUiReview.md). The table below starts from Sol's independent per-page assessment of `cbcc950`, then shows the maintained assessments after refinement. Sol's accepted matrix was followed by an additional two-form pending-save correction, implemented and tested by Sol and independently reviewed by Terra. Neither scorecard represents a fresh exhaustive runtime matrix of every final-build state.
 
+Follow-up requested after this review: bot create/edit forms now omit Cancel, and edit forms place Archive beside Save. Archive confirmation still offers Cancel. The scorecards and screenshots below predate this small layout change; they were not rescored.
+
 ## Button experiments and selected direction
 
 | Direction | Experiment | Decision |

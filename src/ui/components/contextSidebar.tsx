@@ -97,7 +97,7 @@ function BotDetails({ state }: { state: WorkspaceState }) {
               state.refresh();
               finishEditing();
             }}
-            onCancel={finishEditing}
+            inline
           />
         ) : (
           <AgentProfile agent={agent} editButton={editButton} onEdit={() => setEditing(true)} />

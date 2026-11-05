@@ -72,7 +72,7 @@ it('saves every bot override inline and keeps the current conversation and draft
   conversationStayed(draft);
 });
 
-it('keeps bot validation and draft on failure, and discards changes on cancel', async () => {
+it('keeps bot validation and draft on failure without a Cancel action', async () => {
   vi.spyOn(api, 'saveAgent').mockRejectedValue(
     new ApiError('Name already exists', 422, { name: ['Already exists'] }),
   );
@@ -83,9 +83,10 @@ it('keeps bot validation and draft on failure, and discards changes on cancel', 
   await screen.findByRole('alert');
   expect(screen.getByLabelText(/^Name/).getAttribute('aria-invalid')).toBe('true');
   expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Duplicate');
-  fireEvent.click(screen.getByRole('button', { name: /^Cancel$/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Edit bot' }));
-  expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe(agent.name);
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Close bot details' }));
+  expect(Object.values(localStorage).join('')).toContain('Duplicate');
   expect(api.saveAgent).toHaveBeenCalledTimes(1);
   conversationStayed(draft);
 });
@@ -173,7 +174,7 @@ it('labels icon-only bot actions and exposes save progress without changing the 
   const draft = await mount();
   iconAction('Close bot details');
   fireEvent.click(iconAction('Edit bot'));
-  iconAction('Cancel');
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   iconAction('Archive', 'Archive bot');
   const save = iconAction('Save bot');
   expect(save.getAttribute('aria-busy')).toBe('false');
@@ -197,8 +198,9 @@ it('keeps archive confirmation and cancellation as labelled icons without archiv
   fireEvent.click(iconAction('Cancel', 'Cancel archive', confirmation));
   expect(archive).not.toHaveBeenCalled();
   iconAction('Archive', 'Archive bot');
-  fireEvent.click(iconAction('Cancel'));
-  iconAction('Edit bot');
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
+  fireEvent.click(iconAction('Close bot details'));
   conversationStayed(draft);
 });
 

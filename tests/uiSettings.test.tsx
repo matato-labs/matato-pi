@@ -461,23 +461,26 @@ it('opens collapsed bot overrides for native and API field errors', async () => 
   expect(document.activeElement).toBe(screen.getByLabelText('Model'));
 });
 
-it('discards a bot draft on explicit Cancel and reopens the saved profile', async () => {
+it('has no bot Cancel action and recovers an edit draft after leaving via Conversations', async () => {
   const first = mount('/agents/1/edit');
   fireEvent.change(await screen.findByLabelText('Name'), {
-    target: { value: 'Discard this name' },
+    target: { value: 'Keep this name' },
   });
   fireEvent.change(screen.getByLabelText('Instructions'), {
-    target: { value: 'Discard these instructions' },
+    target: { value: 'Keep these instructions' },
   });
-  fireEvent.click(screen.getByRole('link', { name: 'Cancel' }));
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: 'Conversations' }));
+  await screen.findByRole('textbox', { name: 'Message' });
   first.unmount();
   mount('/agents/1/edit');
-  expect(((await screen.findByLabelText('Name')) as HTMLInputElement).value).toBe(agent.name);
+  expect(((await screen.findByLabelText('Name')) as HTMLInputElement).value).toBe('Keep this name');
   expect((screen.getByLabelText('Instructions') as HTMLTextAreaElement).value).toBe(
-    agent.instructions,
+    'Keep these instructions',
   );
-  expect(screen.queryByText('Recovered your unsaved bot draft.')).toBeNull();
-  expect(Object.keys(localStorage).filter((key) => key.includes('bot:1'))).toEqual([]);
+  expect(screen.getByText('Recovered your unsaved bot draft.')).toBeTruthy();
+  expect(api.saveAgent).not.toHaveBeenCalled();
 });
 
 it('recovers a bot draft after leaving the form and clears it after saving', async () => {

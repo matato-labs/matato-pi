@@ -464,7 +464,8 @@ export function AgentForm({
     restoreAgent,
   );
   const { value, setValue } = draft;
-  useUnsavedFormWarning(draft.dirty && !draft.available);
+  const unsavedWithoutStorage = draft.dirty && !draft.available;
+  useUnsavedFormWarning(unsavedWithoutStorage);
   const action = useAction();
   useInvalidFocus(action.fields, 'agent-form');
   const navigate = useNavigate();
@@ -514,7 +515,7 @@ export function AgentForm({
             Recovered your unsaved bot draft.
           </p>
         )}
-        {draft.dirty && !draft.available && (
+        {unsavedWithoutStorage && (
           <p role="status" className="text-sm text-warning">
             Draft storage is unavailable. Keep this form open until you save.
           </p>

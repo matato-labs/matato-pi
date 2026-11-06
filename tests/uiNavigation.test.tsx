@@ -122,81 +122,20 @@ it('keeps archived agents in the bot list and opens read-only history without Pi
   expect(api.command).not.toHaveBeenCalled();
 });
 
-it('keeps rename and preserves its input after failure', async () => {
-  vi.mocked(api.updateSession)
-    .mockRejectedValueOnce(new Error('Rename failed'))
-    .mockResolvedValue({ session: { ...session, name: 'Renamed' } });
-  mount('/sessions/chat');
-  fireEvent.click(await screen.findByRole('button', { name: 'Rename conversation' }));
-
-  const input = screen.getByRole('textbox', { name: 'Conversation name' });
-
-  fireEvent.change(input, { target: { value: 'Renamed' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
-  await screen.findByText('Rename failed');
-
-  expect((input as HTMLInputElement).value).toBe('Renamed');
-
-  fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
-  await screen.findByRole('heading', { name: 'Renamed' });
-  await waitFor(() =>
-    expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: 'Rename conversation' }),
-    ),
-  );
-
-  expect(api.updateSession).toHaveBeenLastCalledWith('chat', { name: 'Renamed' });
-  expect(api.createSession).not.toHaveBeenCalled();
-});
-
-it('locks Rename while saving and retains the submitted input when saving fails', async () => {
-  let reject = (_error: Error) => {};
-  vi.mocked(api.updateSession).mockImplementationOnce(
-    () =>
-      new Promise((_resolve, fail) => {
-        reject = fail;
-      }),
-  );
+it('removes rename controls while keeping the conversation draft usable', async () => {
   mount('/sessions/chat');
   const draft = await screen.findByRole('textbox', { name: 'Message' });
-  fireEvent.change(draft, { target: { value: 'Keep my message' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Rename conversation' }));
-  const input = screen.getByRole('textbox', { name: 'Conversation name' }) as HTMLInputElement;
-  fireEvent.change(input, { target: { value: 'Submitted name' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
-  expect(input.disabled).toBe(true);
-  const cancel = screen.getByRole('button', { name: 'Cancel rename' }) as HTMLButtonElement;
-  expect(cancel.disabled).toBe(true);
-  await userEvent.type(input, 'Discarded newer text');
-  fireEvent.click(cancel);
-  expect(input.isConnected).toBe(true);
-  expect(input.value).toBe('Submitted name');
-  reject(new Error('Rename failed'));
-  await screen.findByText('Rename failed');
-  expect(input.disabled).toBe(false);
-  expect(cancel.disabled).toBe(false);
-  expect(input.value).toBe('Submitted name');
-  expect((draft as HTMLTextAreaElement).value).toBe('Keep my message');
-  expect(api.updateSession).toHaveBeenCalledExactlyOnceWith('chat', { name: 'Submitted name' });
-});
 
-it('restores Rename focus after cancellation without changing the conversation or draft', async () => {
-  mount('/sessions/chat');
-  const draft = await screen.findByRole('textbox', { name: 'Message' });
-  fireEvent.change(draft, { target: { value: 'Keep this draft' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Rename conversation' }));
-  fireEvent.change(screen.getByRole('textbox', { name: 'Conversation name' }), {
-    target: { value: 'Discard this name' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel rename' }));
-  await waitFor(() =>
-    expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: 'Rename conversation' }),
-    ),
-  );
-  expect(screen.getByRole('heading', { name: 'Review' })).toBeTruthy();
+  await userEvent.type(draft, 'Keep this draft');
+
   expect((draft as HTMLTextAreaElement).value).toBe('Keep this draft');
+  expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.getByRole('heading', { name: 'Review' }).classList.contains('sr-only')).toBe(true);
+  expect(screen.queryByRole('button', { name: 'Rename conversation' })).toBeNull();
+  expect(screen.queryByRole('textbox', { name: 'Conversation name' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save name' })).toBeNull();
   expect(api.updateSession).not.toHaveBeenCalled();
+  expect(api.createSession).not.toHaveBeenCalled();
 });
 
 it('closes the automation menu on the first Escape even while its tooltip is hovered', async () => {
@@ -206,9 +145,10 @@ it('closes the automation menu on the first Escape even while its tooltip is hov
   const details = screen.getByRole('button', { name: 'Bot details and automations' });
   fireEvent.click(details);
   const trigger = screen.getByRole('button', { name: 'Actions for automation Daily review' });
+  trigger.focus();
   fireEvent.mouseEnter(trigger);
   fireEvent.click(trigger);
-  expect(screen.getByRole('tooltip')).toBeTruthy();
+  expect(screen.getByRole('tooltip').textContent).toBe('Actions for automation Daily review');
   fireEvent.keyDown(screen.getByRole('button', { name: 'Delete automation Daily review' }), {
     key: 'Escape',
   });
@@ -284,18 +224,36 @@ it('dismisses the automation menu without dismissing the mobile details drawer',
   expect(document.activeElement).toBe(trigger);
 });
 
-it('opens/closes the mobile drawer and retains avatar initials', async () => {
-  mount();
-  await screen.findByRole('textbox', { name: 'Message' });
-  fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+it.each(['backdrop', 'Escape'])(
+  'closes the mobile menu with %s without losing the draft or focus',
+  async (dismissal) => {
+    vi.stubGlobal('innerWidth', 390);
+    mount();
+    const draft = await screen.findByRole('textbox', { name: 'Message' });
+    await userEvent.clear(draft);
+    await userEvent.type(draft, 'Keep this draft');
+    const menu = screen.getByRole('button', { name: 'Open menu' });
+    fireEvent.click(menu);
 
-  expect(document.getElementById('mobile-menu-button')?.getAttribute('aria-expanded')).toBe('true');
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'New bot' }));
+    const sidebar = document.getElementById('session-sidebar')!;
+    expect(sidebar.querySelector('header')).toBeNull();
+    expect(sidebar.querySelector('button[aria-label="Close menu"]')).toBeNull();
 
-  fireEvent.keyDown(document, { key: 'Escape' });
+    if (dismissal === 'backdrop')
+      fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    else fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
 
-  expect(document.getElementById('mobile-menu-button')?.getAttribute('aria-expanded')).toBe(
-    'false',
-  );
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(menu);
+    expect((draft as HTMLTextAreaElement).value).toBe('Keep this draft');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toBe(draft);
+    expect(api.command).not.toHaveBeenCalled();
+  },
+);
+
+it('retains bot avatar initials in navigation', () => {
   expect(agentInitials({ name: 'Renamed Agent Extra', avatar_ref: null })).toBe('RA');
   expect(agentInitials({ name: 'New', avatar_ref: 'Pi' })).toBe('PI');
 });

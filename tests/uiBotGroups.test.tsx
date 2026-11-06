@@ -41,6 +41,7 @@ it('shows main bots first and collapses a category without losing its assignment
   expect(within(main).getByRole('heading', { name: 'Main Bots' }).textContent).toBe('Main Bots');
   expect(screen.getByRole('button', { name: 'Work' }).textContent).toBe('Work');
   expect(screen.getByRole('button', { name: 'Work' }).querySelector('span')?.className).toBe('');
+  expect(screen.queryByRole('link', { name: 'New bot' })).toBeNull();
   const create = screen.getByRole('link', { name: 'Create a bot' });
   expect(create.closest('#session-sidebar')).toBeTruthy();
   expect(create.querySelector('span')?.className).toBe('hidden');

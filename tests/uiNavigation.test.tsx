@@ -236,7 +236,7 @@ it.each(['backdrop', 'Escape'])(
     fireEvent.click(menu);
 
     expect(menu.getAttribute('aria-expanded')).toBe('true');
-    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'New bot' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add category' }));
     const sidebar = document.getElementById('session-sidebar')!;
     expect(sidebar.querySelector('header')).toBeNull();
     expect(sidebar.querySelector('button[aria-label="Close menu"]')).toBeNull();

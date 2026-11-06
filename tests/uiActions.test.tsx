@@ -10,6 +10,7 @@ import { Action, ActionLink, SidebarActionsContext } from '../src/ui/components/
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -91,6 +92,29 @@ it('scopes compact buttons and links, retains heading opt-outs and keyboard/hove
   expect(
     screen.getByRole('button', { name: 'Outside' }).querySelector('span')?.className,
   ).toContain('pointer:coarse');
+});
+
+it('keeps sidebar actions icon-only without tooltips on touch devices', () => {
+  vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }));
+  render(
+    <MemoryRouter>
+      <SidebarActionsContext value={true}>
+        <Action label="Save" icon={Pencil} />
+        <ActionLink label="New bot" icon={Pencil} to="/agents/new" />
+      </SidebarActionsContext>
+    </MemoryRouter>,
+  );
+  for (const control of [
+    screen.getByRole('button', { name: 'Save' }),
+    screen.getByRole('link', { name: 'New bot' }),
+  ]) {
+    expect(control.querySelector('span')?.className).toBe('hidden');
+    fireEvent.focus(control);
+    fireEvent.mouseEnter(control);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.blur(control);
+  }
+  expect(window.matchMedia).toHaveBeenCalledWith('(hover: none)');
 });
 
 it('routes links and blocks navigation while busy', () => {

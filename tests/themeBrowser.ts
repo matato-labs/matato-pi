@@ -244,7 +244,7 @@ async function responsiveBoundary(page: Page, sessionUrl: string, width: number)
     await expect(sessions).toHaveAttribute('data-open', 'true');
     await expect(sessions).toBeVisible();
     await expect(main).toHaveAttribute('aria-hidden', 'true');
-    await reachable(sessions, 'New bot', 'link');
+    await reachable(sessions, 'Create a bot', 'link');
     await noOverflow(page);
     await page.keyboard.press('Escape');
     await expect(sessions).toBeHidden();

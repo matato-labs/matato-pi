@@ -41,7 +41,7 @@ try {
 
   const left = page.locator('#session-sidebar');
   await page.getByRole('button', { name: 'Open menu', exact: true }).click();
-  for (const name of ['New bot', 'Create a bot', 'Settings']) {
+  for (const name of ['Create a bot', 'Settings']) {
     await compact(left.getByRole('link', { name, exact: true }));
   }
   await compact(left.getByRole('button', { name: 'Add category', exact: true }));

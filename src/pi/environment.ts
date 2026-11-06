@@ -13,6 +13,7 @@ const forbidden = new Set([
   'MATATO_PI_SESSION_ID',
   'MATATO_PI_BRIDGE_TOKEN',
   'MATATO_PI_GENERATION',
+  'MATATO_PI_MEMORY_DIR',
   'WEB_APP_URL',
   'PORT',
   'ELECTRON_RUN_AS_NODE',
@@ -41,6 +42,7 @@ export function safeChildEnvironment(
     'MATATO_PI_AGENT_ID',
     'MATATO_PI_SESSION_ID',
     'MATATO_PI_GENERATION',
+    'MATATO_PI_MEMORY_DIR',
   ])
     if (bridge[key] !== undefined) env[key] = bridge[key];
   return env;

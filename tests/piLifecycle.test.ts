@@ -106,9 +106,11 @@ test('bridge issues one process credential, advances generation at each turn and
     executableArgs: [resolve('tests/piFixture.mjs')],
     workingDirectory: process.cwd(),
     packageRoot: '/fixture/package',
+    memoryDirectory: join(root, 'memory'),
     environment: {
       ...process.env,
       PORT: '9999',
+      MATATO_PI_MEMORY_DIR: '/untrusted/parent/memory',
       SECRET_KEY_BASE: 'parentSecret',
       FIXTURE_ENV: join(root, 'env.json'),
     },
@@ -134,6 +136,8 @@ test('bridge issues one process credential, advances generation at each turn and
     expect(capture.environment.MATATO_PI_AGENT_ID).toBe(String(session.agent_id));
     expect(capture.arguments).toContain('/fixture/package');
     expect(capture.arguments).toContain('--approve');
+    expect(capture.environment.MATATO_PI_MEMORY_DIR).toBe(join(root, 'memory'));
+    expect(capture.arguments.join(' ')).toContain('Use the memory skill');
 
     const turn = fixture.sessions.submitTurn(session.id, 'generation', 'test', { message: 'done' });
 

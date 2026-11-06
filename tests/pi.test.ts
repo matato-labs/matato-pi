@@ -30,6 +30,7 @@ test('child env removes server/channel/previous bridge secrets but retains model
     SECRET_KEY_BASE: 'secret',
     TELEGRAM_BOT_TOKEN: 'telegram',
     MATATO_PI_AGENT_ID: '99',
+    MATATO_PI_MEMORY_DIR: '/stale/memory',
     ANTHROPIC_API_KEY: 'providerKey',
   };
   const env = safeChildEnvironment(parent, {

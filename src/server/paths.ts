@@ -33,6 +33,10 @@ export function applicationPaths(options: {
   data = realpathSync(data);
   sessions = realpathSync(sessions);
 
+  const memory = join(data, 'memory');
+  for (const scope of ['global', 'bots', 'users'])
+    mkdirSync(join(memory, scope), { recursive: true, mode: 0o700 });
+
   const extracted = join(root.replace(/\.asar$/, '.asar.unpacked'), 'dist', 'piPackage');
   const tools = existsSync(extracted) ? extracted : join(root, 'pi-package');
   return {
@@ -40,6 +44,7 @@ export function applicationPaths(options: {
     sessions,
     database: join(data, 'matato-pi.sqlite3'),
     media: join(data, 'channelMedia'),
+    memory,
     tools,
     ui: options.uiDirectory ?? join(root, 'dist', 'ui'),
   };

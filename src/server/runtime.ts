@@ -123,6 +123,7 @@ export function createRuntime(options: RuntimeOptions) {
     createPi({
       workingDirectory: options.paths.data,
       packageRoot: options.paths.tools,
+      memoryDirectory: options.paths.memory,
       bridge: options.bridge,
       baseUrl: options.baseUrl,
     });

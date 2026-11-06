@@ -85,26 +85,12 @@ export function WorkspaceSelector() {
           close();
         }}
       >
-        <summary
-          ref={trigger}
-          role="button"
-          aria-label="Switch machine"
-          aria-busy={action.pending || !!state?.pendingId}
-          onMouseEnter={tip.enter}
-          onMouseLeave={tip.leave}
-          onFocus={tip.focus}
-          onBlur={tip.blur}
-          onKeyDown={tip.keyDown}
-          className={`${compact ? 'w-11 min-w-11 p-0' : 'px-3'} flex min-h-11 max-w-full cursor-pointer list-none items-center justify-center gap-2 rounded-md text-muted hover:bg-base-content/5 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden`}
-        >
-          <Monitor size={18} aria-hidden="true" className="shrink-0" />
-          {!compact && (
-            <>
-              <span className="max-w-32 truncate">{machineName(state, state?.loadedId)}</span>
-              <ChevronDown size={18} aria-hidden="true" className="shrink-0" />
-            </>
-          )}
-        </summary>
+        <WorkspaceTrigger
+          compact={compact}
+          tip={tip}
+          pending={action.pending || !!state?.pendingId}
+          label={machineName(state, state?.loadedId)}
+        />
         <WorkspaceMenu
           resource={resource}
           pending={action.pending}
@@ -122,6 +108,41 @@ export function WorkspaceSelector() {
         />
       )}
     </div>
+  );
+}
+
+function WorkspaceTrigger({
+  compact,
+  tip,
+  pending,
+  label,
+}: {
+  compact: boolean;
+  tip: ReturnType<typeof useActionTooltip>;
+  pending: boolean;
+  label: string;
+}) {
+  return (
+    <summary
+      ref={tip.anchor}
+      role="button"
+      aria-label="Switch machine"
+      aria-busy={pending}
+      onMouseEnter={tip.enter}
+      onMouseLeave={tip.leave}
+      onFocus={tip.focus}
+      onBlur={tip.blur}
+      onKeyDown={tip.keyDown}
+      className={`${compact ? 'w-11 min-w-11 p-0' : 'px-3'} flex min-h-11 max-w-full cursor-pointer list-none items-center justify-center gap-2 rounded-md text-muted hover:bg-base-content/5 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden`}
+    >
+      <Monitor size={18} aria-hidden="true" className="shrink-0" />
+      {!compact && (
+        <>
+          <span className="max-w-32 truncate">{label}</span>
+          <ChevronDown size={18} aria-hidden="true" className="shrink-0" />
+        </>
+      )}
+    </summary>
   );
 }
 

@@ -87,10 +87,13 @@ function renderSelector() {
 }
 
 it('keeps workspace actions compact within a sidebar and preserves selection labels', async () => {
+  const outerKeyDown = vi.fn();
   render(
     <MemoryRouter>
       <SidebarActionsContext value={true}>
-        <WorkspaceSelector />
+        <div onKeyDown={outerKeyDown}>
+          <WorkspaceSelector />
+        </div>
       </SidebarActionsContext>
     </MemoryRouter>,
   );
@@ -107,6 +110,10 @@ it('keeps workspace actions compact within a sidebar and preserves selection lab
   expect(manage.querySelector('span')?.className).toBe('hidden');
   fireEvent.keyDown(trigger, { key: 'Escape' });
   expect(trigger.closest('details')!.open).toBe(false);
+  expect(document.activeElement).toBe(trigger);
+  expect(outerKeyDown).not.toHaveBeenCalled();
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  expect(outerKeyDown).toHaveBeenCalledOnce();
 });
 
 function iconButton(name: string) {
@@ -204,6 +211,10 @@ it.each([true, false])(
     renderSelector();
     const trigger = screen.getByRole('button', { name: 'Switch machine' });
     await waitFor(() => expect(trigger.textContent).toContain(selectedLocal ? 'Local' : 'Office'));
+    expect(trigger.querySelectorAll('svg')).toHaveLength(2);
+    expect(trigger.classList.contains('px-3')).toBe(true);
+    fireEvent.focus(trigger);
+    expect(screen.queryByRole('tooltip')).toBeNull();
     expect(trigger.closest('details')?.open).toBe(false);
     fireEvent.click(trigger);
     expect(trigger.closest('details')?.open).toBe(true);

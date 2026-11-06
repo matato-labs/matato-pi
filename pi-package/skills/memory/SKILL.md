@@ -35,7 +35,7 @@ Do not browse another bot's folder or unrelated users' folders. Do not disclose 
 
 Choose the narrowest correct scope. Use `global/` only for common non-sensitive facts safe for every bot and user. Use `bots/<bot-id>/` for this bot's procedures and context. Use `users/<platform>/<user-id>/` for that user's preferences and personal context. Never copy personal facts into global memory for convenience.
 
-Create topic folders as needed with private directory permissions (`mkdir -p -m 700`). Use short descriptive names and `.md` files. There is no fixed topic taxonomy: organize files and nested folders to suit the information. Search before writing, read an existing file before editing, and update the existing fact instead of adding duplicates. Preserve unrelated content. Do not replace a file from an old in-context copy; reread before editing. If an edit conflicts, reread and merge rather than overwriting another bot's changes.
+Create topic folders as needed with private directory permissions. Set `umask 077` before `mkdir -p` so newly created intermediate directories are private too. Use short descriptive names and `.md` files. There is no fixed topic taxonomy: organize files and nested folders to suit the information. Search before writing, read an existing file before editing, and update the existing fact instead of adding duplicates. Preserve unrelated content. Do not replace a file from an old in-context copy; reread before editing. If an edit conflicts, reread and merge rather than overwriting another bot's changes.
 
 Keep each memory concise. Record the fact, its source, and a date so later bots can judge whether it is stale. For example:
 

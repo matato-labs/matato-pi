@@ -1,12 +1,13 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { Destination, SessionContext } from '../../channel/index.js';
+import type { AgentInput } from '../../domain/agents/index.js';
 import type { MessageStatusParams, SendMessageParams } from '../../domain/botMessages/index.js';
 import type { BridgeScope } from '../security.js';
 
 import type { ApiServices } from './index.js';
 import { ApiError } from './errors.js';
-import { actionBody, botBody, object, sendBody, text } from './schema.js';
+import { actionBody, agentBody, botBody, object, sendBody, text } from './schema.js';
 
 type Action = {
   action: string;
@@ -216,6 +217,22 @@ function registerBots(app: FastifyInstance, services: ApiServices): void {
 
   app.get('/api/internal/agents', { onRequest }, async (request) =>
     services.botMessages.listBots(source(request, services, true).session_id),
+  );
+
+  app.post<{ Body: AgentInput }>(
+    '/api/internal/agents',
+    { onRequest, schema: { body: agentBody } },
+    async (request, reply) => {
+      source(request, services, true);
+
+      const { id, name, model, thinking_level, bot_group_id, is_main } = services.agents.create(
+        request.body,
+      );
+
+      return reply
+        .code(201)
+        .send({ agent: { id, name, model, thinking_level, bot_group_id, is_main } });
+    },
   );
 
   app.get('/api/internal/threads', { onRequest }, async (request) =>

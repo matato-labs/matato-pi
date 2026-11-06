@@ -326,16 +326,6 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
         <ActionLink to="/agents/new" label="New bot" icon={Plus} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-4">
-        <div className="mb-3 flex items-center justify-between px-1.5">
-          <h2 className="m-0 text-xs font-semibold text-muted">Bots</h2>
-          <Action
-            label="Close menu"
-            icon={X}
-            iconOnly
-            className="min-[900px]:hidden"
-            onClick={state.drawer.close}
-          />
-        </div>
         <Feedback error={state.catalog.error} />
         <BotList state={state} />
       </div>

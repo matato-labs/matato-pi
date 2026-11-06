@@ -25,8 +25,8 @@ async function noOverflow(page: Page) {
   );
 }
 
-async function reachable(scope: Page | Locator, name: string) {
-  const control = scope.getByRole('button', { name, exact: true });
+async function reachable(scope: Page | Locator, name: string, role: 'button' | 'link' = 'button') {
+  const control = scope.getByRole(role, { name, exact: true });
   await expect(control).toBeVisible();
   expect(
     await control.evaluate((node) => {
@@ -177,7 +177,8 @@ async function workspace(page: Page, sessionUrl: string, mobile: boolean) {
     await page.getByRole('button', { name: 'Open menu', exact: true }).click();
     await reachable(
       page.getByRole('complementary', { name: 'Sessions', exact: true }),
-      'Close menu',
+      'New bot',
+      'link',
     );
   }
   await expect(page.getByRole('link', { name: 'Research', exact: true })).toBeVisible();
@@ -195,10 +196,7 @@ async function captures(page: Page, sessionUrl: string, mobile: boolean) {
       const message = page.getByRole('textbox', { name: 'Message', exact: true });
       // The drawer hides the transcript from accessibility while it is open.
       if (mobile) {
-        await page
-          .getByRole('complementary', { name: 'Sessions', exact: true })
-          .getByRole('button', { name: 'Close menu', exact: true })
-          .click();
+        await page.keyboard.press('Escape');
         await message.fill('Keep this unsent draft.');
         await page.getByRole('button', { name: 'Open menu', exact: true }).click();
       } else {
@@ -206,11 +204,7 @@ async function captures(page: Page, sessionUrl: string, mobile: boolean) {
       }
       expect(page.url()).toBe(sessionUrl);
       await navigationAppearance(page);
-      if (mobile)
-        await page
-          .getByRole('complementary', { name: 'Sessions', exact: true })
-          .getByRole('button', { name: 'Close menu', exact: true })
-          .click();
+      if (mobile) await page.keyboard.press('Escape');
       await expect(message).toHaveValue('Keep this unsent draft.');
       await composerAppearance(page);
       await page.reload();
@@ -250,9 +244,9 @@ async function responsiveBoundary(page: Page, sessionUrl: string, width: number)
     await expect(sessions).toHaveAttribute('data-open', 'true');
     await expect(sessions).toBeVisible();
     await expect(main).toHaveAttribute('aria-hidden', 'true');
-    await reachable(sessions, 'Close menu');
+    await reachable(sessions, 'New bot', 'link');
     await noOverflow(page);
-    await sessions.getByRole('button', { name: 'Close menu', exact: true }).click();
+    await page.keyboard.press('Escape');
     await expect(sessions).toBeHidden();
     await expect(main).toHaveAttribute('aria-hidden', 'false');
   }

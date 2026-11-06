@@ -59,7 +59,7 @@ it.each([
   ['waiting_for_input', 'Waiting for your response'],
   ['retrying', 'Reconnecting'],
   ['compacting', 'Preparing conversation'],
-])('shows %s as %s', async (status, label) => {
+])('omits visible header identity and %s status (%s)', async (status, label) => {
   vi.mocked(api.snapshot).mockResolvedValue({
     sequence: 1,
     view: { status: 'stopped', messages: [] },
@@ -67,7 +67,12 @@ it.each([
   });
   mount('/sessions/chat');
   const heading = await screen.findByRole('heading', { level: 1, name: 'Review' });
-  expect(within(heading.parentElement!).getByText(label)).toBeTruthy();
+  const header = heading.parentElement!;
+  expect(heading.classList.contains('sr-only')).toBe(true);
+  expect(within(header).queryByText(label)).toBeNull();
+  expect(header.querySelector('.avatar')).toBeNull();
+  expect(header.querySelectorAll('h1')).toHaveLength(1);
+  expect(within(header).queryByRole('button', { name: 'Rename conversation' })).toBeNull();
 });
 
 it('groups agents and sessions on the left and scopes details and automations to the selected agent', async () => {
@@ -99,7 +104,7 @@ it('groups agents and sessions on the left and scopes details and automations to
   expect(within(updatedContext).queryByRole('link', { name: 'Daily review' })).toBeNull();
 });
 
-it('places Main Bots first, keeps Create a bot available, and shows status below the chat title', async () => {
+it('places Main Bots first and keeps Create a bot and Settings available', async () => {
   mount();
   await screen.findByRole('textbox', { name: 'Message' });
 
@@ -121,11 +126,7 @@ it('places Main Bots first, keeps Create a bot available, and shows status below
   }
   const settings = screen.getByRole('link', { name: 'Settings' });
   expect(settings.getAttribute('aria-label')).toBe('Settings');
-  const heading = screen.getByRole('heading', { level: 1, name: 'Review' });
-  const status = within(heading.parentElement!).getByText('Stopped');
-
-  expect(status.tagName).toBe('P');
-  expect(heading.nextElementSibling).toBe(status);
+  expect(within(document.getElementById('chat-header')!).queryByText('Stopped')).toBeNull();
 });
 
 it('keeps automation deletion confirmation and failure recovery in the details panel', async () => {

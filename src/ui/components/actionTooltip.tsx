@@ -18,7 +18,8 @@ export function useActionTooltip(enabled: boolean, allowEscapePropagation = fals
     window.clearTimeout(leaveTimer.current);
     leaveTimer.current = window.setTimeout(() => setHovered(false), 150);
   };
-  const open = enabled && !dismissed && (hovered || focused);
+  const open =
+    enabled && !window.matchMedia?.('(hover: none)').matches && !dismissed && (hovered || focused);
 
   useEffect(() => {
     if (!open) return;

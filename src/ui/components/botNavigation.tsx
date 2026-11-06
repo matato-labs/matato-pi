@@ -131,6 +131,7 @@ function BotSection({
       ) : (
         <Action
           className="w-full justify-start"
+          iconOnly={false}
           label={name}
           icon={collapsed ? ChevronRight : ChevronDown}
           aria-expanded={!collapsed}

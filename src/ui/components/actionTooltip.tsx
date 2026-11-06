@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-export function useActionTooltip(enabled: boolean) {
+// Sidebar tooltips must not consume Escape before the menu or drawer can close.
+export function useActionTooltip(enabled: boolean, allowEscapePropagation = false) {
   const anchor = useRef<HTMLElement>(null);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -24,12 +25,13 @@ export function useActionTooltip(enabled: boolean) {
 
     const dismiss = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.target === anchor.current) return;
-      if (!anchor.current?.closest('[data-action-menu-open="true"]')) event.stopPropagation();
+      if (!allowEscapePropagation && !anchor.current?.closest('[data-action-menu-open="true"]'))
+        event.stopPropagation();
       setDismissed(true);
     };
     document.addEventListener('keydown', dismiss, true);
     return () => document.removeEventListener('keydown', dismiss, true);
-  }, [open]);
+  }, [open, allowEscapePropagation]);
 
   return {
     anchor,
@@ -43,7 +45,8 @@ export function useActionTooltip(enabled: boolean) {
     blur: () => setFocused(false),
     keyDown: (event: React.KeyboardEvent<HTMLElement>) => {
       if (!open || event.key !== 'Escape') return;
-      if (!anchor.current?.closest('[data-action-menu-open="true"]')) event.stopPropagation();
+      if (!allowEscapePropagation && !anchor.current?.closest('[data-action-menu-open="true"]'))
+        event.stopPropagation();
       setDismissed(true);
     },
   };

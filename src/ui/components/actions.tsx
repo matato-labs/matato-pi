@@ -1,8 +1,10 @@
-import type { ComponentProps, Ref } from 'react';
+import { createContext, useContext, type ComponentProps, type Ref } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Link, type LinkProps } from 'react-router-dom';
 
 import { ActionTooltip, useActionTooltip } from './actionTooltip.js';
+
+export const SidebarActionsContext = createContext(false);
 
 type ActionStyle = {
   label: string;
@@ -14,13 +16,18 @@ type ActionStyle = {
 type ActionProps = Omit<ComponentProps<'button'>, 'children'> & ActionStyle;
 type ActionLinkProps = Omit<LinkProps, 'children'> & ActionStyle & { ref?: Ref<HTMLAnchorElement> };
 
-function classes(appearance: ActionStyle['appearance'], iconOnly: boolean, className?: string) {
+function classes(
+  appearance: ActionStyle['appearance'],
+  iconOnly: boolean,
+  compact: boolean,
+  className?: string,
+) {
   const colors = {
     quiet: 'bg-transparent text-muted hover:bg-base-content/5 hover:text-base-content',
     primary: 'bg-base-200 text-base-content hover:bg-base-content/10',
     danger: 'bg-transparent text-error hover:bg-error/10',
   };
-  return `inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 ${iconOnly ? 'w-11 p-0 [@media(pointer:coarse)]:w-auto [@media(pointer:coarse)]:px-3' : 'px-3 py-2'} ${colors[appearance ?? 'quiet']} ${className ?? ''}`;
+  return `inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 ${iconOnly ? `w-11 p-0 ${compact ? 'shrink-0' : '[@media(pointer:coarse)]:w-auto [@media(pointer:coarse)]:px-3'}` : 'px-3 py-2'} ${colors[appearance ?? 'quiet']} ${className ?? ''}`;
 }
 
 function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
@@ -28,13 +35,15 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
   else if (ref) ref.current = value;
 }
 
-function Content({ icon: Icon, label, iconOnly }: ActionStyle) {
+function Content({ icon: Icon, label, iconOnly, compact }: ActionStyle & { compact: boolean }) {
   return (
     <>
       <Icon size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
       <span
         aria-hidden="true"
-        className={iconOnly ? 'sr-only [@media(pointer:coarse)]:not-sr-only' : ''}
+        className={
+          iconOnly ? (compact ? 'hidden' : 'sr-only [@media(pointer:coarse)]:not-sr-only') : ''
+        }
       >
         {label}
       </span>
@@ -46,7 +55,7 @@ export function Action({
   label,
   icon,
   appearance,
-  iconOnly = false,
+  iconOnly,
   className,
   ref,
   type = 'button',
@@ -58,7 +67,9 @@ export function Action({
   onKeyDown,
   ...props
 }: ActionProps) {
-  const tip = useActionTooltip(iconOnly);
+  const compact = useContext(SidebarActionsContext);
+  iconOnly ??= compact;
+  const tip = useActionTooltip(iconOnly, compact);
   const busy = props['aria-busy'] === true || props['aria-busy'] === 'true';
 
   return (
@@ -72,7 +83,7 @@ export function Action({
         type={type}
         disabled={disabled || busy}
         aria-label={props['aria-label'] ?? label}
-        className={classes(appearance, iconOnly, className)}
+        className={classes(appearance, iconOnly, compact, className)}
         onKeyDown={(event) => {
           onKeyDown?.(event);
           tip.keyDown(event);
@@ -94,7 +105,7 @@ export function Action({
           onBlur?.(event);
         }}
       >
-        <Content icon={icon} label={label} iconOnly={iconOnly} />
+        <Content icon={icon} label={label} iconOnly={iconOnly} compact={compact} />
       </button>
       {tip.open && tip.anchor.current && (
         <ActionTooltip
@@ -112,7 +123,7 @@ export function ActionLink({
   label,
   icon,
   appearance,
-  iconOnly = false,
+  iconOnly,
   className,
   ref,
   onMouseEnter,
@@ -123,7 +134,9 @@ export function ActionLink({
   onKeyDown,
   ...props
 }: ActionLinkProps) {
-  const tip = useActionTooltip(iconOnly);
+  const compact = useContext(SidebarActionsContext);
+  iconOnly ??= compact;
+  const tip = useActionTooltip(iconOnly, compact);
   const busy = props['aria-busy'] === true || props['aria-busy'] === 'true';
 
   return (
@@ -136,7 +149,7 @@ export function ActionLink({
         }}
         aria-label={props['aria-label'] ?? label}
         aria-disabled={busy || props['aria-disabled']}
-        className={classes(appearance, iconOnly, className)}
+        className={classes(appearance, iconOnly, compact, className)}
         onClick={(event) => {
           if (busy || props['aria-disabled'] === true || props['aria-disabled'] === 'true') {
             event.preventDefault();
@@ -165,7 +178,7 @@ export function ActionLink({
           onBlur?.(event);
         }}
       >
-        <Content icon={icon} label={label} iconOnly={iconOnly} />
+        <Content icon={icon} label={label} iconOnly={iconOnly} compact={compact} />
       </Link>
       {tip.open && tip.anchor.current && (
         <ActionTooltip

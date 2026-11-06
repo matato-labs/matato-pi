@@ -145,9 +145,10 @@ it('closes the automation menu on the first Escape even while its tooltip is hov
   const details = screen.getByRole('button', { name: 'Bot details and automations' });
   fireEvent.click(details);
   const trigger = screen.getByRole('button', { name: 'Actions for automation Daily review' });
+  trigger.focus();
   fireEvent.mouseEnter(trigger);
   fireEvent.click(trigger);
-  expect(screen.getByRole('tooltip')).toBeTruthy();
+  expect(screen.getByRole('tooltip').textContent).toBe('Actions for automation Daily review');
   fireEvent.keyDown(screen.getByRole('button', { name: 'Delete automation Daily review' }), {
     key: 'Escape',
   });

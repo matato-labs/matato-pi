@@ -161,6 +161,9 @@ it('retains automation validation on error, retries, and cancels without saving'
 function iconAction(name: string, _title = name, root: HTMLElement = document.body) {
   const button = within(root).getByRole('button', { name });
   expect(button.getAttribute('aria-label') || button.textContent?.trim()).toBe(name);
+  expect(button.querySelector('span')?.className).toBe('hidden');
+  expect(button.className).toContain('min-h-11 min-w-11');
+  expect(button.className).not.toContain('pointer:coarse');
   return button;
 }
 

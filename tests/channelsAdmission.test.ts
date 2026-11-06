@@ -32,7 +32,16 @@ it('persists the requested and alternate session IDs before creation and readine
   expect(f.repository.getBinding(binding.id)?.session_id).toBe('alternate');
   expect(f.sessions.submitTurn).toHaveBeenCalledWith(
     'alternate',
-    { message: 'Hello' },
+    {
+      message: 'Hello',
+      channelContext: {
+        platform: 'telegram',
+        actorId: '7',
+        actorType: 'unknown',
+        audience: 'unknown',
+        channelId: '9',
+      },
+    },
     { key: `channel:${event.id}`, kind: 'channel' },
   );
 });

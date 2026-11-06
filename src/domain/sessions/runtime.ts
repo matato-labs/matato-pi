@@ -20,6 +20,12 @@ import type {
   SessionsDependencies,
 } from './types.js';
 
+function webCommand(cmd: RpcCommand): RpcCommand {
+  const prompt = cmd.type === 'prompt' || cmd.type === 'steer' || cmd.type === 'follow_up';
+
+  return prompt ? { ...cmd, channelContext: undefined, hostContext: { origin: 'web' } } : cmd;
+}
+
 /** Apply runtime events and commands through the shared session coordinator. */
 export class SessionRuntimeController {
   /**
@@ -259,7 +265,7 @@ export class SessionRuntimeController {
 
     this.validateCommand(id, runtime, cmd);
 
-    const response = await runtime.process.request(cmd);
+    const response = await runtime.process.request(webCommand(cmd));
 
     if (!response.success) {
       this.commandError(id, runtime, response.error ?? 'Pi rejected the command');

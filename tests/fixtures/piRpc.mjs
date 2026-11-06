@@ -45,6 +45,11 @@ function prompt(message) {
   emit({ type: 'agent_start' });
   append({ role: 'user', content: [{ type: 'text', text: message }], timestamp: Date.now() });
 
+  message = message.replace(
+    /^\[MATATO_PI_HOST_CONTEXT\]\n[^\n]*\n\[\/MATATO_PI_HOST_CONTEXT\]\n\n/,
+    '',
+  );
+
   if (message === 'Hold for peer fixture') return;
   if (message === 'Stream parity fixture') {
     streamReply();

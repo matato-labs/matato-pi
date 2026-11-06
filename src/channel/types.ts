@@ -1,3 +1,5 @@
+import type { ChannelContext } from '../domain/sessions/index.js';
+
 export type JsonValue =
   | null
   | boolean
@@ -50,6 +52,8 @@ export interface NormalizedEvent {
   event_key: string;
   kind: 'message' | 'interaction' | 'reaction' | 'edit' | 'delete';
   actor_key: string;
+  actor_type?: ChannelContext['actorType'];
+  audience?: ChannelContext['audience'];
   channel_key: string;
   guild_key?: string;
   thread_key?: string;
@@ -63,6 +67,7 @@ export interface NormalizedEvent {
 
 export interface PreparedInput {
   message: string;
+  channelContext?: ChannelContext;
   images?: Array<{
     type: 'image';
     data: string;

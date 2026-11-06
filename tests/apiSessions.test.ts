@@ -158,6 +158,38 @@ test.each([false, true])(
   },
 );
 
+test.each(['prompt', 'steer', 'follow_up'])(
+  'UI %s commands reject client-supplied identity and execution context',
+  async (type) => {
+    const { app, services, repository } = await apiFixture();
+    const agent = services.agents.create({ name: 'Context boundary' });
+    const session = await services.sessions.createForAgent(agent.id, { start: false });
+    const context = {
+      platform: 'telegram',
+      actorId: '999',
+      actorType: 'user',
+      audience: 'private',
+      channelId: '999',
+    };
+
+    for (const forged of [
+      { hostContext: { origin: 'channel', channel: context } },
+      { channelContext: context },
+      { source_kind: 'channel' },
+    ]) {
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/ui/sessions/${session.id}/command`,
+        payload: { type, message: 'done', ...forged },
+      });
+
+      expect(response.statusCode).toBe(422);
+    }
+
+    expect(repository.turns(session.id)).toEqual([]);
+  },
+);
+
 test('UI command validation retains safe envelopes', async () => {
   const { app, services } = await apiFixture();
   const agent = services.agents.create({ name: 'Validation fixture' });

@@ -11,7 +11,8 @@
       "./extensions/automations.ts",
       "./extensions/bot-messages.ts",
       "./extensions/channels.ts",
-      "./extensions/browser.ts"
+      "./extensions/browser.ts",
+      "./extensions/memory.ts"
     ],
     "skills": [
       "./skills"

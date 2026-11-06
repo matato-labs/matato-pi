@@ -234,7 +234,7 @@ it('collapses panels on narrow windows, contains focus, and restores focus witho
 
   fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
 
-  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'New bot' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add category' }));
 
   fireEvent.keyDown(document, { key: 'Escape' });
 

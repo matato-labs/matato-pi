@@ -324,7 +324,6 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
       >
         <div className="flex h-16 shrink-0 items-center justify-between px-4 font-semibold tracking-tight">
           <span>Matato Pi</span>
-          <ActionLink to="/agents/new" label="New bot" icon={Plus} />
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-4">
           <Feedback error={state.catalog.error} />

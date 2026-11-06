@@ -6,8 +6,8 @@ import type { MessageStatusParams, SendMessageParams } from '../../domain/botMes
 import type { BridgeScope } from '../security.js';
 
 import type { ApiServices } from './index.js';
-import { ApiError } from './errors.js';
-import { actionBody, agentBody, botBody, object, sendBody, text } from './schema.js';
+import { ApiError, numericId } from './errors.js';
+import { actionBody, agentBody, botBody, idParams, object, sendBody, text } from './schema.js';
 
 type Action = {
   action: string;
@@ -232,6 +232,27 @@ function registerBots(app: FastifyInstance, services: ApiServices): void {
       return reply
         .code(201)
         .send({ agent: { id, name, model, thinking_level, bot_group_id, is_main } });
+    },
+  );
+
+  app.patch<{ Params: { id: string }; Body: AgentInput }>(
+    '/api/internal/agents/:id',
+    { onRequest, schema: { params: idParams, body: agentBody } },
+    async (request) => {
+      const context = source(request, services, true);
+      const target =
+        request.params.id === 'self' ? context.agent_id : numericId(request.params.id, 'Agent');
+
+      if (target === null) throw new ApiError(403, 'Bot profile required');
+
+      services.agents.requireActive(target);
+
+      const { id, name, model, thinking_level, bot_group_id, is_main } = services.agents.update(
+        target,
+        request.body,
+      );
+
+      return { agent: { id, name, model, thinking_level, bot_group_id, is_main } };
     },
   );
 

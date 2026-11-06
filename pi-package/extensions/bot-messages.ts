@@ -23,6 +23,24 @@ const createBotSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+const updateBotSchema = Type.Object(
+  {
+    bot_id: Type.Optional(
+      Type.String({
+        pattern: "^[1-9][0-9]*$",
+        description: "Exact bot ID from list_bots; omit to update yourself.",
+      }),
+    ),
+    name: Type.Optional(createBotSchema.properties.name),
+    instructions: Type.Optional(Type.String()),
+    avatar_ref: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    model: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    thinking_level: Type.Optional(
+      Type.Union([createBotSchema.properties.thinking_level, Type.Null()]),
+    ),
+  },
+  { additionalProperties: false },
+);
 const messageSchema = Type.Object(
   {
     bot_ids: Type.Array(Type.String(), { minItems: 1, maxItems: 4, uniqueItems: true }),
@@ -141,8 +159,8 @@ async function responseError(
   context: { method: string; path: string; delivery: string },
 ) {
   if (
-    context.method === "POST" &&
-    context.path === "agents" &&
+    ((context.method === "POST" && context.path === "agents") ||
+      (context.method === "PATCH" && context.path.startsWith("agents/"))) &&
     response.status >= 400 &&
     response.status < 500
   ) {
@@ -151,7 +169,7 @@ async function responseError(
     );
 
     return new Error(
-      `Bot creation rejected (HTTP ${response.status}). No retry was made.\n${text}`,
+      `Bot ${context.method === "PATCH" ? "update" : "creation"} rejected (HTTP ${response.status}). No retry was made.\n${text}`,
     );
   }
 
@@ -163,18 +181,20 @@ async function responseError(
 }
 
 async function request(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PATCH",
   path: string,
   signal?: AbortSignal,
   options: { body?: string; waitMs?: number } = {},
 ) {
   const { base, sessionId, token } = connection();
   const delivery =
-    method === "POST"
-      ? path === "agents"
-        ? " Bot creation may have occurred; use list_bots before trying again."
-        : " Delivery may have occurred; do not resend blindly. Check bot_message_status in a later turn."
-      : "";
+    method === "PATCH"
+      ? " Bot update may have occurred; confirm the saved profile before trying again."
+      : method === "POST"
+        ? path === "agents"
+          ? " Bot creation may have occurred; use list_bots before trying again."
+          : " Delivery may have occurred; do not resend blindly. Check bot_message_status in a later turn."
+        : "";
 
   try {
     const response = await fetch(new URL(`/api/internal/${path}`, base), {
@@ -185,7 +205,7 @@ async function request(
         "X-Matato-Pi-Session": sessionId,
         ...(options.body ? { "Content-Type": "application/json" } : {}),
       },
-      ...(method === "POST" ? { body: options.body } : {}),
+      ...(method !== "GET" ? { body: options.body } : {}),
       redirect: "error",
       signal: AbortSignal.any([
         AbortSignal.timeout((options.waitMs ?? 0) + 15_000),
@@ -217,6 +237,18 @@ export const createBotTool = {
   execute: async (_toolCallId, params, signal?: AbortSignal) =>
     request("POST", "agents", signal, { body: JSON.stringify(params) }),
 } satisfies ToolDefinition<typeof createBotSchema>;
+
+export const updateBotTool = {
+  name: "update_bot",
+  label: "Update bot",
+  description:
+    "Update your own saved profile (omit bot_id) or another active bot by exact ID from list_bots. Only specified attributes change. Use an empty instructions string to clear instructions, or null model/thinking_level to restore host defaults. Does not restart or interrupt running work; instructions and model settings apply on the next runtime start. Returns a compact saved profile summary. No automatic retries.",
+  parameters: updateBotSchema,
+  execute: async (_toolCallId, { bot_id, ...attributes }, signal?: AbortSignal) =>
+    request("PATCH", `agents/${encodeURIComponent(bot_id ?? "self")}`, signal, {
+      body: JSON.stringify(attributes),
+    }),
+} satisfies ToolDefinition<typeof updateBotSchema>;
 
 export const listBotsTool = {
   name: "list_bots",
@@ -273,6 +305,7 @@ export const listThreadsTool = {
  */
 export default function (pi: ExtensionAPI) {
   pi.registerTool(createBotTool);
+  pi.registerTool(updateBotTool);
   pi.registerTool(listBotsTool);
   pi.registerTool(sendBotMessageTool);
   pi.registerTool(botMessageStatusTool);

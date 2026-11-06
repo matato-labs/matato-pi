@@ -4,6 +4,25 @@ import { Type } from "typebox";
 // Contract: OpenMausBot 9f58c783, server/drivers/agents-catalog.ts and agents-call.ts.
 // Direct tools only: optional approvals, rooms and teams are not yet host features; not full parity.
 const emptySchema = Type.Object({}, { additionalProperties: false });
+const createBotSchema = Type.Object(
+  {
+    name: Type.String({ minLength: 1, maxLength: 120 }),
+    instructions: Type.Optional(Type.String()),
+    model: Type.Optional(Type.String({ description: "Provider/model ID; omit for host default." })),
+    thinking_level: Type.Optional(
+      Type.Union([
+        Type.Literal("off"),
+        Type.Literal("minimal"),
+        Type.Literal("low"),
+        Type.Literal("medium"),
+        Type.Literal("high"),
+        Type.Literal("xhigh"),
+        Type.Literal("max"),
+      ]),
+    ),
+  },
+  { additionalProperties: false },
+);
 const messageSchema = Type.Object(
   {
     bot_ids: Type.Array(Type.String(), { minItems: 1, maxItems: 4, uniqueItems: true }),
@@ -106,7 +125,9 @@ async function request(
   const { base, sessionId, token } = connection();
   const delivery =
     method === "POST"
-      ? " Delivery may have occurred; do not resend blindly. Check bot_message_status in a later turn."
+      ? path === "agents"
+        ? " Bot creation may have occurred; use list_bots before trying again."
+        : " Delivery may have occurred; do not resend blindly. Check bot_message_status in a later turn."
       : "";
 
   try {
@@ -145,6 +166,16 @@ async function request(
     );
   }
 }
+
+export const createBotTool = {
+  name: "create_bot",
+  label: "Create bot",
+  description:
+    "Create an independent, persistent bot with its own instructions and optional model settings. No parent, team or group relationship is required or created. Omitted model settings use host defaults, not your settings. Returns the saved bot and its ID; does not start work. Use send_bot_message to give it a task. On an uncertain failure, use list_bots before retrying to avoid duplicates.",
+  parameters: createBotSchema,
+  execute: async (_toolCallId, params, signal?: AbortSignal) =>
+    request("POST", "agents", signal, { body: JSON.stringify(params) }),
+} satisfies ToolDefinition<typeof createBotSchema>;
 
 export const listBotsTool = {
   name: "list_bots",
@@ -200,6 +231,7 @@ export const listThreadsTool = {
  * @returns Nothing.
  */
 export default function (pi: ExtensionAPI) {
+  pi.registerTool(createBotTool);
   pi.registerTool(listBotsTool);
   pi.registerTool(sendBotMessageTool);
   pi.registerTool(botMessageStatusTool);

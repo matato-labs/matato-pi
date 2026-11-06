@@ -7,6 +7,7 @@ import { Value } from "typebox/value";
 
 import {
   botMessageStatusTool,
+  createBotTool,
   sendBotMessageTool,
   listBotsTool,
   listThreadsTool,
@@ -102,6 +103,48 @@ test("direct tools use loopback and PORT with authenticated session routing", as
   assert.equal(calls.at(-1)!.path, "/api/internal/threads");
   assert.equal(calls.at(-1)!.method, "GET");
   assert.equal(calls.at(-1)!.headers.authorization, `Bearer ${token}`);
+});
+
+test("create_bot sends independent bot settings through the authenticated bridge", async () => {
+  const params = {
+    name: "Reviewer",
+    instructions: "Review changes without editing files.",
+    model: "provider/model",
+    thinking_level: "high",
+  } as const;
+  const result = await createBotTool.execute("create", params);
+  const call = calls.at(-1)!;
+
+  assert.equal(createBotTool.name, "create_bot");
+  assert.equal(call.method, "POST");
+  assert.equal(call.path, "/api/internal/agents");
+  assert.equal(call.headers.authorization, `Bearer ${token}`);
+  assert.equal(call.headers["x-matato-pi-session"], sessionId);
+  assert.deepEqual(JSON.parse(call.body), params);
+  assert.deepEqual(result.content, [{ type: "text", text: response }]);
+  assert(Value.Check(createBotTool.parameters, { name: "Independent" }));
+  assert(Value.Check(createBotTool.parameters, params));
+
+  for (const invalid of [
+    {},
+    { name: "" },
+    { name: "x".repeat(121) },
+    { name: "Bot", parent_id: 1 },
+    { name: "Bot", thinking_level: "invalid" },
+  ])
+    assert.equal(Value.Check(createBotTool.parameters, invalid), false);
+});
+
+test("uncertain bot creation does not retry or suggest message status", async () => {
+  status = 500;
+  const count = calls.length;
+
+  try {
+    await assert.rejects(createBotTool.execute("create", { name: "Bot" }), /use list_bots/);
+    assert.equal(calls.length, count + 1);
+  } finally {
+    status = 200;
+  }
 });
 
 test("forwards every optional field, including unsupported group_id for explicit server rejection", async () => {

@@ -135,15 +135,158 @@ test("create_bot sends independent bot settings through the authenticated bridge
     assert.equal(Value.Check(createBotTool.parameters, invalid), false);
 });
 
+test("create_bot exposes blank, duplicate and oversized validation errors without retrying", async () => {
+  const previousResponse = response;
+  const cases = [
+    { params: { name: "   " }, errors: { name: ["Name must not be blank"] } },
+    { params: { name: "Reviewer" }, errors: { name: ["Name already exists"] } },
+    {
+      params: { name: "Reviewer", instructions: "x".repeat(65_537) },
+      errors: { instructions: ["Instructions exceed 65536 bytes"] },
+    },
+  ];
+
+  status = 422;
+
+  try {
+    for (const { params, errors } of cases) {
+      response = JSON.stringify({ errors });
+      const count = calls.length;
+
+      await assert.rejects(createBotTool.execute("create", params), (error: Error) => {
+        assert.equal(
+          error.message,
+          `Bot creation rejected (HTTP 422). No retry was made.\n${response}`,
+        );
+        assert.doesNotMatch(error.message, /may have occurred|list_bots|bot_message_status/);
+
+        return true;
+      });
+      assert.equal(calls.length, count + 1);
+      assert.deepEqual(JSON.parse(calls.at(-1)!.body), params);
+    }
+  } finally {
+    status = 200;
+    response = previousResponse;
+  }
+});
+
+test("create_bot bounds and redacts confirmed 4xx details", async () => {
+  const previousResponse = response;
+  response = JSON.stringify({ errors: { name: [`${token} ${sessionId} ${"x".repeat(50_000)}`] } });
+
+  try {
+    for (const code of [400, 401, 403, 409, 422, 429]) {
+      status = code;
+      const count = calls.length;
+
+      await assert.rejects(createBotTool.execute("create", { name: "Bot" }), (error: Error) => {
+        assert.match(error.message, new RegExp(`rejected \\(HTTP ${code}\\)`));
+        assert.match(error.message, /\[redacted\] \[redacted\]/);
+        assert.match(error.message, /Response truncated at 16000 bytes/);
+        assert(error.message.length < 16_200);
+        assert(!error.message.includes(token));
+        assert(!error.message.includes(sessionId));
+        assert.doesNotMatch(error.message, /may have occurred|list_bots|bot_message_status/);
+
+        return true;
+      });
+      assert.equal(calls.length, count + 1);
+    }
+  } finally {
+    status = 200;
+    response = previousResponse;
+  }
+});
+
+test("create_bot redacts credentials split by the response size limit", async () => {
+  const previousResponse = response;
+  status = 422;
+
+  try {
+    for (const secret of [token, sessionId]) {
+      response = `${"x".repeat(15_990)}${secret}`;
+      const count = calls.length;
+
+      await assert.rejects(createBotTool.execute("create", { name: "Bot" }), (error: Error) => {
+        assert.match(error.message, /\[redacted\]\n\[Response truncated/);
+        assert(!error.message.includes(secret.slice(0, 10)));
+
+        return true;
+      });
+      assert.equal(calls.length, count + 1);
+    }
+  } finally {
+    status = 200;
+    response = previousResponse;
+  }
+});
+
+test("create_bot keeps confirmed rejection when reading the error body fails", async () => {
+  let attempts = 0;
+
+  globalThis.fetch = async () => {
+    attempts++;
+
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.error(new Error(`${token} ${sessionId}`));
+        },
+      }),
+      { status: 422 },
+    );
+  };
+
+  try {
+    await assert.rejects(createBotTool.execute("create", { name: "Bot" }), {
+      message:
+        "Bot creation rejected (HTTP 422). No retry was made.\nValidation details unavailable.",
+    });
+    assert.equal(attempts, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("uncertain bot creation does not retry or suggest message status", async () => {
   status = 500;
   const count = calls.length;
 
   try {
-    await assert.rejects(createBotTool.execute("create", { name: "Bot" }), /use list_bots/);
+    await assert.rejects(createBotTool.execute("create", { name: "Bot" }), (error: Error) => {
+      assert.match(error.message, /HTTP 500.*No retry was made.*may have occurred; use list_bots/);
+      assert.doesNotMatch(error.message, /rejected|bot_message_status/);
+
+      return true;
+    });
     assert.equal(calls.length, count + 1);
   } finally {
     status = 200;
+  }
+});
+
+test("create_bot network errors retain uncertain creation advice without leaking causes or retrying", async () => {
+  let attempts = 0;
+
+  globalThis.fetch = async () => {
+    attempts++;
+
+    throw new Error(`${token} ${sessionId}`);
+  };
+
+  try {
+    await assert.rejects(createBotTool.execute("create", { name: "Bot" }), (error: Error) => {
+      assert.match(error.message, /No retry was made.*may have occurred; use list_bots/);
+      assert.doesNotMatch(error.message, /rejected|bot_message_status/);
+      assert(!error.message.includes(token));
+      assert(!error.message.includes(sessionId));
+
+      return true;
+    });
+    assert.equal(attempts, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });
 

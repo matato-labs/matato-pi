@@ -222,7 +222,17 @@ function registerBots(app: FastifyInstance, services: ApiServices): void {
   app.post<{ Body: AgentInput }>(
     '/api/internal/agents',
     { onRequest, schema: { body: agentBody } },
-    async (request, reply) => reply.code(201).send({ agent: services.agents.create(request.body) }),
+    async (request, reply) => {
+      source(request, services, true);
+
+      const { id, name, model, thinking_level, bot_group_id, is_main } = services.agents.create(
+        request.body,
+      );
+
+      return reply
+        .code(201)
+        .send({ agent: { id, name, model, thinking_level, bot_group_id, is_main } });
+    },
   );
 
   app.get('/api/internal/threads', { onRequest }, async (request) =>

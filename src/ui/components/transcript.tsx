@@ -9,12 +9,12 @@ import {
 import Markdown from 'react-markdown';
 
 import remarkGfm from 'remark-gfm';
-
-import { Terminal } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 
 import type { Message, MessageBlock, SessionView, Tool } from '../api.js';
 
 import { CopyButton, copyText } from './common.js';
+import { Action } from './actions.js';
 
 export interface TextItem {
   id: string;
@@ -255,21 +255,21 @@ function CodeBlock({ children, ...props }: ComponentPropsWithoutRef<'pre'>) {
 
   return (
     <div className="relative">
+      <div className="absolute top-1 right-1">
+        <Action
+          label="Copy code"
+          icon={status === 'Copied' ? Check : Copy}
+          iconOnly
+          onClick={() => {
+            copyText(ref.current?.textContent ?? '')
+              .then(() => setStatus('Copied'))
+              .catch(() => setStatus('Copy failed'));
+          }}
+        />
+      </div>
       <pre {...props} ref={ref}>
         {children}
       </pre>
-      <button
-        type="button"
-        className="absolute top-[0.3rem] right-2 rounded-sm bg-base-200 px-[0.4rem] py-[0.2rem] text-[0.7rem] text-muted hover:text-base-content"
-        aria-label="Copy code"
-        onClick={() => {
-          copyText(ref.current?.textContent ?? '')
-            .then(() => setStatus('Copied'))
-            .catch(() => setStatus('Copy failed'));
-        }}
-      >
-        {status || 'Copy'}
-      </button>
       <span className="sr-only" role="status">
         {status}
       </span>
@@ -279,7 +279,7 @@ function CodeBlock({ children, ...props }: ComponentPropsWithoutRef<'pre'>) {
 
 function RichText({ text }: { text: string }) {
   return (
-    <div className="max-w-full [&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_p]:my-3 [&_ul]:my-3 [&_ol]:my-3 [&_pre]:my-3 [&_blockquote]:my-3 [&_table]:my-3 [&_h1]:mt-5 [&_h1]:mb-2 [&_h1]:text-xl [&_h1]:font-[650] [&_h1]:leading-[1.35] [&_h2]:mt-5 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-[650] [&_h2]:leading-[1.35] [&_h3]:mt-5 [&_h3]:mb-2 [&_h3]:text-base [&_h3]:font-[650] [&_h3]:leading-[1.35] [&_h4]:mt-5 [&_h4]:mb-2 [&_h4]:text-base [&_h4]:font-[650] [&_h4]:leading-[1.35] [&_ul]:list-disc [&_ul]:pl-[1.4rem] [&_ol]:list-decimal [&_ol]:pl-[1.4rem] [&_li+li]:mt-1 [&_:not(pre)>code]:rounded-[0.3rem] [&_:not(pre)>code]:bg-base-200 [&_:not(pre)>code]:px-[0.3rem] [&_:not(pre)>code]:py-[0.1rem] [&_:not(pre)>code]:text-[0.85em] [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-base-200 [&_pre]:px-3 [&_pre]:pt-8 [&_pre]:pb-3 [&_pre]:text-xs [&_pre]:leading-[1.65] [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-[0.15em] [&_blockquote]:rounded-lg [&_blockquote]:bg-base-200 [&_blockquote]:px-3 [&_blockquote]:py-[0.6rem] [&_blockquote]:text-muted [&_table]:block [&_table]:max-w-full [&_table]:border-collapse [&_table]:overflow-x-auto [&_tr:nth-child(even)]:bg-base-content/5 [&_th]:bg-base-content/5 [&_th]:px-2 [&_th]:py-[0.35rem] [&_th]:text-left [&_td]:px-2 [&_td]:py-[0.35rem] [&_td]:text-left">
+    <div className="max-w-full [&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_p]:my-3 [&_ul]:my-3 [&_ol]:my-3 [&_pre]:my-3 [&_blockquote]:my-3 [&_table]:my-3 [&_h1]:mt-5 [&_h1]:mb-2 [&_h1]:text-xl [&_h1]:font-[650] [&_h1]:leading-[1.35] [&_h2]:mt-5 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-[650] [&_h2]:leading-[1.35] [&_h3]:mt-5 [&_h3]:mb-2 [&_h3]:text-base [&_h3]:font-[650] [&_h3]:leading-[1.35] [&_h4]:mt-5 [&_h4]:mb-2 [&_h4]:text-base [&_h4]:font-[650] [&_h4]:leading-[1.35] [&_ul]:list-disc [&_ul]:pl-[1.4rem] [&_ol]:list-decimal [&_ol]:pl-[1.4rem] [&_li+li]:mt-1 [&_:not(pre)>code]:rounded-[0.3rem] [&_:not(pre)>code]:bg-base-200 [&_:not(pre)>code]:px-[0.3rem] [&_:not(pre)>code]:py-[0.1rem] [&_:not(pre)>code]:text-[0.85em] [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-base-200 [&_pre]:px-3 [&_pre]:pt-14 [&_pre]:pb-3 [&_pre]:text-xs [&_pre]:leading-[1.65] [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-[0.15em] [&_blockquote]:rounded-lg [&_blockquote]:bg-base-200 [&_blockquote]:px-3 [&_blockquote]:py-[0.6rem] [&_blockquote]:text-muted [&_table]:block [&_table]:max-w-full [&_table]:border-collapse [&_table]:overflow-x-auto [&_tr:nth-child(even)]:bg-base-content/5 [&_th]:bg-base-content/5 [&_th]:px-2 [&_th]:py-[0.35rem] [&_th]:text-left [&_td]:px-2 [&_td]:py-[0.35rem] [&_td]:text-left">
       <Markdown
         remarkPlugins={[remarkGfm]}
         skipHtml
@@ -407,9 +407,16 @@ export function Transcript({ view, children }: { view: SessionView; children?: R
       <div className="mx-auto max-w-3xl">
         {children}
         {items.length === 0 && (
-          <div className="flex flex-col items-center gap-4 py-20 text-muted">
-            <Terminal size={28} aria-hidden="true" />
-            <h2 className="text-base text-base-content">Ready for a task</h2>
+          <div className="mx-auto flex max-w-md flex-col gap-3 py-16 text-muted sm:py-20">
+            <h2 className="text-xl font-semibold text-base-content">Ready for a task</h2>
+            <p className="text-sm leading-relaxed">
+              Describe what you need help with. Include any context and say what a useful result
+              would look like.
+            </p>
+            <p className="text-sm leading-relaxed">
+              You can start with a question or paste text to review. Check important details in the
+              bot’s response.
+            </p>
           </div>
         )}
         <div id="messages" role="log" aria-live="polite" aria-relevant="additions text">

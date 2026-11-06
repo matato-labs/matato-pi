@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 import { RemoteConnections } from '../src/domain/desktopConnections/index.js';
@@ -28,6 +28,7 @@ function state(): WorkspaceState {
 }
 
 beforeEach(async () => {
+  localStorage.clear();
   stored = { activeId: 'local', remotes: [] };
   registry = new RemoteConnections({
     read: () => structuredClone(stored),
@@ -76,24 +77,30 @@ function mount(section = 'connections') {
   );
 }
 
+function renderSelector() {
+  return render(
+    <MemoryRouter>
+      <WorkspaceSelector />
+    </MemoryRouter>,
+  );
+}
+
 function iconButton(name: string) {
   const button = screen.getByRole('button', { name });
 
-  expect(button.getAttribute('title')).toBe(name);
   expect(button.getAttribute('aria-label')).toBe(name);
-  expect(button.textContent).toBe('');
-  expect(button.classList.contains('size-8')).toBe(true);
-  expect(button.classList.contains('pointer-coarse:size-11')).toBe(true);
+  expect(button.textContent).toContain(name);
+  expect(button.classList.contains('min-h-11')).toBe(true);
   expect(button.querySelectorAll('svg')).toHaveLength(1);
-  expect(button.querySelector('svg')?.getAttribute('width')).toBe('12');
-  expect(button.querySelector('svg')?.getAttribute('height')).toBe('12');
   expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 
   return button;
 }
 
-function fill(name: string, origin: string) {
-  fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: name } });
+async function fill(name: string, origin: string) {
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Name' }), {
+    target: { value: name },
+  });
   fireEvent.change(screen.getByLabelText(/Server URL/), { target: { value: origin } });
   fireEvent.click(iconButton('Save connection'));
 }
@@ -102,28 +109,33 @@ it('edits connection records in normal Local settings without switching the work
   mount();
   await screen.findByText('No remote connections saved.');
   expect(screen.getByRole('navigation', { name: 'Settings' })).toBeTruthy();
-  fill('Office', 'https://OFFICE.example/');
+  await fill('Office', 'https://OFFICE.example/');
   await screen.findByText('Office');
   expect(stored.remotes[0]).toMatchObject({ name: 'Office', origin: 'https://office.example' });
   expect(stored.activeId).toBe('local');
   expect(bridge.workspaces.connect).not.toHaveBeenCalled();
   const id = stored.remotes[0]!.id;
   fireEvent.click(iconButton('Edit Office'));
-  fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Discard' } });
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Name' }), {
+    target: { value: 'Discard' },
+  });
   fireEvent.click(iconButton('Cancel edit'));
   expect(stored.remotes[0]!.name).toBe('Office');
-  expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('');
+  expect(((await screen.findByRole('textbox', { name: 'Name' })) as HTMLInputElement).value).toBe(
+    '',
+  );
   fireEvent.click(iconButton('Edit Office'));
-  fill('Work', 'https://work.example');
+  await fill('Work', 'https://work.example');
   await screen.findByText('Work');
   expect(stored.remotes[0]).toEqual({ id, name: 'Work', origin: 'https://work.example' });
   fireEvent.click(iconButton('Delete Work'));
   expect(screen.getByText('Delete connection?')).toBeTruthy();
-  iconButton('Confirm delete Work');
+  expect(document.activeElement).toBe(iconButton('Cancel deletion'));
   expect(stored.remotes).toHaveLength(1);
   fireEvent.click(iconButton('Cancel deletion'));
   expect(stored.remotes).toHaveLength(1);
   expect(screen.queryByRole('button', { name: 'Confirm delete Work' })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete Work' }));
   fireEvent.click(iconButton('Delete Work'));
   fireEvent.click(iconButton('Confirm delete Work'));
   await screen.findByText('Connection deleted');
@@ -133,7 +145,7 @@ it('edits connection records in normal Local settings without switching the work
 it('retains invalid input and displays validation feedback without writing', async () => {
   mount();
   await screen.findByText('No remote connections saved.');
-  fill('Office', 'http://office.example');
+  await fill('Office', 'http://office.example');
   expect((await screen.findByRole('alert')).textContent).toContain('HTTPS origin');
   expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Office');
   expect(stored.remotes).toEqual([]);
@@ -148,6 +160,14 @@ it('never requests the Local registry from remote settings, including a direct c
   view.unmount();
   mount();
   await screen.findByText(/Switch to Local to edit/);
+  expect(
+    screen.getByText(/Open Conversations, then use Switch machine to select Local/),
+  ).toBeTruthy();
+  expect(
+    screen
+      .getAllByRole('link', { name: 'Conversations' })
+      .every((link) => link.getAttribute('href') === '/'),
+  ).toBe(true);
   expect(bridge.connections.list).not.toHaveBeenCalled();
   expect(screen.queryByLabelText(/Server URL/)).toBeNull();
 });
@@ -157,9 +177,9 @@ it.each([true, false])(
   async (selectedLocal) => {
     await registry.save({ name: 'Office', origin: 'https://office.example' });
     local = selectedLocal;
-    render(<WorkspaceSelector />);
+    renderSelector();
     const trigger = screen.getByRole('button', { name: 'Switch machine' });
-    expect(trigger.title).toBe('Switch machine');
+    await waitFor(() => expect(trigger.textContent).toContain(selectedLocal ? 'Local' : 'Office'));
     expect(trigger.closest('details')?.open).toBe(false);
     fireEvent.click(trigger);
     expect(trigger.closest('details')?.open).toBe(true);
@@ -167,6 +187,14 @@ it.each([true, false])(
     await waitFor(() => expect(select.hasAttribute('disabled')).toBe(false));
     expect(screen.getByRole('option', { name: 'Local' })).toBeTruthy();
     expect(screen.getByRole('option', { name: 'Office' })).toBeTruthy();
+    if (selectedLocal)
+      expect(screen.getByRole('link', { name: 'Manage connections' }).getAttribute('href')).toBe(
+        '/settings?section=connections',
+      );
+    else {
+      expect(screen.queryByRole('link', { name: 'Manage connections' })).toBeNull();
+      expect(screen.getByText('Switch to Local to manage desktop connections.')).toBeTruthy();
+    }
     const id = selectedLocal ? registry.value.remotes[0]!.id : 'local';
     fireEvent.change(select, { target: { value: id } });
     await waitFor(() => expect(bridge.workspaces.connect).toHaveBeenCalledExactlyOnceWith(id));
@@ -178,7 +206,7 @@ it.each([true, false])(
 );
 
 it('closes the machine switcher with Escape and returns focus to its trigger', async () => {
-  render(<WorkspaceSelector />);
+  renderSelector();
   const trigger = screen.getByRole('button', { name: 'Switch machine' });
   fireEvent.click(trigger);
   const select = await screen.findByRole('combobox', { name: 'Workspace' });
@@ -201,7 +229,7 @@ it.each(['rejected', 'returned'])(
       vi.mocked(bridge.workspaces.connect).mockResolvedValueOnce({ ...state(), error });
       vi.mocked(bridge.workspaces.state).mockResolvedValue({ ...state(), error });
     }
-    render(<WorkspaceSelector />);
+    renderSelector();
     const trigger = screen.getByRole('button', { name: 'Switch machine' });
     fireEvent.click(trigger);
     const select = await screen.findByRole('combobox', { name: 'Workspace' });
@@ -217,7 +245,7 @@ it.each(['rejected', 'returned'])(
 
 it('keeps workspace-list feedback and retry inside the machine switcher', async () => {
   vi.mocked(bridge.workspaces.state).mockRejectedValueOnce(new Error('Workspace list unavailable'));
-  render(<WorkspaceSelector />);
+  renderSelector();
   const trigger = screen.getByRole('button', { name: 'Switch machine' });
   fireEvent.click(trigger);
   expect((await screen.findByRole('alert')).textContent).toContain('Workspace list unavailable');
@@ -228,9 +256,38 @@ it('keeps workspace-list feedback and retry inside the machine switcher', async 
   expect(trigger.closest('details')?.open).toBe(true);
 });
 
+it('announces switch progress while retaining the loaded machine name until the actual swap', async () => {
+  await registry.save({ name: 'Office', origin: 'https://office.example' });
+  let finish!: (value: WorkspaceState) => void;
+  vi.mocked(bridge.workspaces.connect).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  renderSelector();
+  const trigger = screen.getByRole('button', { name: 'Switch machine' });
+  await waitFor(() => expect(trigger.textContent).toBe('Local'));
+  fireEvent.click(trigger);
+  const select = screen.getByRole('combobox', { name: 'Workspace' });
+  const id = registry.value.remotes[0]!.id;
+  fireEvent.change(select, { target: { value: id } });
+  expect(screen.getByText('Connecting to Office… Still using Local.')).toBeTruthy();
+  expect(trigger.textContent).toBe('Local');
+  expect(trigger.getAttribute('aria-busy')).toBe('true');
+  expect(select.hasAttribute('disabled')).toBe(true);
+  await registry.select(id);
+  local = false;
+  await act(async () => finish(state()));
+  await waitFor(() => expect(trigger.textContent).toBe('Office'));
+  expect(trigger.getAttribute('aria-busy')).toBe('false');
+  expect(trigger.closest('details')?.open).toBe(false);
+  expect(document.activeElement).toBe(trigger);
+});
+
 it('does not render the machine switcher on the web', () => {
   vi.stubGlobal('desktop', undefined);
-  const view = render(<WorkspaceSelector />);
+  const view = renderSelector();
   expect(view.container.childElementCount).toBe(0);
   expect(bridge.workspaces.state).not.toHaveBeenCalled();
 });

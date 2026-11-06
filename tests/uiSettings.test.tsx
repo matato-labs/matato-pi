@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 import { App } from '../src/ui/App.js';
@@ -8,6 +8,7 @@ import { ApiError, api, type Connection } from '../src/ui/api.js';
 import { agent, mockWorkspace } from './uiFixtures.js';
 
 beforeEach(() => {
+  localStorage.clear();
   mockWorkspace();
   vi.spyOn(api, 'settings').mockResolvedValue({
     configuration: { model: 'saved/model', thinking_level: 'off', timezone: 'Europe/Berlin' },
@@ -63,7 +64,7 @@ it('returns from Channels to Settings without a Bots menu entry', async () => {
   expect(screen.getByRole('link', { name: 'Conversations' }).getAttribute('href')).toBe('/');
 });
 
-it('retains an unavailable saved model and discards unsaved defaults across sections', async () => {
+it('retains an unavailable model and recovers unsaved defaults across sections', async () => {
   mount('/settings');
 
   const model = await screen.findByRole('combobox', { name: 'Model' });
@@ -89,7 +90,8 @@ it('retains an unavailable saved model and discards unsaved defaults across sect
 
   expect(
     ((await screen.findByRole('combobox', { name: 'Model' })) as HTMLSelectElement).value,
-  ).toBe('saved/model');
+  ).toBe('');
+  expect(screen.getByText('Recovered your unsaved settings draft.')).toBeTruthy();
 });
 
 it('saves the labelled timezone and exposes server validation without losing the input', async () => {
@@ -100,17 +102,19 @@ it('saves the labelled timezone and exposes server validation without losing the
   );
   mount('/settings');
 
-  const timezone = await screen.findByRole('textbox', { name: 'Timezone' });
+  const timezone = await screen.findByRole('combobox', { name: 'Timezone' });
 
   expect((timezone as HTMLInputElement).value).toBe('Europe/Berlin');
   expect(timezone.getAttribute('placeholder')).toBe('Europe/Berlin');
-  expect(document.getElementById('configuration-timezone-help')).toBeNull();
+  expect(screen.getByText(/Used to schedule automations/)).toBeTruthy();
+  expect(screen.getByText(/Higher levels can take longer/)).toBeTruthy();
 
   fireEvent.change(timezone, { target: { value: 'Invalid/Timezone' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
   await screen.findByText('must be a valid IANA timezone');
 
   expect(timezone.getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(timezone);
   expect((timezone as HTMLInputElement).value).toBe('Invalid/Timezone');
 
   fireEvent.change(timezone, { target: { value: 'America/New_York' } });
@@ -144,16 +148,21 @@ it('lists secret metadata in UTC without an entry form and confirms deletion', a
 });
 
 it.each(['/agents/new', '/agents/1/edit'])(
-  'always shows avatar and model overrides on %s',
+  'collapses optional avatar and model overrides on %s',
   async (path) => {
     mount(path);
 
-    const section = await screen.findByRole('region', { name: 'Avatar and model overrides' });
-
-    expect(section.tagName).toBe('SECTION');
-    expect(screen.getByRole('textbox', { name: /^Avatar initials/ }).closest('details')).toBeNull();
-    expect(screen.getByRole('combobox', { name: 'Model' })).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Thinking level' })).toBeTruthy();
+    await screen.findByLabelText('Name');
+    const disclosure = document.querySelector('details:has(#agent-avatar)') as HTMLDetailsElement;
+    expect(disclosure.open).toBe(false);
+    expect(screen.getByText(/Choose a name that identifies/)).toBeTruthy();
+    expect(screen.getByText(/Ask for dates and budget/)).toBeTruthy();
+    const summary = disclosure.querySelector('summary')!;
+    expect(summary.classList.contains('min-h-11')).toBe(true);
+    expect(summary.classList.contains('py-3')).toBe(true);
+    fireEvent.click(summary);
+    expect(disclosure.open).toBe(true);
+    expect(screen.getByLabelText('Thinking level')).toBeTruthy();
   },
 );
 
@@ -170,6 +179,7 @@ it('keeps validation failures visible without navigating away from an agent form
   await screen.findByText('name: has already been taken');
 
   expect(document.getElementById('agent-name')?.getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(screen.getByLabelText('Name'));
   expect(screen.getByText('has already been taken')).toBeTruthy();
   expect((screen.getByLabelText('Instructions') as HTMLTextAreaElement).value).toBe(
     'Careful instructions',
@@ -324,5 +334,167 @@ it.each([
   await screen.findByText('Enter at least one exact user ID. Wildcards are not allowed.');
 
   expect(api.saveConnection).not.toHaveBeenCalled();
+  expect((screen.getByLabelText(/Bot token/) as HTMLInputElement).value).toBe('private-token');
+  expect(Object.values(localStorage).join('')).not.toContain('private-token');
+});
+
+it('retains a token after an API save error and clears it only after credential save succeeds', async () => {
+  const connection: Connection = {
+    id: 3,
+    provider: 'telegram',
+    state: 'connected',
+    allowed_sender_ids: ['123'],
+    allowed_destination_ids: [],
+    credentials_configured: true,
+  };
+  vi.spyOn(api, 'saveConnection')
+    .mockRejectedValueOnce(new Error('Save unavailable'))
+    .mockResolvedValueOnce({ connection });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  mount('/settings/channels');
+  const token = await screen.findByLabelText(/Bot token/);
+  fireEvent.change(token, { target: { value: 'private-token' } });
+  fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '123' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
+  await screen.findByText('Save unavailable');
+  expect((token as HTMLInputElement).value).toBe('private-token');
+  expect(Object.values(localStorage).join('')).not.toContain('private-token');
+  fireEvent.click(screen.getByRole('link', { name: 'Discord' }));
+  expect(confirm).toHaveBeenCalledOnce();
+  expect((token as HTMLInputElement).value).toBe('private-token');
+  const unload = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unload);
+  expect(unload.defaultPrevented).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
+  await screen.findByText('Integration connected.');
+  expect((token as HTMLInputElement).value).toBe('');
+  fireEvent.click(screen.getByRole('link', { name: 'Discord' }));
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(screen.getByRole('heading', { name: 'Discord' })).toBeTruthy();
+});
+
+it('preserves a newer token and allow list while a channel save is pending', async () => {
+  const connection: Connection = {
+    id: 3,
+    provider: 'telegram',
+    state: 'connected',
+    allowed_sender_ids: ['123'],
+    allowed_destination_ids: [],
+    credentials_configured: true,
+  };
+  let finishSave!: (value: { connection: Connection }) => void;
+  vi.spyOn(api, 'saveConnection').mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishSave = resolve;
+      }),
+  );
+  mount('/settings/channels');
+  const token = (await screen.findByLabelText(/Bot token/)) as HTMLInputElement;
+  const allowList = screen.getByLabelText(/Allow list/) as HTMLTextAreaElement;
+  fireEvent.change(token, { target: { value: 'submitted-token' } });
+  fireEvent.change(allowList, { target: { value: '123' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save and connect' }));
+  fireEvent.change(token, { target: { value: 'newer-token' } });
+  fireEvent.change(allowList, { target: { value: '456' } });
+  await act(async () => finishSave({ connection }));
+  await screen.findByText('Integration connected.');
+
+  expect(token.value).toBe('newer-token');
+  expect(allowList.value).toBe('456');
+  const stored = Object.values(localStorage).join('');
+  expect(stored).toContain('456');
+  expect(stored).not.toContain('submitted-token');
+  expect(stored).not.toContain('newer-token');
+  expect(api.saveConnection).toHaveBeenCalledExactlyOnceWith(
+    { provider: 'telegram', bot_token: 'submitted-token', allowed_sender_ids: ['123'] },
+    undefined,
+  );
+});
+
+it('recovers only the non-secret allow list after leaving a channel form', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  mount('/settings/channels');
+  fireEvent.change(await screen.findByLabelText(/Bot token/), {
+    target: { value: 'private-token' },
+  });
+  fireEvent.change(screen.getByLabelText(/Allow list/), { target: { value: '123\n456' } });
+  fireEvent.click(screen.getByRole('link', { name: 'Discord' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Telegram' }));
+  expect((screen.getByLabelText(/Allow list/) as HTMLTextAreaElement).value).toBe('123\n456');
   expect((screen.getByLabelText(/Bot token/) as HTMLInputElement).value).toBe('');
+  expect(screen.getByText(/Recovered your unsaved allow list/)).toBeTruthy();
+});
+
+it('shows channel storage readiness and provider-specific user ID help', async () => {
+  vi.mocked(api.settings).mockResolvedValue({
+    configuration: { model: null, thinking_level: 'off', timezone: 'UTC' },
+    secrets_configured: false,
+  });
+  mount('/settings/channels');
+  await screen.findByText(/Secret storage is unavailable/);
+  expect(screen.getByText(/personal_information.user_id/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Save and connect' }).hasAttribute('disabled')).toBe(
+    true,
+  );
+  fireEvent.click(screen.getByRole('link', { name: 'Discord' }));
+  expect(screen.getByText(/Copy User ID/)).toBeTruthy();
+  expect(screen.getByText(/not a server or channel ID/)).toBeTruthy();
+});
+
+it('opens collapsed bot overrides for native and API field errors', async () => {
+  vi.mocked(api.saveAgent).mockRejectedValueOnce(
+    new ApiError('model: unavailable', 422, { model: ['unavailable'] }),
+  );
+  mount('/agents/new');
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Travel planner' } });
+  const disclosure = document.querySelector('details:has(#agent-model)') as HTMLDetailsElement;
+  expect(disclosure.open).toBe(false);
+  fireEvent.invalid(document.getElementById('agent-avatar')!);
+  expect(disclosure.open).toBe(true);
+  fireEvent.click(disclosure.querySelector('summary')!);
+  expect(disclosure.open).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Save bot' }));
+  await screen.findByText('model: unavailable');
+  expect(disclosure.open).toBe(true);
+  expect(screen.getByLabelText('Model').getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(screen.getByLabelText('Model'));
+});
+
+it('has no bot Cancel action and recovers an edit draft after leaving via Conversations', async () => {
+  const first = mount('/agents/1/edit');
+  fireEvent.change(await screen.findByLabelText('Name'), {
+    target: { value: 'Keep this name' },
+  });
+  fireEvent.change(screen.getByLabelText('Instructions'), {
+    target: { value: 'Keep these instructions' },
+  });
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: 'Conversations' }));
+  await screen.findByRole('textbox', { name: 'Message' });
+  first.unmount();
+  mount('/agents/1/edit');
+  expect(((await screen.findByLabelText('Name')) as HTMLInputElement).value).toBe('Keep this name');
+  expect((screen.getByLabelText('Instructions') as HTMLTextAreaElement).value).toBe(
+    'Keep these instructions',
+  );
+  expect(screen.getByText('Recovered your unsaved bot draft.')).toBeTruthy();
+  expect(api.saveAgent).not.toHaveBeenCalled();
+});
+
+it('recovers a bot draft after leaving the form and clears it after saving', async () => {
+  const first = mount('/agents/new');
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Travel planner' } });
+  fireEvent.change(screen.getByLabelText('Instructions'), {
+    target: { value: 'Ask for dates and budget.' },
+  });
+  first.unmount();
+  mount('/agents/new');
+  await screen.findByLabelText('Name');
+  expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Travel planner');
+  expect(screen.getByText('Recovered your unsaved bot draft.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Save bot' }));
+  await screen.findByRole('textbox', { name: 'Message' });
+  expect(Object.keys(localStorage).filter((key) => key.includes('bot:new'))).toEqual([]);
 });

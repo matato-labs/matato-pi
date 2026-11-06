@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 import { App } from '../src/ui/App.js';
 import { api } from '../src/ui/api.js';
-import { mockWorkspace, session } from './uiFixtures.js';
+import { agent, mockWorkspace, session } from './uiFixtures.js';
 
 beforeEach(() => {
   mockWorkspace();
@@ -25,6 +25,50 @@ function mount(path = '/?agent=1') {
     </MemoryRouter>,
   );
 }
+
+it('waits for the initial catalog before offering bot creation', async () => {
+  let resolveAgents: (value: { agents: Array<typeof agent> }) => void = () => {};
+  vi.mocked(api.agents).mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveAgents = resolve;
+    }),
+  );
+  mount('/');
+
+  expect(screen.getByText('Loading bots…')).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Create your first bot' })).toBeNull();
+  resolveAgents({ agents: [agent] });
+  await screen.findByRole('textbox', { name: 'Message' });
+  expect(screen.queryByRole('heading', { name: 'Create your first bot' })).toBeNull();
+});
+
+it('shows catalog failure and retry in the main area on mobile', async () => {
+  vi.stubGlobal('innerWidth', 390);
+  vi.mocked(api.agents).mockRejectedValueOnce(new Error('Bots unavailable'));
+  mount('/');
+
+  const main = screen.getByRole('main');
+  expect(await within(main).findByText('Bots unavailable')).toBeTruthy();
+  fireEvent.click(within(main).getByRole('button', { name: 'Retry loading bots' }));
+  await screen.findByRole('textbox', { name: 'Message' });
+});
+
+it.each([
+  ['settled', 'Ready'],
+  ['working', 'Working'],
+  ['waiting_for_input', 'Waiting for your response'],
+  ['retrying', 'Reconnecting'],
+  ['compacting', 'Preparing conversation'],
+])('shows %s as %s', async (status, label) => {
+  vi.mocked(api.snapshot).mockResolvedValue({
+    sequence: 1,
+    view: { status: 'stopped', messages: [] },
+    metadata: { ...session, status },
+  });
+  mount('/sessions/chat');
+  const heading = await screen.findByRole('heading', { level: 1, name: 'Review' });
+  expect(within(heading.parentElement!).getByText(label)).toBeTruthy();
+});
 
 it('groups agents and sessions on the left and scopes details and automations to the selected agent', async () => {
   mount();
@@ -49,7 +93,9 @@ it('groups agents and sessions on the left and scopes details and automations to
   await screen.findByRole('link', { name: 'Other job' });
 
   const updatedContext = screen.getByRole('complementary', { name: 'Bot details' });
-  expect(within(updatedContext).getByText('0 9 * * *')).toBeTruthy();
+  expect(within(updatedContext).getByRole('link', { name: 'Other job' }).textContent).toContain(
+    'Every day at 09:00',
+  );
   expect(within(updatedContext).queryByRole('link', { name: 'Daily review' })).toBeNull();
 });
 
@@ -67,18 +113,16 @@ it('places Main Bots first, keeps Create a bot available, and shows status below
     within(bots).getByRole('button', { name: 'Add category' }),
     within(bots).getByRole('link', { name: 'Create a bot' }),
   ]) {
-    expect(control.getAttribute('title')).toBe(control.getAttribute('aria-label'));
-    expect(control.textContent).toBe('');
+    expect(control.getAttribute('aria-label')).toBeTruthy();
     expect(
       control.compareDocumentPosition(within(bots).getAllByRole('region')[0]!) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   }
   const settings = screen.getByRole('link', { name: 'Settings' });
-  expect(settings.title).toBe('Settings');
-  expect(settings.textContent).toBe('');
+  expect(settings.getAttribute('aria-label')).toBe('Settings');
   const heading = screen.getByRole('heading', { level: 1, name: 'Review' });
-  const status = within(heading.parentElement!).getByText(session.status);
+  const status = within(heading.parentElement!).getByText('Stopped');
 
   expect(status.tagName).toBe('P');
   expect(heading.nextElementSibling).toBe(status);
@@ -130,9 +174,11 @@ it('does not close agent details when the composer handles Escape', async () => 
 
   fireEvent.keyDown(draft, { key: 'Escape' });
 
-  expect(screen.getByRole('button', { name: 'Bot details' }).getAttribute('aria-expanded')).toBe(
-    'true',
-  );
+  expect(
+    screen
+      .getByRole('button', { name: 'Bot details and automations' })
+      .getAttribute('aria-expanded'),
+  ).toBe('true');
 });
 
 it.each([899, 900])('matches the drawer breakpoint at %ipx', async (width) => {
@@ -140,7 +186,7 @@ it.each([899, 900])('matches the drawer breakpoint at %ipx', async (width) => {
   mount('/sessions/chat');
   await screen.findByRole('textbox', { name: 'Message' });
 
-  const toggle = screen.getByRole('button', { name: 'Bot details' });
+  const toggle = screen.getByRole('button', { name: 'Bot details and automations' });
 
   expect(toggle.getAttribute('aria-expanded')).toBe(String(width >= 900));
 
@@ -158,7 +204,7 @@ it('collapses panels on narrow windows, contains focus, and restores focus witho
   vi.stubGlobal('innerWidth', 390);
   fireEvent(window, new Event('resize'));
 
-  const toggle = screen.getByRole('button', { name: 'Bot details' });
+  const toggle = screen.getByRole('button', { name: 'Bot details and automations' });
 
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
 

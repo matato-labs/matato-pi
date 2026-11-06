@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
 
 import { App } from '../src/ui/App.js';
 import { api, type SessionRecord } from '../src/ui/api.js';
@@ -138,9 +139,103 @@ it('keeps rename and preserves its input after failure', async () => {
 
   fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
   await screen.findByRole('heading', { name: 'Renamed' });
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Rename conversation' }),
+    ),
+  );
 
   expect(api.updateSession).toHaveBeenLastCalledWith('chat', { name: 'Renamed' });
   expect(api.createSession).not.toHaveBeenCalled();
+});
+
+it('locks Rename while saving and retains the submitted input when saving fails', async () => {
+  let reject = (_error: Error) => {};
+  vi.mocked(api.updateSession).mockImplementationOnce(
+    () =>
+      new Promise((_resolve, fail) => {
+        reject = fail;
+      }),
+  );
+  mount('/sessions/chat');
+  const draft = await screen.findByRole('textbox', { name: 'Message' });
+  fireEvent.change(draft, { target: { value: 'Keep my message' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Rename conversation' }));
+  const input = screen.getByRole('textbox', { name: 'Conversation name' }) as HTMLInputElement;
+  fireEvent.change(input, { target: { value: 'Submitted name' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
+  expect(input.disabled).toBe(true);
+  const cancel = screen.getByRole('button', { name: 'Cancel rename' }) as HTMLButtonElement;
+  expect(cancel.disabled).toBe(true);
+  await userEvent.type(input, 'Discarded newer text');
+  fireEvent.click(cancel);
+  expect(input.isConnected).toBe(true);
+  expect(input.value).toBe('Submitted name');
+  reject(new Error('Rename failed'));
+  await screen.findByText('Rename failed');
+  expect(input.disabled).toBe(false);
+  expect(cancel.disabled).toBe(false);
+  expect(input.value).toBe('Submitted name');
+  expect((draft as HTMLTextAreaElement).value).toBe('Keep my message');
+  expect(api.updateSession).toHaveBeenCalledExactlyOnceWith('chat', { name: 'Submitted name' });
+});
+
+it('restores Rename focus after cancellation without changing the conversation or draft', async () => {
+  mount('/sessions/chat');
+  const draft = await screen.findByRole('textbox', { name: 'Message' });
+  fireEvent.change(draft, { target: { value: 'Keep this draft' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Rename conversation' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Conversation name' }), {
+    target: { value: 'Discard this name' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel rename' }));
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Rename conversation' }),
+    ),
+  );
+  expect(screen.getByRole('heading', { name: 'Review' })).toBeTruthy();
+  expect((draft as HTMLTextAreaElement).value).toBe('Keep this draft');
+  expect(api.updateSession).not.toHaveBeenCalled();
+});
+
+it('closes the automation menu on the first Escape even while its tooltip is hovered', async () => {
+  vi.stubGlobal('innerWidth', 390);
+  mount('/sessions/chat');
+  await screen.findByRole('textbox', { name: 'Message' });
+  const details = screen.getByRole('button', { name: 'Bot details and automations' });
+  fireEvent.click(details);
+  const trigger = screen.getByRole('button', { name: 'Actions for automation Daily review' });
+  fireEvent.mouseEnter(trigger);
+  fireEvent.click(trigger);
+  expect(screen.getByRole('tooltip')).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Delete automation Daily review' }), {
+    key: 'Escape',
+  });
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  expect(details.getAttribute('aria-expanded')).toBe('true');
+  expect(document.activeElement).toBe(trigger);
+});
+
+it('focuses safe cancellation and restores Delete after the confirmation unmounts', async () => {
+  const remove = vi.spyOn(api, 'deleteAutomation').mockResolvedValue();
+  mount('/sessions/chat');
+  const trigger = await screen.findByRole('button', {
+    name: 'Actions for automation Daily review',
+  });
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('button', { name: 'Delete automation Daily review' }));
+  const cancel = screen.getByRole('button', { name: 'Cancel deletion' });
+  expect(document.activeElement).toBe(cancel);
+  fireEvent.blur(cancel, { relatedTarget: null });
+  fireEvent.click(cancel);
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Delete automation Daily review' }),
+    ),
+  );
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  expect(remove).not.toHaveBeenCalled();
 });
 
 it('dismisses automation actions with Escape, outside clicks and keyboard focus', async () => {
@@ -154,7 +249,9 @@ it('dismisses automation actions with Escape, outside clicks and keyboard focus'
 
   expect(screen.getByRole('button', { name: 'Delete automation Daily review' })).toBeTruthy();
 
-  fireEvent.keyDown(document, { key: 'Escape' });
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Delete automation Daily review' }), {
+    key: 'Escape',
+  });
 
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
   expect(document.activeElement).toBe(trigger);
@@ -169,6 +266,22 @@ it('dismisses automation actions with Escape, outside clicks and keyboard focus'
 
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
   expect(api.updateSession).not.toHaveBeenCalled();
+});
+
+it('dismisses the automation menu without dismissing the mobile details drawer', async () => {
+  vi.stubGlobal('innerWidth', 390);
+  mount();
+  await screen.findByRole('textbox', { name: 'Message' });
+  const details = screen.getByRole('button', { name: 'Bot details and automations' });
+  fireEvent.click(details);
+  const trigger = screen.getByRole('button', { name: 'Actions for automation Daily review' });
+  fireEvent.click(trigger);
+  const remove = screen.getByRole('button', { name: 'Delete automation Daily review' });
+  remove.focus();
+  fireEvent.keyDown(remove, { key: 'Escape' });
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  expect(details.getAttribute('aria-expanded')).toBe('true');
+  expect(document.activeElement).toBe(trigger);
 });
 
 it('opens/closes the mobile drawer and retains avatar initials', async () => {

@@ -1,10 +1,11 @@
 import { useState, type DragEvent } from 'react';
 
-import { Bot, ChevronDown, ChevronRight, FolderPlus, Star, X } from 'lucide-react';
+import { Bot, Check, ChevronDown, ChevronRight, FolderPlus, Star, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { api, type Agent } from '../api.js';
 import type { WorkspaceState } from '../hooks/useWorkspace.js';
+import { Action, ActionLink } from './actions.js';
 import { Feedback, useAction } from './common.js';
 
 /** Return an explicit avatar label or up to two initials from the agent name. */
@@ -56,13 +57,11 @@ function BotLink({ agent, selected }: { agent: Agent; selected: boolean }) {
 
 function BotRow({
   agent,
-  state,
-  move,
+  selected,
   pending,
 }: {
   agent: Agent;
-  state: WorkspaceState;
-  move: (id: number, destination: string) => void;
+  selected: boolean;
   pending: boolean;
 }) {
   return (
@@ -74,23 +73,7 @@ function BotRow({
         event.dataTransfer.effectAllowed = 'move';
       }}
     >
-      <BotLink agent={agent} selected={agent.id === state.selectedId} />
-      <select
-        className="h-8 w-8 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0 text-[0px] text-muted hover:bg-base-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45 [&>option]:bg-base-100 [&>option]:text-sm [&>option]:text-base-content"
-        aria-label={`Move ${agent.name} to`}
-        title={`Move ${agent.name} to`}
-        value={agent.is_main ? 'main' : String(agent.bot_group_id ?? 'ungrouped')}
-        disabled={pending}
-        onChange={(event) => move(agent.id, event.target.value)}
-      >
-        <option value="main">Main Bots</option>
-        <option value="ungrouped">Ungrouped</option>
-        {state.catalog.groups.map((group) => (
-          <option key={group.id} value={group.id}>
-            {group.name}
-          </option>
-        ))}
-      </select>
+      <BotLink agent={agent} selected={selected} />
     </div>
   );
 }
@@ -146,24 +129,28 @@ function BotSection({
           {name}
         </h3>
       ) : (
-        <button
-          type="button"
-          className="group m-0 flex min-h-9 w-full items-center gap-1.5 rounded px-2.5 py-1.5 text-left text-xs font-semibold text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          aria-label={name}
+        <Action
+          className="w-full justify-start"
+          label={name}
+          icon={collapsed ? ChevronRight : ChevronDown}
           aria-expanded={!collapsed}
           aria-controls={`bot-group-${destination}`}
           onClick={() => setCollapsed(!collapsed)}
-        >
-          {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-          {name}
-        </button>
+        />
       )}
       <div id={`bot-group-${destination}`} hidden={!main && collapsed}>
         {agents.map((agent) => (
-          <BotRow key={agent.id} agent={agent} state={state} move={move} pending={pending} />
+          <BotRow
+            key={agent.id}
+            agent={agent}
+            selected={agent.id === state.selectedId}
+            pending={pending}
+          />
         ))}
         {!agents.length && !main && (
-          <p className="m-0 px-2.5 pt-1 pb-2.5 text-xs text-muted">Drop bots here.</p>
+          <p className="m-0 px-2.5 pt-1 pb-2.5 text-xs text-muted">
+            No bots here. Change a bot’s category in its editor or drag it here.
+          </p>
         )}
       </div>
     </section>
@@ -196,15 +183,13 @@ export function BotList({ state }: { state: WorkspaceState }) {
     <nav id="bot-list" aria-label="Bots">
       <div className="mb-3 flex flex-wrap items-center gap-1">
         <CategoryCreator onCreated={state.refresh} />
-        <Link
+        <ActionLink
           id="create-agent-link"
           to="/agents/new"
-          aria-label="Create a bot"
-          title="Create a bot"
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <Bot size={18} aria-hidden="true" />
-        </Link>
+          label="Create a bot"
+          icon={Bot}
+          iconOnly
+        />
       </div>
       {sections.map((section) => (
         <BotSection
@@ -261,33 +246,21 @@ function CategoryCreator({ onCreated }: { onCreated: () => void }) {
               }
             }}
           />
-          <button
+          <Action
             type="submit"
-            className="inline-flex items-center gap-1 rounded p-1 text-xs text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
+            label="Add"
+            icon={Check}
             disabled={action.pending || !name.trim()}
-          >
-            Add
-          </button>
-          <button
-            type="button"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-base-100 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45"
-            aria-label="Cancel category"
+          />
+          <Action
+            label="Cancel category"
+            icon={X}
             disabled={action.pending}
             onClick={() => setCreating(false)}
-          >
-            <X size={14} />
-          </button>
+          />
         </form>
       ) : (
-        <button
-          type="button"
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          aria-label="Add category"
-          title="Add category"
-          onClick={() => setCreating(true)}
-        >
-          <FolderPlus size={18} aria-hidden="true" />
-        </button>
+        <Action label="Add category" icon={FolderPlus} iconOnly onClick={() => setCreating(true)} />
       )}
     </>
   );

@@ -8,6 +8,7 @@ import { api, type Connection } from '../src/ui/api.js';
 import { mockWorkspace } from './uiFixtures.js';
 
 beforeEach(() => {
+  localStorage.clear();
   mockWorkspace();
   vi.spyOn(api, 'settings').mockResolvedValue({
     configuration: { model: 'test/model', thinking_level: 'off', timezone: 'Europe/Berlin' },
@@ -40,20 +41,16 @@ function mount(path: string) {
 function iconButton(name: string) {
   const button = screen.getByRole('button', { name });
 
-  expect(button.getAttribute('title')).toBe(name);
   expect(button.getAttribute('aria-label')).toBe(name);
-  expect(button.textContent).toBe('');
-  expect(button.classList.contains('size-8')).toBe(true);
-  expect(button.classList.contains('pointer-coarse:size-11')).toBe(true);
+  expect(button.textContent).toContain(name);
+  expect(button.classList.contains('min-h-11')).toBe(true);
   expect(button.querySelectorAll('svg')).toHaveLength(1);
-  expect(button.querySelector('svg')?.getAttribute('width')).toBe('12');
-  expect(button.querySelector('svg')?.getAttribute('height')).toBe('12');
   expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 
   return button;
 }
 
-it('keeps the defaults icon and accessible name stable while saving the actual input', async () => {
+it('keeps the save action stable and preserves edits made during the save', async () => {
   let finish = () => {};
   vi.mocked(api.saveSettings).mockImplementationOnce(
     () =>
@@ -75,7 +72,7 @@ it('keeps the defaults icon and accessible name stable while saving the actual i
   fireEvent.change(screen.getByRole('combobox', { name: 'Thinking level' }), {
     target: { value: 'high' },
   });
-  fireEvent.change(screen.getByRole('textbox', { name: 'Timezone' }), {
+  fireEvent.change(screen.getByRole('combobox', { name: 'Timezone' }), {
     target: { value: 'America/New_York' },
   });
   const save = iconButton('Save defaults');
@@ -89,12 +86,21 @@ it('keeps the defaults icon and accessible name stable while saving the actual i
   expect(iconButton('Save defaults')).toBe(save);
   expect(save.hasAttribute('disabled')).toBe(true);
   expect(save.getAttribute('aria-busy')).toBe('true');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Timezone' }), {
+    target: { value: 'Asia/Tokyo' },
+  });
 
   await act(async () => finish());
   await screen.findByText('Project defaults saved');
   expect(iconButton('Save defaults')).toBe(save);
   expect(save.hasAttribute('disabled')).toBe(false);
   expect(save.getAttribute('aria-busy')).toBe('false');
+  expect((screen.getByLabelText('Timezone') as HTMLInputElement).value).toBe('Asia/Tokyo');
+  fireEvent.click(screen.getByRole('link', { name: 'Secrets' }));
+  await screen.findByText('service.apiKey');
+  fireEvent.click(screen.getByRole('link', { name: 'Settings' }));
+  expect(((await screen.findByLabelText('Timezone')) as HTMLInputElement).value).toBe('Asia/Tokyo');
+  expect(screen.getByText('Recovered your unsaved settings draft.')).toBeTruthy();
 });
 
 it.each([
@@ -120,15 +126,19 @@ it.each([
   expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
 });
 
-it('keeps secret confirmation text, cancellation, and deletion behind icon actions', async () => {
+it('keeps secret confirmation text and a visible destructive action', async () => {
   mount('/settings?section=secrets');
   await screen.findByText('service.apiKey');
   fireEvent.click(iconButton('Delete service.apiKey'));
-  expect(screen.getByText('Delete permanently?')).toBeTruthy();
+  expect(screen.getByText(/Delete service.apiKey permanently\?/)).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
   iconButton('Delete');
   expect(api.deleteSecret).not.toHaveBeenCalled();
   fireEvent.click(iconButton('Cancel'));
-  expect(screen.queryByText('Delete permanently?')).toBeNull();
+  expect(screen.queryByText(/Delete service.apiKey permanently\?/)).toBeNull();
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Delete service.apiKey' }),
+  );
   expect(api.deleteSecret).not.toHaveBeenCalled();
 
   fireEvent.click(iconButton('Delete service.apiKey'));
@@ -136,10 +146,11 @@ it('keeps secret confirmation text, cancellation, and deletion behind icon actio
   fireEvent.click(iconButton('Delete'));
   await screen.findByText('No secrets saved yet.');
   expect(api.deleteSecret).toHaveBeenCalledExactlyOnceWith('service.apiKey');
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Secrets' }));
 });
 
 it.each(['telegram', 'discord'] as const)(
-  'keeps %s save, disconnect, and revoke behavior behind icon actions',
+  'keeps %s text save and revoke actions with familiar secondary icons',
   async (provider) => {
     const connection: Connection = {
       id: 3,
@@ -177,10 +188,11 @@ it.each(['telegram', 'discord'] as const)(
 
     fireEvent.click(iconButton('Revoke integration'));
     expect(screen.getByText(/Revoke this integration\? Its saved credential/)).toBeTruthy();
-    iconButton('Revoke');
+    expect(document.activeElement).toBe(iconButton('Cancel'));
     expect(api.revokeConnection).not.toHaveBeenCalled();
     fireEvent.click(iconButton('Cancel'));
     expect(screen.queryByText(/Revoke this integration\?/)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Revoke integration' }));
     expect(api.revokeConnection).not.toHaveBeenCalled();
 
     fireEvent.click(iconButton('Revoke integration'));

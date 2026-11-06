@@ -226,9 +226,19 @@ it('submits extension editor responses without composer model or thinking overri
   mount();
 
   const editor = await screen.findByRole('textbox', { name: 'Your response' });
+  const followUp = screen.getByRole('textbox', { name: 'Queue follow-up' });
+
+  expect(screen.getByText('This follow-up does not answer the request above.')).toBeTruthy();
+  fireEvent.change(followUp, { target: { value: 'Next task' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Queue follow-up' }));
+  await waitFor(() =>
+    expect(api.command).toHaveBeenCalledWith('chat', { type: 'follow_up', message: 'Next task' }),
+  );
+  expect(api.respond).not.toHaveBeenCalled();
+  vi.mocked(api.command).mockClear();
 
   fireEvent.change(editor, { target: { value: 'Changed task' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Send response' }));
   await waitFor(() =>
     expect(api.respond).toHaveBeenCalledWith('chat', {
       type: 'extension_ui_response',

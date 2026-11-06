@@ -1,4 +1,6 @@
-import { Route, Routes, Link } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
+import { ActionLink } from './components/actions.js';
 
 import { AgentsScreen } from './screens/agents.js';
 
@@ -31,12 +33,12 @@ export function App() {
         element={
           <main className="mx-auto flex min-h-dvh max-w-3xl flex-col items-start justify-center gap-6 p-8">
             <h1>Page not found</h1>
-            <Link
-              className="inline-flex min-h-11 items-center rounded-full bg-base-200 px-4 py-2 font-medium hover:bg-base-content/10"
+            <ActionLink
+              label="Return to conversations"
+              icon={ArrowLeft}
               to="/"
-            >
-              Return to conversations
-            </Link>
+              appearance="primary"
+            />
           </main>
         }
       />

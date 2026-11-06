@@ -9,6 +9,7 @@ import { agent, mockWorkspace } from './uiFixtures.js';
 
 beforeEach(() => {
   mockWorkspace();
+  localStorage.clear();
   vi.stubGlobal('innerWidth', 1280);
 });
 
@@ -71,7 +72,7 @@ it('saves every bot override inline and keeps the current conversation and draft
   conversationStayed(draft);
 });
 
-it('keeps bot validation and draft on failure, and discards changes on cancel', async () => {
+it('keeps bot validation and draft on failure without a Cancel action', async () => {
   vi.spyOn(api, 'saveAgent').mockRejectedValue(
     new ApiError('Name already exists', 422, { name: ['Already exists'] }),
   );
@@ -82,9 +83,10 @@ it('keeps bot validation and draft on failure, and discards changes on cancel', 
   await screen.findByRole('alert');
   expect(screen.getByLabelText(/^Name/).getAttribute('aria-invalid')).toBe('true');
   expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Duplicate');
-  fireEvent.click(screen.getByRole('button', { name: /^Cancel$/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Edit bot' }));
-  expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe(agent.name);
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Close bot details' }));
+  expect(Object.values(localStorage).join('')).toContain('Duplicate');
   expect(api.saveAgent).toHaveBeenCalledTimes(1);
   conversationStayed(draft);
 });
@@ -95,10 +97,12 @@ it('saves automation name, schedule, prompt, enabled and overlap inline for the 
   const draft = await mount();
   fireEvent.click(screen.getByRole('button', { name: 'Edit automation Daily review' }));
   const form = screen.getByRole('form', { name: 'Edit automation Daily review' });
+  await within(form).findByText(/Europe\/Berlin/);
   fireEvent.change(within(form).getByLabelText('Automation name'), {
     target: { value: 'Weekly review' },
   });
-  fireEvent.change(within(form).getByLabelText(/^Schedule/), { target: { value: '30 10 * * 1' } });
+  fireEvent.change(within(form).getByLabelText('Repeat'), { target: { value: 'custom' } });
+  fireEvent.change(within(form).getByLabelText('Schedule'), { target: { value: '30 10 * * 1' } });
   fireEvent.change(within(form).getByLabelText('Prompt'), {
     target: { value: 'Review weekly progress' },
   });
@@ -135,7 +139,9 @@ it('retains automation validation on error, retries, and cancels without saving'
     .mockResolvedValue({ automation: original });
   const draft = await mount();
   fireEvent.click(screen.getByRole('button', { name: 'Edit automation Daily review' }));
-  fireEvent.change(screen.getByLabelText(/^Schedule/), { target: { value: 'invalid' } });
+  await screen.findByText(/Europe\/Berlin/);
+  fireEvent.change(screen.getByLabelText('Repeat'), { target: { value: 'custom' } });
+  fireEvent.change(screen.getByLabelText('Schedule'), { target: { value: 'invalid' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save automation' }));
   await screen.findByText('Use a valid cron expression');
   expect(screen.getByLabelText(/^Schedule/).getAttribute('aria-invalid')).toBe('true');
@@ -152,11 +158,9 @@ it('retains automation validation on error, retries, and cancels without saving'
   conversationStayed(draft);
 });
 
-function iconAction(name: string, title = name, root: HTMLElement = document.body) {
+function iconAction(name: string, _title = name, root: HTMLElement = document.body) {
   const button = within(root).getByRole('button', { name });
-  expect(button.querySelector('svg')).not.toBeNull();
-  expect(button.textContent).toBe('');
-  expect(button.getAttribute('title')).toBe(title);
+  expect(button.getAttribute('aria-label') || button.textContent?.trim()).toBe(name);
   return button;
 }
 
@@ -170,7 +174,7 @@ it('labels icon-only bot actions and exposes save progress without changing the 
   const draft = await mount();
   iconAction('Close bot details');
   fireEvent.click(iconAction('Edit bot'));
-  iconAction('Cancel');
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   iconAction('Archive', 'Archive bot');
   const save = iconAction('Save bot');
   expect(save.getAttribute('aria-busy')).toBe('false');
@@ -194,8 +198,9 @@ it('keeps archive confirmation and cancellation as labelled icons without archiv
   fireEvent.click(iconAction('Cancel', 'Cancel archive', confirmation));
   expect(archive).not.toHaveBeenCalled();
   iconAction('Archive', 'Archive bot');
-  fireEvent.click(iconAction('Cancel'));
-  iconAction('Edit bot');
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
+  fireEvent.click(iconAction('Close bot details'));
   conversationStayed(draft);
 });
 
@@ -211,6 +216,7 @@ it('labels automation edit, save, cancel and deletion icons and preserves pendin
   const draft = await mount();
   fireEvent.click(iconAction('Edit automation Daily review'));
   const form = screen.getByRole('form', { name: 'Edit automation Daily review' });
+  await within(form).findByText(/Europe\/Berlin/);
   iconAction('Cancel', 'Cancel', form);
   const save = iconAction('Save automation', 'Save automation', form);
   expect(save.getAttribute('aria-busy')).toBe('false');

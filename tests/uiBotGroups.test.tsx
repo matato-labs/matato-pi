@@ -8,6 +8,7 @@ import { api } from '../src/ui/api.js';
 import { agent, mockWorkspace } from './uiFixtures.js';
 
 beforeEach(() => {
+  localStorage.clear();
   mockWorkspace();
   vi.mocked(api.botGroups).mockResolvedValue({ groups: [{ id: 3, name: 'Work' }] });
   vi.mocked(api.agents).mockResolvedValue({
@@ -24,9 +25,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mount() {
-  render(
-    <MemoryRouter>
+function mount(path = '/') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
       <App />
     </MemoryRouter>,
   );
@@ -42,6 +43,10 @@ it('shows main bots first and collapses a category without losing its assignment
   expect(screen.getByRole('button', { name: 'Ungrouped' }).textContent).toBe('Ungrouped');
   expect(within(main).getByRole('link', { name: 'Support Agent' })).toBeTruthy();
   expect(main.compareDocumentPosition(writer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByLabelText('Move Writer')).toBeNull();
+  expect(
+    within(screen.getByRole('navigation', { name: 'Bots' })).queryByRole('combobox'),
+  ).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Work' }));
   expect(screen.queryByRole('link', { name: 'Writer' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Work' }));
@@ -64,17 +69,33 @@ it('creates a category inline and keeps the input after a server error', async (
   expect(api.createBotGroup).toHaveBeenLastCalledWith('Personal');
 });
 
-it('moves bots with the accessible select and preserves the list on failure', async () => {
-  vi.spyOn(api, 'moveBot').mockRejectedValue(new Error('Move failed'));
-  mount();
-  fireEvent.change(await screen.findByRole('combobox', { name: 'Move Writer to' }), {
-    target: { value: 'main' },
+it('recovers from a failed category move without changing the category or unsaved fields', async () => {
+  vi.spyOn(api, 'saveAgent');
+  vi.spyOn(api, 'moveBot')
+    .mockRejectedValueOnce(new Error('Move failed'))
+    .mockResolvedValueOnce({ agent: { ...agent, id: 2, is_main: true } });
+  mount('/agents/2/edit');
+  const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Category' });
+  await waitFor(() => expect(select.disabled).toBe(false));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
+    target: { value: 'Unsaved name' },
   });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Instructions' }), {
+    target: { value: 'Unsaved instructions' },
+  });
+  fireEvent.change(select, { target: { value: 'main' } });
   await screen.findByText('Move failed');
-  expect(api.moveBot).toHaveBeenCalledWith(2, null, true);
-  expect(
-    within(screen.getByRole('region', { name: 'Work' })).getByRole('link', { name: 'Writer' }),
-  ).toBeTruthy();
+  expect(select.value).toBe('3');
+  fireEvent.change(select, { target: { value: 'main' } });
+  await screen.findByText('Category saved.');
+  expect(select.value).toBe('main');
+  expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe(
+    'Unsaved name',
+  );
+  expect((screen.getByRole('textbox', { name: 'Instructions' }) as HTMLTextAreaElement).value).toBe(
+    'Unsaved instructions',
+  );
+  expect(api.saveAgent).not.toHaveBeenCalled();
 });
 
 it('moves a bot between categories, Main Bots, and Ungrouped after each successful refresh', async () => {
@@ -90,26 +111,92 @@ it('moves a bot between categories, Main Bots, and Ungrouped after each successf
     current = { ...current, bot_group_id, is_main };
     return { agent: current };
   });
-  mount();
-  await screen.findByRole('link', { name: 'Writer' });
+  let view = mount('/agents/1/edit');
 
   for (const [destination, section, groupId, main] of [
     ['4', 'Personal', 4, false],
     ['main', 'Main Bots', null, true],
     ['ungrouped', 'Ungrouped', null, false],
   ] as const) {
-    fireEvent.change(screen.getByRole('combobox', { name: 'Move Writer to' }), {
-      target: { value: destination },
-    });
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole('region', { name: section })).getByRole('link', { name: 'Writer' }),
-      ).toBeTruthy(),
-    );
-    expect(screen.getAllByRole('link', { name: 'Writer' })).toHaveLength(1);
+    const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Category' });
+    await waitFor(() => expect(select.disabled).toBe(false));
+    expect(within(select).getByRole('option', { name: section })).toBeTruthy();
+    fireEvent.change(select, { target: { value: destination } });
+    await screen.findByText('Category saved.');
     expect(current.bot_group_id).toBe(groupId);
     expect(current.is_main).toBe(main);
+    view.unmount();
+    view = mount('/agents/1/edit');
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Category' }).value).toBe(
+        destination,
+      ),
+    );
   }
+});
+
+it('loads categories with retry and disables moves until loading succeeds', async () => {
+  vi.mocked(api.botGroups).mockRejectedValueOnce(new Error('Categories unavailable'));
+  mount('/agents/2/edit');
+  await screen.findByText('Categories unavailable');
+  const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Category' });
+  expect(select.disabled).toBe(true);
+  expect(select.value).toBe('3');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry categories' }));
+  await waitFor(() => expect(select.disabled).toBe(false));
+  expect(within(select).getByRole('option', { name: 'Work' })).toBeTruthy();
+});
+
+it('blocks Save and Archive during a move, and blocks moves during profile Save', async () => {
+  let finishMove: (value: { agent: typeof agent }) => void = () => {};
+  let finishSave: (value: { agent: typeof agent }) => void = () => {};
+  vi.spyOn(api, 'moveBot').mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finishMove = resolve;
+      }),
+  );
+  vi.spyOn(api, 'saveAgent').mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finishSave = resolve;
+      }),
+  );
+  vi.spyOn(api, 'archiveAgent');
+  mount('/agents/2/edit');
+  const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Category' });
+  await waitFor(() => expect(select.disabled).toBe(false));
+  fireEvent.change(select, { target: { value: 'main' } });
+  const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save bot' });
+  const archive = screen.getByRole<HTMLButtonElement>('button', { name: 'Archive' });
+  expect(save.disabled).toBe(true);
+  expect(archive.disabled).toBe(true);
+  fireEvent.submit(save.closest('form')!);
+  fireEvent.change(select, { target: { value: 'ungrouped' } });
+  expect(api.saveAgent).not.toHaveBeenCalled();
+  expect(api.moveBot).toHaveBeenCalledTimes(1);
+  expect(api.archiveAgent).not.toHaveBeenCalled();
+  finishMove({ agent: { ...agent, id: 2, is_main: true } });
+  await screen.findByText('Category saved.');
+  fireEvent.click(save);
+  expect(select.disabled).toBe(true);
+  fireEvent.change(select, { target: { value: 'ungrouped' } });
+  expect(api.moveBot).toHaveBeenCalledTimes(1);
+  finishSave({ agent: { ...agent, id: 2 } });
+  await screen.findByRole('navigation', { name: 'Bots' });
+});
+
+it('offers category changes in the inline editor but not the creation form', async () => {
+  const view = mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit bot' }));
+  const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Category' });
+  await waitFor(() => expect(select.disabled).toBe(false));
+  expect(select.value).toBe('main');
+  expect(screen.getByText('Category changes save immediately.')).toBeTruthy();
+  view.unmount();
+  mount('/agents/new');
+  await screen.findByRole('textbox', { name: 'Name' });
+  expect(screen.queryByRole('combobox', { name: 'Category' })).toBeNull();
 });
 
 it('drops a bot onto a collapsed category and ignores foreign drag data', async () => {

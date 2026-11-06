@@ -35,7 +35,7 @@ it('redirects a missing agent to the list with an error rather than an editable 
 
 it('refreshes the archived agent list and preserves history navigation', async () => {
   vi.spyOn(api, 'archiveAgent').mockResolvedValue();
-  mount('/agents/1/edit');
+  const view = mount('/agents/1/edit');
 
   const archive = await screen.findByRole('button', { name: 'Archive' });
 
@@ -52,13 +52,18 @@ it('refreshes the archived agent list and preserves history navigation', async (
     agents: [{ ...agent, archived_at: '2026-06-16T12:00:00Z' }],
   });
   fireEvent.click(screen.getByRole('button', { name: 'Archive bot' }));
-  await screen.findByText('Archived');
   await screen.findByRole('heading', { name: 'Create a bot' });
-
   expect(api.archiveAgent).toHaveBeenCalledWith(1);
+  expect(api.agents).toHaveBeenLastCalledWith(true);
+  view.unmount();
+  mount('/agents/1/edit');
+  await screen.findByText('Archived');
   expect(screen.getByRole('link', { name: /Support Agent.*Archived/ }).getAttribute('href')).toBe(
     '/agents/1/edit',
   );
+  fireEvent.click(screen.getByRole('link', { name: 'Conversations' }));
+  await screen.findByText('This bot is archived. Conversation history is read-only.');
+  expect(screen.getByText('First reply')).toBeTruthy();
 });
 
 it('requires a fresh credential for a retained revoked connection without echoing old values', async () => {

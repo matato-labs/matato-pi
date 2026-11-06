@@ -126,6 +126,10 @@ export function mockWorkspace() {
     view: sessionView(),
     metadata: id === 'other' ? otherSession : session,
   }));
+  vi.spyOn(api, 'settings').mockResolvedValue({
+    configuration: { model: null, thinking_level: 'off', timezone: 'Europe/Berlin' },
+    secrets_configured: true,
+  });
   vi.spyOn(api, 'models').mockResolvedValue({
     models: [{ provider: 'test', id: 'model', name: 'Test model' }],
     thinking_levels: ['off', 'high'],

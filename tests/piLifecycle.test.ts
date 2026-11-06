@@ -137,7 +137,8 @@ test('bridge issues one process credential, advances generation at each turn and
     expect(capture.arguments).toContain('/fixture/package');
     expect(capture.arguments).toContain('--approve');
     expect(capture.environment.MATATO_PI_MEMORY_DIR).toBe(join(root, 'memory'));
-    expect(capture.arguments.join(' ')).toContain('Use the memory skill');
+    // Addenda preserve APPEND_SYSTEM.md through explicit discovery (piAppendPrompt.test.ts).
+    expect(capture.arguments.join(' ')).toContain('MATATO_PI_HOST_CONTEXT');
 
     const turn = fixture.sessions.submitTurn(session.id, 'generation', 'test', { message: 'done' });
 

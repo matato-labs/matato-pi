@@ -121,8 +121,10 @@ export function createRuntime(options: RuntimeOptions) {
   const pi =
     options.pi ??
     createPi({
-      workingDirectory: options.paths.data,
+      workingDirectory: options.paths.workspace,
       packageRoot: options.paths.tools,
+      customPackageRoot: options.paths.customPackage,
+      databasePath: options.paths.database,
       bridge: options.bridge,
       baseUrl: options.baseUrl,
     });
@@ -153,7 +155,11 @@ function wireRuntime(
   const channelOutputs = new Set<Promise<void>>();
   const sessions = createSessions({
     repository: createSessionsRepository(database.sqlite),
-    transcripts: createTranscripts({ sessionRoot: paths.sessions, storageRoot: paths.data }),
+    transcripts: createTranscripts({
+      sessionRoot: paths.sessions,
+      storageRoot: paths.data,
+      workingDirectory: paths.workspace,
+    }),
     pi,
     getAgent: (id) => sessionAgent(agents, id),
     resolveSettings: (profile) => {

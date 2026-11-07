@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -152,6 +152,8 @@ it('runs automations through real RPC using one durable session, preserving hist
   const firstFile = sessions.get(automation.session_id)?.session_file;
 
   expect(firstFile).toBeTruthy();
+  const header = JSON.parse(readFileSync(firstFile!, 'utf8').split('\n')[0]!) as { cwd: string };
+  expect(header.cwd).toBe(join(app.options.dataDirectory, 'workspace'));
 
   await automations.run(automation.id);
 

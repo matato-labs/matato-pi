@@ -182,6 +182,27 @@ it('does not close agent details when the composer handles Escape', async () => 
   ).toBe('true');
 });
 
+it('keeps the resized details width when the panel closes and reopens', async () => {
+  mount('/sessions/chat');
+  await screen.findByRole('link', { name: 'Daily review' });
+
+  const separator = screen.getByRole('separator', { name: 'Resize bot details' });
+  const shell = document.getElementById('context-sidebar')!.parentElement!;
+  const toggle = screen.getByRole('button', { name: 'Bot details and automations' });
+
+  fireEvent.keyDown(separator, { key: 'ArrowLeft' });
+  expect(shell.style.getPropertyValue('--details-width')).toBe('336px');
+  fireEvent.click(screen.getByRole('button', { name: 'Close bot details' }));
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(document.getElementById('context-sidebar')!.getAttribute('data-open')).toBe('false');
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(shell.style.getPropertyValue('--details-width')).toBe('336px');
+  expect(
+    screen.getByRole('separator', { name: 'Resize bot details' }).getAttribute('aria-valuenow'),
+  ).toBe('336');
+});
+
 it.each([899, 900])('matches the drawer breakpoint at %ipx', async (width) => {
   vi.stubGlobal('innerWidth', width);
   mount('/sessions/chat');

@@ -318,7 +318,7 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
     <SidebarActionsContext value={true}>
       <aside
         id="session-sidebar"
-        className="col-start-1 row-start-1 m-3 mr-0 flex min-h-0 flex-col rounded-2xl bg-base-100 max-[900px]:m-0 max-[900px]:rounded-none max-[900px]:fixed max-[900px]:inset-y-0 max-[900px]:left-0 max-[900px]:z-30 max-[900px]:w-[min(17rem,calc(100vw-3rem))] max-[900px]:data-[open=false]:hidden"
+        className="col-start-1 row-start-1 flex min-h-0 flex-col border-r border-base-content/15 bg-base-100 max-[900px]:fixed max-[900px]:inset-y-0 max-[900px]:left-0 max-[900px]:z-30 max-[900px]:w-[min(17rem,calc(100vw-3rem))] max-[900px]:data-[open=false]:hidden"
         data-open={state.drawer.open}
         aria-label="Sessions"
       >

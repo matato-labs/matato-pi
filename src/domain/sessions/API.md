@@ -48,17 +48,6 @@ Application startup creates `workspace/` and `custom-pi-package/` inside the con
 
 The custom package starts with `extensions/`, `skills/`, and a `package.json` manifest. Startup never overwrites existing custom files or manifests. Bots can add `extensions/*.ts` and `skills/<name>/SKILL.md`; restart a session to load new resources. Local package dependencies are not installed automatically. Custom resources are shared by bots in this application data directory and extensions execute with the Pi process permissions.
 
-### Recover from a broken custom package
-
-A custom extension with invalid syntax, failed initialization, or a conflicting tool name can prevent every bot from starting. Use this explicit startup opt-out to repair it:
-
-1. Stop the app and its backend completely, including any background backend service.
-2. Launch the same app/backend with `MATATO_PI_DISABLE_CUSTOM_PACKAGE=1` in its process environment. For example, from the repository use `MATATO_PI_DISABLE_CUSTOM_PACKAGE=1 npm run dev`; for an installed app use `MATATO_PI_DISABLE_CUSTOM_PACKAGE=1 /path/to/matato-pi`. Keep the same data directory and production mode as the failed launch.
-3. Open a bot session. Use its workspace tools with absolute paths to inspect and repair files in `<data directory>/custom-pi-package/`. The bundled application tools still load. Custom resources do not load, and startup instructions do not advertise them. Existing diagnostics remain available; the opt-out does not delete, overwrite, or quarantine custom content.
-4. Stop the app/backend again. Clear the flag (`unset MATATO_PI_DISABLE_CUSTOM_PACKAGE` in the launch shell, or remove it from the service environment) and restart normally. Open the bot session again to load the repaired package. If startup still fails, repeat the recovery steps.
-
-Only the exact value `1` disables the custom package. The flag applies when the backend starts; it is not a session setting and does not disable the bundled package.
-
 Startup instructions encourage task completion, files, scripts, and workspace SQLite databases. They forbid direct access to the application database and its WAL, SHM, and journal files, directing bots to application tools instead. This is an instruction, not a filesystem sandbox or security guarantee.
 
 ## Public methods

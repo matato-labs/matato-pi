@@ -76,12 +76,13 @@ function transcriptValidator(sessionRoot: string, storageRoot: string) {
 
 /**
  * Creates filesystem transcript operations with source-specific path containment.
- * @param options - Session transcript root and application storage root.
+ * @param options - Transcript root, storage root, and optional working directory for new headers.
  * @returns Transcript creation, validation, removal, and offline reading operations.
  */
 export function createTranscripts(options: {
   sessionRoot: string;
   storageRoot: string;
+  workingDirectory?: string;
 }): TranscriptsPort {
   const sessionRoot = resolve(options.sessionRoot);
   const storageRoot = resolve(options.storageRoot);
@@ -118,7 +119,7 @@ export function createTranscripts(options: {
           version: 3,
           id: piId,
           timestamp: new Date().toISOString(),
-          cwd: realpathSync(storageRoot),
+          cwd: realpathSync(options.workingDirectory ?? storageRoot),
         }) + '\n',
         { flag: 'wx', mode: 0o600 },
       );

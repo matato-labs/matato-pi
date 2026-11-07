@@ -1,7 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
+  readFileSync,
   mkdtempSync,
   realpathSync,
   readlinkSync,
@@ -47,6 +49,7 @@ test('CLI documents Tailscale mode and rejects removed commands and extra argume
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('Usage: matato-pi backend [--tailscale]');
     expect(result.stdout).toContain('Tailscale Serve');
+    expect(result.stdout).toContain('backend service <install|status|uninstall>');
     expect(result.stdout).not.toContain('systemd');
   }
   for (const args of [
@@ -57,12 +60,51 @@ test('CLI documents Tailscale mode and rejects removed commands and extra argume
     ['backend', 'extra'],
     ['backend', '--tailscale', '--tailscale'],
     ['backend', '--help', '--tailscale'],
+    ['backend', 'service'],
+    ['backend', 'service', 'install', '--tailscale'],
   ]) {
     const result = run(args);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('Invalid command');
   }
 });
+
+test.skipIf(process.platform !== 'linux')(
+  'CLI manages a login service without starting the backend itself',
+  () => {
+    const home = mkdtempSync(join(tmpdir(), 'matato-pi-service-cli-'));
+    roots.push(home);
+    writeFileSync(join(home, 'systemctl'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const run = (action: string) =>
+      spawnSync(
+        process.execPath,
+        ['--import', 'tsx', 'src/cli/main.ts', 'backend', 'service', action],
+        {
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            HOME: home,
+            PATH: home,
+            PORT: '4567',
+            MATATO_PI_EXTERNAL_ORIGIN: 'https://pi.example',
+            MATATO_PI_SECRETS_KEY: undefined,
+          },
+        },
+      );
+    const file = join(home, '.config/systemd/user/matato-pi-backend.service');
+
+    expect(run('install').status).toBe(0);
+    expect(readFileSync(file, 'utf8')).toContain('Environment="PORT=4567"');
+    expect(readFileSync(file, 'utf8')).toContain('MATATO_PI_EXTERNAL_ORIGIN=https://pi.example');
+    expect(existsSync(join(home, '.config/matato-pi'))).toBe(false);
+    expect(run('status').stdout).toContain('service is active');
+    const invalid = run('restart');
+    expect(invalid.status).toBe(1);
+    expect(invalid.stderr).toContain('install, status, or uninstall');
+    expect(run('uninstall').status).toBe(0);
+    expect(existsSync(file)).toBe(false);
+  },
+);
 
 test.skipIf(process.platform === 'win32').each(['linux', 'darwin'])(
   '%s launcher shares one runtime and defaults both modes to the same data location',

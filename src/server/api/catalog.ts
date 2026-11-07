@@ -108,7 +108,7 @@ export function registerAutomations(app: FastifyInstance, services: ApiServices)
 }
 
 /**
- * Register agent listing, creation, update, and archive routes.
+ * Register agent listing, creation, update, and deletion routes.
  * @param app - Fastify scope that receives the routes.
  * @param services - Application services used to manage agents.
  * @returns Nothing; routes are registered on the supplied scope.
@@ -153,11 +153,11 @@ export function registerAgents(app: FastifyInstance, services: ApiServices): voi
     }),
   );
 
-  app.post<{ Params: Id }>(
-    '/api/ui/agents/:id/archive',
+  app.delete<{ Params: Id }>(
+    '/api/ui/agents/:id',
     { schema: { params: idParams } },
     async (request, reply) => {
-      service.archive(numericId(request.params.id, 'Agent'));
+      await services.deleteAgent(numericId(request.params.id, 'Agent'));
 
       return reply.code(204).send();
     },

@@ -22,7 +22,7 @@ beforeEach(() => {
   vi.spyOn(api, 'deleteSecret').mockResolvedValue();
   vi.spyOn(api, 'putSecret').mockResolvedValue();
   vi.spyOn(api, 'saveAgent').mockResolvedValue({ agent });
-  vi.spyOn(api, 'archiveAgent').mockResolvedValue();
+  vi.spyOn(api, 'deleteAgent').mockResolvedValue();
   vi.spyOn(api, 'connections').mockResolvedValue({ connections: [] });
   vi.spyOn(api, 'connect').mockResolvedValue();
 });

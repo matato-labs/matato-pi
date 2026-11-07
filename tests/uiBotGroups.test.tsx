@@ -171,7 +171,7 @@ it('loads categories with retry and disables moves until loading succeeds', asyn
   expect(within(select).getByRole('option', { name: 'Work' })).toBeTruthy();
 });
 
-it('blocks Save and Archive during a move, and blocks moves during profile Save', async () => {
+it('blocks Save and Delete during a move, and blocks moves during profile Save', async () => {
   let finishMove: (value: { agent: typeof agent }) => void = () => {};
   let finishSave: (value: { agent: typeof agent }) => void = () => {};
   vi.spyOn(api, 'moveBot').mockImplementation(
@@ -186,20 +186,20 @@ it('blocks Save and Archive during a move, and blocks moves during profile Save'
         finishSave = resolve;
       }),
   );
-  vi.spyOn(api, 'archiveAgent');
+  vi.spyOn(api, 'deleteAgent');
   mount('/agents/2/edit');
   const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Category' });
   await waitFor(() => expect(select.disabled).toBe(false));
   fireEvent.change(select, { target: { value: 'main' } });
   const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save bot' });
-  const archive = screen.getByRole<HTMLButtonElement>('button', { name: 'Archive' });
+  const remove = screen.getByRole<HTMLButtonElement>('button', { name: 'Delete' });
   expect(save.disabled).toBe(true);
-  expect(archive.disabled).toBe(true);
+  expect(remove.disabled).toBe(true);
   fireEvent.submit(save.closest('form')!);
   fireEvent.change(select, { target: { value: 'ungrouped' } });
   expect(api.saveAgent).not.toHaveBeenCalled();
   expect(api.moveBot).toHaveBeenCalledTimes(1);
-  expect(api.archiveAgent).not.toHaveBeenCalled();
+  expect(api.deleteAgent).not.toHaveBeenCalled();
   finishMove({ agent: { ...agent, id: 2, is_main: true } });
   await screen.findByText('Category saved.');
   fireEvent.click(save);

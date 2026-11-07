@@ -178,7 +178,7 @@ it('labels icon-only bot actions and exposes save progress without changing the 
   iconAction('Close bot details');
   fireEvent.click(iconAction('Edit bot'));
   expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
-  iconAction('Archive', 'Archive bot');
+  iconAction('Delete');
   const save = iconAction('Save bot');
   expect(save.getAttribute('aria-busy')).toBe('false');
   fireEvent.click(save);
@@ -189,18 +189,16 @@ it('labels icon-only bot actions and exposes save progress without changing the 
   conversationStayed(draft);
 });
 
-it('keeps archive confirmation and cancellation as labelled icons without archiving on cancel', async () => {
-  const archive = vi.spyOn(api, 'archiveAgent').mockResolvedValue();
+it('keeps deletion confirmation and cancellation as labelled icons without deleting on cancel', async () => {
+  const remove = vi.spyOn(api, 'deleteAgent').mockResolvedValue();
   const draft = await mount();
   fireEvent.click(iconAction('Edit bot'));
-  fireEvent.click(iconAction('Archive', 'Archive bot'));
-  const confirmation = screen.getByText(
-    'Archive this bot? Conversations will be preserved.',
-  ).parentElement!;
-  iconAction('Archive bot', 'Confirm archive bot', confirmation);
-  fireEvent.click(iconAction('Cancel', 'Cancel archive', confirmation));
-  expect(archive).not.toHaveBeenCalled();
-  iconAction('Archive', 'Archive bot');
+  fireEvent.click(iconAction('Delete'));
+  const confirmation = screen.getByText(/Delete this bot\?/).parentElement!;
+  iconAction('Delete bot', 'Delete bot', confirmation);
+  fireEvent.click(iconAction('Cancel', 'Cancel', confirmation));
+  expect(remove).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(iconAction('Delete'));
   expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
   fireEvent.click(iconAction('Close bot details'));

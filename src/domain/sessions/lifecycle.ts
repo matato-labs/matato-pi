@@ -314,7 +314,7 @@ export class SessionLifecycle {
       this.runtimes.delete(metadata.id);
     }
 
-    if (original.session_file || !metadata.session_file) return;
+    if (this.stopping.has(metadata.id) || original.session_file || !metadata.session_file) return;
 
     this.dependencies.transcripts.removeCreated(metadata.session_file);
     if (this.dependencies.repository.get(metadata.id))

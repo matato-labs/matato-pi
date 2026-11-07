@@ -1,5 +1,7 @@
 import type Database from 'better-sqlite3';
 
+import { liveAgent, liveTurn } from './liveOwner.js';
+
 // Only visible assistant text counts as an answer, not tool calls or thinking-only results.
 const unreadAnswer = `status='completed' AND result IS NOT NULL AND read_at IS NULL
   AND json_extract(result,'$.role')='assistant'
@@ -17,7 +19,7 @@ export function createAnswerReadState(sqlite: Database.Database) {
     unreadTurnIds(id: string): Array<string> {
       return sqlite
         .prepare<[string], { id: string }>(
-          `SELECT id FROM session_turns WHERE session_id=? AND ${unreadAnswer} ORDER BY inserted_at,id`,
+          `SELECT id FROM session_turns WHERE session_id=? AND ${liveTurn('session_turns')} AND ${unreadAnswer} ORDER BY inserted_at,id`,
         )
         .all(id)
         .map((turn) => turn.id);
@@ -27,7 +29,7 @@ export function createAnswerReadState(sqlite: Database.Database) {
     unreadAgentIds(): Array<number> {
       return sqlite
         .prepare<[], { agent_id: number }>(
-          `SELECT DISTINCT agent_id FROM remote_sessions WHERE id IN (SELECT session_id FROM session_turns WHERE ${unreadAnswer}) ORDER BY agent_id`,
+          `SELECT DISTINCT agent_id FROM remote_sessions WHERE ${liveAgent('remote_sessions.agent_id')} AND id IN (SELECT session_id FROM session_turns WHERE ${liveTurn('session_turns')} AND ${unreadAnswer}) ORDER BY agent_id`,
         )
         .all()
         .map((session) => session.agent_id);
@@ -38,7 +40,7 @@ export function createAnswerReadState(sqlite: Database.Database) {
       return sqlite
         .transaction(() => {
           const update = sqlite.prepare(
-            `UPDATE session_turns SET read_at=? WHERE session_id=? AND id=? AND ${unreadAnswer}`,
+            `UPDATE session_turns SET read_at=? WHERE session_id=? AND id=? AND ${liveTurn('session_turns')} AND ${unreadAnswer}`,
           );
           const now = new Date().toISOString();
           let changed = false;

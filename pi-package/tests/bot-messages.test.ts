@@ -8,6 +8,7 @@ import { Value } from "typebox/value";
 import {
   botMessageStatusTool,
   createBotTool,
+  updateBotTool,
   sendBotMessageTool,
   listBotsTool,
   listThreadsTool,
@@ -103,6 +104,66 @@ test("direct tools use loopback and PORT with authenticated session routing", as
   assert.equal(calls.at(-1)!.path, "/api/internal/threads");
   assert.equal(calls.at(-1)!.method, "GET");
   assert.equal(calls.at(-1)!.headers.authorization, `Bearer ${token}`);
+});
+
+test("update_bot patches self or an exact bot ID with only specified attributes", async () => {
+  for (const bot_id of [undefined, "42"]) {
+    await updateBotTool.execute("update", {
+      bot_id,
+      name: "Renamed",
+      instructions: "New instructions",
+      model: null,
+    });
+    const call = calls.at(-1)!;
+
+    assert.equal(call.method, "PATCH");
+    assert.equal(call.path, `/api/internal/agents/${bot_id ?? "self"}`);
+    assert.equal(call.headers.authorization, `Bearer ${token}`);
+    assert.equal(call.headers["x-matato-pi-session"], sessionId);
+    assert.deepEqual(JSON.parse(call.body), {
+      name: "Renamed",
+      instructions: "New instructions",
+      model: null,
+    });
+  }
+
+  assert(Value.Check(updateBotTool.parameters, { instructions: "", thinking_level: null }));
+  for (const invalid of [
+    { bot_id: "../settings" },
+    { bot_id: "0" },
+    { thinking_level: "invalid" },
+    { parent_id: 1 },
+  ]) {
+    assert.equal(Value.Check(updateBotTool.parameters, invalid), false);
+  }
+});
+
+test("update_bot returns redacted validation errors and does not retry uncertain updates", async () => {
+  try {
+    status = 422;
+    response = JSON.stringify({ errors: { name: ["cannot be blank"] }, token, sessionId });
+    let before = calls.length;
+
+    await assert.rejects(updateBotTool.execute("update", { name: " " }), (error: Error) => {
+      assert.match(error.message, /Bot update rejected.*HTTP 422/);
+      assert.match(error.message, /cannot be blank/);
+      assert(!error.message.includes(token));
+      assert(!error.message.includes(sessionId));
+      return true;
+    });
+    assert.equal(calls.length, before + 1);
+
+    status = 500;
+    before = calls.length;
+    await assert.rejects(
+      updateBotTool.execute("update", { name: "New" }),
+      /update may have occurred/,
+    );
+    assert.equal(calls.length, before + 1);
+  } finally {
+    status = 200;
+    response = '{"messageId":"message1","outcome":"queued","threadId":"thread1"}';
+  }
 });
 
 test("create_bot sends independent bot settings through the authenticated bridge", async () => {

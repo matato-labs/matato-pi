@@ -336,6 +336,21 @@ export class ChannelRuntime {
   }
 
   /**
+   * Drains only work whose durable rows were cancelled for deletion.
+   * @param scope - Event and delivery IDs selected by the deletion repository.
+   * @returns Resolves after related workers and transports settle.
+   * @throws {Error} If related worker persistence or media cleanup fails.
+   */
+  async drainCancelled(scope: { eventIds: Array<number>; deliveryIds: Array<number> }) {
+    await Promise.all([
+      this.admission.cancel(scope.eventIds),
+      this.conversations.cancel(scope.deliveryIds),
+      this.delivery.cancel(scope.deliveryIds),
+      ...scope.eventIds.map((id) => this.media?.cleanup?.(id)),
+    ]);
+  }
+
+  /**
    * Drains current preparation and admission work, then scans outbound sends.
    * @returns Resolves after the ordered worker passes complete.
    * @throws {Error} If credential checks, persistence or a worker fails.

@@ -7,6 +7,7 @@ import {
 } from '@playwright/test';
 import Database from 'better-sqlite3';
 
+import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -73,6 +74,24 @@ export const test = base.extend<{ desktop: Desktop }>({
 });
 
 export { expect };
+
+/** Seed legacy archived data; archiving is no longer a user action. */
+export function seedArchivedBot(desktop: Desktop, id: number) {
+  const database = new Database(
+    join(desktop.directory, '.config', 'matato-pi-dev', 'matato-pi.sqlite3'),
+    { fileMustExist: true },
+  );
+
+  try {
+    expect(
+      database
+        .prepare('UPDATE agents SET archived_at = ? WHERE id = ?')
+        .run(new Date().toISOString(), id).changes,
+    ).toBe(1);
+  } finally {
+    database.close();
+  }
+}
 
 /**
  * Opens or creates the parity conversation without starting Pi.
@@ -145,6 +164,45 @@ export function savedTurns(desktop: Desktop): Array<SavedTurn> {
         "SELECT json_extract(input, '$.message') AS message, status, error FROM session_turns ORDER BY rowid",
       )
       .all();
+  } finally {
+    database.close();
+  }
+}
+
+/** Read retained bot and conversation data directly, bypassing normal API visibility. */
+export function retainedBot(desktop: Desktop, id: number) {
+  const database = new Database(
+    join(desktop.directory, '.config', 'matato-pi-dev', 'matato-pi.sqlite3'),
+    { readonly: true, fileMustExist: true },
+  );
+
+  try {
+    const bot = database
+      .prepare<[number], { deleted_at: string | null }>(
+        'SELECT deleted_at FROM agents WHERE id = ?',
+      )
+      .get(id);
+    const session = database
+      .prepare<[number], { id: string; session_file: string }>(
+        'SELECT id, session_file FROM remote_sessions WHERE agent_id = ?',
+      )
+      .get(id);
+
+    expect(bot).toBeDefined();
+    expect(session).toBeDefined();
+
+    const automations = database
+      .prepare<[number], { id: number; job_name: string; enabled: number; user_prompt: string }>(
+        'SELECT id, job_name, enabled, user_prompt FROM automations WHERE agent_id = ? ORDER BY id',
+      )
+      .all(id);
+
+    return {
+      ...bot!,
+      ...session!,
+      transcript: readFileSync(session!.session_file, 'utf8'),
+      automations,
+    };
   } finally {
     database.close();
   }

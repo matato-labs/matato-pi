@@ -18,6 +18,7 @@ export const agent: Agent = {
   model: null,
   thinking_level: null,
   archived_at: null,
+  deleted_at: null,
 };
 export const session: SessionRecord = {
   id: 'chat',

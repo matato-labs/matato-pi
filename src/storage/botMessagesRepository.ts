@@ -8,6 +8,7 @@ import type {
 } from '../domain/botMessages/index.js';
 
 import type { AppDatabase } from './database.js';
+import { liveMessage } from './liveOwner.js';
 
 type MessageRow = {
   id: string;
@@ -46,7 +47,7 @@ function record(row: MessageRow): BotMessage {
 }
 
 function queryWhere(query: MessageQuery) {
-  const clauses: Array<string> = [];
+  const clauses: Array<string> = [liveMessage];
   const values: Array<string | number> = [];
   const equalities: Array<[string, string | number | null | undefined]> = [
     ['parent_id', query.parentId],
@@ -87,7 +88,7 @@ function queryWhere(query: MessageQuery) {
  */
 export function createBotMessagesRepository({ sqlite }: AppDatabase): BotMessagesRepository {
   const getStatement = sqlite.prepare<[string], MessageRow>(
-    'SELECT * FROM bot_messages WHERE id = ?',
+    `SELECT * FROM bot_messages WHERE id = ? AND ${liveMessage}`,
   );
 
   const insertStatement = sqlite.prepare<Omit<BotMessage, 'started'> & { started: number }>(`
@@ -139,9 +140,16 @@ export function createBotMessagesRepository({ sqlite }: AppDatabase): BotMessage
      * @throws If SQLite rejects the insert, including duplicate IDs.
      */
     insert(message) {
-      insertStatement.run({ ...message, started: Number(message.started) });
+      return sqlite
+        .transaction(() => {
+          insertStatement.run({ ...message, started: Number(message.started) });
+          const stored = get(message.id);
 
-      return get(message.id)!;
+          if (!stored) throw new Error('Bot message owner not found');
+
+          return stored;
+        })
+        .immediate();
     },
 
     /**

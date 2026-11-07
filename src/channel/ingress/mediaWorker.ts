@@ -92,7 +92,8 @@ class MediaOwner implements MediaWorker {
     repository.transaction(() => {
       const event = repository.getEvent(eventId);
 
-      if (!event) return;
+      // Deletion preserves candidate files too, including during drain and recovery.
+      if (!event || event.error === 'Bot deleted') return;
 
       const revoked = event.state === 'cancelled' || !authority.authorize(event);
       const artifacts = { ...event.mediaArtifacts };

@@ -71,11 +71,35 @@ it('delegates credential storage to the secret port and never persists plaintext
   const reused = await fixture.channels.saveIntegration('telegram', ' ', ['8'], '-9');
 
   expect(reused.id).toBe(saved.id);
+  expect(reused.secret_ref).toBe(saved.secret_ref);
+  expect(fixture.secrets.size).toBe(1);
   expect(reused.cursor).toBe('321');
   expect(reused.allowed_sender_ids).toEqual(['8']);
   expect(reused.epoch).toBeGreaterThan(saved.epoch);
   expect(fixture.stopAdapter).toHaveBeenCalledTimes(1);
 });
+
+it.each(['', 'privateCredential', 'replacement'])(
+  'keeps a legacy secret reference for active integration edits: %s',
+  async (token) => {
+    const old = await fixture.online();
+    const key = 'channels.telegram.botToken';
+
+    await fixture.channels.disconnect(old.id);
+    fixture.secrets.set(key, fixture.secrets.get(old.secret_ref)!);
+    fixture.secrets.delete(old.secret_ref);
+    fixture.channels.configureConnection({ id: old.id, secret_ref: key });
+    await fixture.channels.connect(old.id);
+
+    const edited = await fixture.channels.saveIntegration('telegram', token, ['8']);
+
+    expect(edited.id).toBe(old.id);
+    expect(edited.agent_id).toBe(old.agent_id);
+    expect(edited.secret_ref).toBe(key);
+    expect(fixture.secrets.size).toBe(1);
+    expect(fixture.secrets.get(key)).toBe(token || 'privateCredential');
+  },
+);
 
 it('invalid integration edits leave an active connection and its token untouched', async () => {
   const saved = await fixture.online();
@@ -164,4 +188,7 @@ it('distinguishes pinned identity reconnect from intentional integration replace
 
   expect(replacement.bot_id).toBe('456');
   expect(replacement.id).toBe(old.id);
+  expect(replacement.secret_ref).toBe(old.secret_ref);
+  expect(fixture.secrets.get(old.secret_ref)).toBe('newBotToken');
+  expect(fixture.secrets.size).toBe(1);
 });

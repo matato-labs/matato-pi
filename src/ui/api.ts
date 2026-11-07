@@ -1,7 +1,7 @@
 /** Shared desktop/web HTTP contract. No Electron or backend imports.
  * All /api/ui responses are JSON; mutations may return 204. Errors: {error?: string,
  * errors?: Record<string, string[]>}. IDs/timestamps retain their SQLite/API forms.
- * GET agents?include_archived=true -> {agents}; POST/PATCH -> {agent}; archive POST.
+ * GET agents?include_archived=true -> {agents}; POST/PATCH -> {agent}; DELETE -> 204.
  * GET sessions?agent_id=&search=&archived=false&page=1 -> {sessions,total,page,page_size}.
  * Pages are 1-based; preserve the baseline page_size of 50.
  * POST sessions {agent_id: number} -> existing canonical {session: SessionRecord}; PATCH name -> {session}.
@@ -60,6 +60,7 @@ export interface Agent extends AgentInput {
   has_unread?: boolean;
   id: number;
   archived_at: string | null;
+  deleted_at: string | null;
 }
 
 export interface Configuration {
@@ -346,11 +347,11 @@ export const api = {
     request<{ agent: Agent }>(`${base}/agents${id ? `/${id}` : ''}`, id ? 'PATCH' : 'POST', value),
 
   /**
-   * Archive an agent without deleting its history.
+   * Stop and hide a bot, its conversations, and its automations; retain records and files.
    * @param id - Agent ID.
-   * @returns Completion of the archive request.
+   * @returns Completion of the deletion request.
    */
-  archiveAgent: (id: number) => request<void>(`${base}/agents/${id}/archive`, 'POST'),
+  deleteAgent: (id: number) => request<void>(`${base}/agents/${id}`, 'DELETE'),
 
   /**
    * List a filtered page of conversation metadata.

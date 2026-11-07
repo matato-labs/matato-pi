@@ -1,3 +1,6 @@
+import { createAgentDeletion } from '../src/server/agentDeletion.js';
+import { createAgentDeletionRepository } from '../src/storage/agentDeletionRepository.js';
+
 import Fastify from 'fastify';
 import { onTestFinished } from 'vitest';
 
@@ -75,6 +78,8 @@ export async function apiFixture() {
       discord: { verify: async () => ({ id: 'discordBot' }) },
     },
   });
+  const deletionRepository = createAgentDeletionRepository(database);
+
   const operations = createOperations(fixture.root, '');
   const services: ApiServices = {
     agents,
@@ -83,6 +88,13 @@ export async function apiFixture() {
     sessions,
     botMessages,
     channels,
+    deleteAgent: createAgentDeletion({
+      agents,
+      sessions,
+      botMessages,
+      channels,
+      repository: deletionRepository,
+    }),
     bridge: createBridge(),
     diagnostics: {
       reportError: operations.reportError,
@@ -106,5 +118,5 @@ export async function apiFixture() {
     await fixture.close();
   });
 
-  return { ...fixture, app, services, channelRepository, operations };
+  return { ...fixture, app, services, channelRepository, deletionRepository, operations };
 }

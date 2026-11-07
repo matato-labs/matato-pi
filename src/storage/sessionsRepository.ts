@@ -13,6 +13,8 @@ import type {
   TurnStatus,
 } from '../domain/sessions/index.js';
 
+import { liveAgent, liveTurn } from './liveOwner.js';
+
 import { createAnswerReadState } from './answerReadState.js';
 
 type SessionRow = Omit<Session, 'created_at'> & { inserted_at: string };
@@ -41,8 +43,7 @@ function turnRecord(row: TurnRow): Turn {
 }
 
 function pendingTurns(sqlite: Database.Database, sessionId?: string): Array<Turn> {
-  const sql =
-    "SELECT * FROM session_turns WHERE status IN ('queued','dispatching','running','waiting','uncertain')";
+  const sql = `SELECT * FROM session_turns WHERE ${liveTurn('session_turns')} AND status IN ('queued','dispatching','running','waiting','uncertain')`;
   const rows =
     sessionId === undefined
       ? sqlite.prepare<[], TurnRow>(`${sql} ORDER BY inserted_at, id`).all()
@@ -56,7 +57,7 @@ function pendingTurns(sqlite: Database.Database, sessionId?: string): Array<Turn
 function queuedWebMessages(sqlite: Database.Database, sessionId: string): Array<string> {
   return sqlite
     .prepare<[string], { message: string }>(
-      "SELECT json_extract(input,'$.message') AS message FROM session_turns WHERE session_id=? AND source_kind='web' AND status='queued' ORDER BY inserted_at,id",
+      `SELECT json_extract(input,'$.message') AS message FROM session_turns WHERE session_id=? AND ${liveTurn('session_turns')} AND source_kind='web' AND status='queued' ORDER BY inserted_at,id`,
     )
     .all(sessionId)
     .map((row) => row.message);
@@ -73,7 +74,9 @@ function sessionQueries(sqlite: Database.Database) {
    */
   const get = (id: string): SessionRecord | null => {
     const row = sqlite
-      .prepare<[string], SessionRow>('SELECT * FROM remote_sessions WHERE id = ?')
+      .prepare<[string], SessionRow>(
+        `SELECT * FROM remote_sessions WHERE id = ? AND ${liveAgent('remote_sessions.agent_id')}`,
+      )
       .get(id);
 
     return row ? record(row) : null;
@@ -91,12 +94,13 @@ function sessionQueries(sqlite: Database.Database) {
       if (!filters)
         return sqlite
           .prepare<[], SessionRow>(
-            'SELECT * FROM remote_sessions ORDER BY updated_at DESC, id DESC',
+            `SELECT * FROM remote_sessions WHERE ${liveAgent('remote_sessions.agent_id')} ORDER BY updated_at DESC, id DESC`,
           )
           .all()
           .map(record);
 
       const clauses = [
+        liveAgent('remote_sessions.agent_id'),
         'archived_at IS ' + (filters.archived ? 'NOT NULL' : 'NULL'),
         'instr(lower(name), @search) > 0',
       ];
@@ -125,7 +129,9 @@ function sessionQueries(sqlite: Database.Database) {
      */
     forAgent(agentId: number) {
       const row = sqlite
-        .prepare<[number], SessionRow>('SELECT * FROM remote_sessions WHERE agent_id = ?')
+        .prepare<[number], SessionRow>(
+          `SELECT * FROM remote_sessions WHERE agent_id = ? AND ${liveAgent('remote_sessions.agent_id')}`,
+        )
         .get(agentId);
 
       return row ? record(row) : null;
@@ -138,7 +144,9 @@ function sessionQueries(sqlite: Database.Database) {
      */
     byTranscript(path: string) {
       const row = sqlite
-        .prepare<[string], SessionRow>('SELECT * FROM remote_sessions WHERE session_file = ?')
+        .prepare<[string], SessionRow>(
+          `SELECT * FROM remote_sessions WHERE session_file = ? AND ${liveAgent('remote_sessions.agent_id')}`,
+        )
         .get(path);
 
       return row ? record(row) : null;
@@ -158,6 +166,13 @@ function sessionMutations(sqlite: Database.Database, get: SessionsRepository['ge
      * @throws If SQLite rejects the insert, including duplicate IDs or agent ownership.
      */
     insert(session: Session): Session {
+      if (
+        !sqlite
+          .prepare(`SELECT 1 FROM agents WHERE id = ? AND deleted_at IS NULL`)
+          .get(session.agent_id)
+      )
+        throw new Error('Agent not found');
+
       sqlite
         .prepare(
           `INSERT INTO remote_sessions (id,name,session_file,pi_session_id,agent_id,source,status,pinned_at,archived_at,last_activity_at,inserted_at,updated_at)
@@ -181,6 +196,13 @@ function sessionMutations(sqlite: Database.Database, get: SessionsRepository['ge
       if (!prior) throw new Error('Session not found');
 
       const value = { ...prior, ...patch, updated_at: new Date().toISOString() };
+
+      if (
+        !sqlite
+          .prepare('SELECT 1 FROM agents WHERE id = ? AND deleted_at IS NULL')
+          .get(value.agent_id)
+      )
+        throw new Error('Agent not found');
 
       sqlite
         .prepare(
@@ -259,7 +281,9 @@ function turnQueries(sqlite: Database.Database) {
    */
   const getTurn = (id: string): Turn | null => {
     const row = sqlite
-      .prepare<[string], TurnRow>('SELECT * FROM session_turns WHERE id = ?')
+      .prepare<[string], TurnRow>(
+        `SELECT * FROM session_turns WHERE id = ? AND ${liveTurn('session_turns')}`,
+      )
       .get(id);
 
     return row ? turnRecord(row) : null;
@@ -273,7 +297,9 @@ function turnQueries(sqlite: Database.Database) {
    */
   const bySource = (key: string): Turn | null => {
     const row = sqlite
-      .prepare<[string], TurnRow>('SELECT * FROM session_turns WHERE source_key = ?')
+      .prepare<[string], TurnRow>(
+        `SELECT * FROM session_turns WHERE source_key = ? AND ${liveTurn('session_turns')}`,
+      )
       .get(key);
 
     return row ? turnRecord(row) : null;
@@ -293,11 +319,13 @@ function turnQueries(sqlite: Database.Database) {
       const rows =
         sessionId === undefined
           ? sqlite
-              .prepare<[], TurnRow>('SELECT * FROM session_turns ORDER BY inserted_at, id')
+              .prepare<[], TurnRow>(
+                `SELECT * FROM session_turns WHERE ${liveTurn('session_turns')} ORDER BY inserted_at, id`,
+              )
               .all()
           : sqlite
               .prepare<[string], TurnRow>(
-                'SELECT * FROM session_turns WHERE session_id=? ORDER BY inserted_at, id',
+                `SELECT * FROM session_turns WHERE session_id=? AND ${liveTurn('session_turns')} ORDER BY inserted_at, id`,
               )
               .all(sessionId);
 
@@ -333,6 +361,15 @@ function enqueueOperation(
    */
   return (turn: Parameters<SessionsRepository['enqueue']>[0]) => {
     return transaction(() => {
+      if (
+        !sqlite
+          .prepare(
+            `SELECT 1 FROM remote_sessions WHERE id = ? AND ${liveAgent('remote_sessions.agent_id')}`,
+          )
+          .get(turn.session_id)
+      )
+        throw new Error('Session not found');
+
       sqlite
         .prepare(
           `INSERT INTO session_turns (id,session_id,source_key,source_kind,input,status,result,response,error,started_at,inserted_at,updated_at)
@@ -343,7 +380,10 @@ function enqueueOperation(
           input: JSON.stringify(turn.input),
         });
 
-      const existing = bySource(turn.source_key)!;
+      const existing = bySource(turn.source_key);
+
+      // Retained source keys must not return or requeue hidden work.
+      if (!existing) throw new Error('Turn source is not visible');
 
       if (
         existing.session_id !== turn.session_id ||

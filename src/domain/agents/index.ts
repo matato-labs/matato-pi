@@ -19,6 +19,7 @@ export type Agent = {
   model: string | null;
   thinking_level: ThinkingLevel | null;
   archived_at: string | null;
+  deleted_at: string | null;
   inserted_at: string;
   updated_at: string;
 };

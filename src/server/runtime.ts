@@ -1,3 +1,6 @@
+import { createAgentDeletion } from './agentDeletion.js';
+import { createAgentDeletionRepository } from '../storage/agentDeletionRepository.js';
+
 import { createAgentsService } from '../domain/agents/index.js';
 import { RemoteConnections } from '../domain/desktopConnections/index.js';
 import {
@@ -121,9 +124,11 @@ export function createRuntime(options: RuntimeOptions) {
   const pi =
     options.pi ??
     createPi({
-      workingDirectory: options.paths.data,
+      workingDirectory: options.paths.workspace,
       packageRoot: options.paths.tools,
       memoryDirectory: options.paths.memory,
+      customPackageRoot: options.paths.customPackage,
+      databasePath: options.paths.database,
       bridge: options.bridge,
       baseUrl: options.baseUrl,
     });
@@ -152,9 +157,16 @@ function wireRuntime(
   let botMessages: BotMessages | undefined;
   let channels: Channels | undefined;
   const channelOutputs = new Set<Promise<void>>();
+  const transcripts = createTranscripts({
+    sessionRoot: paths.sessions,
+    storageRoot: paths.data,
+    workingDirectory: paths.workspace,
+  });
+  const deletionRepository = createAgentDeletionRepository(database);
+
   const sessions = createSessions({
     repository: createSessionsRepository(database.sqlite),
-    transcripts: createTranscripts({ sessionRoot: paths.sessions, storageRoot: paths.data }),
+    transcripts,
     pi,
     getAgent: (id) => sessionAgent(agents, id),
     resolveSettings: (profile) => {
@@ -190,23 +202,7 @@ function wireRuntime(
   });
 
   const channelRepository = createChannelsRepository(database);
-  const providers = options.providers ?? {
-    discord: new DiscordProvider({
-      fetch,
-      socket: (url) => new WebSocket(url),
-      findThread: (connectionId, guildKey, threadKey) =>
-        channelRepository
-          .listBindings(connectionId)
-          .find(
-            (binding) =>
-              binding.state === 'active' &&
-              binding.guild_key === guildKey &&
-              binding.thread_key === threadKey,
-          ),
-      onError: (code) => onError(new Error(code)),
-    }),
-    telegram: new TelegramProvider({ fetch, onError: (code) => onError(new Error(code)) }),
-  };
+  const providers = options.providers ?? runtimeProviders(channelRepository, onError);
   const channelService = createChannels({
     repository: channelRepository,
     sessions: channelSessions(sessions),
@@ -226,6 +222,13 @@ function wireRuntime(
     botMessages,
     channels: channelService,
     bridge,
+    deleteAgent: createAgentDeletion({
+      agents,
+      sessions,
+      botMessages,
+      channels: channelService,
+      repository: deletionRepository,
+    }),
   };
 
   return {
@@ -234,6 +237,29 @@ function wireRuntime(
     desktopConnections: new RemoteConnections(createDesktopConnectionsRepository(database)),
     scheduler,
     ...runtimeLifecycle(services, { database, scheduler, pi, channelOutputs }),
+  };
+}
+
+function runtimeProviders(
+  repository: ReturnType<typeof createChannelsRepository>,
+  onError: RuntimeOptions['onError'],
+): Record<Provider, ChannelProvider> {
+  return {
+    discord: new DiscordProvider({
+      fetch,
+      socket: (url) => new WebSocket(url),
+      findThread: (connectionId, guildKey, threadKey) =>
+        repository
+          .listBindings(connectionId)
+          .find(
+            (binding) =>
+              binding.state === 'active' &&
+              binding.guild_key === guildKey &&
+              binding.thread_key === threadKey,
+          ),
+      onError: (code) => onError(new Error(code)),
+    }),
+    telegram: new TelegramProvider({ fetch, onError: (code) => onError(new Error(code)) }),
   };
 }
 

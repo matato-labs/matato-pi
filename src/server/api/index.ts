@@ -32,6 +32,8 @@ export interface Diagnostics {
 
 export interface ApiServices {
   agents: AgentsService;
+  /** Mark a bot deleted after shutdown, retaining its records and files. */
+  deleteAgent(id: number): Promise<void>;
   automations: AutomationsService;
   settings: SettingsService;
   sessions: Sessions;

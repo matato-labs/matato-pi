@@ -40,6 +40,12 @@ it('shows main bots first and collapses a category without losing its assignment
 
   expect(within(main).getByRole('heading', { name: 'Main Bots' }).textContent).toBe('Main Bots');
   expect(screen.getByRole('button', { name: 'Work' }).textContent).toBe('Work');
+  expect(screen.getByRole('button', { name: 'Work' }).querySelector('span')?.className).toBe('');
+  expect(screen.queryByRole('link', { name: 'New bot' })).toBeNull();
+  const create = screen.getByRole('link', { name: 'Create a bot' });
+  expect(create.closest('#session-sidebar')).toBeTruthy();
+  expect(create.querySelector('span')?.className).toBe('hidden');
+  expect(create.className).not.toContain('pointer:coarse');
   expect(screen.getByRole('button', { name: 'Ungrouped' }).textContent).toBe('Ungrouped');
   expect(within(main).getByRole('link', { name: 'Support Agent' })).toBeTruthy();
   expect(main.compareDocumentPosition(writer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -60,6 +66,12 @@ it('creates a category inline and keeps the input after a server error', async (
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Add category' }));
   const input = screen.getByRole('textbox', { name: 'Category name' });
+  for (const name of ['Add', 'Cancel category']) {
+    const button = screen.getByRole('button', { name });
+    expect(button.closest('#session-sidebar')).toBeTruthy();
+    expect(button.querySelector('span')?.className).toBe('hidden');
+    expect(button.className).not.toContain('pointer:coarse');
+  }
   fireEvent.change(input, { target: { value: 'Personal' } });
   fireEvent.click(screen.getByRole('button', { name: 'Add' }));
   await screen.findByText('Category already exists');
@@ -67,6 +79,18 @@ it('creates a category inline and keeps the input after a server error', async (
   fireEvent.click(screen.getByRole('button', { name: 'Add' }));
   await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Category name' })).toBeNull());
   expect(api.createBotGroup).toHaveBeenLastCalledWith('Personal');
+});
+
+it('cancels the compact category form without saving', async () => {
+  const create = vi.spyOn(api, 'createBotGroup');
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Add category' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Category name' }), {
+    target: { value: 'Discard' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel category' }));
+  expect(screen.queryByRole('textbox', { name: 'Category name' })).toBeNull();
+  expect(create).not.toHaveBeenCalled();
 });
 
 it('recovers from a failed category move without changing the category or unsaved fields', async () => {
@@ -147,7 +171,7 @@ it('loads categories with retry and disables moves until loading succeeds', asyn
   expect(within(select).getByRole('option', { name: 'Work' })).toBeTruthy();
 });
 
-it('blocks Save and Archive during a move, and blocks moves during profile Save', async () => {
+it('blocks Save and Delete during a move, and blocks moves during profile Save', async () => {
   let finishMove: (value: { agent: typeof agent }) => void = () => {};
   let finishSave: (value: { agent: typeof agent }) => void = () => {};
   vi.spyOn(api, 'moveBot').mockImplementation(
@@ -162,20 +186,20 @@ it('blocks Save and Archive during a move, and blocks moves during profile Save'
         finishSave = resolve;
       }),
   );
-  vi.spyOn(api, 'archiveAgent');
+  vi.spyOn(api, 'deleteAgent');
   mount('/agents/2/edit');
   const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Category' });
   await waitFor(() => expect(select.disabled).toBe(false));
   fireEvent.change(select, { target: { value: 'main' } });
   const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save bot' });
-  const archive = screen.getByRole<HTMLButtonElement>('button', { name: 'Archive' });
+  const remove = screen.getByRole<HTMLButtonElement>('button', { name: 'Delete' });
   expect(save.disabled).toBe(true);
-  expect(archive.disabled).toBe(true);
+  expect(remove.disabled).toBe(true);
   fireEvent.submit(save.closest('form')!);
   fireEvent.change(select, { target: { value: 'ungrouped' } });
   expect(api.saveAgent).not.toHaveBeenCalled();
   expect(api.moveBot).toHaveBeenCalledTimes(1);
-  expect(api.archiveAgent).not.toHaveBeenCalled();
+  expect(api.deleteAgent).not.toHaveBeenCalled();
   finishMove({ agent: { ...agent, id: 2, is_main: true } });
   await screen.findByText('Category saved.');
   fireEvent.click(save);

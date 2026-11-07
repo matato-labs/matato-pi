@@ -7,7 +7,7 @@ import { AgentForm } from '../screens/agents.js';
 
 import type { WorkspaceState } from '../hooks/useWorkspace.js';
 
-import { Action } from './actions.js';
+import { Action, SidebarActionsContext } from './actions.js';
 import { Feedback, useResource } from './common.js';
 
 import { agentInitials, Automations } from './navigation.js';
@@ -62,7 +62,11 @@ function BotInstructions({ agent }: { agent: NonNullable<WorkspaceState['selecte
 export function ContextSidebar({ state }: { state: WorkspaceState }) {
   const agent = state.selected;
 
-  return <BotDetails key={agent?.id ?? 'none'} state={state} />;
+  return (
+    <SidebarActionsContext value={true}>
+      <BotDetails key={agent?.id ?? 'none'} state={state} />
+    </SidebarActionsContext>
+  );
 }
 
 function BotDetails({ state }: { state: WorkspaceState }) {
@@ -96,6 +100,13 @@ function BotDetails({ state }: { state: WorkspaceState }) {
             onSaved={() => {
               state.refresh();
               finishEditing();
+            }}
+            onDeleted={() => {
+              try {
+                if (state.id) localStorage.removeItem(`pi-draft:${state.id}`);
+              } catch {
+                /* Storage failure must not block navigation after deletion. */
+              }
             }}
             inline
           />

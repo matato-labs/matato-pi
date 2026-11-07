@@ -52,6 +52,8 @@ export type PiOptions = {
   workingDirectory: string;
   packageRoot?: string;
   memoryDirectory?: string;
+  customPackageRoot?: string;
+  databasePath?: string;
   environment?: ChildEnvironment;
   /**
    * Read bridge readiness.
@@ -142,6 +144,20 @@ function basePromptArguments(options: PiOptions, environment: ChildEnvironment):
   return args;
 }
 
+function sessionInstructions(options: PiOptions, start: RuntimeStart): string {
+  return [
+    'Work proactively to complete the user request. Take reasonable steps without asking for permission for each step. Ask when requirements are unclear or before destructive actions or actions outside the user authorization.',
+    `Create files, scripts, and task-specific SQLite databases when useful. Keep task artifacts in the workspace: ${JSON.stringify(options.workingDirectory)}. Use absolute paths to this workspace because resumed sessions can retain an older working directory. Reuse existing resources when possible and verify results.`,
+    options.customPackageRoot &&
+      `Create reusable skills and extensions in the custom Pi package: ${JSON.stringify(options.customPackageRoot)}. Put skills in skills/<name>/SKILL.md and extensions in extensions/. Do not modify the bundled application package. New resources load when a session restarts; they are not automatically active in running sessions.`,
+    `Never read, modify, replace, or delete the application database${options.databasePath ? ` at ${JSON.stringify(options.databasePath)}` : ''}, including its WAL, SHM, and journal files. Do not access it through shell commands, scripts, SQLite clients, or extensions. Use application tools for application data. This restriction does not apply to task-specific databases you create in the workspace.`,
+    start.identity,
+    start.profile?.instructions && `Agent ${start.profile.name}:\n${start.profile.instructions}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
 function argumentsFor(
   options: PiOptions,
   start: RuntimeStart,
@@ -157,15 +173,11 @@ function argumentsFor(
   ];
 
   if (options.packageRoot) args.push('--extension', options.packageRoot);
+  if (options.customPackageRoot) args.push('--extension', options.customPackageRoot);
   args.push(...basePromptArguments(options, environment));
   if (start.model) args.push('--model', start.model);
   args.push('--thinking', start.thinkingLevel);
-  if (start.identity) args.push('--append-system-prompt', start.identity);
-  if (start.profile?.instructions)
-    args.push(
-      '--append-system-prompt',
-      `Agent ${start.profile.name}:\n${start.profile.instructions}`,
-    );
+  args.push('--append-system-prompt', sessionInstructions(options, start));
   args.push('--append-system-prompt', hostContextInstruction);
   if (start.session.session_file) args.push('--session', start.session.session_file);
   return args;

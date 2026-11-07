@@ -29,7 +29,7 @@ beforeEach(() => {
   vi.spyOn(api, 'connections').mockResolvedValue({ connections: [connection] });
   vi.spyOn(api, 'connect').mockResolvedValue();
   vi.spyOn(api, 'saveConnection').mockResolvedValue({ connection });
-  vi.spyOn(api, 'archiveAgent').mockResolvedValue();
+  vi.spyOn(api, 'deleteAgent').mockResolvedValue();
 });
 
 afterEach(() => {
@@ -82,21 +82,19 @@ it('focuses bot creation without the existing-bot navigation and retains navigat
   create.unmount();
   mount('/agents/1/edit');
   await screen.findByRole('navigation', { name: 'Bot settings' });
-  const archive = screen.getByRole('button', { name: 'Archive' });
-  expect(archive.textContent).toContain('Archive');
-  expect(archive.parentElement).toBe(
-    screen.getByRole('button', { name: 'Save bot' }).parentElement,
-  );
+  const remove = screen.getByRole('button', { name: 'Delete' });
+  expect(remove.textContent).toContain('Delete');
+  expect(remove.parentElement).toBe(screen.getByRole('button', { name: 'Save bot' }).parentElement);
   expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
-  fireEvent.click(archive);
+  fireEvent.click(remove);
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Archive' }));
-  expect(api.archiveAgent).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete' }));
+  expect(api.deleteAgent).not.toHaveBeenCalled();
 });
 
-it('locks fields and Archive during a bot save without discarding the draft', async () => {
+it('locks fields and Delete during a bot save without discarding the draft', async () => {
   let fail!: (error: Error) => void;
   vi.spyOn(api, 'saveAgent').mockImplementationOnce(
     () =>
@@ -111,10 +109,10 @@ it('locks fields and Archive during a bot save without discarding the draft', as
   expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   expect(name.matches(':disabled')).toBe(true);
-  expect(screen.getByRole('button', { name: 'Archive' }).hasAttribute('disabled')).toBe(true);
+  expect(screen.getByRole('button', { name: 'Delete' }).hasAttribute('disabled')).toBe(true);
   expect(screen.getByLabelText('Name')).toBe(name);
   expect(Object.values(localStorage).join('')).toContain('Unsaved bot name');
-  expect(api.archiveAgent).not.toHaveBeenCalled();
+  expect(api.deleteAgent).not.toHaveBeenCalled();
   await act(async () => fail(new Error('Save unavailable')));
   expect(screen.getByText('Save unavailable')).toBeTruthy();
   expect((name as HTMLInputElement).value).toBe('Unsaved bot name');
@@ -202,15 +200,15 @@ it.each(['create', 'edit'] as const)(
     await user.selectOptions(fields.thinking, 'off');
     await user.click(submit);
     if (mode === 'edit') {
-      const archive = screen.getByRole('button', { name: 'Archive' });
-      expect(archive.matches(':disabled')).toBe(true);
-      await user.click(archive);
-      expect(screen.queryByText('Archive this bot? Conversations will be preserved.')).toBeNull();
+      const remove = screen.getByRole('button', { name: 'Delete' });
+      expect(remove.matches(':disabled')).toBe(true);
+      await user.click(remove);
+      expect(screen.queryByRole('button', { name: 'Delete bot' })).toBeNull();
     }
     expectLockedBot(fields, true);
     expect(submit.matches(':disabled')).toBe(true);
     expect(save).toHaveBeenCalledExactlyOnceWith(lockedBotInput, mode === 'edit' ? 1 : undefined);
-    expect(api.archiveAgent).not.toHaveBeenCalled();
+    expect(api.deleteAgent).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
 
     await act(async () =>
@@ -234,7 +232,7 @@ it.each(['create', 'edit'] as const)(
     expect(screen.getByLabelText('Name')).toBe(fields.name);
     await act(async () => retry.resolve({ agent: { ...agent, ...lockedBotInput } }));
     expect(onSaved).toHaveBeenCalledTimes(1);
-    expect(api.archiveAgent).not.toHaveBeenCalled();
+    expect(api.deleteAgent).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('Name')).toBeNull();
   },
 );

@@ -398,7 +398,7 @@ export class SessionRuntimeController {
   peerContext = (id: string): PeerContext => {
     const runtime = this.service.runtimes.get(id);
 
-    if (!runtime) throw new Error('Peer session is not active');
+    if (!runtime || this.service.stopping.has(id)) throw new Error('Peer session is not active');
 
     return {
       agent_id: this.service.required(id).agent_id,

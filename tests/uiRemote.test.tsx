@@ -7,6 +7,7 @@ import { RemoteConnections } from '../src/domain/desktopConnections/index.js';
 import type { DesktopBridge, RemotePreferences, WorkspaceState } from '../src/shared/desktop.js';
 import { SettingsScreen } from '../src/ui/screens/settings.js';
 import { WorkspaceSelector } from '../src/ui/components/workspaceSelector.js';
+import { SidebarActionsContext } from '../src/ui/components/actions.js';
 import { api } from '../src/ui/api.js';
 
 let registry: RemoteConnections;
@@ -84,6 +85,36 @@ function renderSelector() {
     </MemoryRouter>,
   );
 }
+
+it('keeps workspace actions compact within a sidebar and preserves selection labels', async () => {
+  const outerKeyDown = vi.fn();
+  render(
+    <MemoryRouter>
+      <SidebarActionsContext value={true}>
+        <div onKeyDown={outerKeyDown}>
+          <WorkspaceSelector />
+        </div>
+      </SidebarActionsContext>
+    </MemoryRouter>,
+  );
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Local'));
+  const trigger = screen.getByRole('button', { name: 'Switch machine' });
+  expect(trigger.querySelectorAll('svg')).toHaveLength(1);
+  expect(trigger.textContent).toBe('');
+  expect(trigger.className).toContain('w-11 min-w-11');
+  fireEvent.focus(trigger);
+  expect(screen.getByRole('tooltip').textContent).toBe('Switch machine');
+  trigger.closest('details')!.open = true;
+  expect(screen.getByRole('option', { name: 'Local' })).toBeTruthy();
+  const manage = screen.getByRole('link', { name: 'Manage connections' });
+  expect(manage.querySelector('span')?.className).toBe('hidden');
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  expect(trigger.closest('details')!.open).toBe(false);
+  expect(document.activeElement).toBe(trigger);
+  expect(outerKeyDown).not.toHaveBeenCalled();
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  expect(outerKeyDown).toHaveBeenCalledOnce();
+});
 
 function iconButton(name: string) {
   const button = screen.getByRole('button', { name });
@@ -180,6 +211,10 @@ it.each([true, false])(
     renderSelector();
     const trigger = screen.getByRole('button', { name: 'Switch machine' });
     await waitFor(() => expect(trigger.textContent).toContain(selectedLocal ? 'Local' : 'Office'));
+    expect(trigger.querySelectorAll('svg')).toHaveLength(2);
+    expect(trigger.classList.contains('px-3')).toBe(true);
+    fireEvent.focus(trigger);
+    expect(screen.queryByRole('tooltip')).toBeNull();
     expect(trigger.closest('details')?.open).toBe(false);
     fireEvent.click(trigger);
     expect(trigger.closest('details')?.open).toBe(true);

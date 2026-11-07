@@ -1,4 +1,4 @@
-import { existsSync, symlinkSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -94,4 +94,31 @@ test('internal path injection keeps tests isolated from user data', () => {
 
   expect(paths.data).toBe(join(home, 'data'));
   expect(paths.sessions).toBe(join(home, 'sessions'));
+  expect(paths.workspace).toBe(join(paths.data, 'workspace'));
+  expect(paths.customPackage).toBe(join(paths.data, 'custom-pi-package'));
+  for (const directory of [
+    paths.workspace,
+    join(paths.customPackage, 'extensions'),
+    join(paths.customPackage, 'skills'),
+  ])
+    expect(statSync(directory).isDirectory()).toBe(true);
+  expect(JSON.parse(readFileSync(join(paths.customPackage, 'package.json'), 'utf8'))).toMatchObject(
+    {
+      private: true,
+      pi: { extensions: ['./extensions'], skills: ['./skills'] },
+    },
+  );
+
+  const manifest = join(paths.customPackage, 'package.json');
+  const extension = join(paths.customPackage, 'extensions', 'custom.ts');
+  const skill = join(paths.customPackage, 'skills', 'SKILL.md');
+  writeFileSync(manifest, '{"name":"user-customized","dependencies":{"example":"1.0.0"}}');
+  writeFileSync(extension, '// custom extension');
+  writeFileSync(skill, '# Custom skill');
+
+  applicationPaths({ dataDirectory: paths.data, sessionDirectory: paths.sessions });
+
+  expect(readFileSync(manifest, 'utf8')).toContain('user-customized');
+  expect(readFileSync(extension, 'utf8')).toBe('// custom extension');
+  expect(readFileSync(skill, 'utf8')).toBe('# Custom skill');
 });

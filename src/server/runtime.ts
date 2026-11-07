@@ -121,37 +121,33 @@ function reserveBotResult(
 export function createRuntime(options: RuntimeOptions) {
   const key = options.encryptionKey ?? process.env.MATATO_PI_SECRETS_KEY;
   const encryption = createEncryption(key ? decodeEncryptionKey(key) : null);
-  const pi =
-    options.pi ??
-    createPi({
-      workingDirectory: options.paths.workspace,
-      packageRoot: options.paths.tools,
-      customPackageRoot: options.paths.customPackage,
-      databasePath: options.paths.database,
-      bridge: options.bridge,
-      baseUrl: options.baseUrl,
-    });
   const database = openDatabase(options.paths.database, { onQuery: options.onQuery });
 
   try {
-    return wireRuntime(options, database, encryption, pi);
+    return wireRuntime(options, database, encryption);
   } catch (error) {
     database.close();
     throw error;
   }
 }
 
-function wireRuntime(
-  options: RuntimeOptions,
-  database: AppDatabase,
-  encryption: EncryptionPort,
-  pi: PiPort,
-) {
+function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption: EncryptionPort) {
   const { paths, bridge, onError } = options;
   const settings = createSettingsService({
     repository: createSettingsRepository(database),
     encryption,
   });
+  const pi =
+    options.pi ??
+    createPi({
+      workingDirectory: paths.workspace,
+      packageRoot: paths.tools,
+      customPackageRoot: paths.customPackage,
+      databasePath: paths.database,
+      bridge,
+      baseUrl: options.baseUrl,
+      timezone: () => settings.get().timezone,
+    });
   const agents = createAgentsService({ repository: createAgentsRepository(database) });
   let botMessages: BotMessages | undefined;
   let channels: Channels | undefined;

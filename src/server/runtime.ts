@@ -142,6 +142,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption:
     createPi({
       workingDirectory: paths.workspace,
       packageRoot: paths.tools,
+      memoryDirectory: paths.memory,
       customPackageRoot: paths.customPackage,
       databasePath: paths.database,
       bridge,

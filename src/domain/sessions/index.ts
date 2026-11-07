@@ -16,6 +16,8 @@ export type {
   Model,
   ImageInput,
   TurnInput,
+  ChannelContext,
+  HostContext,
   ContentBlock,
   Message,
   ToolResult,

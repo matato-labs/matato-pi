@@ -35,6 +35,9 @@ test.each([undefined, 'test', 'development', 'production', ''])(
 
     expect(paths.data).toBe(join(home, '.config', 'matato-pi-dev'));
     expect(paths.sessions).toBe(join(paths.data, 'sessions'));
+    expect(paths.memory).toBe(join(paths.data, 'memory'));
+    for (const scope of ['global', 'bots', 'users'])
+      expect(existsSync(join(paths.memory, scope))).toBe(true);
     expect(existsSync(join(home, '.config', 'matato-pi'))).toBe(false);
     expect(existsSync(join(home, '.pi'))).toBe(false);
     expect(paths.tools).toBe(
@@ -76,6 +79,7 @@ test.skipIf(process.platform === 'win32')(
     expect(paths.data).toBe(join(home, 'data'));
     expect(paths.sessions).toBe(join(home, 'sessions'));
     expect(paths.database).toBe(join(paths.data, 'matato-pi.sqlite3'));
+    expect(paths.memory).toBe(join(home, 'data', 'memory'));
     expect(store.localPath(artifact.id)).toBe(join(paths.data, 'channelMedia', artifact.id));
     expect(store.read(artifact.id).data.toString()).toBe('private');
   },

@@ -57,6 +57,10 @@ export function applicationPaths(options: {
   data = realpathSync(data);
   sessions = realpathSync(sessions);
 
+  const memory = join(data, 'memory');
+  for (const scope of ['global', 'bots', 'users'])
+    mkdirSync(join(memory, scope), { recursive: true, mode: 0o700 });
+
   const workspace = join(data, 'workspace');
   const customPackage = join(data, 'custom-pi-package');
   mkdirSync(workspace, { recursive: true, mode: 0o700 });
@@ -71,6 +75,7 @@ export function applicationPaths(options: {
     customPackage,
     database: join(data, 'matato-pi.sqlite3'),
     media: join(data, 'channelMedia'),
+    memory,
     tools,
     ui: options.uiDirectory ?? join(root, 'dist', 'ui'),
   };

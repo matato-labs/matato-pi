@@ -1,0 +1,71 @@
+import { expect, test } from 'vitest';
+
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+test('packaged memory tool registers and executes with the Pi runtime', () => {
+  const root = mkdtempSync(join(tmpdir(), 'memory-packaging-'));
+  const env = {
+    PATH: process.env.PATH,
+    HOME: root,
+    PI_CODING_AGENT_DIR: root,
+    MATATO_PI_MEMORY_DIR: root,
+    PI_OFFLINE: '1',
+  };
+
+  try {
+    for (const directory of ['src', 'pi-package', 'node_modules']) {
+      symlinkSync(resolve(directory), join(root, directory), 'dir');
+    }
+
+    const build = spawnSync(process.execPath, [resolve('scripts/build.mjs')], {
+      cwd: root,
+      env,
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+
+    expect(build.status, build.stderr).toBe(0);
+
+    const manifest = JSON.parse(readFileSync(join(root, 'dist/piPackage/package.json'), 'utf8'));
+    const entry = './extensions/memory.js';
+    expect(manifest.pi.extensions).toContain(entry);
+
+    const extension = join(root, 'dist/piPackage', entry);
+    expect(readFileSync(extension, 'utf8')).toContain('from "@earendil-works/pi-coding-agent"');
+
+    const loader = pathToFileURL(
+      resolve(
+        'pi-package/node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/loader.js',
+      ),
+    ).href;
+    const loaded = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import assert from 'node:assert/strict';
+        import { readFile } from 'node:fs/promises';
+        import { loadExtensions } from ${JSON.stringify(loader)};
+        const result = await loadExtensions([${JSON.stringify(extension)}], process.cwd());
+        assert.deepEqual(result.errors, []);
+        assert.equal(result.extensions.length, 1);
+        const tool = result.extensions[0].tools.get('memoryMutate').definition;
+        await tool.execute('packaging-check', {
+          path: 'global/packaging.md', oldText: '', newText: 'Packaged memory works.',
+        });
+        assert.equal(await readFile('global/packaging.md', 'utf8'), 'Packaged memory works.');
+        console.log('memoryMutate registered and executed');`,
+      ],
+      { cwd: root, env, encoding: 'utf8', timeout: 30_000 },
+    );
+
+    expect(loaded.status, loaded.stderr).toBe(0);
+    expect(loaded.stdout).toContain('memoryMutate registered and executed');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 90_000);

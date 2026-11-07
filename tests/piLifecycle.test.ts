@@ -107,12 +107,14 @@ test('bridge issues one process credential, advances generation at each turn and
     executableArgs: [resolve('tests/piFixture.mjs')],
     workingDirectory: root,
     packageRoot: '/fixture/package',
+    memoryDirectory: join(root, 'memory'),
     customPackageRoot: join(root, 'custom-pi-package'),
     databasePath: join(root, 'matato-pi.sqlite3'),
     timezone: () => timezone,
     environment: {
       ...process.env,
       PORT: '9999',
+      MATATO_PI_MEMORY_DIR: '/untrusted/parent/memory',
       SECRET_KEY_BASE: 'parentSecret',
       FIXTURE_ENV: join(root, 'env.json'),
     },
@@ -148,11 +150,16 @@ test('bridge issues one process credential, advances generation at each turn and
     expect(capture.arguments).toContain('/fixture/package');
     expect(capture.arguments).toContain(join(root, 'custom-pi-package'));
     expect(capture.arguments).toContain('--approve');
+    expect(capture.environment.MATATO_PI_MEMORY_DIR).toBe(join(root, 'memory'));
+    // Addenda preserve APPEND_SYSTEM.md through explicit discovery (piAppendPrompt.test.ts).
+    expect(capture.arguments.join(' ')).toContain('MATATO_PI_HOST_CONTEXT');
+    expect(capture.arguments.join(' ')).toContain('Use the memory skill');
     expect(
       capture.arguments.filter((argument) => argument === '--append-system-prompt'),
-    ).toHaveLength(1);
-    const instructions =
-      capture.arguments[capture.arguments.indexOf('--append-system-prompt') + 1]!;
+    ).toHaveLength(3);
+    const instructions = capture.arguments.find((argument) =>
+      argument.startsWith('Work proactively'),
+    )!;
     for (const text of [
       'Work proactively',
       'task-specific SQLite databases',
@@ -188,8 +195,9 @@ test('bridge issues one process credential, advances generation at each turn and
     const nextCapture = JSON.parse(readFileSync(join(root, 'env.json'), 'utf8')) as {
       arguments: Array<string>;
     };
-    const nextInstructions =
-      nextCapture.arguments[nextCapture.arguments.indexOf('--append-system-prompt') + 1]!;
+    const nextInstructions = nextCapture.arguments.find((argument) =>
+      argument.startsWith('Work proactively'),
+    )!;
 
     expect(nextInstructions).toContain('User timezone: America/New_York.');
     expect(nextInstructions).not.toContain('Europe/Berlin');

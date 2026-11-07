@@ -4,6 +4,8 @@ import { AdmissionCommands } from './admissionCommands.js';
 
 import { flushAdmission } from './admissionDrain.js';
 
+import { channelTurnInput } from '../turnContext.js';
+
 import { ChannelError } from '../types.js';
 
 import { AdmissionObservation } from './admissionObservation.js';
@@ -482,7 +484,7 @@ class AdmissionWorker {
       const turn = await this.effect(job, () =>
         this.sessions.submitTurn(
           sessionId,
-          event.prepared_input ?? { message: event.payload.text },
+          channelTurnInput(this.repo.getConnection(event.connection_id)!, event),
           {
             key: source(event),
             kind: 'channel',

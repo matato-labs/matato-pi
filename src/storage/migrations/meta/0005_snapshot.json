@@ -1,47 +1,9 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ae29d69f-dd24-4fb9-88f8-250a3bc5fead",
+  "id": "2801ea0f-02cf-485e-b802-7c1e3a8250fa",
   "prevId": "f27777fc-d3ed-4d07-a116-a6277f2b51ba",
   "tables": {
-    "agent_deletion_files": {
-      "name": "agent_deletion_files",
-      "columns": {
-        "original": {
-          "name": "original",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "staged": {
-          "name": "staged",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "agents": {
       "name": "agents",
       "columns": {
@@ -110,6 +72,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "inserted_at": {
           "name": "inserted_at",
           "type": "text",
@@ -129,11 +98,17 @@
         "agents_name_index": {
           "name": "agents_name_index",
           "columns": ["name"],
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"agents\".\"deleted_at\" IS NULL"
         },
-        "agents_archived_at_name_id_index": {
-          "name": "agents_archived_at_name_id_index",
-          "columns": ["archived_at", "name", "id"],
+        "agents_deleted_at_name_id_index": {
+          "name": "agents_deleted_at_name_id_index",
+          "columns": ["deleted_at", "name", "id"],
+          "isUnique": false
+        },
+        "agents_deleted_at_archived_at_name_id_index": {
+          "name": "agents_deleted_at_archived_at_name_id_index",
+          "columns": ["deleted_at", "archived_at", "name", "id"],
           "isUnique": false
         }
       },

@@ -1,10 +1,9 @@
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { expect, onTestFinished, test } from 'vitest';
 
-import { createMediaStore } from '../src/channel/ingress/mediaStore.js';
 import { startApplication } from '../src/server/bootstrap.js';
 import { createPi } from '../src/pi/index.js';
 import { openDatabase } from '../src/storage/database.js';
@@ -80,37 +79,3 @@ test('soft deletion survives restart without losing records, files, or the survi
     database.close();
   }
 });
-
-test.each([false, true])(
-  'startup leaves legacy journal and staged files untouched: staged=%s',
-  async (stage) => {
-    const f = await startupFixture();
-    const bot = f.first.services.agents.create({ name: 'Legacy journal' });
-    const session = await f.first.services.sessions.createForAgent(bot.id);
-    const original = session.session_file!;
-    const staged = `${original}.delete-00000000-0000-0000-0000-000000000000`;
-    const content = readFileSync(original, 'utf8');
-    const files = createMediaStore(join(f.root, 'channelMedia'));
-    const artifact = files.admit(Buffer.from('private'), () => {});
-    const mediaPath = files.localPath(artifact.id);
-
-    await f.first.close();
-    const database = openDatabase(join(f.root, 'matato-pi.sqlite3'));
-
-    try {
-      const insert = database.sqlite.prepare(`INSERT INTO agent_deletion_files
-      (original, staged, agent_id, source) VALUES (?, ?, ?, ?)`);
-
-      insert.run(original, staged, bot.id, session.source);
-      insert.run(mediaPath, mediaPath, bot.id, 'media');
-      if (stage) renameSync(original, staged);
-      await f.restart();
-      expect(existsSync(staged)).toBe(stage);
-      expect(readFileSync(stage ? staged : original, 'utf8')).toBe(content);
-      expect(files.read(artifact.id).data.toString()).toBe('private');
-      expect(database.sqlite.prepare('SELECT * FROM agent_deletion_files').all()).toHaveLength(2);
-    } finally {
-      database.close();
-    }
-  },
-);

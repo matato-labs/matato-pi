@@ -10,7 +10,7 @@ import { createAgentDeletionRepository } from '../src/storage/agentDeletionRepos
 import { openDatabase } from '../src/storage/database.js';
 import { temporaryDirectory } from './storageFixtures.js';
 
-test('0006 upgrades an applied 0005 database without changing agents, sessions or legacy journal', () => {
+test('0005 upgrades a populated 0004 database and preserves soft deletion across reopen', () => {
   const root = temporaryDirectory();
   const migrations = join(root, 'migrations');
 
@@ -20,7 +20,7 @@ test('0006 upgrades an applied 0005 database without changing agents, sessions o
     entries: Array<{ idx: number }>;
   };
 
-  journal.entries = journal.entries.filter((entry) => entry.idx < 6);
+  journal.entries = journal.entries.filter((entry) => entry.idx < 5);
   writeFileSync(journalPath, JSON.stringify(journal));
   const path = join(root, 'previous.sqlite3');
   const previous = new Database(path);
@@ -30,28 +30,73 @@ test('0006 upgrades an applied 0005 database without changing agents, sessions o
     previous.exec(
       "INSERT INTO agents (name,archived_at,inserted_at,updated_at) VALUES ('Legacy','2026-01-01','2026-01-01','2026-01-01')",
     );
-    previous.exec("INSERT INTO agent_deletion_files VALUES ('original','staged',1,'general')");
-  } finally {
+    previous.exec(`INSERT INTO remote_sessions
+      (id,name,session_file,pi_session_id,agent_id,status,inserted_at,updated_at)
+      VALUES ('saved','Saved session','/retained/session.jsonl','pi-saved',1,'idle','2026-01-01','2026-01-01')`);
+    previous.exec(`INSERT INTO session_turns
+      (id,session_id,source_key,source_kind,input,status,result,response,inserted_at,updated_at)
+      VALUES ('turn','saved','source','test','{"message":"question"}','completed','{"answer":"saved"}','Saved answer','2026-01-01','2026-01-01')`);
+    const originalAgents = previous
+      .prepare<[], Record<string, string | number | null>>('SELECT * FROM agents')
+      .all();
+    const originalSessions = previous.prepare('SELECT * FROM remote_sessions').all();
+    const originalTurns = previous.prepare('SELECT * FROM session_turns').all();
+
+    expect(previous.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(5);
     previous.close();
-  }
-  const upgraded = openDatabase(path);
+    const upgraded = openDatabase(path);
 
-  try {
-    const agents = createAgentsRepository(upgraded);
+    try {
+      const agents = createAgentsRepository(upgraded);
+      const legacy = agents.get(1)!;
 
-    expect(agents.get(1)).toMatchObject({
-      name: 'Legacy',
-      deleted_at: null,
-      archived_at: '2026-01-01',
-    });
-    expect(agents.list(false)).toEqual([]);
-    expect(agents.list(true)).toHaveLength(1);
-    expect(upgraded.sqlite.prepare('SELECT * FROM agent_deletion_files').all()).toEqual([
-      { original: 'original', staged: 'staged', agent_id: 1, source: 'general' },
-    ]);
-    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(7);
+      expect(upgraded.sqlite.prepare('SELECT * FROM agents').all()).toEqual(
+        originalAgents.map((agent) => ({ ...agent, deleted_at: null })),
+      );
+      expect(upgraded.sqlite.prepare('SELECT * FROM remote_sessions').all()).toEqual(
+        originalSessions,
+      );
+      expect(upgraded.sqlite.prepare('SELECT * FROM session_turns').all()).toEqual(originalTurns);
+      expect(agents.list(false)).toEqual([]);
+      expect(agents.list(true)).toHaveLength(1);
+      expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(6);
+      expect(upgraded.sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+      const fields = {
+        name: legacy.name,
+        instructions: legacy.instructions,
+        avatar_ref: legacy.avatar_ref,
+        bot_group_id: legacy.bot_group_id,
+        is_main: legacy.is_main,
+        model: legacy.model,
+        thinking_level: legacy.thinking_level,
+      };
+
+      expect(() => agents.create(fields)).toThrow();
+      createAgentDeletionRepository(upgraded).tombstone(legacy.id);
+      agents.create(fields);
+      expect(upgraded.sqlite.prepare('SELECT deleted_at FROM agents WHERE id = 1').get()).toEqual({
+        deleted_at: expect.any(String),
+      });
+    } finally {
+      upgraded.close();
+    }
+
+    const reopened = openDatabase(path);
+
+    try {
+      expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(6);
+      expect(createAgentsRepository(reopened).get(1)).toBeNull();
+      expect(createAgentsRepository(reopened).list(true)).toHaveLength(1);
+      expect(
+        reopened.sqlite.prepare("SELECT * FROM remote_sessions WHERE id = 'saved'").all(),
+      ).toEqual(originalSessions);
+      expect(reopened.sqlite.prepare('SELECT * FROM session_turns').all()).toEqual(originalTurns);
+      expect(reopened.sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    } finally {
+      reopened.close();
+    }
   } finally {
-    upgraded.close();
+    if (previous.open) previous.close();
   }
 });
 

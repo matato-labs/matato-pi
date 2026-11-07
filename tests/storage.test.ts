@@ -30,7 +30,6 @@ test('fresh database matches the application schema, indexes and constraints', (
   ).toEqual(
     [
       '__drizzle_migrations',
-      'agent_deletion_files',
       'agents',
       'automations',
       'bot_groups',
@@ -67,7 +66,7 @@ test('migrate uses the default directory and preserves data on repeat runs', () 
   const migrated = new Database(path, { readonly: true });
 
   try {
-    expect(migrated.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(7);
+    expect(migrated.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(6);
     expect(migrated.prepare('SELECT * FROM configuration').all()).toEqual([]);
   } finally {
     migrated.close();
@@ -126,7 +125,7 @@ test('unset NODE_ENV migrates isolated storage while the production database sta
     });
 
     try {
-      expect(isolated.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(7);
+      expect(isolated.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(6);
     } finally {
       isolated.close();
     }
@@ -164,7 +163,7 @@ test('startup records the initial migration once and does not synchronize schema
   const app = openDatabase(path);
   const history = app.sqlite.prepare('SELECT * FROM __drizzle_migrations').all();
 
-  expect(history).toHaveLength(7);
+  expect(history).toHaveLength(6);
 
   app.sqlite.exec('DROP INDEX session_turns_admitted');
   app.close();

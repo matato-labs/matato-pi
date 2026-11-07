@@ -10,7 +10,7 @@ import {
   expectUnclipped,
   scrollGap,
   scrollFromBottom,
-} from './parityFixture.js';
+} from './parityFixture.ts';
 
 test.skip(
   !process.env.MATATO_PI_ELECTRON_PATH,

@@ -4,17 +4,17 @@ import { PlugZap, RotateCw, ShieldOff, Unplug, X } from 'lucide-react';
 
 import { Link, useSearchParams } from 'react-router-dom';
 
-import { api, type Connection, type Provider } from '../api.js';
+import { api, type Connection, type Provider } from '../api.ts';
 
-import { Feedback, Field, Loading, Page, useAction, useResource } from '../components/common.js';
-import { Action } from '../components/actions.js';
-import { useInvalidFocus } from '../hooks/useInvalidFocus.js';
+import { Feedback, Field, Loading, Page, useAction, useResource } from '../components/common.tsx';
+import { Action } from '../components/actions.tsx';
+import { useInvalidFocus } from '../hooks/useInvalidFocus.ts';
 import {
   draftFields,
   useFormDraft,
   useUnsavedFormWarning,
   type DraftValue,
-} from '../hooks/useFormDraft.js';
+} from '../hooks/useFormDraft.ts';
 
 function useChannelStatus() {
   const resource = useResource(api.connections);

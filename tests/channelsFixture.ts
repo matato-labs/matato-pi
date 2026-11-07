@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { vi } from 'vitest';
 
-import { createChannels } from '../src/channel/index.js';
+import { createChannels } from '../src/channel/index.ts';
 import type {
   ChannelProvider,
   ChannelSessions,
@@ -14,10 +14,10 @@ import type {
   NormalizedEvent,
   Provider,
   SessionContext,
-} from '../src/channel/types.js';
-import { createAgentsRepository } from '../src/storage/agentsRepository.js';
-import { createChannelsRepository } from '../src/storage/channelsRepository.js';
-import { openDatabase } from '../src/storage/database.js';
+} from '../src/channel/types.ts';
+import { createAgentsRepository } from '../src/storage/agentsRepository.ts';
+import { createChannelsRepository } from '../src/storage/channelsRepository.ts';
+import { openDatabase } from '../src/storage/database.ts';
 
 function sessionFixture() {
   const contexts = new Map<string, SessionContext>();
@@ -152,7 +152,7 @@ export function channelsFixture(
 
   // Seed a past ingress route without opening Pi or leaving a pending turn.
   async function sourceRoute(
-    connection: import('../src/channel/types.js').Connection,
+    connection: import('../src/channel/types.ts').Connection,
     channel: string,
   ) {
     const event = await channels.receiveEvent(

@@ -1,10 +1,10 @@
-import { ChannelError } from '../types.js';
+import { ChannelError } from '../types.ts';
 
-import type { JsonObject, ProviderDeliveryRequest } from '../types.js';
+import type { JsonObject, ProviderDeliveryRequest } from '../types.ts';
 
-import { DiscordHttp, discordFailure, snowflake } from './http.js';
+import { DiscordHttp, discordFailure, snowflake } from './http.ts';
 
-import type { DiscordResult } from './http.js';
+import type { DiscordResult } from './http.ts';
 
 /**
  * Reads a validated artifact for a Discord upload.

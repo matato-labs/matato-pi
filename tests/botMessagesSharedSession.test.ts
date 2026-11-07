@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { fixture } from './botMessagesFixture.js';
+import { fixture } from './botMessagesFixture.ts';
 
 it('does not attribute interleaved web or automation events to queued bot work', async () => {
   const c = fixture();

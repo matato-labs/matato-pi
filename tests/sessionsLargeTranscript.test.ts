@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { createSessions, type RpcCommand } from '../src/domain/sessions/index.js';
-import { sessionFixture } from './sessionsFixture.js';
+import { createSessions, type RpcCommand } from '../src/domain/sessions/index.ts';
+import { sessionFixture } from './sessionsFixture.ts';
 
 function appendLargeHistory(file: string) {
   const last = JSON.parse(readFileSync(file, 'utf8').trim().split('\n').at(-1)!) as {

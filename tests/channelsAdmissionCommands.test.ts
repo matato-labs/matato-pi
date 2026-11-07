@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 
-import { channelCommand, isControlCommand } from '../src/channel/ingress/admission.js';
-import { admissionFixture, deferred, nextTurn } from './channelsAdmissionFixtures.js';
+import { channelCommand, isControlCommand } from '../src/channel/ingress/admission.ts';
+import { admissionFixture, deferred, nextTurn } from './channelsAdmissionFixtures.ts';
 
 it('recognizes only exact command names and replies without creating sessions', async () => {
   const f = admissionFixture();

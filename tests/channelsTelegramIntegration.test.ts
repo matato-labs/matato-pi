@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { createTelegramProvider } from '../src/channel/telegram/index.js';
-import type { TelegramFetch } from '../src/channel/telegram/index.js';
-import { channelsFixture, deferred } from './channelsFixture.js';
+import { createTelegramProvider } from '../src/channel/telegram/index.ts';
+import type { TelegramFetch } from '../src/channel/telegram/index.ts';
+import { channelsFixture, deferred } from './channelsFixture.ts';
 
 let fixture: ReturnType<typeof channelsFixture> | undefined;
 

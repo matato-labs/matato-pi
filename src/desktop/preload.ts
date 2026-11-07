@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-import { desktopChannels, type DesktopBridge, type RemoteInput } from '../shared/desktop.js';
+import { desktopChannels, type DesktopBridge, type RemoteInput } from '../shared/desktop.ts';
 
 const desktop: DesktopBridge = Object.freeze({
   platform: process.platform,

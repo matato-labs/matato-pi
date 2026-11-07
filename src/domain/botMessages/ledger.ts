@@ -6,9 +6,9 @@ import type {
   DeliveryStatus,
   MessageChanges,
   MessageStatus,
-} from './types.js';
+} from './types.ts';
 
-import { busy, live, reject } from './validation.js';
+import { busy, live, reject } from './validation.ts';
 
 function truncateResult(result: string): string {
   const segments: Array<string> = [];

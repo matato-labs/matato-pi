@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
-import type { Session } from '../src/domain/sessions/index.js';
-import { apiFixture } from './apiFixture.js';
+import type { Session } from '../src/domain/sessions/index.ts';
+import { apiFixture } from './apiFixture.ts';
 
 test('pagination counts conversations across bots past the page cap and preserves ordering', async () => {
   const { app, services, repository } = await apiFixture();

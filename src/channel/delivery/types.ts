@@ -1,4 +1,4 @@
-import type { ChannelsRepository, Delivery, DeliveryPart, ProviderResult } from '../types.js';
+import type { ChannelsRepository, Delivery, DeliveryPart, ProviderResult } from '../types.ts';
 
 export type DeliveryOutcome = ProviderResult;
 

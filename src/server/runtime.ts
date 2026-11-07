@@ -1,43 +1,43 @@
-import { createAgentDeletion } from './agentDeletion.js';
-import { createAgentDeletionRepository } from '../storage/agentDeletionRepository.js';
+import { createAgentDeletion } from './agentDeletion.ts';
+import { createAgentDeletionRepository } from '../storage/agentDeletionRepository.ts';
 
-import { createAgentsService } from '../domain/agents/index.js';
-import { RemoteConnections } from '../domain/desktopConnections/index.js';
+import { createAgentsService } from '../domain/agents/index.ts';
+import { RemoteConnections } from '../domain/desktopConnections/index.ts';
 import {
   createSettingsService,
   thinkingLevels,
   type EncryptionPort,
-} from '../domain/settings/index.js';
-import { createAutomationsService, createAutomationRuntime } from '../domain/automations/index.js';
+} from '../domain/settings/index.ts';
+import { createAutomationsService, createAutomationRuntime } from '../domain/automations/index.ts';
 import {
   createSessions,
   type PiPort,
   type PiEvent,
   type Turn,
   type Sessions,
-} from '../domain/sessions/index.js';
-import { createBotMessages, type BotMessages } from '../domain/botMessages/index.js';
+} from '../domain/sessions/index.ts';
+import { createBotMessages, type BotMessages } from '../domain/botMessages/index.ts';
 import {
   createChannels,
   type Channels,
   type ChannelProvider,
   type Provider,
-} from '../channel/index.js';
-import { DiscordProvider } from '../channel/discord/index.js';
-import { TelegramProvider } from '../channel/telegram/index.js';
-import { createChannelMedia } from '../channel/ingress/mediaBridge.js';
-import { openDatabase, type AppDatabase } from '../storage/database.js';
-import type { QueryObserver } from '../storage/queryMetrics.js';
-import { createAgentsRepository } from '../storage/agentsRepository.js';
-import { createSettingsRepository } from '../storage/settingsRepository.js';
-import { createDesktopConnectionsRepository } from '../storage/desktopConnectionsRepository.js';
-import { createAutomationsRepository } from '../storage/automationsRepository.js';
-import { createSessionsRepository } from '../storage/sessionsRepository.js';
-import { createBotMessagesRepository } from '../storage/botMessagesRepository.js';
-import { createChannelsRepository } from '../storage/channelsRepository.js';
-import { createEncryption, decodeEncryptionKey } from '../storage/encryption.js';
-import { createTranscripts } from '../storage/transcripts.js';
-import { createPi } from '../pi/index.js';
+} from '../channel/index.ts';
+import { DiscordProvider } from '../channel/discord/index.ts';
+import { TelegramProvider } from '../channel/telegram/index.ts';
+import { createChannelMedia } from '../channel/ingress/mediaBridge.ts';
+import { openDatabase, type AppDatabase } from '../storage/database.ts';
+import type { QueryObserver } from '../storage/queryMetrics.ts';
+import { createAgentsRepository } from '../storage/agentsRepository.ts';
+import { createSettingsRepository } from '../storage/settingsRepository.ts';
+import { createDesktopConnectionsRepository } from '../storage/desktopConnectionsRepository.ts';
+import { createAutomationsRepository } from '../storage/automationsRepository.ts';
+import { createSessionsRepository } from '../storage/sessionsRepository.ts';
+import { createBotMessagesRepository } from '../storage/botMessagesRepository.ts';
+import { createChannelsRepository } from '../storage/channelsRepository.ts';
+import { createEncryption, decodeEncryptionKey } from '../storage/encryption.ts';
+import { createTranscripts } from '../storage/transcripts.ts';
+import { createPi } from '../pi/index.ts';
 import {
   botAgents,
   botSessions,
@@ -45,9 +45,9 @@ import {
   channelSessions,
   provisionChannelBot,
   sessionAgent,
-} from './adapters.js';
-import type { Bridge } from './security.js';
-import type { applicationPaths } from './paths.js';
+} from './adapters.ts';
+import type { Bridge } from './security.ts';
+import type { applicationPaths } from './paths.ts';
 
 export interface RuntimeOptions {
   paths: ReturnType<typeof applicationPaths>;

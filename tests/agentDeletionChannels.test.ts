@@ -6,7 +6,7 @@ import {
   deletionChannelFixture,
   relatedOutputFixture,
   gate,
-} from './agentDeletionChannelFixtures.js';
+} from './agentDeletionChannelFixtures.ts';
 
 test('internal deletion returns while an unrelated authorized Discord send stays held', async () => {
   const f = await deletionChannelFixture();

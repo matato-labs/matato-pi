@@ -4,9 +4,9 @@ import { join, resolve } from 'node:path';
 
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { createMediaStore } from '../src/channel/ingress/mediaStore.js';
-import { applicationPaths } from '../src/server/paths.js';
-import { temporaryDirectory } from './storageFixtures.js';
+import { createMediaStore } from '../src/channel/ingress/mediaStore.ts';
+import { applicationPaths } from '../src/server/paths.ts';
+import { temporaryDirectory } from './storageFixtures.ts';
 
 type OsModule = typeof os;
 

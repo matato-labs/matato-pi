@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Ajv } from 'ajv';
 
-import type { RemoteInput, RemotePreferences } from '../../shared/desktop.js';
+import type { RemoteInput, RemotePreferences } from '../../shared/desktop.ts';
 
 export interface ConnectionsRepository {
   read(): RemotePreferences;

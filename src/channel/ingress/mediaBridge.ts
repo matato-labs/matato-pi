@@ -4,7 +4,7 @@ import type {
   ChannelsRepository,
   Connection,
   NewRecord,
-} from '../types.js';
+} from '../types.ts';
 
 import { createMediaStore } from './mediaStore.ts';
 

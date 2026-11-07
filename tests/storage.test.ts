@@ -6,8 +6,8 @@ import { join } from 'node:path';
 
 import { expect, test } from 'vitest';
 
-import { openDatabase, sqlTimestamp } from '../src/storage/database.js';
-import { storageFixture, temporaryDirectory } from './storageFixtures.js';
+import { openDatabase, sqlTimestamp } from '../src/storage/database.ts';
+import { storageFixture, temporaryDirectory } from './storageFixtures.ts';
 
 const normalize = (sql: string) => sql.replaceAll('"', '').replace(/\s+/g, '').toLowerCase();
 const snapshot = (sqlite: Database.Database) =>

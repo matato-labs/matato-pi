@@ -1,9 +1,9 @@
 import { onTestFinished, vi } from 'vitest';
 
-import { openDatabase } from '../src/storage/database.js';
-import { createChannelsRepository } from '../src/storage/channelsRepository.js';
-import { createAdmissionWorker } from '../src/channel/ingress/admission.js';
-import type { AdmissionDependencies } from '../src/channel/ingress/admission.js';
+import { openDatabase } from '../src/storage/database.ts';
+import { createChannelsRepository } from '../src/storage/channelsRepository.ts';
+import { createAdmissionWorker } from '../src/channel/ingress/admission.ts';
+import type { AdmissionDependencies } from '../src/channel/ingress/admission.ts';
 import type {
   Binding,
   ChannelEvent,
@@ -13,7 +13,7 @@ import type {
   Delivery,
   NewRecord,
   NormalizedEvent,
-} from '../src/channel/types.js';
+} from '../src/channel/types.ts';
 
 /**
  * Creates a promise that the test resolves or rejects explicitly.

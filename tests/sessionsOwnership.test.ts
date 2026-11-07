@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 
-import { createSessions } from '../src/domain/sessions/index.js';
-import { sessionFixture } from './sessionsFixture.js';
+import { createSessions } from '../src/domain/sessions/index.ts';
+import { sessionFixture } from './sessionsFixture.ts';
 
 test('repeated and concurrent creation returns the bot session without changing history or metadata', async () => {
   const fixture = sessionFixture({ autoStart: false });

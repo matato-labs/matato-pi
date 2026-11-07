@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
-import { admissionFixture, deferred, nextTurn } from './channelsAdmissionFixtures.js';
+import { admissionFixture, deferred, nextTurn } from './channelsAdmissionFixtures.ts';
 
 it('does not starve later bindings behind four unresolved conversation prerequisites', async () => {
   const f = admissionFixture();

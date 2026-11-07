@@ -1,13 +1,13 @@
-import type { Connection, ProviderSink } from '../types.js';
+import type { Connection, ProviderSink } from '../types.ts';
 
-import type { DiscordInteractions } from './interactions.js';
+import type { DiscordInteractions } from './interactions.ts';
 
-import { GatewaySession, gatewayUrl } from './gatewaySocket.js';
+import { GatewaySession, gatewayUrl } from './gatewaySocket.ts';
 
-import type { DiscordSocket, ResumeState } from './gatewaySocket.js';
+import type { DiscordSocket, ResumeState } from './gatewaySocket.ts';
 
-export { discordIntents } from './gatewaySocket.js';
-export type { DiscordSocket } from './gatewaySocket.js';
+export { discordIntents } from './gatewaySocket.ts';
+export type { DiscordSocket } from './gatewaySocket.ts';
 
 export interface DiscordGatewayOptions {
   /**

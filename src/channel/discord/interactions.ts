@@ -1,10 +1,10 @@
-import type { Connection, JsonObject, NormalizedEvent, ProviderSink } from '../types.js';
+import type { Connection, JsonObject, NormalizedEvent, ProviderSink } from '../types.ts';
 
-import { normalizeDiscord } from './events.js';
+import { normalizeDiscord } from './events.ts';
 
-import type { DiscordInteraction } from './events.js';
+import type { DiscordInteraction } from './events.ts';
 
-import type { DiscordHttp } from './http.js';
+import type { DiscordHttp } from './http.ts';
 
 export type InteractionOutcome =
   | 'answered'

@@ -4,10 +4,10 @@ import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
 
-import { openDatabase } from '../src/storage/database.js';
-import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.js';
-import { createBotMessages } from '../src/domain/botMessages/index.js';
-import { fixture, SessionFixture } from './botMessagesFixture.js';
+import { openDatabase } from '../src/storage/database.ts';
+import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.ts';
+import { createBotMessages } from '../src/domain/botMessages/index.ts';
+import { fixture, SessionFixture } from './botMessagesFixture.ts';
 
 it('uses snake_case columns and transactionally rolls back partially admitted trees', () => {
   const c = fixture();

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
-import { JsonlFramer, createPi, safeChildEnvironment, redactDiagnostics } from '../src/pi/index.js';
-import { parseRecord } from '../src/pi/protocol.js';
+import { JsonlFramer, createPi, safeChildEnvironment, redactDiagnostics } from '../src/pi/index.ts';
+import { parseRecord } from '../src/pi/protocol.ts';
 
 import { resolve } from 'node:path';
 

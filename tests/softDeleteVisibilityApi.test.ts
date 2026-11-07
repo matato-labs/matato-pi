@@ -2,8 +2,8 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 import { expect, test } from 'vitest';
 
-import { botMessages } from '../src/storage/schema.js';
-import { apiFixture } from './apiFixture.js';
+import { botMessages } from '../src/storage/schema.ts';
+import { apiFixture } from './apiFixture.ts';
 
 test('known-ID reads hide cross-bot work but survivor snapshots preserve prior transcript mentions', async () => {
   const f = await apiFixture();

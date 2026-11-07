@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 
-import { apiFixture } from './apiFixture.js';
+import { apiFixture } from './apiFixture.ts';
 
 test('internal tools require live bridge ownership, exact source and generation', async () => {
   const { app, services } = await apiFixture();

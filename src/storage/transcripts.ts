@@ -1,10 +1,10 @@
 import { mkdirSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
-import { newView } from '../domain/sessions/index.js';
-import type { Session, SessionView, TranscriptsPort } from '../domain/sessions/index.js';
+import { newView } from '../domain/sessions/index.ts';
+import type { Session, SessionView, TranscriptsPort } from '../domain/sessions/index.ts';
 
-import { readTranscript } from './transcriptReader.js';
+import { readTranscript } from './transcriptReader.ts';
 
 const interruptedStatuses = [
   'starting',

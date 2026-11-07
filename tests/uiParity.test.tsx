@@ -3,10 +3,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-import { App } from '../src/ui/App.js';
-import { api } from '../src/ui/api.js';
-import { secretUpdatedAt } from '../src/ui/screens/settings.js';
-import { agent, mockWorkspace, TestSocket } from './uiFixtures.js';
+import { App } from '../src/ui/App.tsx';
+import { api } from '../src/ui/api.ts';
+import { secretUpdatedAt } from '../src/ui/screens/settings.tsx';
+import { agent, mockWorkspace, TestSocket } from './uiFixtures.ts';
 
 beforeEach(mockWorkspace);
 

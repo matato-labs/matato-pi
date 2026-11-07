@@ -2,9 +2,9 @@ import { resolve } from 'node:path';
 
 import { expect, test, vi } from 'vitest';
 
-import type { PiEvent } from '../src/domain/sessions/index.js';
-import { JsonlFramer } from '../src/pi/framer.js';
-import { PiProcess } from '../src/pi/process.js';
+import type { PiEvent } from '../src/domain/sessions/index.ts';
+import { JsonlFramer } from '../src/pi/framer.ts';
+import { PiProcess } from '../src/pi/process.ts';
 
 test('LF framing preserves split Unicode, literal separators and a final unterminated record exactly once', () => {
   const framer = new JsonlFramer();

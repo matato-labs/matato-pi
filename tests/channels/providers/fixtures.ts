@@ -8,8 +8,8 @@ import type {
   JsonObject,
   NormalizedEvent,
   ProviderSink,
-} from '../../../src/channel/types.js';
-import type { DiscordSocket } from '../../../src/channel/discord/index.js';
+} from '../../../src/channel/types.ts';
+import type { DiscordSocket } from '../../../src/channel/discord/index.ts';
 
 /**
  * Builds a connected provider connection.

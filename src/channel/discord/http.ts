@@ -1,4 +1,4 @@
-import type { JsonObject, ProviderResult } from '../types.js';
+import type { JsonObject, ProviderResult } from '../types.ts';
 
 /**
  * Executes an injected Discord HTTP request.

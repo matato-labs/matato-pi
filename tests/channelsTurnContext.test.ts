@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 
-import { normalizeDiscord } from '../src/channel/discord/events.js';
-import { normalizeTelegram } from '../src/channel/telegram/events.js';
-import { admissionFixture } from './channelsAdmissionFixtures.js';
+import { normalizeDiscord } from '../src/channel/discord/events.ts';
+import { normalizeTelegram } from '../src/channel/telegram/events.ts';
+import { admissionFixture } from './channelsAdmissionFixtures.ts';
 
 test('channel admission replaces prepared identity and preserves media and trusted sender/audience', async () => {
   const f = admissionFixture();

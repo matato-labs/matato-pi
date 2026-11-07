@@ -2,10 +2,10 @@ import { join } from 'node:path';
 
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
-import { openDatabase } from '../src/storage/database.js';
-import type { QueryMeasurement, QueryObserver } from '../src/storage/queryMetrics.js';
-import { configuration } from '../src/storage/schema.js';
-import { temporaryDirectory } from './storageFixtures.js';
+import { openDatabase } from '../src/storage/database.ts';
+import type { QueryMeasurement, QueryObserver } from '../src/storage/queryMetrics.ts';
+import { configuration } from '../src/storage/schema.ts';
+import { temporaryDirectory } from './storageFixtures.ts';
 
 function fixture(onQuery?: QueryObserver) {
   const measurements: Array<QueryMeasurement> = [];

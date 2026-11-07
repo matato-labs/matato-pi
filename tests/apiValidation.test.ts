@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { apiFixture } from './apiFixture.js';
+import { apiFixture } from './apiFixture.ts';
 
 test('bot validation maps schema failures to legacy human-readable errors', async () => {
   const { app, services } = await apiFixture();

@@ -1,10 +1,10 @@
 import type { RawData, WebSocket } from 'ws';
 import { expect, test, vi } from 'vitest';
 
-import type { SessionListener } from '../src/domain/sessions/index.js';
-import type { Snapshot, SnapshotEvent } from '../src/ui/api.js';
-import { createSnapshots, sendSnapshot, type LiveSocket } from '../src/server/api/events.js';
-import { apiFixture } from './apiFixture.js';
+import type { SessionListener } from '../src/domain/sessions/index.ts';
+import type { Snapshot, SnapshotEvent } from '../src/ui/api.ts';
+import { createSnapshots, sendSnapshot, type LiveSocket } from '../src/server/api/events.ts';
+import { apiFixture } from './apiFixture.ts';
 
 function nextFrame(socket: WebSocket): Promise<SnapshotEvent> {
   return new Promise((resolve) =>

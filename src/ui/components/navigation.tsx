@@ -12,16 +12,16 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { api, type Automation } from '../api.js';
-import type { WorkspaceState } from '../hooks/useWorkspace.js';
-import { Feedback, useAction } from './common.js';
-import { Action, ActionLink, SidebarActionsContext } from './actions.js';
-import { BotList } from './botNavigation.js';
-import { WorkspaceSelector } from './workspaceSelector.js';
-import { AutomationEditor } from './automationEditor.js';
-import { scheduleDescription } from './automationSchedule.js';
+import { api, type Automation } from '../api.ts';
+import type { WorkspaceState } from '../hooks/useWorkspace.ts';
+import { Feedback, useAction } from './common.tsx';
+import { Action, ActionLink, SidebarActionsContext } from './actions.tsx';
+import { BotList } from './botNavigation.tsx';
+import { WorkspaceSelector } from './workspaceSelector.tsx';
+import { AutomationEditor } from './automationEditor.tsx';
+import { scheduleDescription } from './automationSchedule.tsx';
 
-export { agentInitials } from './botNavigation.js';
+export { agentInitials } from './botNavigation.tsx';
 
 function RowActions({
   label,

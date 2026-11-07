@@ -6,9 +6,9 @@ import { expect, test } from 'vitest';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { openDatabase } from '../src/storage/database.js';
-import { createSessionsRepository } from '../src/storage/sessionsRepository.js';
-import { temporaryDirectory } from './storageFixtures.js';
+import { openDatabase } from '../src/storage/database.ts';
+import { createSessionsRepository } from '../src/storage/sessionsRepository.ts';
+import { temporaryDirectory } from './storageFixtures.ts';
 
 test('incremental migration backfills completed answers once and leaves future answers unread', () => {
   const root = temporaryDirectory();

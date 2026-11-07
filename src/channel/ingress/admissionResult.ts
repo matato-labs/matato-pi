@@ -1,6 +1,6 @@
-import { ChannelError } from '../types.js';
+import { ChannelError } from '../types.ts';
 
-import type { ChannelTurnResult } from '../types.js';
+import type { ChannelTurnResult } from '../types.ts';
 
 function nonempty(text: string): string {
   if (!text.length) throw new ChannelError('unsupported_result');

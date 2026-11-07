@@ -3,9 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
-import { App } from '../src/ui/App.js';
-import { api, ApiError } from '../src/ui/api.js';
-import { agent, mockWorkspace } from './uiFixtures.js';
+import { App } from '../src/ui/App.tsx';
+import { api, ApiError } from '../src/ui/api.ts';
+import { agent, mockWorkspace } from './uiFixtures.ts';
 
 beforeEach(() => {
   mockWorkspace();

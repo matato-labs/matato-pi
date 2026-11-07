@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 
-import { createAdmissionWorker } from '../src/channel/ingress/admission.js';
-import { admissionFixture, deferred, nextTurn } from './channelsAdmissionFixtures.js';
+import { createAdmissionWorker } from '../src/channel/ingress/admission.ts';
+import { admissionFixture, deferred, nextTurn } from './channelsAdmissionFixtures.ts';
 
 it('persists the requested and alternate session IDs before creation and readiness', async () => {
   const f = admissionFixture();

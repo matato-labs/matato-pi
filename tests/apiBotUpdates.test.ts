@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 
-import { apiFixture } from './apiFixture.js';
+import { apiFixture } from './apiFixture.ts';
 
 async function fixture() {
   const { app, services } = await apiFixture();

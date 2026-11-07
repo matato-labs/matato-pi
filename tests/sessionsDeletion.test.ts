@@ -2,8 +2,8 @@ import { afterEach, expect, test } from 'vitest';
 
 import { existsSync } from 'node:fs';
 
-import type { PiPort } from '../src/domain/sessions/index.js';
-import { sessionFixture } from './sessionsFixture.js';
+import type { PiPort } from '../src/domain/sessions/index.ts';
+import { sessionFixture } from './sessionsFixture.ts';
 
 const fixtures: Array<ReturnType<typeof sessionFixture>> = [];
 

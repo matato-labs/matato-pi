@@ -7,7 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { desktopEnvironment } from './desktopEnvironment.js';
+import { desktopEnvironment } from './desktopEnvironment.ts';
 
 test('the installed launcher runs the backend without a display using the desktop runtime', async () => {
   const executable = process.env.MATATO_PI_ELECTRON_PATH;

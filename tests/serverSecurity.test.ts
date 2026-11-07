@@ -6,12 +6,12 @@ import { get, type IncomingMessage } from 'node:http';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createApplication } from '../src/server/bootstrap.js';
+import { createApplication } from '../src/server/bootstrap.ts';
 import {
   createBridge,
   protectLocalServer,
   validateExternalOrigin,
-} from '../src/server/security.js';
+} from '../src/server/security.ts';
 
 const servers: Array<ReturnType<typeof Fastify>> = [];
 

@@ -4,7 +4,7 @@ import { PassThrough } from 'node:stream';
 
 import { beforeEach, expect, test, vi } from 'vitest';
 
-import { PiProcess } from '../src/pi/process.js';
+import { PiProcess } from '../src/pi/process.ts';
 
 const mocked = vi.hoisted(() => ({
   child: null as ChildProcessWithoutNullStreams | null,

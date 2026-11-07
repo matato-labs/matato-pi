@@ -1,18 +1,18 @@
 import { Link } from 'react-router-dom';
 import { RotateCw, Save, X } from 'lucide-react';
 
-import { api, type Automation, type AutomationInput } from '../api.js';
+import { api, type Automation, type AutomationInput } from '../api.ts';
 import {
   draftFields,
   useFormDraft,
   useUnsavedFormWarning,
   type DraftValue,
-} from '../hooks/useFormDraft.js';
+} from '../hooks/useFormDraft.ts';
 
-import { Feedback, Field, Loading, useAction, useResource } from './common.js';
-import { AutomationSchedule, scheduleDescription } from './automationSchedule.js';
-import { Action } from './actions.js';
-import { useInvalidFocus } from '../hooks/useInvalidFocus.js';
+import { Feedback, Field, Loading, useAction, useResource } from './common.tsx';
+import { AutomationSchedule, scheduleDescription } from './automationSchedule.tsx';
+import { Action } from './actions.tsx';
+import { useInvalidFocus } from '../hooks/useInvalidFocus.ts';
 
 function ScheduleTimezone({
   schedule,

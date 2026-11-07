@@ -3,8 +3,8 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { PiProcess } from './process.js';
-import { safeChildEnvironment, type ChildEnvironment } from './environment.js';
+import { PiProcess } from './process.ts';
+import { safeChildEnvironment, type ChildEnvironment } from './environment.ts';
 
 import type {
   Model,
@@ -12,12 +12,12 @@ import type {
   PiRuntime,
   RpcCommand,
   RuntimeStart,
-} from '../domain/sessions/index.js';
+} from '../domain/sessions/index.ts';
 
-export { PiProcess } from './process.js';
-export { JsonlFramer } from './framer.js';
-export { safeChildEnvironment, redactDiagnostics } from './environment.js';
-export type { ChildEnvironment } from './environment.js';
+export { PiProcess } from './process.ts';
+export { JsonlFramer } from './framer.ts';
+export { safeChildEnvironment, redactDiagnostics } from './environment.ts';
+export type { ChildEnvironment } from './environment.ts';
 
 export type BridgePort = {
   /**

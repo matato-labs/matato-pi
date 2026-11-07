@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
-import { createBotMessages } from '../src/domain/botMessages/index.js';
-import { fixture } from './botMessagesFixture.js';
+import { createBotMessages } from '../src/domain/botMessages/index.ts';
+import { fixture } from './botMessagesFixture.ts';
 
 it('lists the one owned session before recipient sessions', async () => {
   const c = fixture();

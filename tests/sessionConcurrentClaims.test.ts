@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 import { expect, test } from 'vitest';
 
-import { sessionFixture } from './sessionsFixture.js';
+import { sessionFixture } from './sessionsFixture.ts';
 
 type WorkerMessage = { type: 'ready' } | { type: 'claimed'; id: string | null };
 

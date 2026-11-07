@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 
-import { startApplication } from '../src/server/bootstrap.js';
-import { discoveryApplication } from './piDiscoveryFixture.js';
+import { startApplication } from '../src/server/bootstrap.ts';
+import { discoveryApplication } from './piDiscoveryFixture.ts';
 
 it.skipIf(process.platform === 'win32').each([
   ['success', 'SIGTERM'],

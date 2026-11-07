@@ -3,9 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-import { App } from '../src/ui/App.js';
-import { api, type Connection } from '../src/ui/api.js';
-import { mockWorkspace } from './uiFixtures.js';
+import { App } from '../src/ui/App.tsx';
+import { api, type Connection } from '../src/ui/api.ts';
+import { mockWorkspace } from './uiFixtures.ts';
 
 beforeEach(() => {
   localStorage.clear();

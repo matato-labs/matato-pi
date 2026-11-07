@@ -3,8 +3,8 @@ import { join } from 'node:path';
 
 import { expect, test, vi } from 'vitest';
 
-import type { Session } from '../src/domain/sessions/index.js';
-import { apiFixture } from './apiFixture.js';
+import type { Session } from '../src/domain/sessions/index.ts';
+import { apiFixture } from './apiFixture.ts';
 
 test('legacy creation and external registration cannot create botless sessions', async () => {
   const { app, services, root } = await apiFixture();

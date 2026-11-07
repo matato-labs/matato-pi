@@ -1,18 +1,18 @@
 import { RotateCw, Square } from 'lucide-react';
 
-import { api, type SessionRecord, type SessionView } from '../api.js';
+import { api, type SessionRecord, type SessionView } from '../api.ts';
 
-import { Action } from '../components/actions.js';
+import { Action } from '../components/actions.tsx';
 
-import { AgentDialog, Composer } from '../components/composer.js';
+import { AgentDialog, Composer } from '../components/composer.tsx';
 
-import { Feedback, Loading } from '../components/common.js';
+import { Feedback, Loading } from '../components/common.tsx';
 
-import { activeStatus, Transcript } from '../components/transcript.js';
+import { activeStatus, Transcript } from '../components/transcript.tsx';
 
-import { useConversation } from '../hooks/useConversation.js';
+import { useConversation } from '../hooks/useConversation.ts';
 
-import { useReadAnswers } from '../hooks/useReadAnswers.js';
+import { useReadAnswers } from '../hooks/useReadAnswers.ts';
 
 function SessionNotices({ view }: { view: SessionView }) {
   return (

@@ -4,12 +4,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 
-import type { DesktopBridge, WorkspaceState } from '../src/shared/desktop.js';
-import { App } from '../src/ui/App.js';
-import { AutomationEditor } from '../src/ui/components/automationEditor.js';
-import { api, ApiError } from '../src/ui/api.js';
-import { scheduleDescription, scheduleParts } from '../src/ui/components/automationSchedule.js';
-import { agent, mockWorkspace } from './uiFixtures.js';
+import type { DesktopBridge, WorkspaceState } from '../src/shared/desktop.ts';
+import { App } from '../src/ui/App.tsx';
+import { AutomationEditor } from '../src/ui/components/automationEditor.tsx';
+import { api, ApiError } from '../src/ui/api.ts';
+import { scheduleDescription, scheduleParts } from '../src/ui/components/automationSchedule.tsx';
+import { agent, mockWorkspace } from './uiFixtures.ts';
 
 beforeEach(() => {
   mockWorkspace();

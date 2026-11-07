@@ -1,4 +1,4 @@
-import type { ChannelsRepository, Connection } from './types.js';
+import type { ChannelsRepository, Connection } from './types.ts';
 
 /**
  * Retires legacy target routes without deleting conversation history.

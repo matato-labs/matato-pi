@@ -1,6 +1,6 @@
-import { ChannelError } from './types.js';
+import { ChannelError } from './types.ts';
 
-import type { createConnections } from './connections.js';
+import type { createConnections } from './connections.ts';
 
 import type {
   Binding,
@@ -11,9 +11,9 @@ import type {
   Connection,
   Delivery,
   SessionContext,
-} from './types.js';
+} from './types.ts';
 
-import type { Route } from './outbox.js';
+import type { Route } from './outbox.ts';
 
 export type Connections = ReturnType<typeof createConnections>;
 

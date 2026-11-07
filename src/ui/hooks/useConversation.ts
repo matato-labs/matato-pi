@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { api, type SessionRecord, type SessionView } from '../api.js';
+import { api, type SessionRecord, type SessionView } from '../api.ts';
 
-import { promptError, restoreQueue } from '../components/composer.js';
+import { promptError, restoreQueue } from '../components/composer.tsx';
 
-import { useAction } from '../components/common.js';
+import { useAction } from '../components/common.tsx';
 
-import { activeStatus } from '../components/transcript.js';
+import { activeStatus } from '../components/transcript.tsx';
 
-import { useSession } from './useSession.js';
+import { useSession } from './useSession.ts';
 
 function savedDraft(id: string): string {
   try {

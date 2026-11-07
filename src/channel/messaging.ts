@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import { ChannelError } from './types.js';
+import { ChannelError } from './types.ts';
 
 import type {
   Binding,
@@ -13,15 +13,15 @@ import type {
   Destination,
   Provider,
   SessionContext,
-} from './types.js';
+} from './types.ts';
 
-import { buildDelivery, destinationSnapshot } from './outbox.js';
+import { buildDelivery, destinationSnapshot } from './outbox.ts';
 
-import type { DeliverySource, Route } from './outbox.js';
+import type { DeliverySource, Route } from './outbox.ts';
 
-import type { ChannelAuthority } from './authority.js';
+import type { ChannelAuthority } from './authority.ts';
 
-import { channelResultText } from './ingress/admissionResult.js';
+import { channelResultText } from './ingress/admissionResult.ts';
 
 type ReplyRoute = Pick<
   Delivery,

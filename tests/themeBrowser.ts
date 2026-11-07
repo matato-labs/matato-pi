@@ -2,8 +2,8 @@ import { chromium, expect, type Locator, type Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { borderless } from './themeBrowserAssertions.js';
-import { themeBrowserFixture } from './themeBrowserFixture.js';
+import { borderless } from './themeBrowserAssertions.ts';
+import { themeBrowserFixture } from './themeBrowserFixture.ts';
 
 const output = resolve('.impeccable/review');
 const themes = ['light', 'dark'] as const;

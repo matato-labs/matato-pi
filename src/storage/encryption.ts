@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
-import { DomainError, type EncryptionPort } from '../domain/settings/index.js';
+import { DomainError, type EncryptionPort } from '../domain/settings/index.ts';
 
 /**
  * Decodes a canonical base64 AES-256 key.

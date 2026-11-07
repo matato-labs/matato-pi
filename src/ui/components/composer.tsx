@@ -2,10 +2,10 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject }
 
 import { ArrowUp, Check, ListPlus, LoaderCircle, Square, X } from 'lucide-react';
 
-import type { ExtensionDialog, DialogResponse, SessionView, SlashCommand } from '../api.js';
+import type { ExtensionDialog, DialogResponse, SessionView, SlashCommand } from '../api.ts';
 
-import { Action } from './actions.js';
-import { activeStatus } from './transcript.js';
+import { Action } from './actions.tsx';
+import { activeStatus } from './transcript.tsx';
 
 /**
  * Restore steering and follow-up messages before the current draft.

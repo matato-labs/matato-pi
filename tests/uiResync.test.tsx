@@ -6,11 +6,11 @@ import { WebSocket, type RawData } from 'ws';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import * as contract from '../src/ui/api.js';
-import { api, type Snapshot } from '../src/ui/api.js';
-import { useSession } from '../src/ui/hooks/useSession.js';
-import { apiFixture } from './apiFixture.js';
-import { sessionView, TestSocket } from './uiFixtures.js';
+import * as contract from '../src/ui/api.ts';
+import { api, type Snapshot } from '../src/ui/api.ts';
+import { useSession } from '../src/ui/hooks/useSession.ts';
+import { apiFixture } from './apiFixture.ts';
+import { sessionView, TestSocket } from './uiFixtures.ts';
 
 const snapshot = (sequence: number): Snapshot => ({ sequence, view: sessionView() });
 

@@ -1,12 +1,12 @@
 import { vi } from 'vitest';
 
-import type { Binding, Connection, Delivery, DeliveryPart } from '../src/channel/types.js';
-import { createDeliveryWorker } from '../src/channel/delivery/index.js';
+import type { Binding, Connection, Delivery, DeliveryPart } from '../src/channel/types.ts';
+import { createDeliveryWorker } from '../src/channel/delivery/index.ts';
 import type {
   DeliveryOutcome,
   DeliveryRepository,
   DeliveryWorkerDependencies,
-} from '../src/channel/delivery/types.js';
+} from '../src/channel/delivery/types.ts';
 
 export const timestamp = '2026-07-17T00:00:00.000Z';
 

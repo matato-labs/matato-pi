@@ -1,14 +1,14 @@
-import type { BotMessages, BotMessagesDependencies, BotSessionEvent } from './types.js';
+import type { BotMessages, BotMessagesDependencies, BotSessionEvent } from './types.ts';
 
-import { BotLedger } from './ledger.js';
+import { BotLedger } from './ledger.ts';
 
-import { BotAdmission } from './admission.js';
+import { BotAdmission } from './admission.ts';
 
-import { BotExecution } from './execution.js';
+import { BotExecution } from './execution.ts';
 
-import { BotDelivery } from './delivery.js';
+import { BotDelivery } from './delivery.ts';
 
-import { validateMessage } from './validation.js';
+import { validateMessage } from './validation.ts';
 
 class BotWorker {
   queue = Promise.resolve();

@@ -8,7 +8,7 @@ import {
   heldSend,
   part,
   timestamp,
-} from './channelsDeliveryFixtures.js';
+} from './channelsDeliveryFixtures.ts';
 
 afterEach(() => {
   vi.useRealTimers();

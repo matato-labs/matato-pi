@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { WorkspaceWindow } from '../src/desktop/workspaceWindow.js';
+import { WorkspaceWindow } from '../src/desktop/workspaceWindow.ts';
 
 type NavigationEvent = { preventDefault(): void };
 type Listener = (event: NavigationEvent, url: string, code: number) => void;

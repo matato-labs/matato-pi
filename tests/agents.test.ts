@@ -1,10 +1,10 @@
 import { expect, test, vi } from 'vitest';
 
-import { createAgentsService } from '../src/domain/agents/index.js';
-import { ValidationError } from '../src/domain/settings/index.js';
-import { createAgentsRepository } from '../src/storage/agentsRepository.js';
-import { createSessionsRepository } from '../src/storage/sessionsRepository.js';
-import { storageFixture } from './storageFixtures.js';
+import { createAgentsService } from '../src/domain/agents/index.ts';
+import { ValidationError } from '../src/domain/settings/index.ts';
+import { createAgentsRepository } from '../src/storage/agentsRepository.ts';
+import { createSessionsRepository } from '../src/storage/sessionsRepository.ts';
+import { storageFixture } from './storageFixtures.ts';
 
 test('agent lifecycle normalizes fields, broadcasts, retains identity and current settings when archived', () => {
   const fixture = storageFixture();

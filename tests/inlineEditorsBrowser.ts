@@ -2,7 +2,7 @@ import { chromium, expect } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { themeBrowserFixture } from './themeBrowserFixture.js';
+import { themeBrowserFixture } from './themeBrowserFixture.ts';
 
 const backend = await themeBrowserFixture();
 const browser = await chromium.launch({ executablePath: '/usr/bin/brave', headless: true });

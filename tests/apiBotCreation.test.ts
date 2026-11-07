@@ -2,7 +2,7 @@ import { request as httpRequest } from 'node:http';
 
 import { expect, onTestFinished, test, vi } from 'vitest';
 
-import { apiFixture } from './apiFixture.js';
+import { apiFixture } from './apiFixture.ts';
 
 test('bots create persistent independent bots that are discoverable and can create bots', async () => {
   const { app, services } = await apiFixture();

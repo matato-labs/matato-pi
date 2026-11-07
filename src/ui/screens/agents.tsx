@@ -4,7 +4,7 @@ import { Plus, RotateCw, Save, Trash2, X } from 'lucide-react';
 
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { api, thinkingLevels, type Agent, type AgentInput, type ThinkingLevel } from '../api.js';
+import { api, thinkingLevels, type Agent, type AgentInput, type ThinkingLevel } from '../api.ts';
 
 import {
   Feedback,
@@ -14,17 +14,17 @@ import {
   Page,
   useAction,
   useResource,
-} from '../components/common.js';
+} from '../components/common.tsx';
 
 import {
   draftFields,
   useFormDraft,
   useUnsavedFormWarning,
   type DraftValue,
-} from '../hooks/useFormDraft.js';
+} from '../hooks/useFormDraft.ts';
 
-import { Action, ActionLink } from '../components/actions.js';
-import { useInvalidFocus } from '../hooks/useInvalidFocus.js';
+import { Action, ActionLink } from '../components/actions.tsx';
+import { useInvalidFocus } from '../hooks/useInvalidFocus.ts';
 
 const loadAgents = () => api.agents(true);
 
@@ -167,7 +167,7 @@ function AgentOverrides({
 }: {
   value: AgentInput;
   setValue: (value: AgentInput) => void;
-  models: Array<import('../api.js').Model>;
+  models: Array<import('../api.ts').Model>;
   errors: Record<string, Array<string>>;
 }) {
   return (
@@ -319,7 +319,7 @@ function AgentFields({
 }: {
   value: AgentInput;
   setValue: (value: AgentInput) => void;
-  models: Array<import('../api.js').Model>;
+  models: Array<import('../api.ts').Model>;
   errors: Record<string, Array<string>>;
   inline: boolean;
   archived: boolean;
@@ -385,7 +385,7 @@ function AgentFields({
 
 interface AgentFormProps {
   profile?: Agent;
-  models: Array<import('../api.js').Model>;
+  models: Array<import('../api.ts').Model>;
   modelsError: string;
   reload: () => void;
   onSaved?: () => void;

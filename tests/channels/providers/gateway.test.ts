@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createDiscordProvider, discordIntents } from '../../../src/channel/discord/index.js';
-import { connection, FakeSocket, savedEvent, sink } from './fixtures.js';
-import type { DiscordFetch } from '../../../src/channel/discord/index.js';
-import { deferred } from '../../channelsFixture.js';
+import { createDiscordProvider, discordIntents } from '../../../src/channel/discord/index.ts';
+import { connection, FakeSocket, savedEvent, sink } from './fixtures.ts';
+import type { DiscordFetch } from '../../../src/channel/discord/index.ts';
+import { deferred } from '../../channelsFixture.ts';
 
 const stops: Array<() => Promise<void>> = [];
 

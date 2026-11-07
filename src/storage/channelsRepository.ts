@@ -1,5 +1,5 @@
-import { sqlTimestamp, type AppDatabase } from './database.js';
-import { liveChannel } from './liveOwner.js';
+import { sqlTimestamp, type AppDatabase } from './database.ts';
+import { liveChannel } from './liveOwner.ts';
 
 import type {
   Binding,
@@ -9,7 +9,7 @@ import type {
   Delivery,
   JsonValue,
   NewRecord,
-} from '../channel/types.js';
+} from '../channel/types.ts';
 
 type SqlValue = string | number | null;
 

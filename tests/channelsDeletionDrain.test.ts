@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { fixture, heldSend } from './channelsDeliveryFixtures.js';
+import { fixture, heldSend } from './channelsDeliveryFixtures.ts';
 
 afterEach(() => vi.useRealTimers());
 

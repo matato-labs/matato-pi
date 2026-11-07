@@ -1,8 +1,8 @@
 import { Cron } from 'croner';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
-import { createAutomationRuntime } from '../src/domain/automations/index.js';
-import { cronFixture, cronRecord } from './automationCronFixtures.js';
+import { createAutomationRuntime } from '../src/domain/automations/index.ts';
+import { cronFixture, cronRecord } from './automationCronFixtures.ts';
 
 test.each([
   {

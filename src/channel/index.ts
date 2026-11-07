@@ -1,20 +1,20 @@
-import { createChannelApi } from './channelApi.js';
+import { createChannelApi } from './channelApi.ts';
 
-import { createConnections } from './connections.js';
+import { createConnections } from './connections.ts';
 
-import { ChannelAuthority } from './authority.js';
+import { ChannelAuthority } from './authority.ts';
 
-import { ChannelIngress } from './ingress.js';
+import { ChannelIngress } from './ingress.ts';
 
-import { ChannelMessaging } from './messaging.js';
+import { ChannelMessaging } from './messaging.ts';
 
-import { ChannelRuntime } from './runtime.js';
+import { ChannelRuntime } from './runtime.ts';
 
-import type { ChannelsDependencies, Connection, ProviderSink } from './types.js';
+import type { ChannelsDependencies, Connection, ProviderSink } from './types.ts';
 
-export * from './types.js';
-export type { ConfigureConnection } from './connections.js';
-export type { ChannelAction } from './messaging.js';
+export * from './types.ts';
+export type { ConfigureConnection } from './connections.ts';
+export type { ChannelAction } from './messaging.ts';
 
 /**
  * Creates one channel owner per database using bootstrap-injected output adapters.

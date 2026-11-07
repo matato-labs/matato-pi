@@ -6,7 +6,7 @@ import {
   type SessionRecord,
   type SessionView,
   type SnapshotEvent,
-} from '../src/ui/api.js';
+} from '../src/ui/api.ts';
 
 export const agent: Agent = {
   id: 1,

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { expect, it, onTestFinished, vi } from 'vitest';
 
-import { createOperations } from '../src/server/operations.js';
+import { createOperations } from '../src/server/operations.ts';
 
 function telemetryFixture() {
   const directory = mkdtempSync(join(tmpdir(), 'piTelemetry'));

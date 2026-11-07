@@ -2,9 +2,9 @@ import { existsSync } from 'node:fs';
 
 import { expect, test, vi } from 'vitest';
 
-import { deletionChannelFixture, gate } from './agentDeletionChannelFixtures.js';
-import { channelEvent } from './channelsFixture.js';
-import { part } from './channelsDeliveryFixtures.js';
+import { deletionChannelFixture, gate } from './agentDeletionChannelFixtures.ts';
+import { channelEvent } from './channelsFixture.ts';
+import { part } from './channelsDeliveryFixtures.ts';
 
 test('deletion waits for a related thread transport even after abort releases its worker', async () => {
   const f = await deletionChannelFixture();

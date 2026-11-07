@@ -3,17 +3,17 @@ import { join } from 'node:path';
 
 import { expect, it, vi } from 'vitest';
 
-import { createAgentsService, type AgentsService } from '../src/domain/agents/index.js';
-import type { PiEvent } from '../src/domain/sessions/index.js';
+import { createAgentsService, type AgentsService } from '../src/domain/agents/index.ts';
+import type { PiEvent } from '../src/domain/sessions/index.ts';
 import {
   createBotMessages,
   type BotMessages,
   type BotSessionEvent,
-} from '../src/domain/botMessages/index.js';
-import { createAgentsRepository } from '../src/storage/agentsRepository.js';
-import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.js';
-import { botAgents, botSessions, sessionAgent } from '../src/server/adapters.js';
-import { sessionFixture } from './sessionsFixture.js';
+} from '../src/domain/botMessages/index.ts';
+import { createAgentsRepository } from '../src/storage/agentsRepository.ts';
+import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.ts';
+import { botAgents, botSessions, sessionAgent } from '../src/server/adapters.ts';
+import { sessionFixture } from './sessionsFixture.ts';
 
 function messagingService(
   agents: AgentsService,

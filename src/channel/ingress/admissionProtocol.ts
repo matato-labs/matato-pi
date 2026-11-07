@@ -5,7 +5,7 @@ import type {
   ChannelsRepository,
   Delivery,
   JsonObject,
-} from '../types.js';
+} from '../types.ts';
 
 export const channelCommands = ['/help', '/status', '/stop', '/new', '/reset'] as const;
 

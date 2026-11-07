@@ -1,7 +1,7 @@
 import { chromium, expect, type Locator } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 
-import { themeBrowserFixture } from './themeBrowserFixture.js';
+import { themeBrowserFixture } from './themeBrowserFixture.ts';
 
 const output = '/tmp/matato-ui-icon-evidence';
 

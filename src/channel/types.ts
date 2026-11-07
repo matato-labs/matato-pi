@@ -1,4 +1,4 @@
-import type { ChannelContext } from '../domain/sessions/index.js';
+import type { ChannelContext } from '../domain/sessions/index.ts';
 
 export type JsonValue =
   | null

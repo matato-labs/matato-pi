@@ -1,11 +1,11 @@
 import { expect, test } from 'vitest';
 
-import { sessionFixture } from './sessionsFixture.js';
+import { sessionFixture } from './sessionsFixture.ts';
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { AgentProfile, SessionNotification } from '../src/domain/sessions/index.js';
+import type { AgentProfile, SessionNotification } from '../src/domain/sessions/index.ts';
 
 test('editor/title hints survive overflow resynchronization with stable editor identity', async () => {
   const fixture = sessionFixture();

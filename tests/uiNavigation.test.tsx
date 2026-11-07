@@ -4,10 +4,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 
-import { App } from '../src/ui/App.js';
-import { api, type SessionRecord } from '../src/ui/api.js';
-import { agentInitials } from '../src/ui/components/navigation.js';
-import { agent, mockWorkspace, session } from './uiFixtures.js';
+import { App } from '../src/ui/App.tsx';
+import { api, type SessionRecord } from '../src/ui/api.ts';
+import { agentInitials } from '../src/ui/components/navigation.tsx';
+import { agent, mockWorkspace, session } from './uiFixtures.ts';
 
 beforeEach(mockWorkspace);
 

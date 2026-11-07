@@ -3,13 +3,13 @@ import { app, BrowserWindow, Menu, dialog, type MenuItemConstructorOptions } fro
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { configureTailscale } from '../cli/tailscale.js';
-import { createApplication } from '../server/bootstrap.js';
-import type { RemoteConnections } from '../domain/desktopConnections/index.js';
-import type { DesktopBridge, RemotePreferences, WorkspaceState } from '../shared/desktop.js';
+import { configureTailscale } from '../cli/tailscale.ts';
+import { createApplication } from '../server/bootstrap.ts';
+import type { RemoteConnections } from '../domain/desktopConnections/index.ts';
+import type { DesktopBridge, RemotePreferences, WorkspaceState } from '../shared/desktop.ts';
 
-import { registerWorkspaceIpc } from './workspaceIpc.js';
-import { WorkspaceWindow } from './workspaceWindow.js';
+import { registerWorkspaceIpc } from './workspaceIpc.ts';
+import { WorkspaceWindow } from './workspaceWindow.ts';
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let application: ReturnType<typeof createApplication> | undefined;

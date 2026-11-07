@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { channelTime, channelTimestamp } from '../src/channel/time.js';
+import { channelTime, channelTimestamp } from '../src/channel/time.ts';
 
 afterEach(() => {
   vi.unstubAllEnvs();

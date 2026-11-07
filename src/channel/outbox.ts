@@ -1,4 +1,4 @@
-import { ChannelError } from './types.js';
+import { ChannelError } from './types.ts';
 
 import type {
   Binding,
@@ -8,7 +8,7 @@ import type {
   JsonObject,
   NewRecord,
   Provider,
-} from './types.js';
+} from './types.ts';
 
 export interface DeliverySource {
   key: string;

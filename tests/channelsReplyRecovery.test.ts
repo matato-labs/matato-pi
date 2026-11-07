@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
-import { buildDelivery } from '../src/channel/outbox.js';
-import { channelEvent, channelsFixture } from './channelsFixture.js';
+import { buildDelivery } from '../src/channel/outbox.ts';
+import { channelEvent, channelsFixture } from './channelsFixture.ts';
 
 let fixture: ReturnType<typeof channelsFixture>;
 

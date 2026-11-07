@@ -1,7 +1,7 @@
 import { afterEach } from 'vitest';
 
-import { openDatabase } from '../src/storage/database.js';
-import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.js';
+import { openDatabase } from '../src/storage/database.ts';
+import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.ts';
 import {
   BotTurnRejectedError,
   createBotMessages,
@@ -13,7 +13,7 @@ import {
   type BotSessionsPort,
   type BotTurn,
   type SubmitResult,
-} from '../src/domain/botMessages/index.js';
+} from '../src/domain/botMessages/index.ts';
 
 export class SessionFixture implements BotSessionsPort {
   sessions = new Map<string, BotSession>([

@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import { ChannelError } from './types.js';
+import { ChannelError } from './types.ts';
 
-import { discardLegacyTarget } from './routing.js';
+import { discardLegacyTarget } from './routing.ts';
 
 import type {
   ChannelProvider,
@@ -14,7 +14,7 @@ import type {
   NormalizedEvent,
   Provider,
   ProviderSink,
-} from './types.js';
+} from './types.ts';
 
 export type ConfigureConnection = Partial<
   Pick<

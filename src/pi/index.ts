@@ -42,6 +42,8 @@ export type PiOptions = {
   packageRoot?: string;
   customPackageRoot?: string;
   databasePath?: string;
+  /** Read the user's configured IANA timezone when a session starts. */
+  timezone?: () => string;
   environment?: ChildEnvironment;
   /**
    * Read bridge readiness.
@@ -60,6 +62,8 @@ function sessionInstructions(options: PiOptions, start: RuntimeStart): string {
     options.customPackageRoot &&
       `Create reusable skills and extensions in the custom Pi package: ${JSON.stringify(options.customPackageRoot)}. Put skills in skills/<name>/SKILL.md and extensions in extensions/. Do not modify the bundled application package. New resources load when a session restarts; they are not automatically active in running sessions.`,
     `Never read, modify, replace, or delete the application database${options.databasePath ? ` at ${JSON.stringify(options.databasePath)}` : ''}, including its WAL, SHM, and journal files. Do not access it through shell commands, scripts, SQLite clients, or extensions. Use application tools for application data. This restriction does not apply to task-specific databases you create in the workspace.`,
+    options.timezone &&
+      `User timezone: ${options.timezone()}. Use this timezone for local dates, times, and schedules. This does not establish the user's physical location.`,
     start.identity,
     start.profile?.instructions && `Agent ${start.profile.name}:\n${start.profile.instructions}`,
   ]

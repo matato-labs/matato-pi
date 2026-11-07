@@ -312,7 +312,7 @@ function TextMessage({ item }: { item: TextItem }) {
         className={
           item.role === 'user'
             ? 'w-fit min-w-0 max-w-[min(92%,70ch)] rounded-2xl bg-base-200 px-[0.9rem] py-[0.65rem]'
-            : 'w-fit min-w-0 max-w-[min(92%,70ch)] rounded-2xl bg-transparent px-[0.9rem] py-[0.65rem]'
+            : 'w-full min-w-0 rounded-2xl bg-transparent px-[0.9rem] py-[0.65rem]'
         }
       >
         <RichText text={item.text} />

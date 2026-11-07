@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 
 import { expect, test, vi } from 'vitest';
 
-import type { PiEvent } from '../src/domain/sessions/index.ts';
+import type { PiEvent } from '../src/domain/sessions/types.ts';
 import { JsonlFramer } from '../src/pi/framer.ts';
 import { PiProcess } from '../src/pi/process.ts';
 

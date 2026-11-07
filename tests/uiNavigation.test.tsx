@@ -5,7 +5,8 @@ import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 
 import { App } from '../src/ui/App.tsx';
-import { api, type SessionRecord } from '../src/ui/api.ts';
+import { api } from '../src/ui/api.ts';
+import { type SessionRecord } from '../src/ui/apiTypes.ts';
 import { agentInitials } from '../src/ui/components/navigation.tsx';
 import { agent, mockWorkspace, session } from './uiFixtures.ts';
 

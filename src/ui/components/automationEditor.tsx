@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
 import { RotateCw, Save, X } from 'lucide-react';
 
-import { api, type Automation, type AutomationInput } from '../api.ts';
+import { api } from '../api.ts';
+import { type Automation, type AutomationInput } from '../apiTypes.ts';
 import {
   draftFields,
   useFormDraft,

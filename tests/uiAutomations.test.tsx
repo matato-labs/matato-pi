@@ -7,7 +7,8 @@ import userEvent from '@testing-library/user-event';
 import type { DesktopBridge, WorkspaceState } from '../src/shared/desktop.ts';
 import { App } from '../src/ui/App.tsx';
 import { AutomationEditor } from '../src/ui/components/automationEditor.tsx';
-import { api, ApiError } from '../src/ui/api.ts';
+import { api } from '../src/ui/api.ts';
+import { ApiError } from '../src/ui/apiRequest.ts';
 import { scheduleDescription, scheduleParts } from '../src/ui/components/automationSchedule.tsx';
 import { agent, mockWorkspace } from './uiFixtures.ts';
 

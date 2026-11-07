@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { RefreshCw } from 'lucide-react';
 
-import { api, type Diagnostics } from '../api.ts';
+import { diagnosticsApi as api, type Diagnostics } from '../diagnosticsApi.ts';
 
 import { Feedback, Loading, useResource } from '../components/common.tsx';
 import { Action } from '../components/actions.tsx';

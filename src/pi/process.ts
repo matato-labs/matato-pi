@@ -1,7 +1,7 @@
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import type { DialogResponse, PiEvent, RpcCommand, RpcResponse } from '../domain/sessions/index.ts';
+import type { DialogResponse, PiEvent, RpcCommand, RpcResponse } from '../domain/sessions/types.ts';
 import { JsonlFramer } from './framer.ts';
 import { parseRecord } from './protocol.ts';
 import type { ChildEnvironment } from './environment.ts';

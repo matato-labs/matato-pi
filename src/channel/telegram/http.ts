@@ -1,4 +1,6 @@
-import type { JsonObject, ProviderResult } from '../types.ts';
+import type { JsonObject } from '../jsonTypes.ts';
+
+import type { ProviderResult } from '../providerTypes.ts';
 
 /**
  * Executes an injected Telegram HTTP request.

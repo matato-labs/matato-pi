@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject }
 
 import { ArrowUp, Check, ListPlus, LoaderCircle, Square, X } from 'lucide-react';
 
-import type { ExtensionDialog, DialogResponse, SessionView, SlashCommand } from '../api.ts';
+import type { ExtensionDialog, DialogResponse, SessionView, SlashCommand } from '../apiTypes.ts';
 
 import { Action } from './actions.tsx';
 import { activeStatus } from './transcript.tsx';

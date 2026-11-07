@@ -4,16 +4,18 @@ import { ChannelError } from './types.ts';
 
 import type {
   Binding,
-  ChannelEvent,
   ChannelTurn,
   ChannelsRepository,
-  Connection,
   CompletedChannelTurn,
-  Delivery,
   Destination,
-  Provider,
   SessionContext,
 } from './types.ts';
+
+import type { ChannelEvent } from './eventTypes.ts';
+
+import type { Connection, Provider } from './connectionTypes.ts';
+
+import type { Delivery } from './delivery/records.ts';
 
 import { buildDelivery, destinationSnapshot } from './outbox.ts';
 

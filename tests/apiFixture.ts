@@ -6,7 +6,7 @@ import { onTestFinished } from 'vitest';
 
 import { createAgentsService, type AgentsService } from '../src/domain/agents/index.ts';
 import { createSettingsService } from '../src/domain/settings/index.ts';
-import type { PiPort } from '../src/domain/sessions/index.ts';
+import type { PiPort } from '../src/domain/sessions/types.ts';
 import { createAutomationsService } from '../src/domain/automations/index.ts';
 import { createBotMessages } from '../src/domain/botMessages/index.ts';
 import { createChannels } from '../src/channel/index.ts';

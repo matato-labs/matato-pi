@@ -4,14 +4,17 @@ import type { createConnections } from './connections.ts';
 
 import type {
   Binding,
-  ChannelEvent,
   ChannelSessions,
   ChannelSourceTurn,
   ChannelsRepository,
-  Connection,
-  Delivery,
   SessionContext,
 } from './types.ts';
+
+import type { ChannelEvent } from './eventTypes.ts';
+
+import type { Connection } from './connectionTypes.ts';
+
+import type { Delivery } from './delivery/records.ts';
 
 import type { Route } from './outbox.ts';
 

@@ -1,6 +1,10 @@
 import { vi } from 'vitest';
 
-import type { Binding, Connection, Delivery, DeliveryPart } from '../src/channel/types.ts';
+import type { Binding } from '../src/channel/types.ts';
+
+import type { Connection } from '../src/channel/connectionTypes.ts';
+
+import type { Delivery, DeliveryPart } from '../src/channel/delivery/records.ts';
 import { createDeliveryWorker } from '../src/channel/delivery/index.ts';
 import type {
   DeliveryOutcome,

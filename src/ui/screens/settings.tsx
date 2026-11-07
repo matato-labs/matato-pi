@@ -4,7 +4,8 @@ import { PlugZap, RotateCw, Save, Trash2, X } from 'lucide-react';
 
 import { Link, useSearchParams } from 'react-router-dom';
 
-import { api, thinkingLevels, type Configuration, type ThinkingLevel } from '../api.ts';
+import { api } from '../api.ts';
+import { thinkingLevels, type Configuration, type ThinkingLevel } from '../apiTypes.ts';
 import {
   Feedback,
   Field,
@@ -246,7 +247,7 @@ function DefaultsModel({
 }: {
   value: Configuration;
   setValue: (value: Configuration) => void;
-  models: ReturnType<typeof useResource<{ models: Array<import('../api.ts').Model> }>>;
+  models: ReturnType<typeof useResource<{ models: Array<import('../apiTypes.ts').Model> }>>;
   errors?: Array<string>;
 }) {
   return (

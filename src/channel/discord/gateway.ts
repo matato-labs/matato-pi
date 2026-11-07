@@ -1,4 +1,6 @@
-import type { Connection, ProviderSink } from '../types.ts';
+import type { Connection } from '../connectionTypes.ts';
+
+import type { ProviderSink } from '../providerTypes.ts';
 
 import type { DiscordInteractions } from './interactions.ts';
 

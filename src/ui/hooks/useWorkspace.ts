@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { api, type Agent, type BotGroup, type Automation, type SessionRecord } from '../api.ts';
+import { api } from '../api.ts';
+import { type Agent, type BotGroup, type Automation, type SessionRecord } from '../apiTypes.ts';
 
 function useCatalog(revision: number) {
   const [agents, setAgents] = useState<Array<Agent>>([]);

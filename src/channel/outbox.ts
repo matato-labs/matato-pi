@@ -1,14 +1,12 @@
 import { ChannelError } from './types.ts';
 
-import type {
-  Binding,
-  Connection,
-  Delivery,
-  DeliveryPart,
-  JsonObject,
-  NewRecord,
-  Provider,
-} from './types.ts';
+import type { Binding, NewRecord } from './types.ts';
+
+import type { Connection, Provider } from './connectionTypes.ts';
+
+import type { Delivery, DeliveryPart } from './delivery/records.ts';
+
+import type { JsonObject } from './jsonTypes.ts';
 
 export interface DeliverySource {
   key: string;

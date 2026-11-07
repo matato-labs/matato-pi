@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { api, type SessionRecord, type SessionView } from '../api.ts';
+import { api } from '../api.ts';
+import { type SessionRecord, type SessionView } from '../apiTypes.ts';
 
 import { promptError, restoreQueue } from '../components/composer.tsx';
 

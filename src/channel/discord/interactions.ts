@@ -1,4 +1,10 @@
-import type { Connection, JsonObject, NormalizedEvent, ProviderSink } from '../types.ts';
+import type { Connection } from '../connectionTypes.ts';
+
+import type { JsonObject } from '../jsonTypes.ts';
+
+import type { NormalizedEvent } from '../eventTypes.ts';
+
+import type { ProviderSink } from '../providerTypes.ts';
 
 import { normalizeDiscord } from './events.ts';
 

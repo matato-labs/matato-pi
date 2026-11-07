@@ -7,7 +7,8 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import * as contract from '../src/ui/api.ts';
-import { api, type Snapshot } from '../src/ui/api.ts';
+import { api } from '../src/ui/api.ts';
+import { type Snapshot } from '../src/ui/apiTypes.ts';
 import { useSession } from '../src/ui/hooks/useSession.ts';
 import { apiFixture } from './apiFixture.ts';
 import { sessionView, TestSocket } from './uiFixtures.ts';

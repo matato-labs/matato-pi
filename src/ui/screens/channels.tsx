@@ -4,7 +4,8 @@ import { PlugZap, RotateCw, ShieldOff, Unplug, X } from 'lucide-react';
 
 import { Link, useSearchParams } from 'react-router-dom';
 
-import { api, type Connection, type Provider } from '../api.ts';
+import { api } from '../api.ts';
+import { type Connection, type Provider } from '../apiTypes.ts';
 
 import { Feedback, Field, Loading, Page, useAction, useResource } from '../components/common.tsx';
 import { Action } from '../components/actions.tsx';

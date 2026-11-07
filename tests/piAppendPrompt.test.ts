@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { expect, test } from 'vitest';
 
 import { createPi, type PiOptions } from '../src/pi/index.ts';
-import type { RuntimeStart } from '../src/domain/sessions/index.ts';
+import type { RuntimeStart } from '../src/domain/sessions/types.ts';
 
 function runtimeStart(): RuntimeStart {
   return {

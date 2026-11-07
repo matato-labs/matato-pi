@@ -12,14 +12,13 @@ import type { ChannelMessaging } from './messaging.ts';
 
 import { discardLegacyTarget } from './routing.ts';
 
-import type {
-  ChannelMediaWorker,
-  ChannelsDependencies,
-  Connection,
-  Delivery,
-  DeliveryPart,
-  ProviderResult,
-} from './types.ts';
+import type { ChannelMediaWorker, ChannelsDependencies } from './types.ts';
+
+import type { Connection } from './connectionTypes.ts';
+
+import type { Delivery, DeliveryPart } from './delivery/records.ts';
+
+import type { ProviderResult } from './providerTypes.ts';
 
 export class ChannelRuntime {
   private readonly credentials = new Map<number, number>();

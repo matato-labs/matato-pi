@@ -1,6 +1,8 @@
 import { ChannelError } from '../types.ts';
 
-import type { JsonObject, ProviderDeliveryRequest } from '../types.ts';
+import type { JsonObject } from '../jsonTypes.ts';
+
+import type { ProviderDeliveryRequest } from '../providerTypes.ts';
 
 import { DiscordHttp, discordFailure, snowflake } from './http.ts';
 

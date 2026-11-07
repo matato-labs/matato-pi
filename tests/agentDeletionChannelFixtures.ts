@@ -1,7 +1,11 @@
 import { expect, onTestFinished, vi } from 'vitest';
 
 import { createChannels } from '../src/channel/index.ts';
-import type { ChannelProvider, Connection, Delivery } from '../src/channel/types.ts';
+import type { ChannelProvider } from '../src/channel/providerTypes.ts';
+
+import type { Connection } from '../src/channel/connectionTypes.ts';
+
+import type { Delivery } from '../src/channel/delivery/records.ts';
 import { channelSecrets, channelSessions } from '../src/server/adapters.ts';
 import { createAgentDeletion } from '../src/server/agentDeletion.ts';
 import { botMessages } from '../src/storage/schema.ts';

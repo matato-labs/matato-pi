@@ -1,6 +1,8 @@
 import { channelTime, channelTimestamp } from '../time.ts';
 
-import type { Connection, Delivery, DeliveryPart } from '../types.ts';
+import type { Connection } from '../connectionTypes.ts';
+
+import type { Delivery, DeliveryPart } from './records.ts';
 
 import type { DeliveryOutcome, DeliveryRepository } from './types.ts';
 

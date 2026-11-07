@@ -8,7 +8,9 @@ import {
   type BotSessionsPort,
   type BotTurn,
 } from '../domain/botMessages/index.ts';
-import type { ChannelSecrets, ChannelSessions, ChannelTurn, Provider } from '../channel/types.ts';
+import type { ChannelSecrets, ChannelSessions, ChannelTurn } from '../channel/types.ts';
+
+import type { Provider } from '../channel/connectionTypes.ts';
 
 /**
  * Create a bot agent with a provider name that does not collide with existing agents.

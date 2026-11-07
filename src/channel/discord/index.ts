@@ -1,12 +1,10 @@
 import { ChannelError } from '../types.ts';
 
-import type {
-  ChannelProvider,
-  Connection,
-  NormalizedEvent,
-  ProviderDeliveryRequest,
-  ProviderSink,
-} from '../types.ts';
+import type { ChannelProvider, ProviderDeliveryRequest, ProviderSink } from '../providerTypes.ts';
+
+import type { Connection } from '../connectionTypes.ts';
+
+import type { NormalizedEvent } from '../eventTypes.ts';
 
 import { DiscordHttp, snowflake } from './http.ts';
 

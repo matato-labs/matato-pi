@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
-import type { DialogResponse, RpcCommand, SessionFilters } from '../../domain/sessions/index.ts';
+import type { DialogResponse, RpcCommand, SessionFilters } from '../../domain/sessions/types.ts';
 import { thinkingLevels } from '../../domain/settings/index.ts';
 
 import type { ApiServices } from './index.ts';

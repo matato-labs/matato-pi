@@ -4,7 +4,8 @@ import { Plus, RotateCw, Save, Trash2, X } from 'lucide-react';
 
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { api, thinkingLevels, type Agent, type AgentInput, type ThinkingLevel } from '../api.ts';
+import { api } from '../api.ts';
+import { thinkingLevels, type Agent, type AgentInput, type ThinkingLevel } from '../apiTypes.ts';
 
 import {
   Feedback,
@@ -167,7 +168,7 @@ function AgentOverrides({
 }: {
   value: AgentInput;
   setValue: (value: AgentInput) => void;
-  models: Array<import('../api.ts').Model>;
+  models: Array<import('../apiTypes.ts').Model>;
   errors: Record<string, Array<string>>;
 }) {
   return (
@@ -319,7 +320,7 @@ function AgentFields({
 }: {
   value: AgentInput;
   setValue: (value: AgentInput) => void;
-  models: Array<import('../api.ts').Model>;
+  models: Array<import('../apiTypes.ts').Model>;
   errors: Record<string, Array<string>>;
   inline: boolean;
   archived: boolean;
@@ -385,7 +386,7 @@ function AgentFields({
 
 interface AgentFormProps {
   profile?: Agent;
-  models: Array<import('../api.ts').Model>;
+  models: Array<import('../apiTypes.ts').Model>;
   modelsError: string;
   reload: () => void;
   onSaved?: () => void;

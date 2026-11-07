@@ -1,11 +1,8 @@
 import { ChannelError } from '../types.ts';
 
-import type {
-  ChannelProvider,
-  Connection,
-  ProviderDeliveryRequest,
-  ProviderSink,
-} from '../types.ts';
+import type { ChannelProvider, ProviderDeliveryRequest, ProviderSink } from '../providerTypes.ts';
+
+import type { Connection } from '../connectionTypes.ts';
 
 import { TelegramHttp } from './http.ts';
 

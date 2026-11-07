@@ -1,12 +1,12 @@
 import { vi } from 'vitest';
 
+import { api } from '../src/ui/api.ts';
 import {
-  api,
   type Agent,
   type SessionRecord,
   type SessionView,
   type SnapshotEvent,
-} from '../src/ui/api.ts';
+} from '../src/ui/apiTypes.ts';
 
 export const agent: Agent = {
   id: 1,

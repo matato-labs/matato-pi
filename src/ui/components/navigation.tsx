@@ -12,7 +12,8 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { api, type Automation } from '../api.ts';
+import { api } from '../api.ts';
+import { type Automation } from '../apiTypes.ts';
 import type { WorkspaceState } from '../hooks/useWorkspace.ts';
 import { Feedback, useAction } from './common.tsx';
 import { Action, ActionLink, SidebarActionsContext } from './actions.tsx';

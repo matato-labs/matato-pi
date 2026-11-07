@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
-import { api, eventsUrl, type Snapshot, type SnapshotEvent } from '../api.ts';
+import { api, eventsUrl } from '../api.ts';
+import { type Snapshot, type SnapshotEvent } from '../apiTypes.ts';
 
 /**
  * Decide whether an event is safe to apply or needs a full snapshot read.

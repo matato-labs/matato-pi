@@ -1,4 +1,4 @@
-import type { PiPort } from '../src/domain/sessions/index.ts';
+import type { PiPort } from '../src/domain/sessions/types.ts';
 
 /**
  * Creates a Pi port with controllable stop completion and failure.

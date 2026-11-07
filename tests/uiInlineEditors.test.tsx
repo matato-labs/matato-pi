@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
 import { App } from '../src/ui/App.tsx';
-import { api, ApiError } from '../src/ui/api.ts';
+import { api } from '../src/ui/api.ts';
+import { ApiError } from '../src/ui/apiRequest.ts';
 import { agent, mockWorkspace } from './uiFixtures.ts';
 
 beforeEach(() => {

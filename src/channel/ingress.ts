@@ -1,13 +1,12 @@
 import { ChannelError } from './types.ts';
 
-import type {
-  ChannelEvent,
-  ChannelProvider,
-  ChannelsRepository,
-  Connection,
-  NormalizedEvent,
-  Provider,
-} from './types.ts';
+import type { ChannelEvent, NormalizedEvent } from './eventTypes.ts';
+
+import type { ChannelProvider } from './providerTypes.ts';
+
+import type { ChannelsRepository } from './types.ts';
+
+import type { Connection, Provider } from './connectionTypes.ts';
 
 import { buildDelivery } from './outbox.ts';
 

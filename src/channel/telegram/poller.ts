@@ -1,6 +1,10 @@
 import { ChannelError } from '../types.ts';
 
-import type { Connection, NormalizedEvent, ProviderSink } from '../types.ts';
+import type { Connection } from '../connectionTypes.ts';
+
+import type { NormalizedEvent } from '../eventTypes.ts';
+
+import type { ProviderSink } from '../providerTypes.ts';
 
 import { normalizeTelegram } from './events.ts';
 

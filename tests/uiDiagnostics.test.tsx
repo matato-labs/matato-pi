@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 import { App } from '../src/ui/App.tsx';
-import { api, type Diagnostics } from '../src/ui/api.ts';
+import { diagnosticsApi as api, type Diagnostics } from '../src/ui/diagnosticsApi.ts';
 import { mockWorkspace } from './uiFixtures.ts';
 
 const diagnostics: Diagnostics = {

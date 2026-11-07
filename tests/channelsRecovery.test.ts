@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { channelEvent, channelsFixture, deferred } from './channelsFixture.ts';
-import type { DeliveryPart, ProviderResult } from '../src/channel/types.ts';
+import type { DeliveryPart } from '../src/channel/delivery/records.ts';
+
+import type { ProviderResult } from '../src/channel/providerTypes.ts';
 
 let fixture: ReturnType<typeof channelsFixture>;
 

@@ -1,4 +1,6 @@
-import type { JsonObject, ProviderDeliveryRequest } from '../types.ts';
+import type { JsonObject } from '../jsonTypes.ts';
+
+import type { ProviderDeliveryRequest } from '../providerTypes.ts';
 
 import type { TelegramHttp, TelegramResult } from './http.ts';
 

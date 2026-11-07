@@ -3,7 +3,8 @@ import { useState, type DragEvent } from 'react';
 import { Bot, Check, ChevronDown, ChevronRight, FolderPlus, Star, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { api, type Agent } from '../api.ts';
+import { api } from '../api.ts';
+import { type Agent } from '../apiTypes.ts';
 import type { WorkspaceState } from '../hooks/useWorkspace.ts';
 import { Action, ActionLink } from './actions.tsx';
 import { Feedback, useAction } from './common.tsx';

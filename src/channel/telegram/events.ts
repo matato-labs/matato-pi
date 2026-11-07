@@ -1,4 +1,6 @@
-import type { JsonObject, NormalizedEvent } from '../types.ts';
+import type { JsonObject } from '../jsonTypes.ts';
+
+import type { NormalizedEvent } from '../eventTypes.ts';
 
 export interface TelegramFile {
   file_id: string;

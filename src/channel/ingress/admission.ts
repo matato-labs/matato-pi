@@ -27,14 +27,11 @@ export type {
   ChannelCommand,
 } from './admissionProtocol.ts';
 
-import type {
-  Binding,
-  ChannelEvent,
-  ChannelSessions,
-  ChannelsRepository,
-  ChannelTurn,
-  Delivery,
-} from '../types.ts';
+import type { Binding, ChannelSessions, ChannelsRepository, ChannelTurn } from '../types.ts';
+
+import type { ChannelEvent } from '../eventTypes.ts';
+
+import type { Delivery } from '../delivery/records.ts';
 
 const admissionStates = ['pending', 'preparing', 'admitting'];
 

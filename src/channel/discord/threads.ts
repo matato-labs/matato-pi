@@ -1,6 +1,12 @@
 import { ChannelError } from '../types.ts';
 
-import type { Binding, Connection, JsonObject, NormalizedEvent } from '../types.ts';
+import type { Binding } from '../types.ts';
+
+import type { Connection } from '../connectionTypes.ts';
+
+import type { JsonObject } from '../jsonTypes.ts';
+
+import type { NormalizedEvent } from '../eventTypes.ts';
 
 import { DiscordHttp, discordFailure, snowflake } from './http.ts';
 

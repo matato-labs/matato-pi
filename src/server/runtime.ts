@@ -1,5 +1,4 @@
 import { createAgentDeletion } from './agentDeletion.ts';
-import { createAgentDeletionRepository } from '../storage/agentDeletionRepository.ts';
 
 import { createAgentsService } from '../domain/agents/index.ts';
 import { RemoteConnections } from '../domain/desktopConnections/index.ts';
@@ -28,13 +27,7 @@ import { TelegramProvider } from '../channel/telegram/index.ts';
 import { createChannelMedia } from '../channel/ingress/mediaBridge.ts';
 import { openDatabase, type AppDatabase } from '../storage/database.ts';
 import type { QueryObserver } from '../storage/queryMetrics.ts';
-import { createAgentsRepository } from '../storage/agentsRepository.ts';
-import { createSettingsRepository } from '../storage/settingsRepository.ts';
-import { createDesktopConnectionsRepository } from '../storage/desktopConnectionsRepository.ts';
-import { createAutomationsRepository } from '../storage/automationsRepository.ts';
-import { createSessionsRepository } from '../storage/sessionsRepository.ts';
-import { createBotMessagesRepository } from '../storage/botMessagesRepository.ts';
-import { createChannelsRepository } from '../storage/channelsRepository.ts';
+import { createRepositories } from '../storage/repositories.ts';
 import { createEncryption, decodeEncryptionKey } from '../storage/encryption.ts';
 import { createTranscripts } from '../storage/transcripts.ts';
 import { createPi } from '../pi/index.ts';
@@ -133,10 +126,8 @@ export function createRuntime(options: RuntimeOptions) {
 
 function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption: EncryptionPort) {
   const { paths, bridge, onError } = options;
-  const settings = createSettingsService({
-    repository: createSettingsRepository(database),
-    encryption,
-  });
+  const repositories = createRepositories(database);
+  const settings = createSettingsService({ repository: repositories.settings, encryption });
   const pi =
     options.pi ??
     createPi({
@@ -149,7 +140,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption:
       baseUrl: options.baseUrl,
       timezone: () => settings.get().timezone,
     });
-  const agents = createAgentsService({ repository: createAgentsRepository(database) });
+  const agents = createAgentsService({ repository: repositories.agents });
   let botMessages: BotMessages | undefined;
   let channels: Channels | undefined;
   const channelOutputs = new Set<Promise<void>>();
@@ -158,10 +149,9 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption:
     storageRoot: paths.data,
     workingDirectory: paths.workspace,
   });
-  const deletionRepository = createAgentDeletionRepository(database);
 
   const sessions = createSessions({
-    repository: createSessionsRepository(database.sqlite),
+    repository: repositories.sessions,
     transcripts,
     pi,
     getAgent: (id) => sessionAgent(agents, id),
@@ -179,7 +169,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption:
     onTurn: (turn) => notifyChannel(channels, turn, channelOutputs, onError),
   });
   const automations = createAutomationsService({
-    repository: createAutomationsRepository(database),
+    repository: repositories.automations,
     agents,
     sessions,
   });
@@ -190,17 +180,16 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption:
     onError: (message) => onError(new Error(message)),
   });
   botMessages = createBotMessages({
-    repository: createBotMessagesRepository(database),
+    repository: repositories.botMessages,
     agents: botAgents(agents),
     sessions: botSessions(sessions),
     onMessageQueued: (message, turn) => reserveBotResult(channels, sessions, message.id, turn.id),
     onWorkerError: onError,
   });
 
-  const channelRepository = createChannelsRepository(database);
-  const providers = options.providers ?? runtimeProviders(channelRepository, onError);
+  const providers = options.providers ?? runtimeProviders(repositories.channels, onError);
   const channelService = createChannels({
-    repository: channelRepository,
+    repository: repositories.channels,
     sessions: channelSessions(sessions),
     secrets: channelSecrets(settings),
     providers,
@@ -223,21 +212,21 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption:
       sessions,
       botMessages,
       channels: channelService,
-      repository: deletionRepository,
+      repository: repositories.agentDeletion,
     }),
   };
 
   return {
     ...services,
     database,
-    desktopConnections: new RemoteConnections(createDesktopConnectionsRepository(database)),
+    desktopConnections: new RemoteConnections(repositories.desktopConnections),
     scheduler,
     ...runtimeLifecycle(services, { database, scheduler, pi, channelOutputs }),
   };
 }
 
 function runtimeProviders(
-  repository: ReturnType<typeof createChannelsRepository>,
+  repository: ReturnType<typeof createRepositories>['channels'],
   onError: RuntimeOptions['onError'],
 ): Record<Provider, ChannelProvider> {
   return {

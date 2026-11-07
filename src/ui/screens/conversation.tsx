@@ -1,6 +1,7 @@
 import { RotateCw, Square } from 'lucide-react';
 
-import { api, type SessionRecord, type SessionView } from '../api.ts';
+import { api } from '../api.ts';
+import { type SessionRecord, type SessionView } from '../apiTypes.ts';
 
 import { Action } from '../components/actions.tsx';
 

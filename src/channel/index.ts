@@ -10,7 +10,11 @@ import { ChannelMessaging } from './messaging.ts';
 
 import { ChannelRuntime } from './runtime.ts';
 
-import type { ChannelsDependencies, Connection, ProviderSink } from './types.ts';
+import type { ChannelsDependencies } from './types.ts';
+
+import type { Connection } from './connectionTypes.ts';
+
+import type { ProviderSink } from './providerTypes.ts';
 
 export * from './types.ts';
 export type { ConfigureConnection } from './connections.ts';

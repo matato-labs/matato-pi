@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 
 import { expect, onTestFinished, test } from 'vitest';
 
-import type { Provider } from '../src/channel/types.ts';
+import type { Provider } from '../src/channel/connectionTypes.ts';
 import { createPi } from '../src/pi/index.ts';
 import { startApplication } from '../src/server/bootstrap.ts';
 import { createChannelsRepository } from '../src/storage/channelsRepository.ts';

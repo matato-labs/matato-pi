@@ -1,6 +1,8 @@
 import { ChannelError } from '../types.ts';
 
-import type { Binding, ChannelEvent } from '../types.ts';
+import type { Binding } from '../types.ts';
+
+import type { ChannelEvent } from '../eventTypes.ts';
 
 import { channelHelp } from './admissionProtocol.ts';
 

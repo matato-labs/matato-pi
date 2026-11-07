@@ -7,7 +7,7 @@ import {
 } from '../src/ui/components/transcript.tsx';
 import { matchingCommands, promptError, restoreQueue } from '../src/ui/components/composer.tsx';
 import { sequenceAction } from '../src/ui/hooks/useSession.ts';
-import type { SessionView, SnapshotEvent } from '../src/ui/api.ts';
+import type { SessionView, SnapshotEvent } from '../src/ui/apiTypes.ts';
 
 const view = (overrides: Partial<SessionView> = {}): SessionView => ({
   status: 'settled',

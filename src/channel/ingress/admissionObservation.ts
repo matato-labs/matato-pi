@@ -1,6 +1,8 @@
 import { ChannelError } from '../types.ts';
 
-import type { ChannelEvent, ChannelTurn } from '../types.ts';
+import type { ChannelEvent } from '../eventTypes.ts';
+
+import type { ChannelTurn } from '../types.ts';
 
 import { channelResultText } from './admissionResult.ts';
 

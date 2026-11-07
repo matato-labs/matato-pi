@@ -21,7 +21,10 @@ npm ci
 npm run check
 npm test
 matis check -f .
+<<<<<<< HEAD
 npm run make
+=======
+>>>>>>> 2e1354f (chore: fix agents.md)
 ```
 
 For shared Pi tools, run `npm ci --ignore-scripts`, `npm run check`, and `npm test` from `pi-package/`.

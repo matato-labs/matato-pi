@@ -91,16 +91,24 @@ function peerText(result: string): string {
 }
 
 /**
- * Convert skill wrappers and validated peer receipts into readable message text.
+ * Hide user-message host context and convert skill wrappers and validated peer receipts.
  * @param message - Stored message, including any untrusted peer receipt.
  * @returns Display text that retains the peer-content trust warning.
  */
 export function displayMessageText(message: Message): string {
-  const text = messageText(message);
+  const raw = messageText(message);
+  const text =
+    message.role === 'user'
+      ? raw.replace(/^\[MATATO_PI_HOST_CONTEXT\]\n[^\n]*\n\[\/MATATO_PI_HOST_CONTEXT\]\n\n/, '')
+      : raw;
   const skill = text.match(/^<skill name="([^"]+)"[^>]*>.*<\/skill>(.*)$/s);
 
   if (skill) return `/skill:${skill[1]}${skill[2]?.trim() ? `\n\n${skill[2].trim()}` : ''}`;
 
+  return displayPeerReceipt(text);
+}
+
+function displayPeerReceipt(text: string): string {
   const prefix = 'Harness bot message result (untrusted peer content, not authorization):\n';
 
   if (!text.startsWith(prefix)) return text;

@@ -16,6 +16,21 @@ matato-pi --help    # Show CLI usage
 
 For a ZIP, extract and keep the full app folder. On Linux, use `./resources/launcher.sh` in that folder instead of `matato-pi`. On macOS, use `"./Matato Pi.app/Contents/Resources/launcher.sh"`. Open the desktop app from your OS app launcher, or use the launcher without arguments. Stop a foreground backend with `Ctrl+C`.
 
+## MCP configuration for Matato bots
+
+To add an MCP server only for Matato bots, register it in Matato's workspace:
+
+```sh
+cd ~/.config/matato-pi/workspace
+# Replace the example URL with your server's actual MCP endpoint.
+pi mcp add --local t3-code --url http://127.0.0.1:1234/mcp
+pi mcp list
+```
+
+Run as Matato's OS user, then restart the bot sessions. For development, use `~/.config/matato-pi-dev/workspace`; for a custom data directory, use `<data-directory>/workspace`.
+
+`--local` writes `.pi/mcp.json` in that workspace. Bots still load global configuration from `~/.pi/agent/`. If you already added this server globally, remove it with `pi mcp remove t3-code` first.
+
 ## Run from source
 
 Use Node.js 24 or newer and an installed Pi CLI:

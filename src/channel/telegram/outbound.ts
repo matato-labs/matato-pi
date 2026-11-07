@@ -1,6 +1,8 @@
-import type { JsonObject, ProviderDeliveryRequest } from '../types.js';
+import type { JsonObject } from '../jsonTypes.ts';
 
-import type { TelegramHttp, TelegramResult } from './http.js';
+import type { ProviderDeliveryRequest } from '../providerTypes.ts';
+
+import type { TelegramHttp, TelegramResult } from './http.ts';
 
 interface MessagePayload {
   text?: string;

@@ -4,8 +4,8 @@ import { join, resolve } from 'node:path';
 
 import { expect, onTestFinished, test } from 'vitest';
 
-import { createPi } from '../src/pi/index.js';
-import { startApplication } from '../src/server/bootstrap.js';
+import { createPi } from '../src/pi/index.ts';
+import { startApplication } from '../src/server/bootstrap.ts';
 
 test.skipIf(process.platform !== 'linux')(
   'runtime self-deletion stops Pi and its active tool process while preserving files',

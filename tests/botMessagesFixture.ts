@@ -1,7 +1,5 @@
-import { afterEach } from 'vitest';
-
-import { openDatabase } from '../src/storage/database.js';
-import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.js';
+import { storageFixture } from './storageFixtures.ts';
+import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.ts';
 import {
   BotTurnRejectedError,
   createBotMessages,
@@ -13,7 +11,7 @@ import {
   type BotSessionsPort,
   type BotTurn,
   type SubmitResult,
-} from '../src/domain/botMessages/index.js';
+} from '../src/domain/botMessages/index.ts';
 
 export class SessionFixture implements BotSessionsPort {
   sessions = new Map<string, BotSession>([
@@ -266,12 +264,6 @@ export class SessionFixture implements BotSessionsPort {
   }
 }
 
-const cleanup: Array<() => void> = [];
-
-afterEach(async () => {
-  for (const close of cleanup.splice(0)) close();
-});
-
 function messageRow(id: string, timestamp: string, changes: Partial<BotMessage>): BotMessage {
   return {
     id,
@@ -293,13 +285,11 @@ function messageRow(id: string, timestamp: string, changes: Partial<BotMessage>)
 }
 
 /**
- * Creates bot messaging with an in-memory database and controlled sessions.
+ * Creates bot messaging with temporary storage and controlled sessions.
  * @returns The service, repositories, session controls, and test clock.
  */
 export function fixture() {
-  const database = openDatabase(':memory:');
-
-  cleanup.push(database.close);
+  const database = storageFixture();
 
   const repo = createBotMessagesRepository(database);
   let time = Date.parse('2026-01-01T00:00:00Z');

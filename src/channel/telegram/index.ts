@@ -1,19 +1,16 @@
-import { ChannelError } from '../types.js';
+import { ChannelError } from '../types.ts';
 
-import type {
-  ChannelProvider,
-  Connection,
-  ProviderDeliveryRequest,
-  ProviderSink,
-} from '../types.js';
+import type { ChannelProvider, ProviderDeliveryRequest, ProviderSink } from '../providerTypes.ts';
 
-import { TelegramHttp } from './http.js';
+import type { Connection } from '../connectionTypes.ts';
 
-import type { TelegramFetch, TelegramResult } from './http.js';
+import { TelegramHttp } from './http.ts';
 
-import { TelegramPoller } from './poller.js';
+import type { TelegramFetch, TelegramResult } from './http.ts';
 
-import { sendTelegram } from './outbound.js';
+import { TelegramPoller } from './poller.ts';
+
+import { sendTelegram } from './outbound.ts';
 
 export interface TelegramProviderOptions {
   fetch: TelegramFetch;
@@ -181,6 +178,6 @@ export function createTelegramProvider(options: TelegramProviderOptions): Telegr
   return new TelegramProvider(options);
 }
 
-export { normalizeTelegram, telegramMedia } from './events.js';
-export { renderTelegram } from './render.js';
-export type { TelegramFetch, TelegramResult } from './http.js';
+export { normalizeTelegram, telegramMedia } from './events.ts';
+export { renderTelegram } from './render.ts';
+export type { TelegramFetch, TelegramResult } from './http.ts';

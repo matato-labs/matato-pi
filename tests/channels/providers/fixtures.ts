@@ -1,15 +1,15 @@
 import { vi } from 'vitest';
 
-import type {
-  ChannelEvent,
-  Connection,
-  Delivery,
-  DeliveryPart,
-  JsonObject,
-  NormalizedEvent,
-  ProviderSink,
-} from '../../../src/channel/types.js';
-import type { DiscordSocket } from '../../../src/channel/discord/index.js';
+import type { ChannelEvent, NormalizedEvent } from '../../../src/channel/eventTypes.ts';
+
+import type { Connection } from '../../../src/channel/connectionTypes.ts';
+
+import type { Delivery, DeliveryPart } from '../../../src/channel/delivery/records.ts';
+
+import type { JsonObject } from '../../../src/channel/jsonTypes.ts';
+
+import type { ProviderSink } from '../../../src/channel/providerTypes.ts';
+import type { DiscordSocket } from '../../../src/channel/discord/index.ts';
 
 /**
  * Builds a connected provider connection.

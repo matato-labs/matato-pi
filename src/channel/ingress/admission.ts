@@ -1,40 +1,37 @@
 import { randomBytes } from 'node:crypto';
 
-import { AdmissionCommands } from './admissionCommands.js';
+import { AdmissionCommands } from './admissionCommands.ts';
 
-import { flushAdmission } from './admissionDrain.js';
+import { flushAdmission } from './admissionDrain.ts';
 
-import { channelTurnInput } from '../turnContext.js';
+import { channelTurnInput } from '../turnContext.ts';
 
-import { ChannelError } from '../types.js';
+import { ChannelError } from '../types.ts';
 
-import { AdmissionObservation } from './admissionObservation.js';
+import { AdmissionObservation } from './admissionObservation.ts';
 
-import { orphanSession, sameConversation } from './admissionRouting.js';
+import { orphanSession, sameConversation } from './admissionRouting.ts';
 
-import { channelCommand, hasChannelAttachments, isControlCommand } from './admissionProtocol.js';
+import { channelCommand, hasChannelAttachments, isControlCommand } from './admissionProtocol.ts';
 
 import type {
   AdmissionDependencies,
   AdmissionJob as Job,
   ChannelCommand,
-} from './admissionProtocol.js';
+} from './admissionProtocol.ts';
 
-export { channelCommands, channelCommand, isControlCommand } from './admissionProtocol.js';
+export { channelCommands, channelCommand, isControlCommand } from './admissionProtocol.ts';
 export type {
   AdmissionDependencies,
   AdmissionReactionPhase,
   ChannelCommand,
-} from './admissionProtocol.js';
+} from './admissionProtocol.ts';
 
-import type {
-  Binding,
-  ChannelEvent,
-  ChannelSessions,
-  ChannelsRepository,
-  ChannelTurn,
-  Delivery,
-} from '../types.js';
+import type { Binding, ChannelSessions, ChannelsRepository, ChannelTurn } from '../types.ts';
+
+import type { ChannelEvent } from '../eventTypes.ts';
+
+import type { Delivery } from '../delivery/records.ts';
 
 const admissionStates = ['pending', 'preparing', 'admitting'];
 

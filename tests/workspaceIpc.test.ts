@@ -1,8 +1,8 @@
 import type { IpcMainInvokeEvent } from 'electron';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import { desktopChannels, type RemoteInput } from '../src/shared/desktop.js';
-import { registerWorkspaceIpc } from '../src/desktop/workspaceIpc.js';
+import { desktopChannels, type RemoteInput } from '../src/shared/desktop.ts';
+import { registerWorkspaceIpc } from '../src/desktop/workspaceIpc.ts';
 
 type Handler = (
   event: IpcMainInvokeEvent,

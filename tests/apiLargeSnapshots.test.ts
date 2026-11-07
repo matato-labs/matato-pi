@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 
-import { createSnapshots, sendSnapshot } from '../src/server/api/events.js';
-import { apiFixture } from './apiFixture.js';
+import { createSnapshots, sendSnapshot } from '../src/server/api/events.ts';
+import { apiFixture } from './apiFixture.ts';
 
 const wireLimit = 8 * 1024 * 1024;
 

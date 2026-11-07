@@ -1,10 +1,12 @@
-import { ChannelError } from '../types.js';
+import { ChannelError } from '../types.ts';
 
-import type { ChannelEvent, ChannelTurn } from '../types.js';
+import type { ChannelEvent } from '../eventTypes.ts';
 
-import { channelResultText } from './admissionResult.js';
+import type { ChannelTurn } from '../types.ts';
 
-import type { AdmissionDependencies } from './admissionProtocol.js';
+import { channelResultText } from './admissionResult.ts';
+
+import type { AdmissionDependencies } from './admissionProtocol.ts';
 
 export interface AdmissionObservationContext {
   /**

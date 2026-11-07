@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 
-import { channelsFixture } from './channelsFixture.js';
+import { channelsFixture } from './channelsFixture.ts';
 
 test('channel records store ISO UTC timestamps with millisecond precision outside UTC', async () => {
   vi.stubEnv('TZ', 'America/New_York');

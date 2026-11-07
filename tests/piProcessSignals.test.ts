@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { signalProcessGroup } from '../src/pi/processOwnership.js';
+import { signalProcessGroup } from '../src/pi/processOwnership.ts';
 
 afterEach(() => {
   vi.restoreAllMocks();

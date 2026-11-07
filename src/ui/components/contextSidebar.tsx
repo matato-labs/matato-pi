@@ -2,16 +2,16 @@ import { MessageSquare, Pencil, RotateCw, X } from 'lucide-react';
 
 import { useRef, useState, type RefObject, type Dispatch, type SetStateAction } from 'react';
 
-import { api } from '../api.js';
-import { AgentForm } from '../screens/agents.js';
+import { api } from '../api.ts';
+import { AgentForm } from '../screens/agents.tsx';
 
-import type { WorkspaceState } from '../hooks/useWorkspace.js';
+import type { WorkspaceState } from '../hooks/useWorkspace.ts';
 
-import { Action, SidebarActionsContext } from './actions.js';
-import { Feedback, useResource } from './common.js';
-import { DetailsResize } from './detailsResize.js';
+import { Action, SidebarActionsContext } from './actions.tsx';
+import { Feedback, useResource } from './common.tsx';
+import { DetailsResize } from './detailsResize.tsx';
 
-import { agentInitials, Automations } from './navigation.js';
+import { agentInitials, Automations } from './navigation.tsx';
 
 function AgentProfile({
   agent,

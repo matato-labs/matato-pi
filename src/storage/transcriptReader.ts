@@ -1,14 +1,14 @@
 import { closeSync, constants, fstatSync, openSync } from 'node:fs';
 
-import { capMessage, hydrate, newView } from '../domain/sessions/index.js';
-import type { Message, SessionView } from '../domain/sessions/index.js';
+import { capMessage, hydrate, newView } from '../domain/sessions/index.ts';
+import type { Message, SessionView } from '../domain/sessions/index.ts';
 
 import {
   readRecord,
   scanRecords,
   type RecordPosition,
   type TranscriptEntry,
-} from './transcriptRecords.js';
+} from './transcriptRecords.ts';
 
 type Header = TranscriptEntry & { id: string };
 

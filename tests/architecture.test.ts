@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { expect, test } from 'vitest';
-import { architectureRules } from './architectureRules.js';
+import { architectureRules } from './architectureRules.ts';
 
 for (const { name, rule } of architectureRules(resolve('tsconfig.json'))) {
   test(

@@ -2,11 +2,11 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { createChannels } from '../src/channel/index.js';
-import type { Channels, CompletedChannelTurn } from '../src/channel/index.js';
-import { createChannelsRepository } from '../src/storage/channelsRepository.js';
-import { openDatabase } from '../src/storage/database.js';
-import { channelEvent, channelsFixture, deferred } from './channelsFixture.js';
+import { createChannels } from '../src/channel/index.ts';
+import type { Channels, CompletedChannelTurn } from '../src/channel/index.ts';
+import { createChannelsRepository } from '../src/storage/channelsRepository.ts';
+import { openDatabase } from '../src/storage/database.ts';
+import { channelEvent, channelsFixture, deferred } from './channelsFixture.ts';
 
 let fixture: ReturnType<typeof channelsFixture>;
 let restarted: Channels | undefined;

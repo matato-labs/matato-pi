@@ -12,8 +12,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { desktopEnvironment } from './desktopEnvironment.js';
-import type { Snapshot } from '../../src/ui/api.js';
+import { desktopEnvironment } from './desktopEnvironment.ts';
+import type { Snapshot } from '../../src/ui/apiTypes.ts';
 
 type Desktop = {
   directory: string;

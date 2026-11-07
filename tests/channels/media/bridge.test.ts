@@ -6,14 +6,10 @@ import { createChannelMedia } from '../../../src/channel/ingress/mediaBridge.ts'
 import { createMediaStore } from '../../../src/channel/ingress/mediaStore.ts';
 import * as transportModule from '../../../src/channel/ingress/mediaTransport.ts';
 import { createChannelsRepository } from '../../../src/storage/channelsRepository.ts';
-import { openDatabase } from '../../../src/storage/database.ts';
+import { storageFixture } from '../../storageFixtures.ts';
 import { deferred, response, temporaryRoot } from './fixtures.ts';
 
-const databases: Array<ReturnType<typeof openDatabase>> = [];
-
 afterEach(() => {
-  for (const database of databases.splice(0)) database.close();
-
   vi.restoreAllMocks();
 });
 
@@ -42,9 +38,7 @@ function mockTransport() {
 }
 
 function bridgeFixture() {
-  const database = openDatabase(':memory:');
-
-  databases.push(database);
+  const database = storageFixture();
 
   const repository = createChannelsRepository(database);
   const root = temporaryRoot();

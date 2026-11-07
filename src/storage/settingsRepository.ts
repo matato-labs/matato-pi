@@ -1,9 +1,9 @@
 import { asc, eq } from 'drizzle-orm';
 
-import type { SettingsRepository } from '../domain/settings/index.js';
+import type { SettingsRepository } from '../domain/settings/index.ts';
 
-import { type AppDatabase, sqlTimestamp } from './database.js';
-import { secrets, settings } from './schema.js';
+import { type AppDatabase, sqlTimestamp } from './database.ts';
+import { secrets, settings } from './schema.ts';
 
 /**
  * Creates the settings singleton and encrypted-secret persistence adapter.

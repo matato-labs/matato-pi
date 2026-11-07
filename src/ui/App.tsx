@@ -1,16 +1,16 @@
 import { Route, Routes } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
-import { ActionLink } from './components/actions.js';
+import { ActionLink } from './components/actions.tsx';
 
-import { AgentsScreen } from './screens/agents.js';
+import { AgentsScreen } from './screens/agents.tsx';
 
-import { ChannelsScreen } from './screens/channels.js';
+import { ChannelsScreen } from './screens/channels.tsx';
 
-import { DiagnosticsScreen } from './screens/diagnostics.js';
+import { DiagnosticsScreen } from './screens/diagnostics.tsx';
 
-import { SettingsScreen } from './screens/settings.js';
+import { SettingsScreen } from './screens/settings.tsx';
 
-import { Workspace } from './screens/workspace.js';
+import { Workspace } from './screens/workspace.tsx';
 
 /**
  * Route desktop and web navigation to the shared workspace and settings screens.

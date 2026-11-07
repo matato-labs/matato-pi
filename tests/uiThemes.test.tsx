@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
-import { ThemePicker, ThemeProvider } from '../src/ui/components/theme.js';
+import { ThemePicker, ThemeProvider } from '../src/ui/components/theme.tsx';
 
 const storageKey = 'matato-pi-theme';
 

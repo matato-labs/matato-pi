@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { configureTailscale } from './tailscale.js';
+import { configureTailscale } from './tailscale.ts';
 
 const args = process.argv.slice(2);
 
@@ -11,7 +11,7 @@ if (
   process.env.NODE_ENV ??= 'PROD';
   try {
     if (args[1] === '--tailscale') configureTailscale();
-    await import('../server/main.js');
+    await import('../server/main.ts');
   } catch (error) {
     console.error(error instanceof Error ? error.message : 'Backend startup failed.');
     process.exitCode = 1;

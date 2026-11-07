@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 
-import type { JsonObject, JsonValue, NormalizedEvent } from '../types.js';
+import type { JsonObject, JsonValue } from '../jsonTypes.ts';
+
+import type { NormalizedEvent } from '../eventTypes.ts';
 
 export interface DiscordUser {
   id: string;

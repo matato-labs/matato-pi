@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
-import { channelEvent, channelsFixture, deferred } from './channelsFixture.js';
+import { channelEvent, channelsFixture, deferred } from './channelsFixture.ts';
 
 let fixture: ReturnType<typeof channelsFixture>;
 

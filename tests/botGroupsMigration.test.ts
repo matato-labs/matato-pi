@@ -6,10 +6,10 @@ import { expect, test } from 'vitest';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { createAgentsRepository } from '../src/storage/agentsRepository.js';
-import { openDatabase } from '../src/storage/database.js';
-import { createDesktopConnectionsRepository } from '../src/storage/desktopConnectionsRepository.js';
-import { temporaryDirectory } from './storageFixtures.js';
+import { createAgentsRepository } from '../src/storage/agentsRepository.ts';
+import { openDatabase } from '../src/storage/database.ts';
+import { createDesktopConnectionsRepository } from '../src/storage/desktopConnectionsRepository.ts';
+import { temporaryDirectory } from './storageFixtures.ts';
 
 test('bot groups migration preserves agents and desktop connections from main', () => {
   const root = temporaryDirectory();

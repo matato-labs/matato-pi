@@ -1,11 +1,11 @@
 import { expect, test } from 'vitest';
 
-import type { Turn, TurnStatus } from '../src/domain/sessions/index.js';
-import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.js';
-import { createSessionsRepository } from '../src/storage/sessionsRepository.js';
-import { liveMessage, liveTurn } from '../src/storage/liveOwner.js';
-import { botMessages } from '../src/storage/schema.js';
-import { storageFixture } from './storageFixtures.js';
+import type { Turn, TurnStatus } from '../src/domain/sessions/index.ts';
+import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.ts';
+import { createSessionsRepository } from '../src/storage/sessionsRepository.ts';
+import { liveMessage, liveTurn } from '../src/storage/liveOwner.ts';
+import { botMessages } from '../src/storage/schema.ts';
+import { storageFixture } from './storageFixtures.ts';
 
 function fixture() {
   const database = storageFixture();

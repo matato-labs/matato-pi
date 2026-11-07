@@ -4,8 +4,8 @@ import { join, resolve } from 'node:path';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
-import { PiProcess, createPi } from '../src/pi/index.js';
-import { sessionFixture } from './sessionsFixture.js';
+import { PiProcess, createPi } from '../src/pi/index.ts';
+import { sessionFixture } from './sessionsFixture.ts';
 
 test('correlates out-of-order responses and isolates one timeout without retrying', async () => {
   const process = new PiProcess({

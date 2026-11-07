@@ -7,11 +7,11 @@ import type {
   MessageStatusParams,
   SendMessageParams,
   ThreadListing,
-} from './types.js';
+} from './types.ts';
 
-import { BotLedger } from './ledger.js';
+import { BotLedger } from './ledger.ts';
 
-import { busy, content, live, receipt, reject, validateStatus } from './validation.js';
+import { busy, content, live, receipt, reject, validateStatus } from './validation.ts';
 
 type Admission = {
   owner: BotMessage;

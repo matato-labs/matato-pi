@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
-import { fixture } from './botMessagesFixture.js';
+import { fixture } from './botMessagesFixture.ts';
 
 it('coalesces streaming activity while preserving terminal events', async () => {
   const c = fixture();

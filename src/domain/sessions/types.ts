@@ -1,10 +1,10 @@
-import type { Turn, TurnPatch, TurnStatus } from './turnTypes.js';
+import type { Turn, TurnPatch, TurnStatus } from './turnTypes.ts';
 
-import type { ChannelContext, HostContext } from './contextTypes.js';
+import type { ChannelContext, HostContext } from './contextTypes.ts';
 
-export type { ChannelContext, HostContext } from './contextTypes.js';
+export type { ChannelContext, HostContext } from './contextTypes.ts';
 
-export type { Turn, TurnPatch, TurnStatus } from './turnTypes.js';
+export type { Turn, TurnPatch, TurnStatus } from './turnTypes.ts';
 
 export type JsonValue =
   | null

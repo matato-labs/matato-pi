@@ -1,4 +1,4 @@
-import type { ImageInput, Turn, TurnInput, TurnPatch, TurnStatus } from './types.js';
+import type { ImageInput, Turn, TurnInput, TurnPatch, TurnStatus } from './types.ts';
 
 export const admittedStatuses: Array<TurnStatus> = [
   'dispatching',

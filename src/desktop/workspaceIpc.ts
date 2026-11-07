@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron';
 
-import { desktopChannels, type DesktopBridge, type RemoteInput } from '../shared/desktop.js';
+import { desktopChannels, type DesktopBridge, type RemoteInput } from '../shared/desktop.ts';
 
 export function registerWorkspaceIpc(
   contents: () => Electron.WebContents | undefined,

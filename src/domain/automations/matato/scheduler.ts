@@ -1,6 +1,6 @@
 import { Cron } from 'croner';
 
-import type { ScheduledAutomation as Automation } from './types.js';
+import type { ScheduledAutomation as Automation } from './types.ts';
 
 export type Schedule = {
   /**

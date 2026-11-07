@@ -1,4 +1,4 @@
-import { redactDiagnostics, type ChildEnvironment } from './environment.js';
+import { redactDiagnostics, type ChildEnvironment } from './environment.ts';
 
 const budget = 8192;
 

@@ -1,11 +1,10 @@
-import type {
-  Binding,
-  ChannelEvent,
-  ChannelSessions,
-  ChannelsRepository,
-  Delivery,
-  JsonObject,
-} from '../types.js';
+import type { Binding, ChannelSessions, ChannelsRepository } from '../types.ts';
+
+import type { ChannelEvent } from '../eventTypes.ts';
+
+import type { Delivery } from '../delivery/records.ts';
+
+import type { JsonObject } from '../jsonTypes.ts';
 
 export const channelCommands = ['/help', '/status', '/stop', '/new', '/reset'] as const;
 

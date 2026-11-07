@@ -1,10 +1,10 @@
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import { DomainError, ValidationError } from '../../domain/settings/index.js';
-import { BotMessagingError } from '../../domain/botMessages/index.js';
-import { ChannelError } from '../../channel/index.js';
+import { DomainError, ValidationError } from '../../domain/settings/index.ts';
+import { BotMessagingError } from '../../domain/botMessages/index.ts';
+import { ChannelError } from '../../channel/index.ts';
 
-import { invalid } from './validation.js';
+import { invalid } from './validation.ts';
 
 export class ApiError extends Error {
   /**

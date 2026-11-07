@@ -1,6 +1,8 @@
-import type { ChannelContext } from '../domain/sessions/index.js';
+import type { ChannelContext } from '../domain/sessions/index.ts';
 
-import type { ChannelEvent, Connection, PreparedInput } from './types.js';
+import type { ChannelEvent, PreparedInput } from './eventTypes.ts';
+
+import type { Connection } from './connectionTypes.ts';
 
 /** Replace any prepared identity with the authorized event's identity. */
 export function channelTurnInput(connection: Connection, event: ChannelEvent): PreparedInput {

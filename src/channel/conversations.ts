@@ -1,14 +1,14 @@
-import { channelTime, channelTimestamp } from './time.js';
+import { channelTime, channelTimestamp } from './time.ts';
 
-import { beginAttempt } from './delivery/state.js';
+import { beginAttempt } from './delivery/state.ts';
 
-import type {
-  ChannelsRepository,
-  Connection,
-  Delivery,
-  DeliveryPart,
-  ProviderResult,
-} from './types.js';
+import type { ChannelsRepository } from './types.ts';
+
+import type { Connection } from './connectionTypes.ts';
+
+import type { Delivery, DeliveryPart } from './delivery/records.ts';
+
+import type { ProviderResult } from './providerTypes.ts';
 
 function conversationOutcome(result: ProviderResult, part: DeliveryPart): ProviderResult {
   if (result.state === 'sent' && result.messageKey !== part.payload.external_message_key)

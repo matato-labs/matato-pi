@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Pencil } from 'lucide-react';
 import { createRef } from 'react';
 
-import { Action, ActionLink, SidebarActionsContext } from '../src/ui/components/actions.js';
+import { Action, ActionLink, SidebarActionsContext } from '../src/ui/components/actions.tsx';
 
 afterEach(() => {
   cleanup();

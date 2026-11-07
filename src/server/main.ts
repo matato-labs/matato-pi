@@ -1,4 +1,4 @@
-import { createApplication } from './bootstrap.js';
+import { createApplication } from './bootstrap.ts';
 
 const application = createApplication({
   port: Number(process.env.PORT ?? 4000),

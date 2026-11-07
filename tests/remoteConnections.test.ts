@@ -4,11 +4,11 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { RemoteConnections } from '../src/domain/desktopConnections/index.js';
-import type { RemoteInput, RemotePreferences } from '../src/shared/desktop.js';
-import { openDatabase, type AppDatabase } from '../src/storage/database.js';
-import { createDesktopConnectionsRepository } from '../src/storage/desktopConnectionsRepository.js';
-import { desktopConnections } from '../src/storage/schema.js';
+import { RemoteConnections } from '../src/domain/desktopConnections/index.ts';
+import type { RemoteInput, RemotePreferences } from '../src/shared/desktop.ts';
+import { openDatabase, type AppDatabase } from '../src/storage/database.ts';
+import { createDesktopConnectionsRepository } from '../src/storage/desktopConnectionsRepository.ts';
+import { desktopConnections } from '../src/storage/schema.ts';
 
 let directory: string;
 let database: AppDatabase;

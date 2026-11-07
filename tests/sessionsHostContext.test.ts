@@ -4,8 +4,8 @@ import {
   createSessions,
   type ChannelContext,
   type RpcCommand,
-} from '../src/domain/sessions/index.js';
-import { sessionFixture } from './sessionsFixture.js';
+} from '../src/domain/sessions/index.ts';
+import { sessionFixture } from './sessionsFixture.ts';
 
 const channelContext: ChannelContext = {
   platform: 'telegram',

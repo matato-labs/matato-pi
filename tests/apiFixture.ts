@@ -1,32 +1,32 @@
-import { createAgentDeletion } from '../src/server/agentDeletion.js';
-import { createAgentDeletionRepository } from '../src/storage/agentDeletionRepository.js';
+import { createAgentDeletion } from '../src/server/agentDeletion.ts';
+import { createAgentDeletionRepository } from '../src/storage/agentDeletionRepository.ts';
 
 import Fastify from 'fastify';
 import { onTestFinished } from 'vitest';
 
-import { createAgentsService, type AgentsService } from '../src/domain/agents/index.js';
-import { createSettingsService } from '../src/domain/settings/index.js';
-import type { PiPort } from '../src/domain/sessions/index.js';
-import { createAutomationsService } from '../src/domain/automations/index.js';
-import { createBotMessages } from '../src/domain/botMessages/index.js';
-import { createChannels } from '../src/channel/index.js';
-import { createAgentsRepository } from '../src/storage/agentsRepository.js';
-import { createSettingsRepository } from '../src/storage/settingsRepository.js';
-import { createAutomationsRepository } from '../src/storage/automationsRepository.js';
-import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.js';
-import { createChannelsRepository } from '../src/storage/channelsRepository.js';
-import { createEncryption } from '../src/storage/encryption.js';
+import { createAgentsService, type AgentsService } from '../src/domain/agents/index.ts';
+import { createSettingsService } from '../src/domain/settings/index.ts';
+import type { PiPort } from '../src/domain/sessions/types.ts';
+import { createAutomationsService } from '../src/domain/automations/index.ts';
+import { createBotMessages } from '../src/domain/botMessages/index.ts';
+import { createChannels } from '../src/channel/index.ts';
+import { createAgentsRepository } from '../src/storage/agentsRepository.ts';
+import { createSettingsRepository } from '../src/storage/settingsRepository.ts';
+import { createAutomationsRepository } from '../src/storage/automationsRepository.ts';
+import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.ts';
+import { createChannelsRepository } from '../src/storage/channelsRepository.ts';
+import { createEncryption } from '../src/storage/encryption.ts';
 import {
   botAgents,
   botSessions,
   channelSecrets,
   channelSessions,
   sessionAgent,
-} from '../src/server/adapters.js';
-import { createBridge } from '../src/server/security.js';
-import { registerApi, type ApiServices } from '../src/server/api/index.js';
-import { createOperations } from '../src/server/operations.js';
-import { sessionFixture } from './sessionsFixture.js';
+} from '../src/server/adapters.ts';
+import { createBridge } from '../src/server/security.ts';
+import { registerApi, type ApiServices } from '../src/server/api/index.ts';
+import { createOperations } from '../src/server/operations.ts';
+import { sessionFixture } from './sessionsFixture.ts';
 
 /**
  * Starts the API with isolated storage and mock Pi transport.

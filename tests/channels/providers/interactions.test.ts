@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { DiscordHttp } from '../../../src/channel/discord/http.js';
-import type { DiscordFetch } from '../../../src/channel/discord/http.js';
-import { DiscordInteractions } from '../../../src/channel/discord/interactions.js';
-import { connection, savedEvent, sink } from './fixtures.js';
+import { DiscordHttp } from '../../../src/channel/discord/http.ts';
+import type { DiscordFetch } from '../../../src/channel/discord/http.ts';
+import { DiscordInteractions } from '../../../src/channel/discord/interactions.ts';
+import { connection, savedEvent, sink } from './fixtures.ts';
 
 const base = 1_700_000_000_000;
 const signal = new AbortController().signal;

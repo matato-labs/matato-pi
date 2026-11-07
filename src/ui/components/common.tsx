@@ -10,8 +10,9 @@ import {
 
 import { ArrowLeft, Check, Copy } from 'lucide-react';
 
-import { ApiError, type Model } from '../api.js';
-import { Action, ActionLink } from './actions.js';
+import { ApiError } from '../apiRequest.ts';
+import { type Model } from '../apiTypes.ts';
+import { Action, ActionLink } from './actions.tsx';
 
 /**
  * Track one form action with pending state and API validation feedback.

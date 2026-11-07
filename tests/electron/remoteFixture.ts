@@ -3,8 +3,8 @@ import WebSocket from 'ws';
 
 import { join, resolve } from 'node:path';
 
-import { createPi } from '../../src/pi/index.js';
-import { startApplication } from '../../src/server/bootstrap.js';
+import { createPi } from '../../src/pi/index.ts';
+import { startApplication } from '../../src/server/bootstrap.ts';
 
 export async function remoteFixture(directory: string, name: string) {
   const origin = `https://${name.toLowerCase()}.example.ts.net`;

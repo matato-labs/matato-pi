@@ -1,7 +1,7 @@
 import { Cron } from 'croner';
 import { expect, onTestFinished, vi } from 'vitest';
 
-import { createAutomationRuntime, type Automation } from '../src/domain/automations/index.js';
+import { createAutomationRuntime, type Automation } from '../src/domain/automations/index.ts';
 
 export const cronRecord: Automation = {
   id: 1,

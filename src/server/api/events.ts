@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 
-import type { SessionNotification, Sessions } from '../../domain/sessions/index.js';
+import type { SessionNotification, Sessions } from '../../domain/sessions/index.ts';
 
-import type { ApiServices } from './index.js';
-import { ApiError } from './errors.js';
-import { object, text } from './schema.js';
-import { updateHint, viewSnapshot, type Hints } from './view.js';
+import type { ApiServices } from './index.ts';
+import { ApiError } from './errors.ts';
+import { object, text } from './schema.ts';
+import { updateHint, viewSnapshot, type Hints } from './view.ts';
 
 /**
  * Create snapshot access with a bounded cache of session display hints.

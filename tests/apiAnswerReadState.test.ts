@@ -1,8 +1,8 @@
 import type { RawData, WebSocket } from 'ws';
 import { expect, test, vi } from 'vitest';
 
-import type { SessionRecord } from '../src/domain/sessions/index.js';
-import { apiFixture } from './apiFixture.js';
+import type { SessionRecord } from '../src/domain/sessions/index.ts';
+import { apiFixture } from './apiFixture.ts';
 
 function nextFrame(socket: WebSocket, readId?: string): Promise<{ metadata: SessionRecord }> {
   return new Promise((resolve) => {

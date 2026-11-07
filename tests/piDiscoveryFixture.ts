@@ -4,8 +4,8 @@ import { join, resolve } from 'node:path';
 
 import { afterEach, vi } from 'vitest';
 
-import { createPi } from '../src/pi/index.js';
-import { startApplication } from '../src/server/bootstrap.js';
+import { createPi } from '../src/pi/index.ts';
+import { startApplication } from '../src/server/bootstrap.ts';
 
 const cleanup: Array<() => Promise<void>> = [];
 

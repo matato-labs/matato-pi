@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { hydrate, newView } from './state.js';
+import { hydrate, newView } from './state.ts';
 
 import type {
   AgentProfile,
@@ -12,7 +12,7 @@ import type {
   SessionUpdate,
   SessionView,
   Snapshot,
-} from './types.js';
+} from './types.ts';
 
 export type Runtime = {
   process: PiRuntime;

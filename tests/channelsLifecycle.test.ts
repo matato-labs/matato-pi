@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { channelEvent, channelsFixture } from './channelsFixture.js';
+import { channelEvent, channelsFixture } from './channelsFixture.ts';
 
 describe('channel owner lifecycle', () => {
   let fixture: ReturnType<typeof channelsFixture>;

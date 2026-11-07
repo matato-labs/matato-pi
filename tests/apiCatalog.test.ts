@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 
-import { apiFixture } from './apiFixture.js';
+import { apiFixture } from './apiFixture.ts';
 
 test('automation methods retain the legacy envelope, ownership and persistent history', async () => {
   const { app, services } = await apiFixture();

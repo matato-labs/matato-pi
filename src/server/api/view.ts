@@ -3,7 +3,7 @@ import type {
   DialogRequest,
   Message,
   SessionView,
-} from '../../domain/sessions/index.js';
+} from '../../domain/sessions/types.ts';
 
 export type Hints = {
   editor_text?: { id: string; text: string };

@@ -4,10 +4,12 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 
-import { App } from '../src/ui/App.js';
-import { api, ApiError, type Connection } from '../src/ui/api.js';
-import { AgentForm } from '../src/ui/screens/agents.js';
-import { agent, mockWorkspace } from './uiFixtures.js';
+import { App } from '../src/ui/App.tsx';
+import { api } from '../src/ui/api.ts';
+import { ApiError } from '../src/ui/apiRequest.ts';
+import { type Connection } from '../src/ui/apiTypes.ts';
+import { AgentForm } from '../src/ui/screens/agents.tsx';
+import { agent, mockWorkspace } from './uiFixtures.ts';
 
 const connection: Connection = {
   id: 3,

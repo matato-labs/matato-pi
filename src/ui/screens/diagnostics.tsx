@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react';
 
 import { RefreshCw } from 'lucide-react';
 
-import { api, type Diagnostics } from '../api.js';
+import { diagnosticsApi as api, type Diagnostics } from '../diagnosticsApi.ts';
 
-import { Feedback, Loading, useResource } from '../components/common.js';
-import { Action } from '../components/actions.js';
+import { Feedback, Loading, useResource } from '../components/common.tsx';
+import { Action } from '../components/actions.tsx';
 
-import { SettingsLayout } from './settings.js';
+import { SettingsLayout } from './settings.tsx';
 
 function Facts({ value }: { value: Diagnostics }) {
   return (

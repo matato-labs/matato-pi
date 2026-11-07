@@ -11,7 +11,7 @@ import {
   launchDesktop,
   saveConnection,
   selectWorkspace,
-} from './desktopRemoteFixture.js';
+} from './desktopRemoteFixture.ts';
 
 async function failConnection(running: Awaited<ReturnType<typeof launchDesktop>>, origin: string) {
   const { page } = running;

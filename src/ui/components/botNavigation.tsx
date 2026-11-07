@@ -3,10 +3,11 @@ import { useState, type DragEvent } from 'react';
 import { Bot, Check, ChevronDown, ChevronRight, FolderPlus, Star, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { api, type Agent } from '../api.js';
-import type { WorkspaceState } from '../hooks/useWorkspace.js';
-import { Action, ActionLink } from './actions.js';
-import { Feedback, useAction } from './common.js';
+import { api } from '../api.ts';
+import { type Agent } from '../apiTypes.ts';
+import type { WorkspaceState } from '../hooks/useWorkspace.ts';
+import { Action, ActionLink } from './actions.tsx';
+import { Feedback, useAction } from './common.tsx';
 
 /** Return an explicit avatar label or up to two initials from the agent name. */
 export function agentInitials(agent: Pick<Agent, 'name' | 'avatar_ref'>): string {

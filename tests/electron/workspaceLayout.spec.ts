@@ -5,7 +5,7 @@ import {
   openConversation,
   sendPrompt,
   snapshot,
-} from './parityFixture.js';
+} from './parityFixture.ts';
 
 test('long conversations cannot scroll the document past the workspace', async ({ desktop }) => {
   const { page } = desktop;

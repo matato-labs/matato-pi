@@ -4,9 +4,9 @@ import { join, resolve } from 'node:path';
 
 import { expect, onTestFinished, test } from 'vitest';
 
-import { startApplication } from '../src/server/bootstrap.js';
-import { createPi } from '../src/pi/index.js';
-import { openDatabase } from '../src/storage/database.js';
+import { startApplication } from '../src/server/bootstrap.ts';
+import { createPi } from '../src/pi/index.ts';
+import { openDatabase } from '../src/storage/database.ts';
 
 async function startupFixture() {
   const root = mkdtempSync(join(tmpdir(), 'agentDeletionStartup'));

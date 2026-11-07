@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
 
-import { createTelegramProvider, type TelegramFetch } from '../src/channel/telegram/index.js';
-import { startApplication } from '../src/server/bootstrap.js';
-import { channelApplication, assertNextOwner } from './applicationChannelShutdownFixture.js';
-import { deferred } from './channelsFixture.js';
+import { createTelegramProvider, type TelegramFetch } from '../src/channel/telegram/index.ts';
+import { startApplication } from '../src/server/bootstrap.ts';
+import { channelApplication, assertNextOwner } from './applicationChannelShutdownFixture.ts';
+import { deferred } from './channelsFixture.ts';
 
 it('real Telegram poller held in ACK is retained through HTTP disconnect and application shutdown', async () => {
   const ack = deferred<void>();

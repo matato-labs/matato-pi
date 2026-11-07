@@ -3,12 +3,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-import { RemoteConnections } from '../src/domain/desktopConnections/index.js';
-import type { DesktopBridge, RemotePreferences, WorkspaceState } from '../src/shared/desktop.js';
-import { SettingsScreen } from '../src/ui/screens/settings.js';
-import { WorkspaceSelector } from '../src/ui/components/workspaceSelector.js';
-import { SidebarActionsContext } from '../src/ui/components/actions.js';
-import { api } from '../src/ui/api.js';
+import { RemoteConnections } from '../src/domain/desktopConnections/index.ts';
+import type { DesktopBridge, RemotePreferences, WorkspaceState } from '../src/shared/desktop.ts';
+import { SettingsScreen } from '../src/ui/screens/settings.tsx';
+import { WorkspaceSelector } from '../src/ui/components/workspaceSelector.tsx';
+import { SidebarActionsContext } from '../src/ui/components/actions.tsx';
+import { api } from '../src/ui/api.ts';
 
 let registry: RemoteConnections;
 let local: boolean;

@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 
-import { apiFixture } from './apiFixture.js';
+import { apiFixture } from './apiFixture.ts';
 
 test('cold-start browser prompts fail visibly before consuming a durable draft', async () => {
   const { app, services, repository } = await apiFixture();

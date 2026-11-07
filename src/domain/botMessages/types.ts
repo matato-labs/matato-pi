@@ -1,4 +1,4 @@
-import type { Message, TurnInput } from '../sessions/index.js';
+import type { Message, TurnInput } from '../sessions/index.ts';
 
 export type Awaitable<T> = T | Promise<T>;
 

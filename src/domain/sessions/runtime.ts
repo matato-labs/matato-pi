@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
-import { activeStatuses, applyEvent, capEvent, commandView } from './state.js';
+import { activeStatuses, applyEvent, capEvent, commandView } from './state.ts';
 
-import { turnOutcome, validateTurn } from './turns.js';
+import { turnOutcome, validateTurn } from './turns.ts';
 
-import type { Runtime } from './lifecycle.js';
+import type { Runtime } from './lifecycle.ts';
 
-import type { SessionCatalog } from './catalog.js';
+import type { SessionCatalog } from './catalog.ts';
 
-import type { SessionsService } from './service.js';
+import type { SessionsService } from './service.ts';
 
 import type {
   DialogRequest,
@@ -18,7 +18,7 @@ import type {
   RpcCommand,
   RpcResponse,
   SessionsDependencies,
-} from './types.js';
+} from './types.ts';
 
 function webCommand(cmd: RpcCommand): RpcCommand {
   const prompt = cmd.type === 'prompt' || cmd.type === 'steer' || cmd.type === 'follow_up';

@@ -4,9 +4,9 @@ import { join } from 'node:path';
 
 import { afterEach } from 'vitest';
 
-import { startApplication } from '../src/server/bootstrap.js';
-import type { ChannelProvider } from '../src/channel/index.js';
-import { controlledShutdownPi } from './applicationShutdownFixture.js';
+import { startApplication } from '../src/server/bootstrap.ts';
+import type { ChannelProvider } from '../src/channel/index.ts';
+import { controlledShutdownPi } from './applicationShutdownFixture.ts';
 
 const cleanup: Array<() => Promise<void>> = [];
 

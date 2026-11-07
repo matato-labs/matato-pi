@@ -6,14 +6,16 @@ Import the factory and public types from `src/domain/sessions/index.ts`. The dom
 
 ```ts
 const pi = createPi({
-  workingDirectory: storageRoot,
+  workingDirectory: workspaceRoot,
   packageRoot,
+  customPackageRoot,
+  databasePath, // included in the instruction-only database restriction
   bridge, // issue(sessionId, agentId, generation), updateGeneration(sessionId, generation), revoke(sessionId, generation?)
   baseUrl: () => boundServerUrl,
 });
 const sessions = createSessions({
   repository: createSessionsRepository(database.sqlite),
-  transcripts: createTranscripts({ sessionRoot, storageRoot }),
+  transcripts: createTranscripts({ sessionRoot, storageRoot, workingDirectory: workspaceRoot }),
   pi,
   getAgent: (id) => agents.get(id),
   resolveSettings: (profile) => {
@@ -39,6 +41,14 @@ await Promise.all([sessions.close(), pi.close()]);
 ```
 
 `createSessionsRepository` comes from `src/storage/sessionsRepository.ts`, `createTranscripts` from `src/storage/transcripts.ts`, and `createPi` from `src/pi/index.ts`. Required native dependency: `better-sqlite3` (plus its TypeScript definitions). Pi itself remains an external executable; no SDK dependency or model calls are needed by tests.
+
+## Bot workspace and custom resources
+
+Application startup creates `workspace/` and `custom-pi-package/` inside the configured data directory. New Pi sessions use the workspace as their working directory; new transcript headers record that directory. Existing transcripts remain unchanged, and Pi resumes them in their recorded working directory. Startup instructions tell bots to use absolute workspace paths for task artifacts. Both the bundled package and the custom package load at session startup.
+
+The custom package starts with `extensions/`, `skills/`, and a `package.json` manifest. Startup never overwrites existing custom files or manifests. Bots can add `extensions/*.ts` and `skills/<name>/SKILL.md`; restart a session to load new resources. Local package dependencies are not installed automatically. Custom resources are shared by bots in this application data directory and extensions execute with the Pi process permissions.
+
+Startup instructions encourage task completion, files, scripts, and workspace SQLite databases. They forbid direct access to the application database and its WAL, SHM, and journal files, directing bots to application tools instead. This is an instruction, not a filesystem sandbox or security guarantee.
 
 ## Public methods
 

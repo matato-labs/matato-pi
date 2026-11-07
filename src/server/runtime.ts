@@ -124,8 +124,10 @@ export function createRuntime(options: RuntimeOptions) {
   const pi =
     options.pi ??
     createPi({
-      workingDirectory: options.paths.data,
+      workingDirectory: options.paths.workspace,
       packageRoot: options.paths.tools,
+      customPackageRoot: options.paths.customPackage,
+      databasePath: options.paths.database,
       bridge: options.bridge,
       baseUrl: options.baseUrl,
     });
@@ -154,7 +156,11 @@ function wireRuntime(
   let botMessages: BotMessages | undefined;
   let channels: Channels | undefined;
   const channelOutputs = new Set<Promise<void>>();
-  const transcripts = createTranscripts({ sessionRoot: paths.sessions, storageRoot: paths.data });
+  const transcripts = createTranscripts({
+    sessionRoot: paths.sessions,
+    storageRoot: paths.data,
+    workingDirectory: paths.workspace,
+  });
   const deletionRepository = createAgentDeletionRepository(database);
 
   const sessions = createSessions({

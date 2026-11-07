@@ -18,6 +18,17 @@ export type ChannelCommand = (typeof channelCommands)[number];
 
 export type AdmissionReactionPhase = 'start' | 'success' | 'failure';
 
+export interface AdmissionJob {
+  eventId: number;
+  bindingId: number | null;
+  control: boolean;
+  active: boolean;
+  done: Promise<void>;
+
+  /** Releases the job wait and fences any late admission effects. */
+  interrupt(): void;
+}
+
 export interface AdmissionDependencies {
   repository: ChannelsRepository;
   sessions: ChannelSessions;

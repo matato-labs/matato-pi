@@ -51,6 +51,15 @@ function lifecycleApi(runtime: ChannelRuntime) {
      * @throws {Error} If persistence or worker execution fails.
      */
     flush: () => runtime.flush(),
+
+    /**
+     * Cancels and drains only the selected deletion work.
+     * @param scope - Already-cancelled event and delivery IDs.
+     * @returns Resolves before their durable data can be removed.
+     * @throws {Error} If related worker cleanup fails.
+     */
+    drainCancelled: (scope: { eventIds: Array<number>; deliveryIds: Array<number> }) =>
+      runtime.drainCancelled(scope),
   };
 }
 

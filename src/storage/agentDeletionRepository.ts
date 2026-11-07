@@ -41,7 +41,24 @@ export function createAgentDeletionRepository(
         .all({ id });
     },
 
-    cancelChannelWork(id: number): void {
+    cancelChannelWork(id: number): { deliveryIds: Array<number>; eventIds: Array<number> } {
+      const deliveryIds = sqlite
+        .prepare<{ id: number }, { id: number }>(
+          `SELECT id FROM channel_deliveries WHERE ${deliveryScope}`,
+        )
+        .all({ id })
+        .map((row) => row.id);
+      const eventIds = sqlite
+        .prepare<{ id: number }, { id: number }>(
+          `SELECT id FROM channel_events WHERE ${eventScope}`,
+        )
+        .all({ id })
+        .map((row) => row.id);
+
+      // Fence admissions on retained connections before any worker drain yields.
+      sqlite
+        .prepare(`UPDATE channel_bindings SET state = 'retired' WHERE id IN (${ownedBindings})`)
+        .run({ id });
       sqlite
         .prepare(`UPDATE channel_deliveries SET state = 'cancelled', error = 'Bot deleted'
         WHERE (${deliveryScope}) AND state NOT IN ('sent','cancelled','failed')`)
@@ -50,6 +67,8 @@ export function createAgentDeletionRepository(
         .prepare(`UPDATE channel_events SET state = 'cancelled', error = 'Bot deleted'
         WHERE (${eventScope}) AND state NOT IN ('completed','cancelled','failed')`)
         .run({ id });
+
+      return { deliveryIds, eventIds };
     },
 
     remove(id: number): void {

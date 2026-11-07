@@ -361,10 +361,24 @@ test('channel shutdown failure retains bot rows and transcript', async () => {
   expect(existsSync(session.session_file!)).toBe(true);
 });
 
+test('scoped channel drain failure retains bot rows and transcript', async () => {
+  const { app, services, bot, session } = await populatedFixture();
+
+  vi.spyOn(services.channels, 'drainCancelled').mockRejectedValue(
+    new Error('Channel drain failed'),
+  );
+  const response = await app.inject({ method: 'DELETE', url: `/api/ui/agents/${bot.id}` });
+
+  expect(response.statusCode).toBe(500);
+  expect(services.agents.get(bot.id)).toEqual(bot);
+  expect(services.sessions.get(session.id)).not.toBeNull();
+  expect(existsSync(session.session_file!)).toBe(true);
+});
+
 test('channel changes during deletion prevent the database commit', async () => {
   const { app, services, bot, connection } = await populatedFixture();
 
-  vi.spyOn(services.channels, 'flush').mockImplementation(async () => {
+  vi.spyOn(services.channels, 'drainCancelled').mockImplementation(async () => {
     services.channels.configureConnection({ id: connection.id, enabled: true });
   });
   const response = await app.inject({ method: 'DELETE', url: `/api/ui/agents/${bot.id}` });

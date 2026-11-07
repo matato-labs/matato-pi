@@ -40,8 +40,7 @@ export function createAgentDeletion(services: {
             channels.configureConnection({ id: connection.id, enabled: false });
           }
 
-          repository.cancelChannelWork(id);
-          await channels.flush();
+          await channels.drainCancelled(repository.cancelChannelWork(id));
 
           if (
             owned.some((connection) => {

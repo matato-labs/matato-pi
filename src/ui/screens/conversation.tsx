@@ -141,7 +141,7 @@ export function Conversation({
   onRead?: () => void;
   onMetadata: (metadata: SessionRecord) => void;
 }) {
-  const state = useConversation(id, onMetadata);
+  const state = useConversation(id, onMetadata, readOnly);
   const { session, view, action } = state;
   const readError = useReadAnswers(
     id,

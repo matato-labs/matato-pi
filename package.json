@@ -30,7 +30,7 @@
   },
   "dependencies": {
     "@fastify/static": "10.1.10",
-    "@fastify/websocket": "11.3.4",
+    "@fastify/websocket": "11.3.7",
     "ajv": "^8.20.0",
     "better-sqlite3": "13.0.3",
     "croner": "11.0.0",

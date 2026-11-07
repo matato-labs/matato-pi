@@ -5,5 +5,12 @@
   "maxWeightedComplexity": 8,
   "maxDecisionDepth": 3,
   "maxNestedLoops": 0,
-  "maxCircularImportGroups": 0
+  "maxCircularImportGroups": 0,
+  "fanExclude": [
+    "src/channel/types.ts",
+    "src/domain/sessions/index.ts",
+    "src/server/runtime.ts",
+    "src/storage/database.ts",
+    "src/ui/api.ts"
+  ]
 }

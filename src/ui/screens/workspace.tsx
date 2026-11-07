@@ -1,5 +1,7 @@
 import { Menu, PanelRight, Plus, RotateCw } from 'lucide-react';
 
+import { useState, type CSSProperties } from 'react';
+
 import { Action, ActionLink } from '../components/actions.tsx';
 
 import { Feedback, Loading } from '../components/common.tsx';
@@ -123,6 +125,7 @@ function SidebarBackdrops({ state }: { state: WorkspaceState }) {
  */
 export function Workspace() {
   const state = useWorkspace();
+  const [detailsWidth, setDetailsWidth] = useState(320);
   const panel = state.drawer.open
     ? 'session-sidebar'
     : state.details.open
@@ -135,8 +138,9 @@ export function Workspace() {
 
   return (
     <div
-      className="grid h-dvh grid-cols-[17rem_minmax(0,1fr)] overflow-hidden bg-base-300 text-base-content data-[details=true]:grid-cols-[17rem_minmax(0,1fr)_20rem] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:data-[details=true]:grid-cols-[minmax(0,1fr)]"
+      className="grid h-dvh grid-cols-[17rem_minmax(0,1fr)] overflow-hidden bg-base-300 text-base-content data-[details=true]:grid-cols-[17rem_minmax(0,1fr)_var(--details-width)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:data-[details=true]:grid-cols-[minmax(0,1fr)]"
       data-details={state.details.open}
+      style={{ '--details-width': `${detailsWidth}px` } as CSSProperties}
     >
       <SessionSidebar state={state} />
       <SidebarBackdrops state={state} />
@@ -165,7 +169,7 @@ export function Workspace() {
           <EmptyWorkspace state={state} />
         )}
       </main>
-      <ContextSidebar state={state} />
+      <ContextSidebar state={state} width={detailsWidth} onResize={setDetailsWidth} />
     </div>
   );
 }

@@ -165,7 +165,7 @@ The monochrome `accent` and inverse `accent-ink` pair remains available for func
 
 Canvas and panel intentionally share a value in each mode. There is no `line` color token. Opacity variants provide hover, selection, and feedback fills. Sidecar ramps are synthetic preview aids, not shipped palette steps.
 
-**The No-Line Rule.** Separate content with spacing and filled surfaces, not contrasting separator borders. Preserve focus outlines and validation feedback.
+**Separator rule.** Separate content with spacing and filled surfaces, except for subtle 1px workspace sidebar dividers (`base-content/15`). The right divider provides a desktop resize handle. Preserve focus outlines and validation feedback.
 
 ## Typography
 
@@ -177,7 +177,7 @@ The compact steps are intentional, context-specific exceptions: 11px for archive
 
 ## Layout
 
-The workspace fills the dynamic viewport. Desktop uses 17rem navigation, a fluid conversation column, and optional 20rem details. Side panels have 12px exterior insets, with no extra inset at their conversation-facing edge. The header is 4rem high. Settings pages use a centered `max-w-5xl` container with responsive padding.
+The workspace fills the dynamic viewport. Desktop uses 17rem navigation, a fluid conversation column, and optional details starting at 320px. Details resize from 280px to 560px, limited to leave 320px for the conversation. Full-height side panels have subtle vertical dividers. Drag the right divider or use its arrow keys, Home, and End to resize. The header is 4rem high. Settings pages use a centered `max-w-5xl` container with responsive padding.
 
 JavaScript uses `window.innerWidth >= 900` for desktop. Tailwind `max-[900px]` applies below 900px, so both paths agree at the boundary. Below 900px, navigation and details become fixed drawers with backdrops; conversation remains one column. Drawers cap at `min(17rem,calc(100vw - 3rem))` and `min(20rem,calc(100vw - 3rem))`. Preserve focus management and Escape dismissal.
 
@@ -193,7 +193,7 @@ Buttons and links use color transitions. Buttons remove transitions under reduce
 
 Actions, navigation rows, and fields use 0.375rem corners. Shared `lg`, `xl`, and `2xl` tokens also resolve to 0.375rem; the composer uses 0.5rem (`rounded-3xl`). Status dots, loading bars, and the chat send/queue/stop control remain circular. Mobile drawer corners become square.
 
-Borderless means no visible separator stroke. A transparent structural border or keyboard focus outline is not a separator.
+Controls remain borderless. Workspace sidebar dividers are the only visible separator strokes. Preserve keyboard focus outlines.
 
 ## Components
 

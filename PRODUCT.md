@@ -43,7 +43,7 @@ Use the repository's existing product name, Matato Pi. The alternate spelling �
 
 Use “bot” for the user-facing concept of an assistant with its own personality and responsibility. Existing code may use “agent” internally.
 
-The user selected Soft: neutral white and dark backgrounds, no contrasting separator borders, and contrast through filled components and controls. Offer only Light and Dark modes. Preserve visible keyboard focus and clear validation feedback.
+The user selected Soft: neutral white and dark backgrounds, with contrast through filled components and controls. Workspace sidebars use subtle vertical dividers; the right divider supports desktop resizing. Offer only Light and Dark modes. Preserve visible keyboard focus and clear validation feedback.
 
 ## Evidence on Hand
 

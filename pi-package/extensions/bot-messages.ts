@@ -41,6 +41,18 @@ const updateBotSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+const deleteBotSchema = Type.Object(
+  {
+    bot_id: Type.Optional(
+      Type.String({
+        pattern: "^[1-9][0-9]*$",
+        description:
+          "Exact numeric bot ID; omit to permanently delete yourself and stop your work.",
+      }),
+    ),
+  },
+  { additionalProperties: false },
+);
 const messageSchema = Type.Object(
   {
     bot_ids: Type.Array(Type.String(), { minItems: 1, maxItems: 4, uniqueItems: true }),
@@ -152,24 +164,45 @@ async function responseText(response: Response, token: string, sessionId: string
   return `${text || "No response content."}${remaining <= 0 ? "\n[Response truncated at 16000 bytes.]" : ""}`;
 }
 
+function botOperation(method: string, path: string) {
+  if (method === "POST" && path === "agents") return "creation";
+  if (!path.startsWith("agents/")) return "";
+  if (method === "PATCH") return "update";
+  if (method === "DELETE") return "deletion";
+
+  return "";
+}
+
+function uncertainDelivery(method: string, path: string) {
+  if (method === "DELETE") {
+    return " Bot deletion may have occurred; confirm the bot is absent before trying again.";
+  }
+  if (method === "PATCH") {
+    return " Bot update may have occurred; confirm the saved profile before trying again.";
+  }
+  if (method !== "POST") return "";
+  if (path === "agents") {
+    return " Bot creation may have occurred; use list_bots before trying again.";
+  }
+
+  return " Delivery may have occurred; do not resend blindly. Check bot_message_status in a later turn.";
+}
+
 async function responseError(
   response: Response,
   token: string,
   sessionId: string,
   context: { method: string; path: string; delivery: string },
 ) {
-  if (
-    ((context.method === "POST" && context.path === "agents") ||
-      (context.method === "PATCH" && context.path.startsWith("agents/"))) &&
-    response.status >= 400 &&
-    response.status < 500
-  ) {
+  const operation = botOperation(context.method, context.path);
+
+  if (operation && response.status >= 400 && response.status < 500) {
     const text = await responseText(response, token, sessionId).catch(
       () => "Validation details unavailable.",
     );
 
     return new Error(
-      `Bot ${context.method === "PATCH" ? "update" : "creation"} rejected (HTTP ${response.status}). No retry was made.\n${text}`,
+      `Bot ${operation} rejected (HTTP ${response.status}). No retry was made.\n${text}`,
     );
   }
 
@@ -181,20 +214,13 @@ async function responseError(
 }
 
 async function request(
-  method: "GET" | "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   signal?: AbortSignal,
   options: { body?: string; waitMs?: number } = {},
 ) {
   const { base, sessionId, token } = connection();
-  const delivery =
-    method === "PATCH"
-      ? " Bot update may have occurred; confirm the saved profile before trying again."
-      : method === "POST"
-        ? path === "agents"
-          ? " Bot creation may have occurred; use list_bots before trying again."
-          : " Delivery may have occurred; do not resend blindly. Check bot_message_status in a later turn."
-        : "";
+  const delivery = uncertainDelivery(method, path);
 
   try {
     const response = await fetch(new URL(`/api/internal/${path}`, base), {
@@ -218,7 +244,10 @@ async function request(
         await responseError(response, token, sessionId, { method, path, delivery }),
       );
     }
-    const text = await responseText(response, token, sessionId);
+    const text =
+      method === "DELETE" && response.status === 204
+        ? "Bot permanently deleted. Its work stopped; its conversations and automations were removed."
+        : await responseText(response, token, sessionId);
 
     return { content: [{ type: "text" as const, text }], details: undefined };
   } catch {
@@ -249,6 +278,16 @@ export const updateBotTool = {
       body: JSON.stringify(attributes),
     }),
 } satisfies ToolDefinition<typeof updateBotSchema>;
+
+export const deleteBotTool = {
+  name: "delete_bot",
+  label: "Delete bot",
+  description:
+    "Permanently delete a bot only when the user explicitly requests permanent removal. Irreversible: stops its running and queued work and removes the bot, all its conversations, and all its automations. Accepts an active or archived bot's exact numeric bot_id; omit bot_id to delete yourself, which stops your own work. Do not use for pausing or archiving. No automatic retries. On an uncertain error, confirm the bot is absent before trying again.",
+  parameters: deleteBotSchema,
+  execute: async (_toolCallId, { bot_id }, signal?: AbortSignal) =>
+    request("DELETE", `agents/${encodeURIComponent(bot_id ?? "self")}`, signal),
+} satisfies ToolDefinition<typeof deleteBotSchema>;
 
 export const listBotsTool = {
   name: "list_bots",
@@ -306,6 +345,7 @@ export const listThreadsTool = {
 export default function (pi: ExtensionAPI) {
   pi.registerTool(createBotTool);
   pi.registerTool(updateBotTool);
+  pi.registerTool(deleteBotTool);
   pi.registerTool(listBotsTool);
   pi.registerTool(sendBotMessageTool);
   pi.registerTool(botMessageStatusTool);

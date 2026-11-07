@@ -1,3 +1,8 @@
+import { createAgentDeletion } from '../src/server/agentDeletion.js';
+import { createAgentDeletionRepository } from '../src/storage/agentDeletionRepository.js';
+
+import { join } from 'node:path';
+
 import Fastify from 'fastify';
 import { onTestFinished } from 'vitest';
 
@@ -7,6 +12,7 @@ import type { PiPort } from '../src/domain/sessions/index.js';
 import { createAutomationsService } from '../src/domain/automations/index.js';
 import { createBotMessages } from '../src/domain/botMessages/index.js';
 import { createChannels } from '../src/channel/index.js';
+import { createMediaStore } from '../src/channel/ingress/mediaStore.js';
 import { createAgentsRepository } from '../src/storage/agentsRepository.js';
 import { createSettingsRepository } from '../src/storage/settingsRepository.js';
 import { createAutomationsRepository } from '../src/storage/automationsRepository.js';
@@ -75,6 +81,13 @@ export async function apiFixture() {
       discord: { verify: async () => ({ id: 'discordBot' }) },
     },
   });
+  const deletionRepository = createAgentDeletionRepository(database, fixture.transcripts, {
+    root: join(fixture.root, 'media'),
+    ...createMediaStore(join(fixture.root, 'media')),
+  });
+
+  deletionRepository.recover();
+
   const operations = createOperations(fixture.root, '');
   const services: ApiServices = {
     agents,
@@ -83,6 +96,13 @@ export async function apiFixture() {
     sessions,
     botMessages,
     channels,
+    deleteAgent: createAgentDeletion({
+      agents,
+      sessions,
+      botMessages,
+      channels,
+      repository: deletionRepository,
+    }),
     bridge: createBridge(),
     diagnostics: {
       reportError: operations.reportError,
@@ -106,5 +126,5 @@ export async function apiFixture() {
     await fixture.close();
   });
 
-  return { ...fixture, app, services, channelRepository, operations };
+  return { ...fixture, app, services, channelRepository, deletionRepository, operations };
 }

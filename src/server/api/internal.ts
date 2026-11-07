@@ -119,6 +119,7 @@ export async function registerInternal(app: FastifyInstance, services: ApiServic
     registerMessages(internal, services);
     registerActions(internal, services);
     registerBots(internal, services);
+    registerBotDeletion(internal, services);
   });
 }
 
@@ -206,6 +207,29 @@ function registerActions(app: FastifyInstance, services: ApiServices): void {
       validAction(request.body);
 
       return services.channels.performAction(source(request, services, false), request.body);
+    },
+  );
+}
+
+function registerBotDeletion(app: FastifyInstance, services: ApiServices): void {
+  app.delete<{ Params: { id: string } }>(
+    '/api/internal/agents/:id',
+    {
+      onRequest: async (request) => {
+        source(request, services, true);
+      },
+      schema: { params: idParams },
+    },
+    async (request, reply) => {
+      const context = source(request, services, true);
+      const id =
+        request.params.id === 'self' ? context.agent_id : numericId(request.params.id, 'Agent');
+
+      if (id === null) throw new ApiError(403, 'Bot profile required');
+
+      await services.deleteAgent(id);
+
+      return reply.code(204).send();
     },
   );
 }

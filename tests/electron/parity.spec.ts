@@ -5,6 +5,7 @@ import {
   sendPrompt,
   snapshot,
   savedTurns,
+  seedArchivedBot,
   expectUnclipped,
   scrollGap,
   scrollFromBottom,
@@ -87,11 +88,7 @@ test('packaged archived agent keeps its canonical conversation accessible as rea
     ).ok(),
   ).toBe(true);
 
-  const archived = await page.request.post(
-    new URL(`/api/ui/agents/${metadata!.agent_id}/archive`, page.url()).href,
-  );
-
-  expect(archived.status()).toBe(204);
+  seedArchivedBot(desktop, metadata!.agent_id!);
 
   await page.goto(new URL('/', page.url()).href);
 
@@ -128,13 +125,7 @@ test('packaged archived bot can finish its admitted dialog but cannot start anot
 
   const { metadata } = await snapshot(page);
 
-  expect(
-    (
-      await page.request.post(
-        new URL(`/api/ui/agents/${metadata!.agent_id}/archive`, page.url()).href,
-      )
-    ).status(),
-  ).toBe(204);
+  seedArchivedBot(desktop, metadata!.agent_id!);
 
   await page.reload();
 
@@ -153,6 +144,50 @@ test('packaged archived bot can finish its admitted dialog but cannot start anot
     page.getByText('Fixture decision: Finish admitted work', { exact: true }),
   ).toBeVisible();
   expect(savedTurns(desktop)[0]?.status).toBe('completed');
+});
+
+test('packaged bot deletion requires confirmation and removes its conversation', async ({
+  desktop,
+}) => {
+  const { page } = desktop;
+  await openConversation(page);
+  await sendPrompt(page, 'Delete this conversation');
+  await expect(
+    page.getByText('Fixture reply: Delete this conversation', { exact: true }),
+  ).toBeVisible();
+  const { metadata } = await snapshot(page);
+  const sessionUrl = page.url();
+  await page.getByRole('button', { name: 'Edit bot', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText(/Permanently delete this bot\?/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
+  expect(
+    (
+      await page.request.get(
+        new URL(`/api/ui${new URL(sessionUrl).pathname}/snapshot`, page.url()).href,
+      )
+    ).status(),
+  ).toBe(200);
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  const deletion = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'DELETE' &&
+      new URL(response.url()).pathname === `/api/ui/agents/${metadata!.agent_id}`,
+  );
+  await page.getByRole('button', { name: 'Delete bot', exact: true }).click();
+  expect((await deletion).status()).toBe(204);
+  await expect(page).toHaveURL(/\/agents$/);
+  await expect(page.getByRole('heading', { name: 'Create a bot', exact: true })).toBeVisible();
+  expect(
+    (
+      await page.request.get(
+        new URL(`/api/ui${new URL(sessionUrl).pathname}/snapshot`, page.url()).href,
+      )
+    ).status(),
+  ).toBe(404);
+  expect(savedTurns(desktop)).toEqual([]);
 });
 
 test('packaged transcript replaces latest thinking and working dots with the settled reply', async ({

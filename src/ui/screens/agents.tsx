@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { Archive, Plus, RotateCw, Save, X } from 'lucide-react';
+import { Plus, RotateCw, Save, Trash2, X } from 'lucide-react';
 
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
@@ -234,16 +234,16 @@ function AgentOverrides({
   );
 }
 
-function ArchiveAgent({
+function DeleteAgent({
   profile,
   action,
   reload,
-  onArchived,
+  onDeleted,
 }: {
   profile: Agent;
   action: ReturnType<typeof useAction>;
   reload: () => void;
-  onArchived?: () => void;
+  onDeleted: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
   const navigate = useNavigate();
@@ -257,15 +257,13 @@ function ArchiveAgent({
     }
   }, [confirm]);
 
-  if (profile.archived_at) return null;
-
   if (!confirm)
     return (
       <Action
         ref={trigger}
-        id="archive-agent"
-        label="Archive"
-        icon={Archive}
+        id="delete-agent"
+        label="Delete"
+        icon={Trash2}
         appearance="danger"
         disabled={action.pending}
         onClick={() => setConfirm(true)}
@@ -274,21 +272,25 @@ function ArchiveAgent({
 
   return (
     <div className="my-3 rounded-2xl bg-warning/10 px-4 py-3 text-warning wrap-anywhere">
-      <p>Archive this bot? Conversations will be preserved.</p>
+      <p id="delete-agent-warning">
+        Permanently delete this bot? This stops its work and removes the bot, all its conversations,
+        and all its automations. This cannot be undone.
+      </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Action
-          id="confirm-archive-agent"
-          label="Archive bot"
-          icon={Archive}
+          id="confirm-delete-agent"
+          label="Delete bot"
+          icon={Trash2}
+          aria-describedby="delete-agent-warning"
           appearance="danger"
           aria-busy={action.pending}
           disabled={action.pending}
           onClick={() =>
             void action.run(async () => {
-              await api.archiveAgent(profile.id);
+              await api.deleteAgent(profile.id);
+              onDeleted();
               reload();
-              if (onArchived) onArchived();
-              else navigate('/agents');
+              navigate('/agents', { replace: true });
             })
           }
         />
@@ -387,6 +389,7 @@ interface AgentFormProps {
   modelsError: string;
   reload: () => void;
   onSaved?: () => void;
+  onDeleted?: () => void;
   inline?: boolean;
 }
 
@@ -456,6 +459,7 @@ export function AgentForm({
   modelsError,
   reload,
   onSaved,
+  onDeleted,
   inline = false,
 }: AgentFormProps) {
   const draft = useFormDraft<AgentInput>(
@@ -533,7 +537,15 @@ export function AgentForm({
             inline={inline}
             archived={!!profile?.archived_at}
           />
-          <AgentFormActions profile={profile} action={action} reload={reload} onSaved={onSaved} />
+          <AgentFormActions
+            profile={profile}
+            action={action}
+            reload={reload}
+            onDeleted={() => {
+              draft.clear(value);
+              onDeleted?.();
+            }}
+          />
         </fieldset>
       </form>
     </section>
@@ -544,12 +556,12 @@ function AgentFormActions({
   profile,
   action,
   reload,
-  onSaved,
+  onDeleted,
 }: {
   profile?: Agent;
   action: ReturnType<typeof useAction>;
   reload: () => void;
-  onSaved?: () => void;
+  onDeleted: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3 pt-5">
@@ -563,7 +575,7 @@ function AgentFormActions({
         disabled={action.pending}
       />
       {profile && (
-        <ArchiveAgent profile={profile} action={action} reload={reload} onArchived={onSaved} />
+        <DeleteAgent profile={profile} action={action} reload={reload} onDeleted={onDeleted} />
       )}
     </div>
   );

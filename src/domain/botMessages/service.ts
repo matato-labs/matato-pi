@@ -167,6 +167,8 @@ export function createBotMessages(dependencies: BotMessagesDependencies): BotMes
   const worker = new BotWorker(ledger, dependencies);
 
   return {
+    exclusive: (operation) => worker.serial(operation),
+
     /**
      * List available peer bots and their activity.
      * @param source - The active source session ID.

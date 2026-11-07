@@ -431,6 +431,7 @@ export class SessionsService {
   enqueue = (id: string, sourceKey: string, sourceKind: string, input: TurnInput): Turn => {
     this.assertOpen();
     validateTurn(input, sourceKey, sourceKind);
+    if (this.stopping.has(id)) throw new Error('Session is stopping');
     this.profileFor(this.required(id));
 
     const timestamp = this.now();

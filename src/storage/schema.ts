@@ -56,6 +56,15 @@ export const secrets = sqliteTable('secrets', {
   ciphertext: blob('ciphertext', { mode: 'buffer' }).notNull(),
   ...timestamps(),
 });
+
+// No agent foreign key: cleanup must survive deletion of the owner.
+export const agentDeletionFiles = sqliteTable('agent_deletion_files', {
+  original: text('original').primaryKey(),
+  staged: text('staged').notNull(),
+  agent_id: integer('agent_id').notNull(),
+  source: text('source').notNull(),
+});
+
 export const botGroups = sqliteTable(
   'bot_groups',
   {

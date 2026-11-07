@@ -101,6 +101,13 @@ function BotDetails({ state }: { state: WorkspaceState }) {
               state.refresh();
               finishEditing();
             }}
+            onDeleted={() => {
+              try {
+                if (state.id) localStorage.removeItem(`pi-draft:${state.id}`);
+              } catch {
+                /* Storage failure must not block navigation after deletion. */
+              }
+            }}
             inline
           />
         ) : (

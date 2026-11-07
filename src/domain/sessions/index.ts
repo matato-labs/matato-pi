@@ -1,4 +1,5 @@
 import { SessionsService } from './service.js';
+import { withAgentDeletion } from './deletion.js';
 
 import type { CreateSessionOptions, SessionFilters, SessionsDependencies } from './types.js';
 
@@ -184,6 +185,10 @@ function runtimeApi(service: SessionsService) {
      * @throws An error if missing, already stopping, or shutdown is not confirmed.
      */
     stop: service.stop,
+
+    /** Stop owned runtimes and fence all new work through the deletion commit. */
+    withAgentDeletion: (agentId: number, operation: () => Promise<void>) =>
+      withAgentDeletion(service, agentId, operation),
 
     /**
      * Stop and delete a session after reference checks.

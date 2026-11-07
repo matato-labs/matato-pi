@@ -74,6 +74,24 @@ export const test = base.extend<{ desktop: Desktop }>({
 
 export { expect };
 
+/** Seed legacy archived data; archiving is no longer a user action. */
+export function seedArchivedBot(desktop: Desktop, id: number) {
+  const database = new Database(
+    join(desktop.directory, '.config', 'matato-pi-dev', 'matato-pi.sqlite3'),
+    { fileMustExist: true },
+  );
+
+  try {
+    expect(
+      database
+        .prepare('UPDATE agents SET archived_at = ? WHERE id = ?')
+        .run(new Date().toISOString(), id).changes,
+    ).toBe(1);
+  } finally {
+    database.close();
+  }
+}
+
 /**
  * Opens or creates the parity conversation without starting Pi.
  * @param page - Desktop window page.

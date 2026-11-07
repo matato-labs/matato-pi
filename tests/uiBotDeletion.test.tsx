@@ -1,0 +1,118 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+
+import { App } from '../src/ui/App.js';
+import { api } from '../src/ui/api.js';
+import { agent, mockWorkspace, TestSocket } from './uiFixtures.js';
+
+beforeEach(() => {
+  localStorage.clear();
+  mockWorkspace();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function CurrentPath() {
+  return <output aria-label="Current path">{useLocation().pathname}</output>;
+}
+
+function mount(path: string) {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+      <CurrentPath />
+    </MemoryRouter>,
+  );
+}
+
+it.each([false, true])(
+  'permanently deletes an archived=%s bot after explicit confirmation',
+  async (archived) => {
+    vi.mocked(api.agents).mockResolvedValue({
+      agents: [
+        { ...agent, archived_at: archived ? '2026-06-16' : null },
+        { ...agent, id: 2, name: 'Other Agent' },
+      ],
+    });
+    let complete!: () => void;
+    const remove = vi.spyOn(api, 'deleteAgent').mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          complete = resolve;
+        }),
+    );
+    mount('/agents/1/edit');
+    const name = await screen.findByLabelText('Name');
+    fireEvent.change(name, { target: { value: 'Discard deleted bot draft' } });
+    localStorage.setItem('unrelated-draft', 'Keep other bot input');
+    const trigger = screen.getByRole('button', { name: 'Delete' });
+    expect(trigger.getAttribute('type')).toBe('button');
+    fireEvent.click(trigger);
+    expect(remove).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+    const confirm = screen.getByRole('button', { name: 'Delete bot' });
+    const warning = document.getElementById(confirm.getAttribute('aria-describedby')!);
+    expect(warning?.textContent).toMatch(
+      /stops its work.*conversations.*automations.*cannot be undone/s,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete' }));
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete bot' }));
+    expect(name.matches(':disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Cancel' }).matches(':disabled')).toBe(true);
+    expect(remove).toHaveBeenCalledExactlyOnceWith(1);
+    vi.mocked(api.agents).mockResolvedValue({ agents: [{ ...agent, id: 2, name: 'Other Agent' }] });
+    await act(async () => complete());
+    await screen.findByRole('heading', { name: 'Create a bot' });
+    expect(screen.getByLabelText('Current path').textContent).toBe('/agents');
+    expect(api.agents).toHaveBeenLastCalledWith(true);
+    expect(Object.values(localStorage).join('')).not.toContain('Discard deleted bot draft');
+    expect(localStorage.getItem('unrelated-draft')).toBe('Keep other bot input');
+    fireEvent.click(screen.getByRole('link', { name: 'Conversations' }));
+    await screen.findByRole('link', { name: 'Other Agent' });
+    expect(screen.queryByRole('link', { name: 'Support Agent' })).toBeNull();
+    await waitFor(() => expect(api.createSession).toHaveBeenLastCalledWith(2));
+  },
+);
+
+it('leaves the profile and draft available after a deletion failure without retrying', async () => {
+  const remove = vi.spyOn(api, 'deleteAgent').mockRejectedValue(new Error('Deletion unavailable'));
+  mount('/agents/1/edit');
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Keep this draft' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete bot' }));
+  await screen.findByText('Deletion unavailable');
+  expect(remove).toHaveBeenCalledExactlyOnceWith(1);
+  expect(screen.getByLabelText('Current path').textContent).toBe('/agents/1/edit');
+  expect(Object.values(localStorage).join('')).toContain('Keep this draft');
+  expect(screen.getByRole('button', { name: 'Cancel' }).matches(':disabled')).toBe(false);
+});
+
+it('leaves a deleted selected conversation, closes its socket, and clears only its current draft', async () => {
+  vi.spyOn(api, 'deleteAgent').mockImplementation(async () => {
+    vi.mocked(api.agents).mockResolvedValue({ agents: [{ ...agent, id: 2, name: 'Other Agent' }] });
+  });
+  mount('/sessions/chat');
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Message' }), {
+    target: { value: 'Deleted conversation draft' },
+  });
+  localStorage.setItem('pi-draft:other', 'Other conversation draft');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit bot' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete bot' }));
+  await screen.findByRole('heading', { name: 'Create a bot' });
+  expect(screen.getByLabelText('Current path').textContent).toBe('/agents');
+  expect(api.deleteAgent).toHaveBeenCalledExactlyOnceWith(1);
+  expect(TestSocket.instances.every((socket) => socket.closed)).toBe(true);
+  expect(api.createSession).not.toHaveBeenCalled();
+  expect(localStorage.getItem('pi-draft:chat')).toBeNull();
+  expect(localStorage.getItem('pi-draft:other')).toBe('Other conversation draft');
+});

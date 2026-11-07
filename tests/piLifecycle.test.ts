@@ -101,6 +101,7 @@ test('bridge issues one process credential, advances generation at each turn and
     },
   };
   const root = mkdtempSync(join(tmpdir(), 'piEnv'));
+  let timezone = 'Europe/Berlin';
   const pi = createPi({
     executable: process.execPath,
     executableArgs: [resolve('tests/piFixture.mjs')],
@@ -109,6 +110,7 @@ test('bridge issues one process credential, advances generation at each turn and
     memoryDirectory: join(root, 'memory'),
     customPackageRoot: join(root, 'custom-pi-package'),
     databasePath: join(root, 'matato-pi.sqlite3'),
+    timezone: () => timezone,
     environment: {
       ...process.env,
       PORT: '9999',
@@ -169,6 +171,7 @@ test('bridge issues one process credential, advances generation at each turn and
       join(root, 'matato-pi.sqlite3'),
       'WAL, SHM, and journal',
       'Use application tools',
+      'User timezone: Europe/Berlin.',
       'Session identity',
       'Agent Custom bot:\nKeep replies short.',
     ])
@@ -186,6 +189,18 @@ test('bridge issues one process credential, advances generation at each turn and
     await fixture.sessions.stop(session.id);
 
     expect(scopes.has(session.id)).toBe(false);
+
+    timezone = 'America/New_York';
+    await fixture.sessions.createForAgent(agent.id);
+    const nextCapture = JSON.parse(readFileSync(join(root, 'env.json'), 'utf8')) as {
+      arguments: Array<string>;
+    };
+    const nextInstructions = nextCapture.arguments.find((argument) =>
+      argument.startsWith('Work proactively'),
+    )!;
+
+    expect(nextInstructions).toContain('User timezone: America/New_York.');
+    expect(nextInstructions).not.toContain('Europe/Berlin');
   } finally {
     await fixture.close();
     rmSync(root, { recursive: true, force: true });

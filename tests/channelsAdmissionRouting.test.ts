@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
-import { admissionFixture, deferred, nextTurn } from './channelsAdmissionFixtures.js';
+import { admissionFixture, deferred, nextTurn } from './channelsAdmissionFixtures.ts';
 
 it('waits for a durable conversation receipt before starting any session in that binding', async () => {
   const f = admissionFixture();

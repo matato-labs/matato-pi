@@ -1,4 +1,4 @@
-import type { ChannelsRepository } from '../types.js';
+import type { ChannelsRepository } from '../types.ts';
 
 /**
  * Scans admission until no further durable progress is observed.

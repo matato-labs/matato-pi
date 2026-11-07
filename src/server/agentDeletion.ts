@@ -1,10 +1,10 @@
-import type { AgentsService } from '../domain/agents/index.js';
-import type { BotMessages } from '../domain/botMessages/index.js';
-import type { Sessions } from '../domain/sessions/index.js';
-import type { Channels } from '../channel/index.js';
-import type { createAgentDeletionRepository } from '../storage/agentDeletionRepository.js';
+import type { AgentsService } from '../domain/agents/index.ts';
+import type { BotMessages } from '../domain/botMessages/index.ts';
+import type { Sessions } from '../domain/sessions/index.ts';
+import type { Channels } from '../channel/index.ts';
+import type { createAgentDeletionRepository } from '../storage/agentDeletionRepository.ts';
 
-import { DomainError } from '../domain/settings/index.js';
+import { DomainError } from '../domain/settings/index.ts';
 
 /** Coordinate shutdown before storage hides the bot without removing data. */
 export function createAgentDeletion(services: {

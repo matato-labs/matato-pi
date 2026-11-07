@@ -5,10 +5,10 @@ import {
   DomainError,
   ValidationError,
   type EncryptionPort,
-} from '../src/domain/settings/index.js';
-import { createEncryption, decodeEncryptionKey } from '../src/storage/encryption.js';
-import { createSettingsRepository } from '../src/storage/settingsRepository.js';
-import { storageFixture } from './storageFixtures.js';
+} from '../src/domain/settings/index.ts';
+import { createEncryption, decodeEncryptionKey } from '../src/storage/encryption.ts';
+import { createSettingsRepository } from '../src/storage/settingsRepository.ts';
+import { storageFixture } from './storageFixtures.ts';
 
 function fixture(encryption: EncryptionPort = createEncryption(Buffer.alloc(32, 7))) {
   const storage = storageFixture();

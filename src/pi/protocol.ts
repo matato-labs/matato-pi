@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue, PiEvent, RpcResponse } from '../domain/sessions/index.js';
+import type { JsonObject, JsonValue, PiEvent, RpcResponse } from '../domain/sessions/types.ts';
 
 const simpleEvents = new Set([
   'agent_start',

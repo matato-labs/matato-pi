@@ -2,8 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { createApplication } from '../src/server/bootstrap.js';
-import { createPi } from '../src/pi/index.js';
+import { createApplication } from '../src/server/bootstrap.ts';
+import { createPi } from '../src/pi/index.ts';
 
 /** Start the built application with temporary storage and a local RPC fixture, never user data. */
 export async function themeBrowserFixture(port = 0) {

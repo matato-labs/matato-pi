@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { sessionFixture } from './sessionsFixture.js';
+import { sessionFixture } from './sessionsFixture.ts';
 
 test('all durable queue readers break equal timestamps by turn ID, not insertion order', async () => {
   const fixture = sessionFixture({ autoStart: false });

@@ -1,7 +1,7 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import type { DesktopBridge, RemoteInput, RemotePreferences } from '../src/shared/desktop.js';
+import type { DesktopBridge, RemoteInput, RemotePreferences } from '../src/shared/desktop.ts';
 
 type Bridge = Pick<DesktopBridge, 'workspaces' | 'connections'>;
 const desktop = vi.hoisted(() => {
@@ -33,7 +33,7 @@ const desktop = vi.hoisted(() => {
   };
 });
 
-vi.mock('../src/server/bootstrap.js', () => ({
+vi.mock('../src/server/bootstrap.ts', () => ({
   createApplication: vi.fn(() => ({
     close: desktop.close,
     start: async () => {
@@ -58,7 +58,7 @@ vi.mock('../src/server/bootstrap.js', () => ({
     },
   })),
 }));
-vi.mock('../src/desktop/workspaceIpc.js', () => ({
+vi.mock('../src/desktop/workspaceIpc.ts', () => ({
   registerWorkspaceIpc: (
     _contents: () => Electron.WebContents,
     _target: () => string,
@@ -68,7 +68,7 @@ vi.mock('../src/desktop/workspaceIpc.js', () => ({
     desktop.bridge = bridge;
   },
 }));
-vi.mock('../src/desktop/workspaceWindow.js', () => ({
+vi.mock('../src/desktop/workspaceWindow.ts', () => ({
   WorkspaceWindow: class {
     get targetOrigin() {
       return desktop.targetOrigin;
@@ -127,7 +127,7 @@ function bridge() {
 }
 
 async function launch() {
-  await import('../src/desktop/main.js');
+  await import('../src/desktop/main.ts');
   await expect.poll(() => desktop.select.mock.calls.length).toBe(1);
 }
 
@@ -186,7 +186,7 @@ it.each([undefined, '4123'])('uses the default Local port or explicit PORT: %s',
   if (port) vi.stubEnv('PORT', port);
   else vi.stubEnv('PORT', '4000');
   await launch();
-  const { createApplication } = await import('../src/server/bootstrap.js');
+  const { createApplication } = await import('../src/server/bootstrap.ts');
   expect(createApplication).toHaveBeenCalledExactlyOnceWith({ port: Number(port ?? 4000) });
 });
 
@@ -218,7 +218,7 @@ it('opens connection management in the normal Local settings page, not another w
 
 it('returns to Local settings on remote failure and can retry the saved remote', async () => {
   desktop.load.mockRejectedValueOnce(new Error('Sensitive certificate failure'));
-  await import('../src/desktop/main.js');
+  await import('../src/desktop/main.ts');
   await expect.poll(() => desktop.load.mock.calls.length).toBe(2);
   await expect.poll(async () => (await bridge().workspaces.state()).pendingId).toBeNull();
   expect(desktop.visibleOrigin).toBe('http://127.0.0.1:4000');
@@ -308,7 +308,7 @@ it('serializes switch confirmations and blocks edits while a confirmation is ope
 
 it('still loads Local when its connection records are invalid and blocks registry writes', async () => {
   desktop.loadRegistry.mockRejectedValueOnce(new Error('Invalid records'));
-  await import('../src/desktop/main.js');
+  await import('../src/desktop/main.ts');
   await expect.poll(() => desktop.visibleOrigin).toBe('http://127.0.0.1:4000');
   expect(item('Local').enabled).toBe(true);
   await expect(bridge().connections.list()).rejects.toThrow('Local connection records');
@@ -319,7 +319,7 @@ it('still loads Local when its connection records are invalid and blocks registr
 
 it('retains ownership after failed startup and retries shutdown without opening a workspace', async () => {
   desktop.start.mockRejectedValueOnce(new Error('Sensitive startup failure'));
-  await import('../src/desktop/main.js');
+  await import('../src/desktop/main.ts');
   await expect.poll(() => desktop.showError.mock.calls.length).toBe(1);
   expect(desktop.load).not.toHaveBeenCalled();
   desktop.close.mockRejectedValueOnce(new Error('Sensitive shutdown failure'));
@@ -338,7 +338,7 @@ it('repeated quit cannot bypass cleanup and pending startup cannot open a worksp
   const closing = deferred();
   desktop.start.mockReturnValueOnce(starting.promise);
   desktop.close.mockReturnValueOnce(closing.promise);
-  await import('../src/desktop/main.js');
+  await import('../src/desktop/main.ts');
   await expect.poll(() => desktop.start.mock.calls.length).toBe(1);
   quit();
   quit();

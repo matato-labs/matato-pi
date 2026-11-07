@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import type { DesktopBridge, RemotePreferences } from '../src/shared/desktop.js';
-import { ConnectionsSettings } from '../src/ui/screens/connectionsSettings.js';
+import type { DesktopBridge, RemotePreferences } from '../src/shared/desktop.ts';
+import { ConnectionsSettings } from '../src/ui/screens/connectionsSettings.tsx';
 
 const preferences: RemotePreferences = {
   activeId: 'local',

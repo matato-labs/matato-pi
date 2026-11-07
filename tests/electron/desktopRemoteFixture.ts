@@ -3,7 +3,7 @@ import { _electron as electron, expect, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
-import { desktopEnvironment } from './desktopEnvironment.js';
+import { desktopEnvironment } from './desktopEnvironment.ts';
 
 export async function launchDesktop(directory: string) {
   const packaged = process.env.MATATO_PI_ELECTRON_PATH;

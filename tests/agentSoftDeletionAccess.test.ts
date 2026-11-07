@@ -2,11 +2,11 @@ import { join } from 'node:path';
 
 import { expect, test, vi } from 'vitest';
 
-import { createChannelMedia } from '../src/channel/ingress/mediaBridge.js';
-import { createMediaStore } from '../src/channel/ingress/mediaStore.js';
-import { apiFixture } from './apiFixture.js';
+import { createChannelMedia } from '../src/channel/ingress/mediaBridge.ts';
+import { createMediaStore } from '../src/channel/ingress/mediaStore.ts';
+import { apiFixture } from './apiFixture.ts';
 import { existsSync } from 'node:fs';
-import { gate } from './agentDeletionChannelFixtures.js';
+import { gate } from './agentDeletionChannelFixtures.ts';
 
 async function fixture() {
   const f = await apiFixture();

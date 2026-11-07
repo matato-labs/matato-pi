@@ -4,8 +4,8 @@ import { join } from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
-import { startApplication, type ApplicationOptions } from '../src/server/bootstrap.js';
-import { controlledShutdownPi } from './applicationShutdownFixture.js';
+import { startApplication, type ApplicationOptions } from '../src/server/bootstrap.ts';
+import { controlledShutdownPi } from './applicationShutdownFixture.ts';
 
 const cleanup: Array<() => Promise<void>> = [];
 

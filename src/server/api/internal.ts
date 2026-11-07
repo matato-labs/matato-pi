@@ -1,13 +1,13 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-import type { Destination, SessionContext } from '../../channel/index.js';
-import type { AgentInput } from '../../domain/agents/index.js';
-import type { MessageStatusParams, SendMessageParams } from '../../domain/botMessages/index.js';
-import type { BridgeScope } from '../security.js';
+import type { Destination, SessionContext } from '../../channel/index.ts';
+import type { AgentInput } from '../../domain/agents/index.ts';
+import type { MessageStatusParams, SendMessageParams } from '../../domain/botMessages/index.ts';
+import type { BridgeScope } from '../security.ts';
 
-import type { ApiServices } from './index.js';
-import { ApiError, numericId } from './errors.js';
-import { actionBody, agentBody, botBody, idParams, object, sendBody, text } from './schema.js';
+import type { ApiServices } from './index.ts';
+import { ApiError, numericId } from './errors.ts';
+import { actionBody, agentBody, botBody, idParams, object, sendBody, text } from './schema.ts';
 
 type Action = {
   action: string;

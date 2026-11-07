@@ -6,10 +6,10 @@ import {
   validSchedule,
   type Automation,
   type ScheduleFactory,
-} from '../src/domain/automations/index.js';
-import { ValidationError } from '../src/domain/settings/index.js';
-import { createAutomationsRepository } from '../src/storage/automationsRepository.js';
-import { storageFixture } from './storageFixtures.js';
+} from '../src/domain/automations/index.ts';
+import { ValidationError } from '../src/domain/settings/index.ts';
+import { createAutomationsRepository } from '../src/storage/automationsRepository.ts';
+import { storageFixture } from './storageFixtures.ts';
 
 function fixture() {
   const storage = storageFixture();

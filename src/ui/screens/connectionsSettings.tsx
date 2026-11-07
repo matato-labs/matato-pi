@@ -2,17 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ArrowLeft, Pencil, RotateCw, Save, Trash2, X } from 'lucide-react';
 
-import type { RemoteConnection, RemoteInput } from '../../shared/desktop.js';
+import type { RemoteConnection, RemoteInput } from '../../shared/desktop.ts';
 
-import { Feedback, Field, Loading, useAction, useResource } from '../components/common.js';
-import { useDesktopWorkspace } from '../components/workspaceSelector.js';
-import { Action, ActionLink } from '../components/actions.js';
+import { Feedback, Field, Loading, useAction, useResource } from '../components/common.tsx';
+import { useDesktopWorkspace } from '../components/workspaceSelector.tsx';
+import { Action, ActionLink } from '../components/actions.tsx';
 import {
   draftFields,
   useFormDraft,
   useUnsavedFormWarning,
   type DraftValue,
-} from '../hooks/useFormDraft.js';
+} from '../hooks/useFormDraft.ts';
 
 function restoreConnection(value: DraftValue): RemoteInput | null {
   if (

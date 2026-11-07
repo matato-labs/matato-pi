@@ -2,10 +2,10 @@ import { expect, test, vi } from 'vitest';
 
 import { join } from 'node:path';
 
-import type { Message, TurnStatus } from '../src/domain/sessions/index.js';
-import { openDatabase } from '../src/storage/database.js';
-import { createSessionsRepository } from '../src/storage/sessionsRepository.js';
-import { sessionFixture } from './sessionsFixture.js';
+import type { Message, TurnStatus } from '../src/domain/sessions/index.ts';
+import { openDatabase } from '../src/storage/database.ts';
+import { createSessionsRepository } from '../src/storage/sessionsRepository.ts';
+import { sessionFixture } from './sessionsFixture.ts';
 
 test('only completed visible answers are unread and read state survives a second connection', async () => {
   const fixture = sessionFixture({ autoStart: false });

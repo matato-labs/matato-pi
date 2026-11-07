@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
 
-import { startApplication } from '../src/server/bootstrap.js';
-import { channelApplication, assertNextOwner } from './applicationChannelShutdownFixture.js';
-import { deferred } from './channelsFixture.js';
+import { startApplication } from '../src/server/bootstrap.ts';
+import { channelApplication, assertNextOwner } from './applicationChannelShutdownFixture.ts';
+import { deferred } from './channelsFixture.ts';
 
 it('two failed provider stops retain app ownership and SQLite until a confirmed explicit retry', async () => {
   let fail = true;

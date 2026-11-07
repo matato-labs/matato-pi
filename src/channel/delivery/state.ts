@@ -1,8 +1,10 @@
-import { channelTime, channelTimestamp } from '../time.js';
+import { channelTime, channelTimestamp } from '../time.ts';
 
-import type { Connection, Delivery, DeliveryPart } from '../types.js';
+import type { Connection } from '../connectionTypes.ts';
 
-import type { DeliveryOutcome, DeliveryRepository } from './types.js';
+import type { Delivery, DeliveryPart } from './records.ts';
+
+import type { DeliveryOutcome, DeliveryRepository } from './types.ts';
 
 /**
  * Builds the physical destination identity used for delivery ordering.

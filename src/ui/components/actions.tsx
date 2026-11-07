@@ -2,7 +2,7 @@ import { createContext, useContext, type ComponentProps, type Ref } from 'react'
 import type { LucideIcon } from 'lucide-react';
 import { Link, type LinkProps } from 'react-router-dom';
 
-import { ActionTooltip, useActionTooltip } from './actionTooltip.js';
+import { ActionTooltip, useActionTooltip } from './actionTooltip.tsx';
 
 export const SidebarActionsContext = createContext(false);
 

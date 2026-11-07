@@ -2,11 +2,11 @@ import { randomBytes } from 'node:crypto';
 
 import { and, asc, eq, isNull } from 'drizzle-orm';
 
-import type { AgentsRepository } from '../domain/agents/index.js';
-import { DomainError, ValidationError } from '../domain/settings/index.js';
+import type { AgentsRepository } from '../domain/agents/index.ts';
+import { DomainError, ValidationError } from '../domain/settings/index.ts';
 
-import { type AppDatabase, sqlTimestamp } from './database.js';
-import { agents, botGroups, remoteSessions } from './schema.js';
+import { type AppDatabase, sqlTimestamp } from './database.ts';
+import { agents, botGroups, remoteSessions } from './schema.ts';
 
 function insertAgent(db: AppDatabase['db'], attributes: Parameters<AgentsRepository['create']>[0]) {
   return db.transaction(

@@ -1,10 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 
-import type { Connection, Provider } from '../../channel/index.js';
+import type { Connection, Provider } from '../../channel/index.ts';
 
-import type { ApiServices } from './index.js';
-import { ApiError, numericId } from './errors.js';
-import { connectionBody, idParams } from './schema.js';
+import type { ApiServices } from './index.ts';
+import { ApiError, numericId } from './errors.ts';
+import { connectionBody, idParams } from './schema.ts';
 
 type Input = {
   provider: Provider;

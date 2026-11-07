@@ -8,9 +8,9 @@ import type {
   RpcCommand,
   RpcData,
   RpcResponse,
-} from '../src/domain/sessions/index.js';
-import { PiProcess } from '../src/pi/process.js';
-import { sessionFixture } from './sessionsFixture.js';
+} from '../src/domain/sessions/index.ts';
+import { PiProcess } from '../src/pi/process.ts';
+import { sessionFixture } from './sessionsFixture.ts';
 
 const fixtures: Array<ReturnType<typeof sessionFixture>> = [];
 

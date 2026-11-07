@@ -1,11 +1,11 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 
-import type { AutomationsRepository } from '../domain/automations/index.js';
-import { DomainError, ValidationError } from '../domain/settings/index.js';
+import type { AutomationsRepository } from '../domain/automations/index.ts';
+import { DomainError, ValidationError } from '../domain/settings/index.ts';
 
-import { type AppDatabase, sqlTimestamp } from './database.js';
-import { automations, remoteSessions } from './schema.js';
-import { liveAgent, liveSession } from './liveOwner.js';
+import { type AppDatabase, sqlTimestamp } from './database.ts';
+import { automations, remoteSessions } from './schema.ts';
+import { liveAgent, liveSession } from './liveOwner.ts';
 
 const visible = sql.raw(
   `${liveAgent('automations.agent_id')} AND ${liveSession('automations.session_id')}`,

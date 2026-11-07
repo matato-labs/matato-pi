@@ -1,12 +1,12 @@
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import type { DialogResponse, PiEvent, RpcCommand, RpcResponse } from '../domain/sessions/index.js';
-import { JsonlFramer } from './framer.js';
-import { parseRecord } from './protocol.js';
-import type { ChildEnvironment } from './environment.js';
-import { PiDiagnostics } from './diagnostics.js';
-import { ProcessOwnership, signalProcessGroup } from './processOwnership.js';
+import type { DialogResponse, PiEvent, RpcCommand, RpcResponse } from '../domain/sessions/types.ts';
+import { JsonlFramer } from './framer.ts';
+import { parseRecord } from './protocol.ts';
+import type { ChildEnvironment } from './environment.ts';
+import { PiDiagnostics } from './diagnostics.ts';
+import { ProcessOwnership, signalProcessGroup } from './processOwnership.ts';
 
 type Pending = {
   resolve(response: RpcResponse): void;

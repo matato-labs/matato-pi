@@ -2,11 +2,11 @@ import { useContext, useRef, useState } from 'react';
 
 import { ChevronDown, Monitor, RotateCw, Settings } from 'lucide-react';
 
-import type { WorkspaceState } from '../../shared/desktop.js';
+import type { WorkspaceState } from '../../shared/desktop.ts';
 
-import { Feedback, Field, useAction, useResource } from './common.js';
-import { Action, ActionLink, SidebarActionsContext } from './actions.js';
-import { ActionTooltip, useActionTooltip } from './actionTooltip.js';
+import { Feedback, Field, useAction, useResource } from './common.tsx';
+import { Action, ActionLink, SidebarActionsContext } from './actions.tsx';
+import { ActionTooltip, useActionTooltip } from './actionTooltip.tsx';
 
 const loadWorkspace = async (): Promise<WorkspaceState | null> =>
   window.desktop ? window.desktop.workspaces.state() : null;

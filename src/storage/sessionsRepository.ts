@@ -11,11 +11,11 @@ import type {
   Turn,
   TurnPatch,
   TurnStatus,
-} from '../domain/sessions/index.js';
+} from '../domain/sessions/index.ts';
 
-import { liveAgent, liveTurn } from './liveOwner.js';
+import { liveAgent, liveTurn } from './liveOwner.ts';
 
-import { createAnswerReadState } from './answerReadState.js';
+import { createAnswerReadState } from './answerReadState.ts';
 
 type SessionRow = Omit<Session, 'created_at'> & { inserted_at: string };
 

@@ -5,8 +5,8 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { startApplication } from '../../src/server/bootstrap.js';
-import { launchDesktop, saveConnection } from './desktopRemoteFixture.js';
+import { startApplication } from '../../src/server/bootstrap.ts';
+import { launchDesktop, saveConnection } from './desktopRemoteFixture.ts';
 
 async function closedPort() {
   const server = createServer();

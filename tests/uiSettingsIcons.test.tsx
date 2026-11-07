@@ -3,9 +3,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-import { App } from '../src/ui/App.js';
-import { api, type Connection } from '../src/ui/api.js';
-import { mockWorkspace } from './uiFixtures.js';
+import { App } from '../src/ui/App.tsx';
+import { api } from '../src/ui/api.ts';
+import { diagnosticsApi } from '../src/ui/diagnosticsApi.ts';
+import { type Connection } from '../src/ui/apiTypes.ts';
+import { mockWorkspace } from './uiFixtures.ts';
 
 beforeEach(() => {
   localStorage.clear();
@@ -206,7 +208,7 @@ it.each(['telegram', 'discord'] as const)(
 );
 
 it('refreshes diagnostics with an icon without changing the live updates checkbox', async () => {
-  vi.spyOn(api, 'diagnostics').mockResolvedValue({
+  vi.spyOn(diagnosticsApi, 'diagnostics').mockResolvedValue({
     status: 'healthy',
     uptime_seconds: 1,
     sessions: { active: 0, total: 2 },
@@ -225,15 +227,15 @@ it('refreshes diagnostics with an icon without changing the live updates checkbo
   fireEvent.click(live);
   expect(live.checked).toBe(false);
   await act(async () => vi.advanceTimersByTime(5000));
-  expect(api.diagnostics).toHaveBeenCalledTimes(1);
+  expect(diagnosticsApi.diagnostics).toHaveBeenCalledTimes(1);
 
   fireEvent.click(iconButton('Refresh'));
   await act(async () => {});
-  expect(api.diagnostics).toHaveBeenCalledTimes(2);
+  expect(diagnosticsApi.diagnostics).toHaveBeenCalledTimes(2);
   expect(live.checked).toBe(false);
 
   fireEvent.click(live);
   await act(async () => vi.advanceTimersByTime(5000));
-  expect(api.diagnostics).toHaveBeenCalledTimes(3);
+  expect(diagnosticsApi.diagnostics).toHaveBeenCalledTimes(3);
   expect(live.checked).toBe(true);
 });

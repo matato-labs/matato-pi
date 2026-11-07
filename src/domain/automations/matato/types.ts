@@ -1,4 +1,4 @@
-import type { Automation } from '../types.js';
+import type { Automation } from '../types.ts';
 
 // The upstream scheduler's input contract, with the database record carried to its injected runner.
 export type ScheduledAutomation = {

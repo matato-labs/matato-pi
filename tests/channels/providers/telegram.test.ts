@@ -5,9 +5,9 @@ import {
   normalizeTelegram,
   renderTelegram,
   telegramMedia,
-} from '../../../src/channel/telegram/index.js';
-import type { TelegramFetch } from '../../../src/channel/telegram/index.js';
-import { connection, delivery, json, part, savedEvent, sink } from './fixtures.js';
+} from '../../../src/channel/telegram/index.ts';
+import type { TelegramFetch } from '../../../src/channel/telegram/index.ts';
+import { connection, delivery, json, part, savedEvent, sink } from './fixtures.ts';
 
 const signal = new AbortController().signal;
 

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { ThinkingLevel } from '../domain/settings/index.js';
+import type { ThinkingLevel } from '../domain/settings/index.ts';
 import {
   blob,
   check,

@@ -2,8 +2,8 @@ import { existsSync } from 'node:fs';
 
 import { expect, test, vi } from 'vitest';
 
-import { botMessages, channelDeliveries } from '../src/storage/schema.js';
-import { apiFixture } from './apiFixture.js';
+import { botMessages, channelDeliveries } from '../src/storage/schema.ts';
+import { apiFixture } from './apiFixture.ts';
 
 async function fixture() {
   const fixture = await apiFixture();

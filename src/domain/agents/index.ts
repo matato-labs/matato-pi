@@ -5,7 +5,7 @@ import {
   ValidationError,
   type ValidationErrors,
   type ThinkingLevel,
-} from '../settings/index.js';
+} from '../settings/index.ts';
 
 export type BotGroup = { id: number; name: string };
 

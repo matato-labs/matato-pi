@@ -1,6 +1,6 @@
-import { activeStatuses } from './state.js';
+import { activeStatuses } from './state.ts';
 
-import type { AgentProfile, RegisterSession, Session, SessionsDependencies } from './types.js';
+import type { AgentProfile, RegisterSession, Session, SessionsDependencies } from './types.ts';
 
 function metadataDate(value: string | null): string | null {
   if (value === null) return null;

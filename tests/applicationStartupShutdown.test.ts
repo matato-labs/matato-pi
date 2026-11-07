@@ -8,8 +8,8 @@ import {
   createApplication,
   startApplication,
   type ApplicationOptions,
-} from '../src/server/bootstrap.js';
-import { controlledShutdownPi } from './applicationShutdownFixture.js';
+} from '../src/server/bootstrap.ts';
+import { controlledShutdownPi } from './applicationShutdownFixture.ts';
 
 const cleanup: Array<() => Promise<void>> = [];
 

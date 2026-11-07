@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDiscordProvider, normalizeDiscord } from '../../../src/channel/discord/index.js';
-import type { DiscordFetch } from '../../../src/channel/discord/index.js';
-import { connection, delivery, json, part } from './fixtures.js';
+import { createDiscordProvider, normalizeDiscord } from '../../../src/channel/discord/index.ts';
+import type { DiscordFetch } from '../../../src/channel/discord/index.ts';
+import { connection, delivery, json, part } from './fixtures.ts';
 
 function provider(fetch: DiscordFetch) {
   return createDiscordProvider({

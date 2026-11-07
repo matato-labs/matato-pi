@@ -1,7 +1,7 @@
-import { SessionsService } from './service.js';
-import { withAgentDeletion } from './deletion.js';
+import { SessionsService } from './service.ts';
+import { withAgentDeletion } from './deletion.ts';
 
-import type { CreateSessionOptions, SessionFilters, SessionsDependencies } from './types.js';
+import type { CreateSessionOptions, SessionFilters, SessionsDependencies } from './types.ts';
 
 export type {
   JsonValue,
@@ -47,7 +47,7 @@ export type {
   SessionsDependencies,
   CreateSessionOptions,
   RegisterSession,
-} from './types.js';
+} from './types.ts';
 
 export {
   applyEvent,
@@ -57,9 +57,9 @@ export {
   hydrate,
   newView,
   partialText,
-} from './state.js';
+} from './state.ts';
 
-export { validateTurn } from './turns.js';
+export { validateTurn } from './turns.ts';
 
 /**
  * Create the session catalog, runtime, turn, and automation API.

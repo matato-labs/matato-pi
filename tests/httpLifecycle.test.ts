@@ -5,8 +5,8 @@ import { setImmediate } from 'node:timers/promises';
 
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { trackHttpHandlers } from '../src/server/httpLifecycle.js';
-import { deferred } from './channelsFixture.js';
+import { trackHttpHandlers } from '../src/server/httpLifecycle.ts';
+import { deferred } from './channelsFixture.ts';
 
 const servers: Array<ReturnType<typeof Fastify>> = [];
 

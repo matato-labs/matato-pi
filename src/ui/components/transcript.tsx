@@ -11,10 +11,10 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Check, Copy } from 'lucide-react';
 
-import type { Message, MessageBlock, SessionView, Tool } from '../api.js';
+import type { Message, MessageBlock, SessionView, Tool } from '../apiTypes.ts';
 
-import { CopyButton, copyText } from './common.js';
-import { Action } from './actions.js';
+import { CopyButton, copyText } from './common.tsx';
+import { Action } from './actions.tsx';
 
 export interface TextItem {
   id: string;

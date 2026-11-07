@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 
-import { startApplication } from '../../src/server/bootstrap.js';
-import { controlledShutdownPi } from '../applicationShutdownFixture.js';
+import { startApplication } from '../../src/server/bootstrap.ts';
+import { controlledShutdownPi } from '../applicationShutdownFixture.ts';
 
 const directory = process.argv[2];
 

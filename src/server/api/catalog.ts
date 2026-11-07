@@ -1,12 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 
-import type { AgentInput } from '../../domain/agents/index.js';
-import type { Automation, AutomationInput } from '../../domain/automations/index.js';
-import type { SettingsInput } from '../../domain/settings/index.js';
+import type { AgentInput } from '../../domain/agents/index.ts';
+import type { Automation, AutomationInput } from '../../domain/automations/index.ts';
+import type { SettingsInput } from '../../domain/settings/index.ts';
 
-import type { ApiServices } from './index.js';
-import { ApiError, numericId } from './errors.js';
-import { agentBody, automationBody, idParams, nullableText, object, text } from './schema.js';
+import type { ApiServices } from './index.ts';
+import { ApiError, numericId } from './errors.ts';
+import { agentBody, automationBody, idParams, nullableText, object, text } from './schema.ts';
 
 type Id = { id: string };
 

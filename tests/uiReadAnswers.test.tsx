@@ -11,10 +11,10 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-import { App } from '../src/ui/App.js';
-import { api } from '../src/ui/api.js';
-import { useReadAnswers } from '../src/ui/hooks/useReadAnswers.js';
-import { agent, mockWorkspace, session } from './uiFixtures.js';
+import { App } from '../src/ui/App.tsx';
+import { api } from '../src/ui/api.ts';
+import { useReadAnswers } from '../src/ui/hooks/useReadAnswers.ts';
+import { agent, mockWorkspace, session } from './uiFixtures.ts';
 
 beforeEach(() => {
   mockWorkspace();

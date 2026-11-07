@@ -10,7 +10,7 @@ import type {
   SessionView,
   ToolResult,
   ToolView,
-} from './types.js';
+} from './types.ts';
 
 export const activeStatuses = ['working', 'waiting_for_input', 'retrying', 'compacting'];
 

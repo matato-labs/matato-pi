@@ -5,8 +5,8 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { startApplication } from '../../src/server/bootstrap.js';
-import { desktopEnvironment } from './desktopEnvironment.js';
+import { startApplication } from '../../src/server/bootstrap.ts';
+import { desktopEnvironment } from './desktopEnvironment.ts';
 
 async function launch(directory: string) {
   const packaged = process.env.MATATO_PI_ELECTRON_PATH;

@@ -1,12 +1,16 @@
 import { expect, onTestFinished, vi } from 'vitest';
 
-import { createChannels } from '../src/channel/index.js';
-import type { ChannelProvider, Connection, Delivery } from '../src/channel/types.js';
-import { channelSecrets, channelSessions } from '../src/server/adapters.js';
-import { createAgentDeletion } from '../src/server/agentDeletion.js';
-import { botMessages } from '../src/storage/schema.js';
-import { apiFixture } from './apiFixture.js';
-import { part } from './channelsDeliveryFixtures.js';
+import { createChannels } from '../src/channel/index.ts';
+import type { ChannelProvider } from '../src/channel/providerTypes.ts';
+
+import type { Connection } from '../src/channel/connectionTypes.ts';
+
+import type { Delivery } from '../src/channel/delivery/records.ts';
+import { channelSecrets, channelSessions } from '../src/server/adapters.ts';
+import { createAgentDeletion } from '../src/server/agentDeletion.ts';
+import { botMessages } from '../src/storage/schema.ts';
+import { apiFixture } from './apiFixture.ts';
+import { part } from './channelsDeliveryFixtures.ts';
 
 export function gate<T = void>() {
   let resolve!: (value: T) => void;

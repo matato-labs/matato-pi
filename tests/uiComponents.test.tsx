@@ -2,10 +2,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import { AgentDialog, Composer } from '../src/ui/components/composer.js';
-import { Transcript } from '../src/ui/components/transcript.js';
-import { CopyButton } from '../src/ui/components/common.js';
-import { sessionView } from './uiFixtures.js';
+import { AgentDialog, Composer } from '../src/ui/components/composer.tsx';
+import { Transcript } from '../src/ui/components/transcript.tsx';
+import { CopyButton } from '../src/ui/components/common.tsx';
+import { sessionView } from './uiFixtures.ts';
 
 afterEach(() => {
   cleanup();

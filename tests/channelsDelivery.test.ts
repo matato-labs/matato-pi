@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 
-import { createDeliveryWorker } from '../src/channel/delivery/index.js';
-import { channelTimestamp } from '../src/channel/time.js';
+import { createDeliveryWorker } from '../src/channel/delivery/index.ts';
+import { channelTimestamp } from '../src/channel/time.ts';
 import {
   binding,
   connection,
@@ -10,7 +10,7 @@ import {
   heldSend,
   part,
   timestamp,
-} from './channelsDeliveryFixtures.js';
+} from './channelsDeliveryFixtures.ts';
 
 test('persists each multipart attempt before transport and resumes only unsent parts after restart', async () => {
   const first = part({ text: 'first', payload: { text: 'first' } });

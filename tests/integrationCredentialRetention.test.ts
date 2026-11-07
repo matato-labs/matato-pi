@@ -4,11 +4,11 @@ import { join, resolve } from 'node:path';
 
 import { expect, onTestFinished, test } from 'vitest';
 
-import type { Provider } from '../src/channel/types.js';
-import { createPi } from '../src/pi/index.js';
-import { startApplication } from '../src/server/bootstrap.js';
-import { createChannelsRepository } from '../src/storage/channelsRepository.js';
-import { openDatabase } from '../src/storage/database.js';
+import type { Provider } from '../src/channel/connectionTypes.ts';
+import { createPi } from '../src/pi/index.ts';
+import { startApplication } from '../src/server/bootstrap.ts';
+import { createChannelsRepository } from '../src/storage/channelsRepository.ts';
+import { openDatabase } from '../src/storage/database.ts';
 
 async function applicationFixture() {
   const root = mkdtempSync(join(tmpdir(), 'integrationCredentialRetention'));

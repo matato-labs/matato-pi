@@ -2,17 +2,17 @@ import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { createAgentsService } from '../src/domain/agents/index.js';
+import { createAgentsService } from '../src/domain/agents/index.ts';
 import {
   createSessions,
   type CreateSessionOptions,
   type SessionsDependencies,
-} from '../src/domain/sessions/index.js';
-import { createAgentsRepository } from '../src/storage/agentsRepository.js';
-import { openDatabase } from '../src/storage/database.js';
-import { createSessionsRepository } from '../src/storage/sessionsRepository.js';
-import { createTranscripts } from '../src/storage/transcripts.js';
-import { createPi } from '../src/pi/index.js';
+} from '../src/domain/sessions/index.ts';
+import { createAgentsRepository } from '../src/storage/agentsRepository.ts';
+import { openDatabase } from '../src/storage/database.ts';
+import { createSessionsRepository } from '../src/storage/sessionsRepository.ts';
+import { createTranscripts } from '../src/storage/transcripts.ts';
+import { createPi } from '../src/pi/index.ts';
 
 /**
  * Creates session services with temporary storage and a fixture Pi process.

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { api } from '../api.js';
+import { api } from '../api.ts';
 
 /** Acknowledge displayed answers only while this conversation is visible and focused. */
 export function useReadAnswers(

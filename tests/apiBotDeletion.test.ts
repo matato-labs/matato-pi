@@ -8,8 +8,8 @@ import {
   channelBindings,
   channelDeliveries,
   channelEvents,
-} from '../src/storage/schema.js';
-import { apiFixture } from './apiFixture.js';
+} from '../src/storage/schema.ts';
+import { apiFixture } from './apiFixture.ts';
 
 async function internalFixture() {
   const fixture = await apiFixture();

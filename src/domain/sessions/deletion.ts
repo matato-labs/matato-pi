@@ -1,8 +1,8 @@
-import type { SessionsService } from './service.js';
+import type { SessionsService } from './service.ts';
 
-import type { SessionLifecycle } from './lifecycle.js';
+import type { SessionLifecycle } from './lifecycle.ts';
 
-import type { Session, SessionsRepository } from './types.js';
+import type { Session, SessionsRepository } from './types.ts';
 
 /** Fence every owned session until the caller commits deletion. */
 export async function withAgentDeletion(

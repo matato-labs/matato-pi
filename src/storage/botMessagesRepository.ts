@@ -5,10 +5,10 @@ import type {
   MessageQuery,
   MessageStatus,
   ThreadMode,
-} from '../domain/botMessages/index.js';
+} from '../domain/botMessages/index.ts';
 
-import type { AppDatabase } from './database.js';
-import { liveMessage } from './liveOwner.js';
+import type { AppDatabase } from './database.ts';
+import { liveMessage } from './liveOwner.ts';
 
 type MessageRow = {
   id: string;

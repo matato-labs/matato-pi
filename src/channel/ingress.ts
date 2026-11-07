@@ -1,17 +1,16 @@
-import { ChannelError } from './types.js';
+import { ChannelError } from './types.ts';
 
-import type {
-  ChannelEvent,
-  ChannelProvider,
-  ChannelsRepository,
-  Connection,
-  NormalizedEvent,
-  Provider,
-} from './types.js';
+import type { ChannelEvent, NormalizedEvent } from './eventTypes.ts';
 
-import { buildDelivery } from './outbox.js';
+import type { ChannelProvider } from './providerTypes.ts';
 
-import type { ChannelAuthority } from './authority.js';
+import type { ChannelsRepository } from './types.ts';
+
+import type { Connection, Provider } from './connectionTypes.ts';
+
+import { buildDelivery } from './outbox.ts';
+
+import type { ChannelAuthority } from './authority.ts';
 
 export class ChannelIngress {
   /**

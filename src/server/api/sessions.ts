@@ -1,12 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 
-import type { DialogResponse, RpcCommand, SessionFilters } from '../../domain/sessions/index.js';
-import { thinkingLevels } from '../../domain/settings/index.js';
+import type { DialogResponse, RpcCommand, SessionFilters } from '../../domain/sessions/types.ts';
+import { thinkingLevels } from '../../domain/settings/index.ts';
 
-import type { ApiServices } from './index.js';
-import { ApiError } from './errors.js';
-import { commandBody, idParams, nullableText, object, responseBody, text } from './schema.js';
-import type { Snapshots } from './events.js';
+import type { ApiServices } from './index.ts';
+import { ApiError } from './errors.ts';
+import { commandBody, idParams, nullableText, object, responseBody, text } from './schema.ts';
+import type { Snapshots } from './events.ts';
 
 type Id = { id: string };
 

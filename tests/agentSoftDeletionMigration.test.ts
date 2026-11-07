@@ -5,10 +5,10 @@ import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, test } from 'vitest';
 
-import { createAgentsRepository } from '../src/storage/agentsRepository.js';
-import { createAgentDeletionRepository } from '../src/storage/agentDeletionRepository.js';
-import { openDatabase } from '../src/storage/database.js';
-import { temporaryDirectory } from './storageFixtures.js';
+import { createAgentsRepository } from '../src/storage/agentsRepository.ts';
+import { createAgentDeletionRepository } from '../src/storage/agentDeletionRepository.ts';
+import { openDatabase } from '../src/storage/database.ts';
+import { temporaryDirectory } from './storageFixtures.ts';
 
 test('0005 upgrades a populated 0004 database and preserves soft deletion across reopen', () => {
   const root = temporaryDirectory();

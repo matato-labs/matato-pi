@@ -8,12 +8,12 @@ import { join } from 'node:path';
 
 import lockfile from 'proper-lockfile';
 
-import { applicationPaths } from './paths.js';
-import { createBridge, protectLocalServer, validateExternalOrigin } from './security.js';
-import { createOperations } from './operations.js';
-import { createRuntime, type RuntimeOptions } from './runtime.js';
-import { registerApi } from './api/index.js';
-import { trackHttpHandlers } from './httpLifecycle.js';
+import { applicationPaths } from './paths.ts';
+import { createBridge, protectLocalServer, validateExternalOrigin } from './security.ts';
+import { createOperations } from './operations.ts';
+import { createRuntime, type RuntimeOptions } from './runtime.ts';
+import { registerApi } from './api/index.ts';
+import { trackHttpHandlers } from './httpLifecycle.ts';
 
 export interface ApplicationOptions {
   port?: number;

@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 
-import { liveAgent, liveTurn } from './liveOwner.js';
+import { liveAgent, liveTurn } from './liveOwner.ts';
 
 // Only visible assistant text counts as an answer, not tool calls or thinking-only results.
 const unreadAnswer = `status='completed' AND result IS NOT NULL AND read_at IS NULL

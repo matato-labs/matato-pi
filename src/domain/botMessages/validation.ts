@@ -4,7 +4,7 @@ import type {
   MessageStatus,
   MessageStatusParams,
   SendMessageParams,
-} from './types.js';
+} from './types.ts';
 
 export const live: Array<MessageStatus> = ['queued', 'running', 'waiting'];
 

@@ -1,4 +1,4 @@
-import type { Agent } from '../agents/index.js';
+import type { Agent } from '../agents/index.ts';
 
 export type Automation = {
   id: number;

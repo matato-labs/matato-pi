@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { configureTailscale } from '../src/cli/tailscale.js';
+import { configureTailscale } from '../src/cli/tailscale.ts';
 
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
 

@@ -1,15 +1,15 @@
-import { sqlTimestamp, type AppDatabase } from './database.js';
-import { liveChannel } from './liveOwner.js';
+import { sqlTimestamp, type AppDatabase } from './database.ts';
+import { liveChannel } from './liveOwner.ts';
 
-import type {
-  Binding,
-  ChannelEvent,
-  ChannelsRepository,
-  Connection,
-  Delivery,
-  JsonValue,
-  NewRecord,
-} from '../channel/types.js';
+import type { Binding, ChannelsRepository, NewRecord } from '../channel/types.ts';
+
+import type { ChannelEvent } from '../channel/eventTypes.ts';
+
+import type { Connection } from '../channel/connectionTypes.ts';
+
+import type { Delivery } from '../channel/delivery/records.ts';
+
+import type { JsonValue } from '../channel/jsonTypes.ts';
 
 type SqlValue = string | number | null;
 

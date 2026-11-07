@@ -2,13 +2,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 
-import type { DesktopBridge, WorkspaceState } from '../src/shared/desktop.js';
+import type { DesktopBridge, WorkspaceState } from '../src/shared/desktop.ts';
 import {
   draftFields,
   useFormDraft,
   useUnsavedFormWarning,
   type DraftValue,
-} from '../src/ui/hooks/useFormDraft.js';
+} from '../src/ui/hooks/useFormDraft.ts';
 
 const initial = { name: '' };
 const restore = (value: DraftValue) =>

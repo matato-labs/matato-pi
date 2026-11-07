@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { expect, test } from 'vitest';
 
-import { openDatabase } from '../src/storage/database.js';
+import { openDatabase } from '../src/storage/database.ts';
 
 test('the former multi-session schema is rejected without changing its session records', () => {
   const directory = mkdtempSync(join(tmpdir(), 'oldSessions'));

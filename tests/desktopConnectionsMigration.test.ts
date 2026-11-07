@@ -6,9 +6,9 @@ import { expect, test } from 'vitest';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { openDatabase } from '../src/storage/database.js';
-import { createDesktopConnectionsRepository } from '../src/storage/desktopConnectionsRepository.js';
-import { temporaryDirectory } from './storageFixtures.js';
+import { openDatabase } from '../src/storage/database.ts';
+import { createDesktopConnectionsRepository } from '../src/storage/desktopConnectionsRepository.ts';
+import { temporaryDirectory } from './storageFixtures.ts';
 
 test('desktop migration upgrades the previous schema without losing application data', () => {
   const root = temporaryDirectory();

@@ -3,9 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-import { App } from '../src/ui/App.js';
-import { api, type Diagnostics } from '../src/ui/api.js';
-import { mockWorkspace } from './uiFixtures.js';
+import { App } from '../src/ui/App.tsx';
+import { diagnosticsApi as api, type Diagnostics } from '../src/ui/diagnosticsApi.ts';
+import { mockWorkspace } from './uiFixtures.ts';
 
 const diagnostics: Diagnostics = {
   status: 'healthy',

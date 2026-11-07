@@ -1,6 +1,6 @@
 import { readSync } from 'node:fs';
 
-import type { JsonObject, JsonValue, Message, ThinkingLevel } from '../domain/sessions/index.js';
+import type { JsonObject, JsonValue, Message, ThinkingLevel } from '../domain/sessions/index.ts';
 
 export type TranscriptEntry = {
   type: string;

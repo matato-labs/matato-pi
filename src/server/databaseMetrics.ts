@@ -1,4 +1,4 @@
-import type { QueryMeasurement } from '../storage/queryMetrics.js';
+import type { QueryMeasurement } from '../storage/queryMetrics.ts';
 
 export class DatabaseMetrics {
   private executions = 0;

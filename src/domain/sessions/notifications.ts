@@ -1,8 +1,8 @@
-import { capMessage, capText } from './state.js';
+import { capMessage, capText } from './state.ts';
 
-import { waitingStatuses } from './turns.js';
+import { waitingStatuses } from './turns.ts';
 
-import type { SessionListener, SessionNotification, SessionUpdate, Turn } from './types.js';
+import type { SessionListener, SessionNotification, SessionUpdate, Turn } from './types.ts';
 
 type QueuedNotification = { notification: SessionNotification; bytes: number };
 

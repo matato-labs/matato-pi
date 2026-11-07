@@ -1,4 +1,4 @@
-import type { AppDatabase } from './database.js';
+import type { AppDatabase } from './database.ts';
 
 const ownedSessions = 'SELECT id FROM remote_sessions WHERE agent_id = @id';
 const ownedMessages = `WITH RECURSIVE owned(id) AS (

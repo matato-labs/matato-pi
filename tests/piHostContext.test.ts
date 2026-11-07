@@ -4,8 +4,8 @@ import { join, resolve } from 'node:path';
 
 import { expect, test } from 'vitest';
 
-import type { ChannelContext, RpcCommand, RuntimeStart } from '../src/domain/sessions/index.js';
-import { createPi } from '../src/pi/index.js';
+import type { ChannelContext, RpcCommand, RuntimeStart } from '../src/domain/sessions/types.ts';
+import { createPi } from '../src/pi/index.ts';
 
 const channel: ChannelContext = {
   platform: 'telegram',

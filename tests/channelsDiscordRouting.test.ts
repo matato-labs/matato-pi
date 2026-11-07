@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { createDiscordProvider, normalizeDiscord } from '../src/channel/discord/index.js';
-import type { DiscordFetch } from '../src/channel/discord/index.js';
-import { channelsFixture } from './channelsFixture.js';
+import { createDiscordProvider, normalizeDiscord } from '../src/channel/discord/index.ts';
+import type { DiscordFetch } from '../src/channel/discord/index.ts';
+import { channelsFixture } from './channelsFixture.ts';
 
 let fixture: ReturnType<typeof channelsFixture> | undefined;
 

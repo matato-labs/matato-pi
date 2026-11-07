@@ -1,6 +1,8 @@
-import { channelTime } from '../time.js';
+import { channelTime } from '../time.ts';
 
-import type { Connection, Delivery, DeliveryPart } from '../types.js';
+import type { Connection } from '../connectionTypes.ts';
+
+import type { Delivery, DeliveryPart } from './records.ts';
 
 import {
   beginAttempt,
@@ -10,21 +12,21 @@ import {
   pendingPart,
   recoverDeliveries,
   supportedDelivery,
-} from './state.js';
+} from './state.ts';
 
 import type {
   DeliveryOutcome,
   DeliveryRepository,
   DeliveryWorker,
   DeliveryWorkerDependencies,
-} from './types.js';
+} from './types.ts';
 
 export type {
   DeliveryOutcome,
   DeliveryRepository,
   DeliveryWorker,
   DeliveryWorkerDependencies,
-} from './types.js';
+} from './types.ts';
 
 interface ActiveSend {
   delivery: Delivery;

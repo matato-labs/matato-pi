@@ -1,18 +1,18 @@
 import { Menu, PanelRight, Plus, RotateCw } from 'lucide-react';
 
-import { Action, ActionLink } from '../components/actions.js';
+import { Action, ActionLink } from '../components/actions.tsx';
 
-import { Feedback, Loading } from '../components/common.js';
+import { Feedback, Loading } from '../components/common.tsx';
 
-import { SessionSidebar } from '../components/navigation.js';
+import { SessionSidebar } from '../components/navigation.tsx';
 
-import { ContextSidebar } from '../components/contextSidebar.js';
+import { ContextSidebar } from '../components/contextSidebar.tsx';
 
-import { useWorkspace, type WorkspaceState } from '../hooks/useWorkspace.js';
+import { useWorkspace, type WorkspaceState } from '../hooks/useWorkspace.ts';
 
-import { usePanelFocus } from '../hooks/usePanelFocus.js';
+import { usePanelFocus } from '../hooks/usePanelFocus.ts';
 
-import { Conversation } from './conversation.js';
+import { Conversation } from './conversation.tsx';
 
 function ChatHeader({ state }: { state: WorkspaceState }) {
   const current = state.record?.id === state.id ? state.record : null;

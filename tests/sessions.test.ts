@@ -3,8 +3,8 @@ import { afterEach, expect, test } from 'vitest';
 import { readFileSync, writeFileSync, symlinkSync, existsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { sessionFixture } from './sessionsFixture.js';
-import type { SessionNotification } from '../src/domain/sessions/index.js';
+import { sessionFixture } from './sessionsFixture.ts';
+import type { SessionNotification } from '../src/domain/sessions/index.ts';
 
 const fixtures: Array<ReturnType<typeof sessionFixture>> = [];
 const fixture = () => {

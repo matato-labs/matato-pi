@@ -396,7 +396,7 @@ export function Transcript({ view, children }: { view: SessionView; children?: R
     <section
       ref={ref}
       id="transcript"
-      className="min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-5 sm:py-6 lg:p-8"
+      className="relative min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-5 sm:py-6 lg:p-8"
       aria-label="Conversation transcript"
       onScroll={() => {
         const node = ref.current;

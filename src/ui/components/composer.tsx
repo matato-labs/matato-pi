@@ -170,7 +170,7 @@ function useComposerKeyboard(props: ComposerProps, input: RefObject<HTMLTextArea
   };
 }
 
-function CommandPicker({ picker }: { picker: PickerState }) {
+function CommandPicker({ picker, pending }: { picker: PickerState; pending: boolean }) {
   if (!picker.open) return null;
 
   return (
@@ -201,8 +201,8 @@ function CommandPicker({ picker }: { picker: PickerState }) {
         </div>
       ))}
       {!picker.options.length && (
-        <p id="slash-command-empty" className="p-3 text-muted">
-          No commands match this session.
+        <p id="slash-command-empty" className="p-3 text-muted" role="status">
+          {pending ? 'Loading commands…' : 'No commands match this session.'}
         </p>
       )}
     </div>
@@ -299,7 +299,7 @@ export function Composer(props: ComposerProps) {
             if (!props.pending) props.send();
           }}
         >
-          <CommandPicker picker={picker} />
+          <CommandPicker picker={picker} pending={props.pending} />
           <div
             id="composer-box"
             className="rounded-3xl bg-base-200 p-[0.65rem] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary sm:px-4 sm:pt-3 sm:pb-[0.4rem]"

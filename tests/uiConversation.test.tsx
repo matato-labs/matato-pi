@@ -162,6 +162,7 @@ it('selects slash commands without sending, preserves arguments and allows IME/n
 
   expect((messageInput() as HTMLTextAreaElement).value).toBe('/plan argument');
   expect(screen.queryByRole('listbox')).toBeNull();
+  expect(api.openSession).not.toHaveBeenCalled();
 
   fireEvent.keyDown(messageInput(), { key: 'Enter', shiftKey: true });
   fireEvent.keyDown(messageInput(), { key: 'Enter', isComposing: true });

@@ -123,7 +123,10 @@ export function createRuntime(options: RuntimeOptions) {
     createPi({
       workingDirectory: options.paths.workspace,
       packageRoot: options.paths.tools,
-      customPackageRoot: options.paths.customPackage,
+      customPackageRoot:
+        process.env.MATATO_PI_DISABLE_CUSTOM_PACKAGE === '1'
+          ? undefined
+          : options.paths.customPackage,
       databasePath: options.paths.database,
       bridge: options.bridge,
       baseUrl: options.baseUrl,

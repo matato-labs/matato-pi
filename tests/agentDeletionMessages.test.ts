@@ -125,13 +125,20 @@ test('deletion cancels running message descendants and queued results without re
 
   expect(stops).toEqual(new Set([owner.id, recipient.id, child.id]));
   expect(services.sessions.get(source.id)).toBeNull();
-  expect(database.sqlite.prepare('SELECT * FROM bot_messages').all()).toEqual([]);
-  expect(database.sqlite.prepare('SELECT source_key FROM channel_deliveries').all()).toEqual([
-    { source_key: 'message:unrelated:keep' },
-  ]);
+  expect(database.sqlite.prepare('SELECT * FROM bot_messages').all()).toHaveLength(2);
+  expect(database.sqlite.prepare('SELECT source_key FROM channel_deliveries').all()).toHaveLength(
+    3,
+  );
   expect(services.channels.listConnections()).toHaveLength(1);
-  for (const removed of [turn, childTurn, resultTurn])
-    expect(services.sessions.getTurn(removed.id)).toBeNull();
+  for (const cancelled of [turn, childTurn, resultTurn]) {
+    expect(services.sessions.getTurn(cancelled.id)).toBeNull();
+    expect(services.sessions.bySource(cancelled.source_key)).toBeNull();
+    expect(
+      database.sqlite.prepare('SELECT status FROM session_turns WHERE id=?').get(cancelled.id),
+    ).toEqual({ status: 'cancelled' });
+  }
+  expect(services.sessions.turns(target.id)).toEqual([]);
+  expect(services.sessions.turns(childSession.id)).toEqual([]);
   for (const kept of [target, childSession]) {
     expect(services.sessions.get(kept.id)).not.toBeNull();
     expect(existsSync(kept.session_file!)).toBe(true);
@@ -165,7 +172,7 @@ test('message serialization drains work before deletion and fences late queued r
   await worker;
   await deleting;
   await services.botMessages.tick();
-  expect(database.sqlite.prepare('SELECT * FROM bot_messages').all()).toEqual([]);
+  expect(database.sqlite.prepare('SELECT * FROM bot_messages').all()).toHaveLength(2);
 });
 
 test('unconfirmed peer-message cancellation retains all durable message references', async () => {

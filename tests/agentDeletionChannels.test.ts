@@ -114,7 +114,7 @@ test.each(['connection', 'binding', 'turn', 'bot-result'] as const)(
       await expect.poll(() => completed, { timeout: 1000 }).toBe(true);
       await deleting;
       expect(f.services.agents.get(owner.id)).toBeNull();
-      expect(existsSync(source.session_file!)).toBe(false);
+      expect(existsSync(source.session_file!)).toBe(true);
       expect(f.channelRepository.getDelivery(related.id)).toBeUndefined();
       expect(f.channelRepository.getDelivery(survivor.id)?.parts[0]?.state).toBe('sending');
       expect(survivorAborted).toBe(false);

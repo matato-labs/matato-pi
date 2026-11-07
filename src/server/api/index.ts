@@ -32,7 +32,7 @@ export interface Diagnostics {
 
 export interface ApiServices {
   agents: AgentsService;
-  /** Permanently delete a bot after confirmed shutdown. */
+  /** Mark a bot deleted after shutdown, retaining its records and files. */
   deleteAgent(id: number): Promise<void>;
   automations: AutomationsService;
   settings: SettingsService;

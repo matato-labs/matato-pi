@@ -194,7 +194,7 @@ it('keeps deletion confirmation and cancellation as labelled icons without delet
   const draft = await mount();
   fireEvent.click(iconAction('Edit bot'));
   fireEvent.click(iconAction('Delete'));
-  const confirmation = screen.getByText(/Permanently delete this bot\?/).parentElement!;
+  const confirmation = screen.getByText(/Delete this bot\?/).parentElement!;
   iconAction('Delete bot', 'Delete bot', confirmation);
   fireEvent.click(iconAction('Cancel', 'Cancel', confirmation));
   expect(remove).not.toHaveBeenCalled();

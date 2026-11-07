@@ -5,6 +5,7 @@ import {
   sendPrompt,
   snapshot,
   savedTurns,
+  retainedBot,
   seedArchivedBot,
   expectUnclipped,
   scrollGap,
@@ -146,7 +147,7 @@ test('packaged archived bot can finish its admitted dialog but cannot start anot
   expect(savedTurns(desktop)[0]?.status).toBe('completed');
 });
 
-test('packaged bot deletion requires confirmation and removes its conversation', async ({
+test('packaged bot deletion requires confirmation and hides retained conversation data', async ({
   desktop,
 }) => {
   const { page } = desktop;
@@ -157,9 +158,28 @@ test('packaged bot deletion requires confirmation and removes its conversation',
   ).toBeVisible();
   const { metadata } = await snapshot(page);
   const sessionUrl = page.url();
+  const automation = await page.request.post(new URL('/api/automations', page.url()).href, {
+    data: {
+      job_name: 'Retained deletion job',
+      agent_id: metadata!.agent_id!,
+      enabled: false,
+      schedule: '0 9 * * *',
+      user_prompt: 'Retain this automation',
+      can_overlap: false,
+    },
+  });
+  expect(automation.status()).toBe(201);
+  const retained = retainedBot(desktop, metadata!.agent_id!);
+  expect(retained.automations).toHaveLength(1);
+  expect(retained.deleted_at).toBeNull();
   await page.getByRole('button', { name: 'Edit bot', exact: true }).click();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(page.getByText(/Permanently delete this bot\?/)).toBeVisible();
+  await expect(
+    page.getByText(
+      'Delete this bot? This stops its work and hides the bot, its conversations, and its automations. All records and files are retained.',
+      { exact: true },
+    ),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
@@ -187,7 +207,26 @@ test('packaged bot deletion requires confirmation and removes its conversation',
       )
     ).status(),
   ).toBe(404);
-  expect(savedTurns(desktop)).toEqual([]);
+  const agents = await page.request.get(
+    new URL('/api/ui/agents?include_archived=true', page.url()).href,
+  );
+  expect(agents.status()).toBe(200);
+  expect((await agents.json()).agents).not.toEqual(
+    expect.arrayContaining([expect.objectContaining({ id: metadata!.agent_id })]),
+  );
+  expect(
+    (
+      await page.request.get(
+        new URL(`/api/automations/${retained.automations[0]!.id}`, page.url()).href,
+      )
+    ).status(),
+  ).toBe(404);
+  const after = retainedBot(desktop, metadata!.agent_id!);
+  expect(after.deleted_at).toEqual(expect.any(String));
+  expect(after).toEqual({ ...retained, deleted_at: after.deleted_at });
+  expect(savedTurns(desktop)).toMatchObject([
+    { message: 'Delete this conversation', status: 'completed' },
+  ]);
 });
 
 test('packaged transcript replaces latest thinking and working dots with the settled reply', async ({

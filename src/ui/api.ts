@@ -60,6 +60,7 @@ export interface Agent extends AgentInput {
   has_unread?: boolean;
   id: number;
   archived_at: string | null;
+  deleted_at: string | null;
 }
 
 export interface Configuration {
@@ -346,7 +347,7 @@ export const api = {
     request<{ agent: Agent }>(`${base}/agents${id ? `/${id}` : ''}`, id ? 'PATCH' : 'POST', value),
 
   /**
-   * Permanently delete a bot, its conversations, and its automations.
+   * Stop and hide a bot, its conversations, and its automations; retain records and files.
    * @param id - Agent ID.
    * @returns Completion of the deletion request.
    */

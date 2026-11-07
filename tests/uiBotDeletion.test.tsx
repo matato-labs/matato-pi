@@ -32,7 +32,7 @@ function mount(path: string) {
 }
 
 it.each([false, true])(
-  'permanently deletes an archived=%s bot after explicit confirmation',
+  'shows retention warning and hides an archived=%s bot only after explicit confirmation',
   async (archived) => {
     vi.mocked(api.agents).mockResolvedValue({
       agents: [
@@ -59,8 +59,9 @@ it.each([false, true])(
     const confirm = screen.getByRole('button', { name: 'Delete bot' });
     const warning = document.getElementById(confirm.getAttribute('aria-describedby')!);
     expect(warning?.textContent).toMatch(
-      /stops its work.*conversations.*automations.*cannot be undone/s,
+      /stops its work and hides the bot, its conversations, and its automations.*All records and files are retained/s,
     );
+    expect(warning?.textContent).not.toMatch(/permanent|cannot be undone|irreversible|restore/i);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete' }));
     expect(remove).not.toHaveBeenCalled();

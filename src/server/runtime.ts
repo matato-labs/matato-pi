@@ -26,7 +26,6 @@ import {
 import { DiscordProvider } from '../channel/discord/index.js';
 import { TelegramProvider } from '../channel/telegram/index.js';
 import { createChannelMedia } from '../channel/ingress/mediaBridge.js';
-import { createMediaStore } from '../channel/ingress/mediaStore.js';
 import { openDatabase, type AppDatabase } from '../storage/database.js';
 import type { QueryObserver } from '../storage/queryMetrics.js';
 import { createAgentsRepository } from '../storage/agentsRepository.js';
@@ -156,12 +155,7 @@ function wireRuntime(
   let channels: Channels | undefined;
   const channelOutputs = new Set<Promise<void>>();
   const transcripts = createTranscripts({ sessionRoot: paths.sessions, storageRoot: paths.data });
-  const deletionRepository = createAgentDeletionRepository(database, transcripts, {
-    root: paths.media,
-    ...createMediaStore(paths.media),
-  });
-
-  deletionRepository.recover();
+  const deletionRepository = createAgentDeletionRepository(database);
 
   const sessions = createSessions({
     repository: createSessionsRepository(database.sqlite),

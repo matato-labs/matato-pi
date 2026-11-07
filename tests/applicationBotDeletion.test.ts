@@ -8,7 +8,7 @@ import { createPi } from '../src/pi/index.js';
 import { startApplication } from '../src/server/bootstrap.js';
 
 test.skipIf(process.platform !== 'linux')(
-  'runtime self-deletion stops Pi and its active tool process before removing data',
+  'runtime self-deletion stops Pi and its active tool process while preserving files',
   async () => {
     const root = mkdtempSync(join(tmpdir(), 'applicationBotDeletion'));
 
@@ -56,7 +56,7 @@ test.skipIf(process.platform !== 'linux')(
     expect(services.agents.get(agent.id)).toBeNull();
     expect(services.sessions.get(session.id)).toBeNull();
     expect(services.sessions.getTurn(turn.id)).toBeNull();
-    expect(existsSync(session.session_file!)).toBe(false);
+    expect(existsSync(session.session_file!)).toBe(true);
     expect(() => services.sessions.peerContext(session.id)).toThrow();
     await expect
       .poll(() => {

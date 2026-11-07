@@ -43,6 +43,13 @@
       "when": 1794042942341,
       "tag": "0005_chief_wendigo",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1794062961156,
+      "tag": "0006_cloudy_screwball",
+      "breakpoints": true
     }
   ]
 }

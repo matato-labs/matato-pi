@@ -47,7 +47,7 @@ const deleteBotSchema = Type.Object(
       Type.String({
         pattern: "^[1-9][0-9]*$",
         description:
-          "Exact numeric bot ID; omit to permanently delete yourself and stop your work.",
+          "Exact numeric bot ID; omit to delete yourself, stop your work, and hide your bot. Records and files are retained.",
       }),
     ),
   },
@@ -246,7 +246,7 @@ async function request(
     }
     const text =
       method === "DELETE" && response.status === 204
-        ? "Bot permanently deleted. Its work stopped; its conversations and automations were removed."
+        ? "Bot deleted. Its work stopped; the bot, its conversations, and its automations are hidden. All records and files are retained."
         : await responseText(response, token, sessionId);
 
     return { content: [{ type: "text" as const, text }], details: undefined };
@@ -283,7 +283,7 @@ export const deleteBotTool = {
   name: "delete_bot",
   label: "Delete bot",
   description:
-    "Permanently delete a bot only when the user explicitly requests permanent removal. Irreversible: stops its running and queued work and removes the bot, all its conversations, and all its automations. Accepts an active or archived bot's exact numeric bot_id; omit bot_id to delete yourself, which stops your own work. Do not use for pausing or archiving. No automatic retries. On an uncertain error, confirm the bot is absent before trying again.",
+    "Delete a bot only when the user explicitly requests removal. Stops its running and queued work and hides the bot, its conversations, and its automations. All records and files are retained. Accepts an active or archived bot's exact numeric bot_id; omit bot_id to delete yourself, which stops your own work. Do not use for pausing or archiving. No automatic retries. On an uncertain error, confirm the bot is absent before trying again.",
   parameters: deleteBotSchema,
   execute: async (_toolCallId, { bot_id }, signal?: AbortSignal) =>
     request("DELETE", `agents/${encodeURIComponent(bot_id ?? "self")}`, signal),

@@ -9,88 +9,108 @@ import { startApplication } from '../src/server/bootstrap.js';
 import { createPi } from '../src/pi/index.js';
 import { openDatabase } from '../src/storage/database.js';
 
-test.each(['before-stage', 'after-stage', 'after-commit'])(
-  'runtime recovers the durable deletion journal at startup: %s',
-  async (window) => {
-    const root = mkdtempSync(join(tmpdir(), 'agentDeletionStartup'));
-    const options = {
-      dataDirectory: root,
-      sessionDirectory: join(root, 'sessions'),
-      uiDirectory: root,
-      port: 0,
-      startWorkers: false,
-      telemetryEndpoint: '',
-    };
+async function startupFixture() {
+  const root = mkdtempSync(join(tmpdir(), 'agentDeletionStartup'));
+  const options = {
+    dataDirectory: root,
+    sessionDirectory: join(root, 'sessions'),
+    uiDirectory: root,
+    port: 0,
+    startWorkers: false,
+    telemetryEndpoint: '',
+  };
 
-    writeFileSync(join(root, 'index.html'), '<div>Fixture</div>');
-    const first = await startApplication({
-      ...options,
-      pi: createPi({
-        executable: process.execPath,
-        executableArgs: [resolve('tests/piFixture.mjs')],
-        workingDirectory: root,
-        environment: { ...process.env },
-        shutdownGraceMs: 30,
-      }),
-    });
-    let close = first.close;
+  writeFileSync(join(root, 'index.html'), '<div>Fixture</div>');
+  const first = await startApplication({
+    ...options,
+    pi: createPi({
+      executable: process.execPath,
+      executableArgs: [resolve('tests/piFixture.mjs')],
+      workingDirectory: root,
+      environment: { ...process.env },
+      shutdownGraceMs: 30,
+    }),
+  });
+  let close = first.close;
 
-    onTestFinished(async () => {
-      await close();
-      rmSync(root, { recursive: true, force: true });
-    });
-    const bot = first.services.agents.create({ name: 'Interrupted deletion' });
-    const survivor = first.services.agents.create({ name: 'Survivor' });
-    const session = await first.services.sessions.createForAgent(bot.id);
-    const kept = await first.services.sessions.createForAgent(survivor.id);
+  onTestFinished(async () => {
+    await close();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  return {
+    first,
+    root,
+    async restart() {
+      await first.close();
+      const restarted = await startApplication(options);
+
+      close = restarted.close;
+      return restarted;
+    },
+  };
+}
+
+test('soft deletion survives restart without losing records, files, or the survivor', async () => {
+  const f = await startupFixture();
+  const bot = f.first.services.agents.create({ name: 'Deleted' });
+  const survivor = f.first.services.agents.create({ name: 'Survivor' });
+  const session = await f.first.services.sessions.createForAgent(bot.id);
+  const kept = await f.first.services.sessions.createForAgent(survivor.id);
+  const content = readFileSync(session.session_file!, 'utf8');
+  const keptContent = readFileSync(kept.session_file!, 'utf8');
+
+  await f.first.services.deleteAgent(bot.id);
+  const restarted = await f.restart();
+
+  expect(restarted.services.agents.get(bot.id)).toBeNull();
+  expect(restarted.services.sessions.get(session.id)).toBeNull();
+  expect(restarted.services.agents.get(survivor.id)).not.toBeNull();
+  await expect(restarted.services.sessions.open(session.id)).rejects.toThrow();
+  await expect(restarted.services.deleteAgent(bot.id)).rejects.toThrow();
+  expect(readFileSync(session.session_file!, 'utf8')).toBe(content);
+  expect(readFileSync(kept.session_file!, 'utf8')).toBe(keptContent);
+  const database = openDatabase(join(f.root, 'matato-pi.sqlite3'));
+
+  try {
+    expect(database.sqlite.prepare('SELECT * FROM agents').all()).toHaveLength(2);
+    expect(database.sqlite.prepare('SELECT * FROM remote_sessions').all()).toHaveLength(2);
+    expect(database.sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  } finally {
+    database.close();
+  }
+});
+
+test.each([false, true])(
+  'startup leaves legacy journal and staged files untouched: staged=%s',
+  async (stage) => {
+    const f = await startupFixture();
+    const bot = f.first.services.agents.create({ name: 'Legacy journal' });
+    const session = await f.first.services.sessions.createForAgent(bot.id);
     const original = session.session_file!;
     const staged = `${original}.delete-00000000-0000-0000-0000-000000000000`;
     const content = readFileSync(original, 'utf8');
-    const keptContent = readFileSync(kept.session_file!, 'utf8');
-    const files = createMediaStore(join(root, 'channelMedia'));
+    const files = createMediaStore(join(f.root, 'channelMedia'));
     const artifact = files.admit(Buffer.from('private'), () => {});
     const mediaPath = files.localPath(artifact.id);
 
-    await first.close();
-    const database = openDatabase(join(root, 'matato-pi.sqlite3'));
+    await f.first.close();
+    const database = openDatabase(join(f.root, 'matato-pi.sqlite3'));
 
     try {
       const insert = database.sqlite.prepare(`INSERT INTO agent_deletion_files
-        (original, staged, agent_id, source) VALUES (?, ?, ?, ?)`);
+      (original, staged, agent_id, source) VALUES (?, ?, ?, ?)`);
 
       insert.run(original, staged, bot.id, session.source);
       insert.run(mediaPath, mediaPath, bot.id, 'media');
-      if (window !== 'before-stage') renameSync(original, staged);
-      if (window === 'after-commit') {
-        database.sqlite.transaction(() => {
-          database.sqlite.prepare('DELETE FROM remote_sessions WHERE agent_id = ?').run(bot.id);
-          database.sqlite.prepare('DELETE FROM agents WHERE id = ?').run(bot.id);
-        })();
-      }
+      if (stage) renameSync(original, staged);
+      await f.restart();
+      expect(existsSync(staged)).toBe(stage);
+      expect(readFileSync(stage ? staged : original, 'utf8')).toBe(content);
+      expect(files.read(artifact.id).data.toString()).toBe('private');
+      expect(database.sqlite.prepare('SELECT * FROM agent_deletion_files').all()).toHaveLength(2);
     } finally {
       database.close();
-    }
-    const restarted = await startApplication(options);
-
-    close = restarted.close;
-    expect(existsSync(staged)).toBe(false);
-    if (window === 'after-commit') {
-      expect(restarted.services.agents.get(bot.id)).toBeNull();
-      expect(existsSync(original)).toBe(false);
-      expect(existsSync(mediaPath)).toBe(false);
-    } else {
-      expect(restarted.services.agents.get(bot.id)).not.toBeNull();
-      expect(readFileSync(original, 'utf8')).toBe(content);
-      expect(files.read(artifact.id).data.toString()).toBe('private');
-    }
-    expect(readFileSync(kept.session_file!, 'utf8')).toBe(keptContent);
-    const verification = openDatabase(join(root, 'matato-pi.sqlite3'));
-
-    try {
-      expect(verification.sqlite.prepare('SELECT * FROM agent_deletion_files').all()).toEqual([]);
-      expect(verification.sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
-    } finally {
-      verification.close();
     }
   },
 );

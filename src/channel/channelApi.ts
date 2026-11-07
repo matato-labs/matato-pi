@@ -55,7 +55,7 @@ function lifecycleApi(runtime: ChannelRuntime) {
     /**
      * Cancels and drains only the selected deletion work.
      * @param scope - Already-cancelled event and delivery IDs.
-     * @returns Resolves before their durable data can be removed.
+     * @returns Resolves before the owner is tombstoned; durable data remains intact.
      * @throws {Error} If related worker cleanup fails.
      */
     drainCancelled: (scope: { eventIds: Array<number>; deliveryIds: Array<number> }) =>

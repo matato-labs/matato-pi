@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { expect, test, vi } from 'vitest';
@@ -108,7 +108,7 @@ async function populatedFixture() {
   return { ...fixture, bot, other, session, otherSession, turn, keptTurn, job, connection };
 }
 
-test('UI deletion removes the bot, turns, jobs, messages, channel rows and transcript, not other bots', async () => {
+test('UI deletion retains all bot records and transcript but hides the bot without affecting survivors', async () => {
   const {
     app,
     services,
@@ -134,17 +134,25 @@ test('UI deletion removes the bot, turns, jobs, messages, channel rows and trans
   expect(services.sessions.get(session.id)).toBeNull();
   expect(services.sessions.getTurn(turn.id)).toBeNull();
   expect(services.automations.get(job.id)).toBeNull();
-  expect(existsSync(file)).toBe(false);
+  expect(existsSync(file)).toBe(true);
+  expect(
+    database.sqlite.prepare('SELECT deleted_at FROM agents WHERE id = ?').get(bot.id),
+  ).toMatchObject({ deleted_at: expect.any(String) });
+  expect(services.agents.list({ includeArchived: true }).map((item) => item.id)).not.toContain(
+    bot.id,
+  );
   for (const table of [
     'channel_connections',
     'channel_bindings',
     'channel_events',
     'channel_deliveries',
   ])
-    expect(database.sqlite.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
-  expect(database.sqlite.prepare('SELECT id FROM bot_messages').all()).toEqual([
+    expect(database.sqlite.prepare(`SELECT * FROM ${table}`).all()).toHaveLength(1);
+  expect(database.sqlite.prepare('SELECT id FROM bot_messages ORDER BY id').all()).toEqual([
     { id: 'kept-message' },
+    { id: 'owned-message' },
   ]);
+  expect(database.sqlite.prepare('SELECT * FROM secrets').all()).toHaveLength(1);
   expect(services.agents.get(other.id)).toEqual(other);
   expect(services.sessions.get(otherSession.id)).not.toBeNull();
   expect(services.sessions.getTurn(keptTurn.id)).toMatchObject({
@@ -306,12 +314,12 @@ test('unconfirmed runtime shutdown retains durable data and transcript', async (
   expect(existsSync(session.session_file!)).toBe(true);
 });
 
-test('database failure rolls back every row and restores the staged transcript', async () => {
+test('database failure rolls back the tombstone and retains all rows and transcript', async () => {
   const { app, database, services, bot, session, turn, job, connection } = await populatedFixture();
   const content = readFileSync(session.session_file!, 'utf8');
 
   database.sqlite.exec(
-    `CREATE TRIGGER reject_bot_deletion BEFORE DELETE ON agents BEGIN SELECT RAISE(ABORT, 'blocked'); END`,
+    `CREATE TRIGGER reject_bot_deletion BEFORE UPDATE OF deleted_at ON agents BEGIN SELECT RAISE(ABORT, 'blocked'); END`,
   );
   const result = await app.inject({ method: 'DELETE', url: `/api/ui/agents/${bot.id}` });
 
@@ -327,7 +335,7 @@ test('database failure rolls back every row and restores the staged transcript',
 });
 
 test.each(['outside', 'symlink'])(
-  'deletion rejects %s transcript paths without deleting durable data',
+  'deletion preserves %s transcript paths without opening or deleting files',
   async (kind) => {
     const { app, services, repository, root } = await apiFixture();
     const bot = services.agents.create({ name: 'Unsafe file' });
@@ -340,10 +348,10 @@ test.each(['outside', 'symlink'])(
     repository.update(session.id, { session_file: path });
     expect(
       (await app.inject({ method: 'DELETE', url: `/api/ui/agents/${bot.id}` })).statusCode,
-    ).toBe(422);
+    ).toBe(204);
     expect(readFileSync(outside, 'utf8')).toBe('keep');
-    expect(services.agents.get(bot.id)).toEqual(bot);
-    expect(services.sessions.get(session.id)).not.toBeNull();
+    expect(services.agents.get(bot.id)).toBeNull();
+    expect(services.sessions.get(session.id)).toBeNull();
   },
 );
 
@@ -400,22 +408,24 @@ test('canonical transcript aliases cannot delete another bot transcript', async 
   const content = readFileSync(kept.session_file!, 'utf8');
   const response = await app.inject({ method: 'DELETE', url: `/api/ui/agents/${owner.id}` });
 
-  expect(response.statusCode).toBe(500);
-  expect(services.agents.get(owner.id)).toEqual(owner);
+  expect(response.statusCode).toBe(204);
+  expect(services.agents.get(owner.id)).toBeNull();
   expect(services.sessions.get(kept.id)).not.toBeNull();
   expect(readFileSync(kept.session_file!, 'utf8')).toBe(content);
 });
 
-test('archived bots and missing transcripts can be permanently removed', async () => {
+test('archived nondeleted bots remain readable and can be soft deleted', async () => {
   const { app, services } = await apiFixture();
   const bot = services.agents.create({ name: 'Legacy archived bot' });
   const session = await services.sessions.createForAgent(bot.id);
 
   services.agents.archive(bot.id);
-  unlinkSync(session.session_file!);
+  expect(services.agents.list({ includeArchived: true }).map((item) => item.id)).toContain(bot.id);
+  expect(services.sessions.get(session.id)).not.toBeNull();
   expect((await app.inject({ method: 'DELETE', url: `/api/ui/agents/${bot.id}` })).statusCode).toBe(
     204,
   );
   expect(services.agents.get(bot.id)).toBeNull();
   expect(services.sessions.get(session.id)).toBeNull();
+  expect(existsSync(session.session_file!)).toBe(true);
 });

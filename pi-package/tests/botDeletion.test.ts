@@ -88,18 +88,23 @@ test("delete_bot uses authenticated DELETE with no body, self by default, and cl
       assert.equal(call.headers["x-matato-pi-session"], sessionId);
       assert.equal(call.headers["content-type"], undefined);
       assert.equal(call.body, "");
-      assert.match(
+      assert.equal(
         result.content[0].text,
-        /Bot permanently deleted.*work stopped.*conversations and automations/,
+        "Bot deleted. Its work stopped; the bot, its conversations, and its automations are hidden. All records and files are retained.",
       );
-      assert.doesNotMatch(result.content[0].text, /No response/);
     }
   } finally {
     status = 200;
   }
 
   assert.equal(deleteBotTool.name, "delete_bot");
-  assert.match(deleteBotTool.description, /Irreversible.*running and queued work/);
+  assert.match(deleteBotTool.description, /only when the user explicitly requests removal/);
+  assert.match(
+    deleteBotTool.description,
+    /Stops its running and queued work and hides the bot, its conversations, and its automations/,
+  );
+  assert.match(deleteBotTool.description, /All records and files are retained/);
+  assert.doesNotMatch(deleteBotTool.description, /permanent|irreversible|restore/i);
   assert(Value.Check(deleteBotTool.parameters, {}));
   assert(Value.Check(deleteBotTool.parameters, { bot_id: "42" }));
   for (const invalid of [

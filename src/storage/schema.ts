@@ -57,7 +57,7 @@ export const secrets = sqliteTable('secrets', {
   ...timestamps(),
 });
 
-// No agent foreign key: cleanup must survive deletion of the owner.
+// Legacy journal retained for databases that already applied migration 0005.
 export const agentDeletionFiles = sqliteTable('agent_deletion_files', {
   original: text('original').primaryKey(),
   staged: text('staged').notNull(),
@@ -86,11 +86,20 @@ export const agents = sqliteTable(
     model: text('model'),
     thinking_level: text('thinking_level').$type<ThinkingLevel>(),
     archived_at: text('archived_at'),
+    deleted_at: text('deleted_at'),
     ...timestamps(),
   },
   (table) => [
-    uniqueIndex('agents_name_index').on(table.name),
-    index('agents_archived_at_name_id_index').on(table.archived_at, table.name, table.id),
+    uniqueIndex('agents_name_index')
+      .on(table.name)
+      .where(sql`${table.deleted_at} IS NULL`),
+    index('agents_deleted_at_name_id_index').on(table.deleted_at, table.name, table.id),
+    index('agents_deleted_at_archived_at_name_id_index').on(
+      table.deleted_at,
+      table.archived_at,
+      table.name,
+      table.id,
+    ),
   ],
 );
 export const remoteSessions = sqliteTable(

@@ -56,7 +56,7 @@ test('bot groups migration preserves agents and desktop connections from main', 
       activeId: 'office',
       remotes: [{ id: 'office', name: 'Office', origin: 'https://office.example' }],
     });
-    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(6);
+    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(7);
   } finally {
     upgraded.close();
   }

@@ -273,8 +273,8 @@ function DeleteAgent({
   return (
     <div className="my-3 rounded-2xl bg-warning/10 px-4 py-3 text-warning wrap-anywhere">
       <p id="delete-agent-warning">
-        Permanently delete this bot? This stops its work and removes the bot, all its conversations,
-        and all its automations. This cannot be undone.
+        Delete this bot? This stops its work and hides the bot, its conversations, and its
+        automations. All records and files are retained.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Action

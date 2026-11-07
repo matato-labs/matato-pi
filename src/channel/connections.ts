@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { ChannelError } from './types.js';
 
@@ -560,7 +560,8 @@ export class ConnectionsManager {
     if (existing) await this.disconnect(existing.id);
     this.assertOpen();
 
-    const key = `channels.${provider}.botToken`;
+    const key =
+      existing?.secret_ref ?? `channels.${provider}.botToken${randomUUID().replaceAll('-', '')}`;
 
     await this.ports.secrets.put(key, value);
     this.assertOpen();

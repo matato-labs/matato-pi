@@ -6,7 +6,7 @@ import type { createAgentDeletionRepository } from '../storage/agentDeletionRepo
 
 import { DomainError } from '../domain/settings/index.js';
 
-/** Coordinate shutdown before storage removes durable bot data. */
+/** Coordinate shutdown before storage hides the bot without removing data. */
 export function createAgentDeletion(services: {
   agents: AgentsService;
   sessions: Sessions;
@@ -19,14 +19,13 @@ export function createAgentDeletion(services: {
 
   return async (id: number): Promise<void> => {
     if (deleting.has(id)) throw new Error('Bot deletion is in progress');
-    if (!agents.get(id)) {
-      if (repository.recover(id) > 0) return;
-      throw new DomainError('not_found', 'Agent not found');
-    }
+    if (!agents.get(id)) throw new DomainError('not_found', 'Agent not found');
 
     deleting.add(id);
 
     try {
+      const scope = repository.cancelChannelWork(id);
+
       await sessions.withAgentDeletion(id, async () => {
         await botMessages.exclusive(async () => {
           for (const turn of repository.affectedTurns(id)) await sessions.cancelTurn(turn.id);
@@ -40,7 +39,7 @@ export function createAgentDeletion(services: {
             channels.configureConnection({ id: connection.id, enabled: false });
           }
 
-          await channels.drainCancelled(repository.cancelChannelWork(id));
+          await channels.drainCancelled(scope);
 
           if (
             owned.some((connection) => {
@@ -51,7 +50,7 @@ export function createAgentDeletion(services: {
           )
             throw new Error('Channel changed during bot deletion');
 
-          repository.remove(id);
+          repository.tombstone(id);
         });
       });
     } finally {

@@ -1,10 +1,15 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 
 import type { AutomationsRepository } from '../domain/automations/index.js';
 import { DomainError, ValidationError } from '../domain/settings/index.js';
 
 import { type AppDatabase, sqlTimestamp } from './database.js';
 import { automations, remoteSessions } from './schema.js';
+import { liveAgent, liveSession } from './liveOwner.js';
+
+const visible = sql.raw(
+  `${liveAgent('automations.agent_id')} AND ${liveSession('automations.session_id')}`,
+);
 
 /**
  * Creates the SQLite adapter for automation jobs.
@@ -28,14 +33,19 @@ export function createAutomationsRepository({ db }: AppDatabase): AutomationsRep
      * Lists jobs in ID order.
      * @returns All automation records.
      */
-    list: () => db.select().from(automations).orderBy(asc(automations.id)).all(),
+    list: () => db.select().from(automations).where(visible).orderBy(asc(automations.id)).all(),
 
     /**
      * Finds a job by ID.
      * @param id - Automation ID.
      * @returns The job, or null when absent.
      */
-    get: (id) => db.select().from(automations).where(eq(automations.id, id)).get() ?? null,
+    get: (id) =>
+      db
+        .select()
+        .from(automations)
+        .where(and(eq(automations.id, id), visible))
+        .get() ?? null,
 
     /**
      * Inserts a job linked to its agent's existing session atomically.
@@ -53,7 +63,12 @@ export function createAutomationsRepository({ db }: AppDatabase): AutomationsRep
             const session = transaction
               .select()
               .from(remoteSessions)
-              .where(eq(remoteSessions.agent_id, attributes.agent_id))
+              .where(
+                and(
+                  eq(remoteSessions.agent_id, attributes.agent_id),
+                  sql.raw(liveAgent('remote_sessions.agent_id')),
+                ),
+              )
               .get();
 
             if (!session) throw new DomainError('not_found');
@@ -86,7 +101,11 @@ export function createAutomationsRepository({ db }: AppDatabase): AutomationsRep
         const { agent_id: agentId, ...mutable } = attributes;
 
         // Defense in depth for callers of the adapter: never transfer existing ownership.
-        const record = db.select().from(automations).where(eq(automations.id, id)).get();
+        const record = db
+          .select()
+          .from(automations)
+          .where(and(eq(automations.id, id), visible))
+          .get();
 
         if (!record) throw new DomainError('not_found');
         if (record.agent_id !== agentId)
@@ -105,6 +124,11 @@ export function createAutomationsRepository({ db }: AppDatabase): AutomationsRep
      * @param id - Automation ID.
      * @returns The removed job, or null when absent.
      */
-    delete: (id) => db.delete(automations).where(eq(automations.id, id)).returning().get() ?? null,
+    delete: (id) =>
+      db
+        .delete(automations)
+        .where(and(eq(automations.id, id), visible))
+        .returning()
+        .get() ?? null,
   };
 }

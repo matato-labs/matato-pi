@@ -2,7 +2,7 @@
 
 ## Active application
 
-The application is TypeScript: one Fastify/WebSocket backend and React UI serve both Electron and the private web app. See `docs/desktopRunbook.md` for setup, operation and verification.
+The application is TypeScript: one Fastify/WebSocket backend and React UI serve both Electron and the private web app.
 
 ## Pull requests and releases
 
@@ -20,10 +20,8 @@ From the repository root:
 npm ci
 npm run check
 npm test
-matis report -f .
 matis check -f .
 npm run make
-MATATO_PI_ELECTRON_PATH="$PWD/out/Matato Pi-linux-x64/matatoPi.bin" npm run test:electron
 ```
 
 For shared Pi tools, run `npm ci --ignore-scripts`, `npm run check`, and `npm test` from `pi-package/`.

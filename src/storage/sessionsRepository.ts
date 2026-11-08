@@ -54,13 +54,15 @@ function pendingTurns(sqlite: Database.Database, sessionId?: string): Array<Turn
   return rows.map(turnRecord);
 }
 
-function queuedWebMessages(sqlite: Database.Database, sessionId: string): Array<string> {
+function queuedWebTurns(
+  sqlite: Database.Database,
+  sessionId: string,
+): Array<{ id: string; message: string }> {
   return sqlite
-    .prepare<[string], { message: string }>(
-      `SELECT json_extract(input,'$.message') AS message FROM session_turns WHERE session_id=? AND ${liveTurn('session_turns')} AND source_kind='web' AND status='queued' ORDER BY inserted_at,id`,
+    .prepare<[string], { id: string; message: string }>(
+      `SELECT id,json_extract(input,'$.message') AS message FROM session_turns WHERE session_id=? AND ${liveTurn('session_turns')} AND source_kind='web' AND status='queued' ORDER BY inserted_at,id`,
     )
-    .all(sessionId)
-    .map((row) => row.message);
+    .all(sessionId);
 }
 
 function sessionQueries(sqlite: Database.Database) {
@@ -344,7 +346,11 @@ function turnQueries(sqlite: Database.Database) {
      * @param sessionId - Session whose queue to read.
      * @returns Queued web message strings.
      */
-    queuedWebMessages: (sessionId: string) => queuedWebMessages(sqlite, sessionId),
+    queuedWebMessages: (sessionId: string) =>
+      queuedWebTurns(sqlite, sessionId).map((turn) => turn.message),
+
+    /** Read queued web IDs and messages in insertion timestamp and ID order. */
+    queuedWebTurns: (sessionId: string) => queuedWebTurns(sqlite, sessionId),
   };
 }
 

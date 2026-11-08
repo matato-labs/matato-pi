@@ -196,6 +196,16 @@ function registerMetadata(app: FastifyInstance, services: ApiServices): void {
 }
 
 function registerCommands(app: FastifyInstance, services: ApiServices): void {
+  app.delete<{ Params: Id & { turnId: string } }>(
+    '/api/ui/sessions/:id/queue/:turnId',
+    { schema: { params: object({ id: text, turnId: text }, ['id', 'turnId']) } },
+    async (request, reply) => {
+      services.sessions.cancelQueuedTurn(request.params.id, request.params.turnId);
+
+      return reply.code(204).send();
+    },
+  );
+
   app.post<{ Params: Id; Body: Command }>(
     '/api/ui/sessions/:id/command',
     { schema: { params: idParams, body: commandBody } },

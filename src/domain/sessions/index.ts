@@ -327,6 +327,9 @@ function turnsApi(service: SessionsService) {
      */
     cancelTurn: service.cancelTurn,
 
+    /** Cancel an owned queued web turn; throws if absent, non-web, or no longer queued. */
+    cancelQueuedTurn: service.cancelQueuedTurn,
+
     /**
      * Requeue only a turn explicitly rejected by the runtime.
      * @param id - The failed turn ID.

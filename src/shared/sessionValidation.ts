@@ -105,6 +105,12 @@ const fieldValidators: Record<string, Validator> = {
   run_started_at: nullableNumber,
   last_run_duration: nullableNumber,
   queue,
+  queued_turns: (value) =>
+    list(value, (entry) => {
+      const item = object(entry);
+      text(item.id);
+      text(item.message);
+    }),
   editor_text: editor,
   model: (value) => {
     if (value !== null) model(value);

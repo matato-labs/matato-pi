@@ -5,7 +5,12 @@ import type { SessionRecord, SessionUpdate, SessionView } from './types.ts';
 
 const emptyHints = (): Hints => ({ notices: [] });
 
-type Baseline = { view?: SessionView; queue: SessionView['queue']; metadata?: string };
+type Baseline = {
+  view?: SessionView;
+  queue: SessionView['queue'];
+  queuedTurns: SessionView['queued_turns'];
+  metadata?: string;
+};
 
 /** Capture display changes synchronously, before notification delivery can be delayed. */
 export class SessionStreaming {
@@ -65,13 +70,13 @@ export class SessionStreaming {
     id: string,
     sequence: number,
     update: SessionUpdate,
-    state: { view?: SessionView; queued: Array<string> },
+    state: { view?: SessionView; queued: Array<string>; queuedTurns?: SessionView['queued_turns'] },
   ): SessionChange | undefined {
-    const { view, queued } = state;
+    const { view, queued, queuedTurns = [] } = state;
     const previous = this.baselines.get(id);
     this.updateHints(id, sequence, update);
     const queue = combinedQueue(view, queued);
-    this.baselines.set(id, { view, queue, metadata: previous?.metadata });
+    this.baselines.set(id, { view, queue, queuedTurns, metadata: previous?.metadata });
 
     if (needsSnapshot(update, previous, view)) return undefined;
 
@@ -82,6 +87,8 @@ export class SessionStreaming {
     change.fields = { ...change.fields, ...this.hintFields(id, update, view) };
 
     if (JSON.stringify(previous?.queue) !== JSON.stringify(queue)) change.fields.queue = queue;
+    if (JSON.stringify(previous?.queuedTurns) !== JSON.stringify(queuedTurns))
+      change.fields.queued_turns = queuedTurns;
     if (offlineError(update, view)) change.fields.error = update.error;
 
     return change;

@@ -32,7 +32,7 @@ import { sessionFixture } from './sessionsFixture.ts';
  * Starts the API with isolated storage and mock Pi transport.
  * @returns The ready Fastify app and services with automatic test cleanup.
  */
-export async function apiFixture() {
+export async function apiFixture(options: { autoStart?: boolean } = {}) {
   let agents: AgentsService;
   const pi: PiPort = {
     close: async () => {},
@@ -48,7 +48,7 @@ export async function apiFixture() {
     }),
     discoverModels: async () => [{ provider: 'fixture', id: 'test' }],
   };
-  const fixture = sessionFixture({ getAgent: (id) => sessionAgent(agents, id), pi });
+  const fixture = sessionFixture({ getAgent: (id) => sessionAgent(agents, id), pi, ...options });
   const { database, sessions } = fixture;
 
   agents = createAgentsService({ repository: createAgentsRepository(database) });

@@ -319,6 +319,7 @@ export type SessionView = {
   tools: Record<string, ToolView>;
   tool_order: Array<string>;
   queue: { steering: Array<string>; followUp: Array<string> };
+  queued_turns?: Array<{ id: string; message: string }>;
   dialog: DialogRequest | null;
   notices: Array<DialogRequest>;
   model: Model | null;
@@ -471,6 +472,9 @@ export interface SessionsRepository {
    * @returns The queued prompt texts.
    */
   queuedWebMessages(sessionId: string): Array<string>;
+
+  /** Read queued web IDs and messages in insertion timestamp and ID order. */
+  queuedWebTurns(sessionId: string): Array<{ id: string; message: string }>;
 
   /**
    * Atomically reserve an eligible queued turn for dispatch.

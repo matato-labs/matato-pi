@@ -127,6 +127,10 @@ export const api = {
   command: (id: string, value: Command) =>
     request<void>(`${base}/sessions/${part(id)}/command`, 'POST', value),
 
+  /** Cancel only a web message that is still queued in this conversation. */
+  cancelQueued: (id: string, turnId: string) =>
+    request<void>(`${base}/sessions/${part(id)}/queue/${part(turnId)}`, 'DELETE'),
+
   /**
    * Answer a pending extension dialog.
    * @param id - Conversation ID.

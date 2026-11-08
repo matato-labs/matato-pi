@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
-import { ArrowUp, Check, ListPlus, LoaderCircle, Square, X } from 'lucide-react';
+import { ArrowUp, Check, ListPlus, LoaderCircle, Pencil, Square, X } from 'lucide-react';
 
 import type { ExtensionDialog, DialogResponse, SessionView, SlashCommand } from '../apiTypes.ts';
 
@@ -77,6 +77,9 @@ interface ComposerProps {
    * @returns Nothing.
    */
   abort: () => void;
+
+  /** Remove a queued turn and optionally restore its text for editing. */
+  removeQueued: (turnId: string, edit: boolean) => Promise<boolean>;
 }
 
 interface PickerState {
@@ -209,7 +212,13 @@ function CommandPicker({ picker, pending }: { picker: PickerState; pending: bool
   );
 }
 
-function Queue({ view }: { view: SessionView }) {
+function Queue({
+  view,
+  pending,
+  removeQueued,
+}: Pick<ComposerProps, 'view' | 'pending' | 'removeQueued'>) {
+  const turns = view.queued_turns ?? [];
+  const offset = (view.queue?.followUp.length ?? 0) - turns.length;
   return (
     <>
       {!!view.queue?.steering.length && (
@@ -228,13 +237,39 @@ function Queue({ view }: { view: SessionView }) {
       {!!view.queue?.followUp.length && (
         <section
           id="queued-follow-up"
-          className="mb-2 max-h-36 overflow-y-auto rounded-lg bg-base-200 px-3 py-[0.6rem] [&_p]:whitespace-pre-wrap [&_p+p]:mt-2 [&_strong]:text-xs [&_strong]:text-warning"
+          className="mb-2 max-h-36 overflow-y-auto rounded-lg bg-base-200 px-3 py-[0.6rem] [&>div+div]:mt-2 [&_p]:whitespace-pre-wrap [&_strong]:text-xs [&_strong]:text-warning"
           role="status"
         >
           <strong>Up next</strong>
-          {view.queue.followUp.map((text, index) => (
-            <p key={index}>{text}</p>
-          ))}
+          {view.queue.followUp.map((text, index) => {
+            const turn = turns[index - offset];
+
+            return (
+              <div key={turn?.id ?? index} className="flex items-start gap-2">
+                <p className="min-w-0 flex-1 [overflow-wrap:anywhere]">{text}</p>
+                {turn && (
+                  <div className="flex shrink-0">
+                    <Action
+                      label="Edit queued message"
+                      icon={Pencil}
+                      iconOnly
+                      className="[&_span]:hidden"
+                      aria-busy={pending}
+                      onClick={() => void removeQueued(turn.id, true)}
+                    />
+                    <Action
+                      label="Cancel queued message"
+                      icon={X}
+                      iconOnly
+                      className="[&_span]:hidden"
+                      aria-busy={pending}
+                      onClick={() => void removeQueued(turn.id, false)}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </section>
       )}
       {view.commands_error && (
@@ -282,7 +317,7 @@ export function Composer(props: ComposerProps) {
   const selected = picker.options[picker.index];
 
   useLayoutEffect(() => {
-    if (!input.current) return;
+    if (!input.current || globalThis.CSS?.supports?.('field-sizing', 'content')) return;
     input.current.style.height = 'auto';
     input.current.style.height = `${input.current.scrollHeight}px`;
   }, [props.draft]);
@@ -290,7 +325,15 @@ export function Composer(props: ComposerProps) {
   return (
     <footer className="shrink-0 px-2 py-[0.65rem] sm:px-5 sm:py-3 lg:px-8 lg:pt-3 lg:pb-[0.65rem]">
       <div className="mx-auto max-w-3xl">
-        <Queue view={props.view} />
+        <Queue
+          view={props.view}
+          pending={props.pending}
+          removeQueued={async (turnId, edit) => {
+            const removed = await props.removeQueued(turnId, edit);
+            if (removed) input.current?.focus();
+            return removed;
+          }}
+        />
         <form
           id="composer-form"
           className="relative"
@@ -307,7 +350,7 @@ export function Composer(props: ComposerProps) {
             <textarea
               ref={input}
               id="composer-message"
-              className="min-h-10 max-h-48 w-full resize-none overflow-y-auto border-0 bg-transparent p-0 leading-[1.7] focus-visible:outline-none"
+              className="min-h-10 max-h-48 w-full [field-sizing:content] resize-none overflow-y-auto border-0 bg-transparent p-0 leading-[1.7] focus-visible:outline-none"
               name="message"
               aria-label={props.view.dialog ? 'Queue follow-up' : 'Message'}
               aria-controls={picker.open ? 'slash-command-picker' : undefined}

@@ -218,6 +218,7 @@ it.each([
         send={send}
         stop={stop}
         abort={vi.fn()}
+        removeQueued={vi.fn().mockResolvedValue(true)}
       />,
     );
 
@@ -253,6 +254,7 @@ it.each(['', 'Next task'])(
         send={send}
         stop={stop}
         abort={vi.fn()}
+        removeQueued={vi.fn().mockResolvedValue(true)}
       />,
     );
 
@@ -282,6 +284,7 @@ it('uses bot configuration instead of composer selectors and distinguishes stop 
       send={vi.fn()}
       stop={stop}
       abort={abort}
+      removeQueued={vi.fn().mockResolvedValue(true)}
     />,
   );
   expect(screen.queryByRole('combobox', { name: 'Model' })).toBeNull();

@@ -183,6 +183,9 @@ test.each([
   { model: { id: 'model', provider: 'fixture', thinking_levels: null } },
   { model: { id: 'model', provider: 'fixture', thinking_levels: 'high' } },
   { model: { id: 'model', provider: 'fixture', thinking_levels: [null] } },
+  { queued_turns: null },
+  { queued_turns: [{ id: 1, message: 'Queued' }] },
+  { queued_turns: [{ id: 'turn', message: null }] },
   { available_models: [null] },
   { available_models: [{ id: 'model', provider: 'fixture', name: {} }] },
   { available_models: [{ id: 'model', provider: 'fixture', thinking_levels: ['invalid'] }] },
@@ -197,6 +200,8 @@ test.each([
 test.each([
   {},
   { model: null, available_models: [], thinking_levels: [] },
+  { queued_turns: [] },
+  { queued_turns: [{ id: 'turn', message: 'Queued' }] },
   { model: { id: 'model', provider: 'fixture' } },
   {
     model: { id: 'model', provider: 'fixture', name: '', thinking_levels: [] },

@@ -1,4 +1,11 @@
-import type { ImageInput, Turn, TurnInput, TurnPatch, TurnStatus } from './types.ts';
+import type {
+  ImageInput,
+  SessionsRepository,
+  Turn,
+  TurnInput,
+  TurnPatch,
+  TurnStatus,
+} from './types.ts';
 
 export const admittedStatuses: Array<TurnStatus> = [
   'dispatching',
@@ -10,6 +17,24 @@ export const admittedStatuses: Array<TurnStatus> = [
 export const unfinishedStatuses: Array<TurnStatus> = ['queued', ...admittedStatuses];
 
 export const waitingStatuses: Array<TurnStatus> = ['queued', 'dispatching', 'running', 'waiting'];
+
+/** Cancel only an owned queued web turn, atomically against dispatch admission. */
+export function cancelQueuedWebTurn(
+  repository: SessionsRepository,
+  sessionId: string,
+  turnId: string,
+): Turn {
+  return repository.transaction(() => {
+    const turn = repository.getTurn(turnId);
+
+    if (!turn || turn.session_id !== sessionId || turn.source_kind !== 'web')
+      throw new Error('Turn not found');
+
+    if (turn.status !== 'queued') throw new Error('Turn is no longer queued');
+
+    return repository.changeTurn(turnId, { status: 'cancelled', error: 'Cancelled' }, ['queued'])!;
+  });
+}
 
 /**
  * Validate prompt content, source identity, and bounded base64 image payloads.

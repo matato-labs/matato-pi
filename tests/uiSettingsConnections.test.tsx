@@ -142,7 +142,7 @@ it('locks connection fields while saving and clears only after a successful save
   expect(screen.queryByRole('button', { name: 'Confirm delete Office' })).toBeNull();
   expect(name.value).toBe('Home');
   expect(origin.value).toBe('https://home.example');
-  expect(Object.values(localStorage).join('')).toContain('Home');
+  await waitFor(() => expect(Object.values(localStorage).join('')).toContain('Home'));
   expect(desktop.connections.save).toHaveBeenCalledExactlyOnceWith({
     name: 'Home',
     origin: 'https://home.example',

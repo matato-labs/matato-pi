@@ -41,6 +41,23 @@ export class SessionRuntimeController {
   ) {}
 
   /**
+   * Read supported thinking levels from an opened session runtime.
+   * @param id - The session ID.
+   * @returns The supported levels, defaulting to off if omitted.
+   * @throws An error if runtime discovery fails.
+   */
+  availableThinkingLevels = async (id: string) => {
+    const response = await this.command(id, {
+      type: 'get_available_thinking_levels',
+    });
+
+    if (!response.success)
+      throw new Error(response.error ?? 'Could not load thinking levels from Pi');
+
+    return response.data?.levels ?? ['off' as const];
+  };
+
+  /**
    * Persist and publish catalog activity for the current runtime status.
    * @param id - The session ID.
    * @param runtime - The runtime containing the current view.

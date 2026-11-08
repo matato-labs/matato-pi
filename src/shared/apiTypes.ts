@@ -8,6 +8,8 @@
  * GET sessions/:id/snapshot -> {sequence,view,metadata?: SessionRecord}; read never opens Pi.
  * POST sessions/:id/open|stop -> 204; command receives Command directly and opens Pi lazily;
  * prompt/follow_up/legacy steer all use durable turns, not raw RPC. respond receives DialogResponse.
+ * DELETE sessions/:id/queue/:turnId cancels only an owned web turn that is still queued.
+ * Optional queued_turns identifies durable entries appended to queue.followUp.
  * GET settings -> {configuration,secrets_configured}; PATCH receives Configuration directly.
  * GET models?session_id=... -> {models,thinking_levels?}; includes current model if unavailable.
  * Session thinking_levels must be queried from Pi for the selected model (not the global enum).
@@ -167,6 +169,7 @@ export interface SessionView {
   tools?: Record<string, Tool>;
   tool_order?: Array<string>;
   queue?: { steering: Array<string>; followUp: Array<string> };
+  queued_turns?: Array<{ id: string; message: string }>;
   dialog?: ExtensionDialog | null;
   notices?: Array<{ message: string; type?: string }>;
   model?: Model | null;

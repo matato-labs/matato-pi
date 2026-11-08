@@ -73,7 +73,7 @@ export function WorkspaceSelector() {
   };
 
   return (
-    <div className="relative w-full min-w-0">
+    <div className="relative min-w-0 flex-1">
       <MachineStatus state={state} connecting={connecting} error={failed} />
       <details
         ref={disclosure}

@@ -71,6 +71,16 @@ test('desktop places sessions, chat and details in order and keeps narrow drawer
   expect(left!.x + left!.width).toBeLessThanOrEqual(center!.x);
   expect(center!.x + center!.width).toBeLessThanOrEqual(right!.x);
 
+  const settings = await sessions
+    .getByRole('link', { name: 'Settings', exact: true })
+    .boundingBox();
+  const machine = await sessions
+    .getByRole('button', { name: 'Switch machine', exact: true })
+    .boundingBox();
+
+  expect(machine!.y).toBe(settings!.y);
+  expect(machine!.x).toBeGreaterThanOrEqual(settings!.x + settings!.width);
+
   await expectUnclipped(page, '#composer-message');
 
   const draft = page.getByRole('textbox', { name: 'Message', exact: true });

@@ -87,7 +87,7 @@ it('keeps bot validation and draft on failure without a Cancel action', async ()
   expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Close bot details' }));
-  expect(Object.values(localStorage).join('')).toContain('Duplicate');
+  await waitFor(() => expect(Object.values(localStorage).join('')).toContain('Duplicate'));
   expect(api.saveAgent).toHaveBeenCalledTimes(1);
   conversationStayed(draft);
 });

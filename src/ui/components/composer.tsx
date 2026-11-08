@@ -282,7 +282,7 @@ export function Composer(props: ComposerProps) {
   const selected = picker.options[picker.index];
 
   useLayoutEffect(() => {
-    if (!input.current) return;
+    if (!input.current || globalThis.CSS?.supports?.('field-sizing', 'content')) return;
     input.current.style.height = 'auto';
     input.current.style.height = `${input.current.scrollHeight}px`;
   }, [props.draft]);
@@ -307,7 +307,7 @@ export function Composer(props: ComposerProps) {
             <textarea
               ref={input}
               id="composer-message"
-              className="min-h-10 max-h-48 w-full resize-none overflow-y-auto border-0 bg-transparent p-0 leading-[1.7] focus-visible:outline-none"
+              className="min-h-10 max-h-48 w-full [field-sizing:content] resize-none overflow-y-auto border-0 bg-transparent p-0 leading-[1.7] focus-visible:outline-none"
               name="message"
               aria-label={props.view.dialog ? 'Queue follow-up' : 'Message'}
               aria-controls={picker.open ? 'slash-command-picker' : undefined}

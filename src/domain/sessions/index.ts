@@ -235,6 +235,9 @@ function runtimeApi(service: SessionsService) {
      */
     snapshot: service.snapshot,
 
+    /** Normalize a captured view with sequenced display hints. */
+    displayView: service.streaming.view,
+
     /**
      * Subscribe to bounded, serialized session notifications.
      * @param id - The session ID.

@@ -94,7 +94,7 @@ export class SessionCatalog {
   status(id: string, status: Session['status']): void {
     const previous = this.dependencies.repository.get(id);
 
-    if (!previous) return;
+    if (!previous || previous.status === status) return;
 
     const completed =
       activeStatuses.includes(previous.status) &&

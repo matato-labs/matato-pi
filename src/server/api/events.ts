@@ -1,29 +1,17 @@
 import type { FastifyInstance } from 'fastify';
 
-import type { SessionNotification, Sessions } from '../../domain/sessions/index.ts';
+import type { SnapshotEvent } from '../../shared/apiTypes.ts';
+
+import type { Sessions } from '../../domain/sessions/index.ts';
 
 import type { ApiServices } from './index.ts';
 import { ApiError } from './errors.ts';
 import { object, text } from './schema.ts';
-import { updateHint, viewSnapshot, type Hints } from './view.ts';
 
-/**
- * Create snapshot access with a bounded cache of session display hints.
- * @param sessions - Session service that supplies metadata and semantic views.
- * @returns Snapshot lookup and hint update methods sharing the cache.
- */
+/** Read full views only for initial subscription and recovery. */
 export function createSnapshots(sessions: Sessions) {
-  const hints = new Map<string, Hints>();
-
   return {
-    /**
-     * Read a session snapshot and merge its cached display hints.
-     * @param id - Session identifier.
-     * @returns Current sequence, public view, and session metadata.
-     * @throws {ApiError} With status 404 if the session does not exist.
-     */
     get(id: string) {
-      // Capture answer IDs before the view; never await and include answers completed later.
       const metadata = sessions.get(id);
 
       if (!metadata) throw new ApiError(404, 'Session not found');
@@ -32,30 +20,9 @@ export function createSnapshots(sessions: Sessions) {
 
       return {
         sequence: snapshot.sequence,
-        view: viewSnapshot(snapshot.view, hints.get(id) ?? { notices: [] }),
+        view: sessions.displayView(id, snapshot.view),
         metadata,
       };
-    },
-
-    /**
-     * Cache hint notifications, retaining at most 128 sessions.
-     * @param notification - Session update; non-hint updates are ignored.
-     * @returns Nothing; updates the shared hint cache.
-     */
-    update(notification: SessionNotification) {
-      if (notification.update.type !== 'hint') return;
-
-      const id = notification.sessionId;
-      const next = updateHint(
-        hints.get(id) ?? { notices: [] },
-        notification.update.event,
-        notification.sequence,
-      );
-
-      hints.delete(id);
-      hints.set(id, next);
-
-      if (hints.size > 128) hints.delete(hints.keys().next().value!);
     },
   };
 }
@@ -97,7 +64,7 @@ export interface LiveSocket {
  */
 export async function sendSnapshot(
   socket: LiveSocket,
-  payload: ReturnType<Snapshots['get']> & { type: 'snapshot' | 'change'; session_id: string },
+  payload: SnapshotEvent & { session_id: string },
 ): Promise<void> {
   if (socket.readyState !== 1) return;
 
@@ -147,19 +114,31 @@ function subscribe(socket: LiveSocket, id: string, services: ApiServices, snapsh
 
       if (socket.readyState !== 1) return;
 
-      snapshots.update(notification);
-
       if (notification.sequence <= sequence) return;
 
-      const snapshot = snapshots.get(id);
-      const type =
-        notification.update.type === 'resync' || notification.sequence !== sequence + 1
-          ? 'snapshot'
-          : 'change';
+      if (
+        notification.update.type === 'resync' ||
+        notification.update.type === 'snapshot' ||
+        notification.sequence !== sequence + 1 ||
+        !notification.change
+      ) {
+        const snapshot = snapshots.get(id);
 
-      // The view is semantic and complete; a resync never replays partial deltas.
+        // Recovery reads are current state, never state at the delayed notification's sequence.
+        sequence = snapshot.sequence;
+        await sendSnapshot(socket, { ...snapshot, type: 'snapshot', session_id: id });
+
+        return;
+      }
+
       sequence = notification.sequence;
-      await sendSnapshot(socket, { ...snapshot, sequence, type, session_id: id });
+      await sendSnapshot(socket, {
+        type: 'change',
+        session_id: id,
+        sequence,
+        change: notification.change,
+        metadata: notification.metadata,
+      });
     } catch {
       socket.terminate();
     }

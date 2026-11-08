@@ -2,34 +2,10 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 
 import { api, eventsUrl } from '../api.ts';
 import { type Snapshot, type SnapshotEvent } from '../apiTypes.ts';
+import { applySessionChange, sequenceAction } from '../../shared/sessionProtocol.ts';
+import { parseSessionEvent } from '../../shared/sessionValidation.ts';
 
-/**
- * Decide whether an event is safe to apply or needs a full snapshot read.
- * @param current - Last applied sequence number.
- * @param event - Incoming semantic update or resync invalidation.
- * @returns Apply for snapshots or consecutive updates, ignore for stale updates,
- * or refetch when a sequence gap or invalidation requires a snapshot.
- */
-export function sequenceAction(
-  current: number,
-  event: SnapshotEvent,
-): 'ignore' | 'apply' | 'refetch' {
-  if (event.type === 'snapshot') return 'apply';
-
-  if (event.sequence <= current) return 'ignore';
-
-  return event.type !== 'resync' && event.sequence === current + 1 ? 'apply' : 'refetch';
-}
-
-function parseEvent(text: string, id: string): SnapshotEvent | null {
-  const event = JSON.parse(text) as SnapshotEvent;
-
-  if (event.session_id && event.session_id !== id) return null;
-
-  if (event.type !== 'snapshot' && event.type !== 'change' && event.type !== 'resync') return null;
-
-  return event;
-}
+export { sequenceAction } from '../../shared/sessionProtocol.ts';
 
 function failureMessage(reason: Error | string): string {
   return reason instanceof Error ? reason.message : reason;
@@ -37,30 +13,104 @@ function failureMessage(reason: Error | string): string {
 
 interface SessionUpdates {
   sequence: number;
+  requiredSequence: number;
+  snapshot: Snapshot | null;
+  pending: Map<number, Extract<SnapshotEvent, { type: 'change' }>>;
+  pendingBytes: number;
   read: () => Promise<void>;
   setSnapshot: (snapshot: Snapshot) => void;
   setError: (error: string) => void;
 }
 
+function bufferChange(
+  event: Extract<SnapshotEvent, { type: 'change' }>,
+  updates: SessionUpdates,
+): void {
+  if (updates.pending.has(event.sequence)) return;
+
+  const bytes = new TextEncoder().encode(JSON.stringify(event)).length;
+
+  if (updates.pending.size >= 128 || updates.pendingBytes + bytes > 2_097_152) {
+    updates.pending.clear();
+    updates.pendingBytes = 0;
+
+    return;
+  }
+
+  updates.pending.set(event.sequence, event);
+  updates.pendingBytes += bytes;
+}
+
+function installBaseline(baseline: Snapshot, updates: SessionUpdates): boolean {
+  let snapshot = baseline;
+
+  for (const event of [...updates.pending.values()].sort((a, b) => a.sequence - b.sequence)) {
+    if (event.sequence <= snapshot.sequence) continue;
+    if (event.sequence !== snapshot.sequence + 1) return false;
+
+    snapshot = applySessionChange(snapshot, event);
+  }
+
+  if (snapshot.sequence < updates.requiredSequence) return false;
+
+  updates.pending.clear();
+  updates.pendingBytes = 0;
+  updates.sequence = snapshot.sequence;
+  updates.snapshot = snapshot;
+  updates.setSnapshot(snapshot);
+  updates.setError('');
+
+  return true;
+}
+
+function needsRecovery(
+  action: ReturnType<typeof sequenceAction>,
+  updates: SessionUpdates,
+): boolean {
+  return (
+    action === 'refetch' || updates.pending.size > 0 || updates.requiredSequence > updates.sequence
+  );
+}
+
+function requestRecovery(event: SnapshotEvent, updates: SessionUpdates): void {
+  updates.requiredSequence = Math.max(updates.requiredSequence, event.sequence);
+  if (event.type === 'change') bufferChange(event, updates);
+  void updates.read();
+}
+
+function handleSessionEvent(event: SnapshotEvent, updates: SessionUpdates): void {
+  const action = sequenceAction(updates.sequence, event);
+
+  if (action === 'ignore') return;
+
+  if (event.type === 'snapshot') {
+    if (!installBaseline(event, updates)) void updates.read();
+
+    return;
+  }
+
+  if (needsRecovery(action, updates)) {
+    requestRecovery(event, updates);
+
+    return;
+  }
+
+  if (event.type !== 'change' || !updates.snapshot) return;
+
+  const snapshot = applySessionChange(updates.snapshot, event);
+  updates.sequence = snapshot.sequence;
+  updates.snapshot = snapshot;
+  updates.setSnapshot(snapshot);
+  updates.setError('');
+}
+
 function receiveSessionEvent(text: string, id: string, updates: SessionUpdates): void {
   try {
-    const event = parseEvent(text, id);
+    const event = parseSessionEvent(text, id);
 
     if (!event) return;
 
-    const action = sequenceAction(updates.sequence, event);
-
-    if (action === 'refetch') {
-      void updates.read();
-
-      return;
-    }
-
-    if (action === 'ignore' || event.type === 'resync') return;
-
-    updates.sequence = event.sequence;
-    updates.setSnapshot(event);
-    updates.setError('');
+    handleSessionEvent(event, updates);
   } catch {
     updates.setError('Could not read a live update. Reloading the conversation.');
     void updates.read();
@@ -75,37 +125,21 @@ interface SessionSetters {
   setConnection: (connection: ConnectionState) => void;
 }
 
-function subscribeSession(
+function createSessionReader(
   id: string,
-  setters: SessionSetters,
-  reload: RefObject<() => Promise<void>>,
-) {
-  const { setSnapshot, setError, setConnection } = setters;
-  let disposed = false;
-  const updates: SessionUpdates = { sequence: -1, read, setSnapshot, setError };
-  let generation = 0;
-  let socket: WebSocket | null = null;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let delay = 1000;
+  updates: SessionUpdates,
+  signal: AbortSignal,
+  generation: () => number | null,
+): () => Promise<void> {
   let refreshing = false;
   let pendingRead = false;
-  const controller = new AbortController();
-  setSnapshot(null);
-  setError('');
-  setConnection('connecting');
+  const currentRead = (readGeneration: number, result: Snapshot) =>
+    generation() === readGeneration && result.sequence >= updates.sequence;
 
-  const finishRead = () => {
-    refreshing = false;
+  return async function read() {
+    const readGeneration = generation();
 
-    if (pendingRead && !disposed) {
-      pendingRead = false;
-      void read();
-    }
-  };
-  const currentRead = (readGeneration: number) => !disposed && readGeneration === generation;
-
-  async function read() {
-    if (disposed) return;
+    if (readGeneration === null) return;
 
     if (refreshing) {
       pendingRead = true;
@@ -115,24 +149,55 @@ function subscribeSession(
 
     refreshing = true;
 
-    const readGeneration = generation;
-
     try {
-      const result = await api.snapshot(id, controller.signal);
+      const result = await api.snapshot(id, signal);
 
-      if (!currentRead(readGeneration) || result.sequence < updates.sequence) return;
+      if (!currentRead(readGeneration, result)) return;
 
-      updates.sequence = result.sequence;
-      setSnapshot(result);
-      setError('');
+      pendingRead = !installBaseline(result, updates);
     } catch (reason) {
-      if (currentRead(readGeneration)) setError(failureMessage(reason as Error));
+      if (generation() === readGeneration) updates.setError(failureMessage(reason as Error));
     } finally {
-      finishRead();
-    }
-  }
+      refreshing = false;
 
-  reload.current = read;
+      if (pendingRead && generation() !== null) {
+        pendingRead = false;
+        void read();
+      }
+    }
+  };
+}
+
+function subscribeSession(
+  id: string,
+  setters: SessionSetters,
+  reload: RefObject<() => Promise<void>>,
+) {
+  const { setSnapshot, setError, setConnection } = setters;
+  let disposed = false;
+  const updates: SessionUpdates = {
+    sequence: -1,
+    requiredSequence: -1,
+    snapshot: null,
+    pending: new Map(),
+    pendingBytes: 0,
+    read: async () => {},
+    setSnapshot,
+    setError,
+  };
+  let generation = 0;
+  let socket: WebSocket | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let delay = 1000;
+  const controller = new AbortController();
+
+  updates.read = createSessionReader(id, updates, controller.signal, () =>
+    disposed ? null : generation,
+  );
+  reload.current = updates.read;
+  setSnapshot(null);
+  setError('');
+  setConnection('connecting');
 
   const connect = () => {
     if (disposed) return;
@@ -144,9 +209,13 @@ function subscribeSession(
 
       generation++;
       updates.sequence = -1;
+      updates.requiredSequence = -1;
+      updates.snapshot = null;
+      updates.pending.clear();
+      updates.pendingBytes = 0;
       delay = 1000;
       setConnection('live');
-      void read();
+      void updates.read();
     };
     current.onmessage = (message: MessageEvent<string>) => {
       if (disposed || socket !== current) return;
@@ -162,7 +231,7 @@ function subscribeSession(
     };
     current.onerror = () => current.close();
   };
-  void read();
+  void updates.read();
   connect();
 
   return () => {

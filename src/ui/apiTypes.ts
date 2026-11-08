@@ -58,6 +58,7 @@ export interface Agent extends AgentInput {
   bot_group_id: number | null;
   is_main: boolean;
   has_unread?: boolean;
+  is_working?: boolean;
   id: number;
   archived_at: string | null;
   deleted_at: string | null;

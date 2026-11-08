@@ -130,11 +130,16 @@ export function registerAgents(app: FastifyInstance, services: ApiServices): voi
     { schema: { querystring: object({ include_archived: { enum: ['true', 'false'] } }) } },
     async (request) => {
       const unreadAgents = new Set(services.sessions.unreadAgentIds());
+      const workingAgents = new Set(services.sessions.workingAgentIds());
 
       return {
         agents: service
           .list({ includeArchived: request.query.include_archived === 'true' })
-          .map((agent) => ({ ...agent, has_unread: unreadAgents.has(agent.id) })),
+          .map((agent) => ({
+            ...agent,
+            has_unread: unreadAgents.has(agent.id),
+            is_working: workingAgents.has(agent.id),
+          })),
       };
     },
   );

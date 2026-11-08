@@ -50,7 +50,7 @@ it('shows an accessible new-answer label on the agent card and clears it after o
   await screen.findByText('Ready for review');
 
   expect(unread.getAttribute('aria-label')).toBe('Support Agent — New answer');
-  expect(unread.querySelector('[aria-hidden="true"]:empty')).not.toBeNull();
+  expect(unread.querySelector('.bg-success')).not.toBeNull();
   expect(unread.textContent).toBe('SASupport Agent');
   expect(api.readAnswers).not.toHaveBeenCalled();
 
@@ -62,6 +62,22 @@ it('shows an accessible new-answer label on the agent card and clears it after o
   expect(read.querySelector('[aria-hidden="true"]:empty')).toBeNull();
   expect(screen.queryByText('New answer')).toBeNull();
   expect(api.readAnswers).toHaveBeenCalledExactlyOnceWith('chat', ['answer']);
+});
+
+it('prioritizes the orange working dot over a green unread answer', async () => {
+  vi.mocked(api.agents).mockResolvedValue({
+    agents: [{ ...agent, is_working: true, has_unread: true }],
+  });
+  render(
+    <MemoryRouter initialEntries={['/sessions/chat']}>
+      <App />
+    </MemoryRouter>,
+  );
+  const working = await screen.findByRole('link', { name: 'Support Agent — Working' });
+
+  expect(working.querySelector('.bg-orange-500')).not.toBeNull();
+  expect(working.querySelector('.bg-success')).toBeNull();
+  expect(working.title).toBe('Support Agent — Working');
 });
 
 it('acknowledges only displayed IDs, including a later answer received while focused', async () => {

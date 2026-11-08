@@ -12,7 +12,12 @@ import { SessionLifecycle } from './lifecycle.ts';
 
 import { SessionNotifications } from './notifications.ts';
 
-import { admittedStatuses, unfinishedStatuses, validateTurn } from './turns.ts';
+import {
+  admittedStatuses,
+  cancelQueuedWebTurn,
+  unfinishedStatuses,
+  validateTurn,
+} from './turns.ts';
 
 import type {
   CreateSessionOptions,
@@ -491,6 +496,17 @@ export class SessionsService {
    */
   waitTurn = (id: string, options: { signal?: AbortSignal } = {}): Promise<Turn> =>
     this.notifications.waitTurn(this.requiredTurn(id), options);
+
+  /** Cancel an owned queued web turn without stopping or changing admitted work. */
+  cancelQueuedTurn = (sessionId: string, turnId: string): Turn => {
+    this.required(sessionId);
+
+    const turn = cancelQueuedWebTurn(this.repo, sessionId, turnId);
+
+    this.notifyTurn(turn);
+
+    return turn;
+  };
 
   /**
    * Cancel queued work or stop the runtime before cancelling admitted work.

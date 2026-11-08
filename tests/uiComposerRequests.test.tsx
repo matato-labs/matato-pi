@@ -20,6 +20,7 @@ it('keeps the draft editable and prevents form submission while a request is pen
       send={send}
       stop={vi.fn()}
       abort={vi.fn()}
+      removeQueued={vi.fn().mockResolvedValue(true)}
     />,
   );
   const input = screen.getByRole('textbox', { name: 'Message' });
@@ -63,6 +64,7 @@ it('grows and shrinks the composer with its scroll height', () => {
     send: vi.fn(),
     stop: vi.fn(),
     abort: vi.fn(),
+    removeQueued: vi.fn().mockResolvedValue(true),
   };
   const { rerender } = render(<Composer {...props} draft="Short" />);
   const input = screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement;

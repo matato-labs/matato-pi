@@ -39,6 +39,7 @@ const sessionErrors = new Map(
   Object.entries({
     'Session not found': 404,
     'Turn not found': 404,
+    'Turn is no longer queued': 409,
     'Session is referenced by an automation': 409,
     'Delete the automation before deleting its session': 409,
     'Session file is already open': 409,

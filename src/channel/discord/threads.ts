@@ -1,10 +1,16 @@
-import { ChannelError } from '../types.js';
+import { ChannelError } from '../types.ts';
 
-import type { Binding, Connection, JsonObject, NormalizedEvent } from '../types.js';
+import type { Binding } from '../types.ts';
 
-import { DiscordHttp, discordFailure, snowflake } from './http.js';
+import type { Connection } from '../connectionTypes.ts';
 
-import type { DiscordResponse, DiscordResult } from './http.js';
+import type { JsonObject } from '../jsonTypes.ts';
+
+import type { NormalizedEvent } from '../eventTypes.ts';
+
+import { DiscordHttp, discordFailure, snowflake } from './http.ts';
+
+import type { DiscordResponse, DiscordResult } from './http.ts';
 
 /**
  * Finds a previously authorized provider thread binding.

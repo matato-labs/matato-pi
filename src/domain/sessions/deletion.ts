@@ -1,6 +1,44 @@
-import type { SessionLifecycle } from './lifecycle.js';
+import type { SessionsService } from './service.ts';
 
-import type { SessionsRepository } from './types.js';
+import type { SessionLifecycle } from './lifecycle.ts';
+
+import type { Session, SessionsRepository } from './types.ts';
+
+/** Fence every owned session until the caller commits deletion. */
+export async function withAgentDeletion(
+  service: SessionsService,
+  agentId: number,
+  operation: () => Promise<void>,
+): Promise<void> {
+  const owned = service.repo.list().filter((session) => session.agent_id === agentId);
+
+  if (owned.some((session) => service.stopping.has(session.id)))
+    throw new Error('Session is stopping');
+
+  for (const session of owned) service.stopping.add(session.id);
+
+  try {
+    for (const session of owned) await service.stopRuntime(session.id);
+
+    await operation();
+  } catch (error) {
+    for (const session of owned)
+      if (service.repo.get(session.id)) service.interruptSession(session.id);
+
+    throw error;
+  } finally {
+    releaseAgentSessions(service, owned);
+  }
+}
+
+function releaseAgentSessions(service: SessionsService, owned: Array<Session>): void {
+  for (const session of owned) {
+    service.stopping.delete(session.id);
+    if (!service.repo.get(session.id)) service.offlineFeedback.delete(session.id);
+  }
+
+  service.deleted();
+}
 
 interface DeletionContext {
   repository: SessionsRepository;

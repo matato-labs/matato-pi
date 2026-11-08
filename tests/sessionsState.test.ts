@@ -9,7 +9,7 @@ import {
   validateTurn,
   type Message,
   type PartialEvent,
-} from '../src/domain/sessions/index.js';
+} from '../src/domain/sessions/index.ts';
 
 const partial = (view: ReturnType<typeof newView>, event: PartialEvent) =>
   applyEvent(view, { type: 'message_update', assistantMessageEvent: event });

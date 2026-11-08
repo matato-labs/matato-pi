@@ -1,14 +1,16 @@
-import type { AgentsService } from '../domain/agents/index.js';
-import type { SettingsService } from '../domain/settings/index.js';
-import { thinkingLevels } from '../domain/settings/index.js';
-import type { AgentProfile, Sessions, Turn } from '../domain/sessions/index.js';
+import type { AgentsService } from '../domain/agents/index.ts';
+import type { SettingsService } from '../domain/settings/index.ts';
+import { thinkingLevels } from '../domain/settings/index.ts';
+import type { AgentProfile, Sessions, Turn } from '../domain/sessions/index.ts';
 import {
   BotTurnRejectedError,
   type BotAgentsPort,
   type BotSessionsPort,
   type BotTurn,
-} from '../domain/botMessages/index.js';
-import type { ChannelSecrets, ChannelSessions, ChannelTurn, Provider } from '../channel/types.js';
+} from '../domain/botMessages/index.ts';
+import type { ChannelSecrets, ChannelSessions, ChannelTurn } from '../channel/types.ts';
+
+import type { Provider } from '../channel/connectionTypes.ts';
 
 /**
  * Create a bot agent with a provider name that does not collide with existing agents.

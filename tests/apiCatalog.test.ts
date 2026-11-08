@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 
-import { apiFixture } from './apiFixture.js';
+import { apiFixture } from './apiFixture.ts';
 
 test('automation methods retain the legacy envelope, ownership and persistent history', async () => {
   const { app, services } = await apiFixture();
@@ -108,11 +108,11 @@ test('agent and settings UI routes persist data but never expose encrypted secre
       })
     ).json().agent.name,
   ).toBe('Renamed');
-  expect(
-    (await app.inject({ method: 'POST', url: `/api/ui/agents/${id}/archive` })).statusCode,
-  ).toBe(204);
+  expect((await app.inject({ method: 'DELETE', url: `/api/ui/agents/${id}` })).statusCode).toBe(
+    204,
+  );
   expect((await app.inject('/api/ui/agents')).json()).toEqual({ agents: [] });
-  expect((await app.inject('/api/ui/agents?include_archived=true')).json().agents).toHaveLength(1);
+  expect((await app.inject('/api/ui/agents?include_archived=true')).json().agents).toHaveLength(0);
   expect(
     (
       await app.inject({

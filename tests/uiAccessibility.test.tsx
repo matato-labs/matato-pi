@@ -2,9 +2,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-import { Field } from '../src/ui/components/common.js';
-import { AgentDialog } from '../src/ui/components/composer.js';
-import { usePanelFocus } from '../src/ui/hooks/usePanelFocus.js';
+import { Field } from '../src/ui/components/common.tsx';
+import { AgentDialog } from '../src/ui/components/composer.tsx';
+import { usePanelFocus } from '../src/ui/hooks/usePanelFocus.ts';
 
 afterEach(cleanup);
 

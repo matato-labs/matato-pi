@@ -1,25 +1,24 @@
-import type { ChannelAuthority, Connections } from './authority.js';
+import type { ChannelAuthority, Connections } from './authority.ts';
 
-import { createConversationWorker } from './conversations.js';
+import { createConversationWorker } from './conversations.ts';
 
-import { createDeliveryWorker } from './delivery/index.js';
+import { createDeliveryWorker } from './delivery/index.ts';
 
-import { createAdmissionWorker } from './ingress/admission.js';
+import { createAdmissionWorker } from './ingress/admission.ts';
 
-import type { ChannelIngress } from './ingress.js';
+import type { ChannelIngress } from './ingress.ts';
 
-import type { ChannelMessaging } from './messaging.js';
+import type { ChannelMessaging } from './messaging.ts';
 
-import { discardLegacyTarget } from './routing.js';
+import { discardLegacyTarget } from './routing.ts';
 
-import type {
-  ChannelMediaWorker,
-  ChannelsDependencies,
-  Connection,
-  Delivery,
-  DeliveryPart,
-  ProviderResult,
-} from './types.js';
+import type { ChannelMediaWorker, ChannelsDependencies } from './types.ts';
+
+import type { Connection } from './connectionTypes.ts';
+
+import type { Delivery, DeliveryPart } from './delivery/records.ts';
+
+import type { ProviderResult } from './providerTypes.ts';
 
 export class ChannelRuntime {
   private readonly credentials = new Map<number, number>();
@@ -333,6 +332,21 @@ export class ChannelRuntime {
 
     if (results.some((result) => result.status === 'rejected'))
       throw new Error('channel_worker_stop_unconfirmed');
+  }
+
+  /**
+   * Drains only work whose durable rows were cancelled for deletion.
+   * @param scope - Event and delivery IDs selected by the deletion repository.
+   * @returns Resolves after related workers and transports settle.
+   * @throws {Error} If related worker persistence or media cleanup fails.
+   */
+  async drainCancelled(scope: { eventIds: Array<number>; deliveryIds: Array<number> }) {
+    await Promise.all([
+      this.admission.cancel(scope.eventIds),
+      this.conversations.cancel(scope.deliveryIds),
+      this.delivery.cancel(scope.deliveryIds),
+      ...scope.eventIds.map((id) => this.media?.cleanup?.(id)),
+    ]);
   }
 
   /**

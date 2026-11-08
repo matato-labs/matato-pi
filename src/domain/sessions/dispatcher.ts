@@ -1,12 +1,12 @@
-import { capText } from './state.js';
+import { capText } from './state.ts';
 
-import { admittedStatuses } from './turns.js';
+import { admittedStatuses } from './turns.ts';
 
-import type { Runtime } from './lifecycle.js';
+import type { Runtime } from './lifecycle.ts';
 
-import type { SessionsService } from './service.js';
+import type { SessionsService } from './service.ts';
 
-import type { RpcResponse, Turn } from './types.js';
+import type { RpcResponse, Turn } from './types.ts';
 
 /** Serialize queued-turn admission and prompt delivery for each session. */
 export class SessionTurnDispatcher {
@@ -161,8 +161,14 @@ export class SessionTurnDispatcher {
   dispatchPrompt = async (runtime: Runtime, turn: Turn): Promise<void> => {
     try {
       const response = await runtime.process.request({
-        ...turn.input,
+        message: turn.input.message,
         images: turn.input.images?.map((image) => ({ ...image, type: 'image' })),
+        hostContext: {
+          origin: turn.source_kind,
+          ...(turn.source_kind === 'channel' && turn.input.channelContext
+            ? { channel: turn.input.channelContext }
+            : {}),
+        },
         type: 'prompt',
       });
 

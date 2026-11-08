@@ -2,10 +2,10 @@ import { expect, test } from 'vitest';
 
 import { resolve } from 'node:path';
 
-import { PiDiagnostics } from '../src/pi/diagnostics.js';
-import { createPi } from '../src/pi/index.js';
-import { sessionFixture } from './sessionsFixture.js';
-import type { Snapshot } from '../src/domain/sessions/index.js';
+import { PiDiagnostics } from '../src/pi/diagnostics.ts';
+import { createPi } from '../src/pi/index.ts';
+import { sessionFixture } from './sessionsFixture.ts';
+import type { Snapshot } from '../src/domain/sessions/types.ts';
 
 const credential = 'syntheticCredentialOnlyForThisFixture';
 const environment = { FIXTURE_API_KEY: credential };

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 
-import { BotTurnRejectedError, createBotMessages } from '../src/domain/botMessages/index.js';
-import { fixture } from './botMessagesFixture.js';
+import { BotTurnRejectedError, createBotMessages } from '../src/domain/botMessages/index.ts';
+import { fixture } from './botMessagesFixture.ts';
 
 it('recovers pending results once and marks unacknowledged sends uncertain without replay', async () => {
   const c = fixture();

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { expect, test } from 'vitest';
 
-import { createOperations } from '../src/server/operations.js';
+import { createOperations } from '../src/server/operations.ts';
 
 test('rotates an oversized local log through five archives without losing the new record', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'operationsRotation'));

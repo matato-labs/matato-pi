@@ -1,16 +1,17 @@
 import { MessageSquare, Pencil, RotateCw, X } from 'lucide-react';
 
-import { useRef, useState, type RefObject } from 'react';
+import { useRef, useState, type RefObject, type Dispatch, type SetStateAction } from 'react';
 
-import { api } from '../api.js';
-import { AgentForm } from '../screens/agents.js';
+import { api } from '../api.ts';
+import { AgentForm } from '../screens/agents.tsx';
 
-import type { WorkspaceState } from '../hooks/useWorkspace.js';
+import type { WorkspaceState } from '../hooks/useWorkspace.ts';
 
-import { Action } from './actions.js';
-import { Feedback, useResource } from './common.js';
+import { Action, SidebarActionsContext } from './actions.tsx';
+import { Feedback, useResource } from './common.tsx';
+import { DetailsResize } from './detailsResize.tsx';
 
-import { agentInitials, Automations } from './navigation.js';
+import { agentInitials, Automations } from './navigation.tsx';
 
 function AgentProfile({
   agent,
@@ -54,18 +55,28 @@ function BotInstructions({ agent }: { agent: NonNullable<WorkspaceState['selecte
   );
 }
 
+type ContextSidebarProps = {
+  state: WorkspaceState;
+  width: number;
+  onResize: Dispatch<SetStateAction<number>>;
+};
+
 /**
  * Render the selected agent's profile, instructions, and automation navigation.
- * @param props - Workspace selection, details panel state, and catalog feedback.
+ * @param props - Workspace selection, details panel state, and resize controls.
  * @returns The agent-details sidebar.
  */
-export function ContextSidebar({ state }: { state: WorkspaceState }) {
+export function ContextSidebar({ state, width, onResize }: ContextSidebarProps) {
   const agent = state.selected;
 
-  return <BotDetails key={agent?.id ?? 'none'} state={state} />;
+  return (
+    <SidebarActionsContext value={true}>
+      <BotDetails key={agent?.id ?? 'none'} state={state} width={width} onResize={onResize} />
+    </SidebarActionsContext>
+  );
 }
 
-function BotDetails({ state }: { state: WorkspaceState }) {
+function BotDetails({ state, width, onResize }: ContextSidebarProps) {
   const agent = state.selected;
   const [editing, setEditing] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -78,10 +89,11 @@ function BotDetails({ state }: { state: WorkspaceState }) {
   return (
     <aside
       id="context-sidebar"
-      className="col-start-3 row-start-1 m-3 ml-0 flex min-h-0 flex-col rounded-2xl bg-base-100 data-[open=false]:hidden max-[900px]:m-0 max-[900px]:rounded-none max-[900px]:fixed max-[900px]:inset-y-0 max-[900px]:right-0 max-[900px]:z-30 max-[900px]:w-[min(20rem,calc(100vw-3rem))]"
+      className="relative col-start-3 row-start-1 flex min-h-0 min-w-0 flex-col border-l border-base-content/15 bg-base-100 data-[open=false]:hidden max-[900px]:fixed max-[900px]:inset-y-0 max-[900px]:right-0 max-[900px]:z-30 max-[900px]:w-[min(20rem,calc(100vw-3rem))]"
       data-open={state.details.open}
       aria-label="Bot details"
     >
+      <DetailsResize width={width} onResize={onResize} />
       <header className="flex h-16 shrink-0 items-center justify-between px-4">
         <h2 className="m-0 text-xs font-semibold text-muted">Bot details</h2>
         <Action label="Close bot details" icon={X} onClick={state.details.close} />
@@ -96,6 +108,13 @@ function BotDetails({ state }: { state: WorkspaceState }) {
             onSaved={() => {
               state.refresh();
               finishEditing();
+            }}
+            onDeleted={() => {
+              try {
+                if (state.id) localStorage.removeItem(`pi-draft:${state.id}`);
+              } catch {
+                /* Storage failure must not block navigation after deletion. */
+              }
             }}
             inline
           />

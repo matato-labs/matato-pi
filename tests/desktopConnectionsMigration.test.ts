@@ -6,9 +6,9 @@ import { expect, test } from 'vitest';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { openDatabase } from '../src/storage/database.js';
-import { createDesktopConnectionsRepository } from '../src/storage/desktopConnectionsRepository.js';
-import { temporaryDirectory } from './storageFixtures.js';
+import { openDatabase } from '../src/storage/database.ts';
+import { createDesktopConnectionsRepository } from '../src/storage/desktopConnectionsRepository.ts';
+import { temporaryDirectory } from './storageFixtures.ts';
 
 test('desktop migration upgrades the previous schema without losing application data', () => {
   const root = temporaryDirectory();
@@ -33,7 +33,7 @@ test('desktop migration upgrades the previous schema without losing application 
 
   const upgraded = openDatabase(path);
   try {
-    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(5);
+    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(6);
     expect(
       upgraded.sqlite.prepare("SELECT value FROM configuration WHERE key='keep'").get(),
     ).toEqual({ value: 'application data' });
@@ -53,7 +53,7 @@ test('desktop migration upgrades the previous schema without losing application 
 
   const reopened = openDatabase(path);
   try {
-    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(5);
+    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(6);
     expect(createDesktopConnectionsRepository(reopened).read().activeId).toBe('office');
     expect(reopened.sqlite.prepare('SELECT * FROM desktop_connections').all()).toEqual([
       {

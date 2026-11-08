@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { Archive, Plus, RotateCw, Save, X } from 'lucide-react';
+import { Plus, RotateCw, Save, Trash2, X } from 'lucide-react';
 
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { api, thinkingLevels, type Agent, type AgentInput, type ThinkingLevel } from '../api.js';
+import { api } from '../api.ts';
+import { thinkingLevels, type Agent, type AgentInput, type ThinkingLevel } from '../apiTypes.ts';
 
 import {
   Feedback,
@@ -14,17 +15,17 @@ import {
   Page,
   useAction,
   useResource,
-} from '../components/common.js';
+} from '../components/common.tsx';
 
 import {
   draftFields,
   useFormDraft,
   useUnsavedFormWarning,
   type DraftValue,
-} from '../hooks/useFormDraft.js';
+} from '../hooks/useFormDraft.ts';
 
-import { Action, ActionLink } from '../components/actions.js';
-import { useInvalidFocus } from '../hooks/useInvalidFocus.js';
+import { Action, ActionLink } from '../components/actions.tsx';
+import { useInvalidFocus } from '../hooks/useInvalidFocus.ts';
 
 const loadAgents = () => api.agents(true);
 
@@ -167,7 +168,7 @@ function AgentOverrides({
 }: {
   value: AgentInput;
   setValue: (value: AgentInput) => void;
-  models: Array<import('../api.js').Model>;
+  models: Array<import('../apiTypes.ts').Model>;
   errors: Record<string, Array<string>>;
 }) {
   return (
@@ -234,16 +235,16 @@ function AgentOverrides({
   );
 }
 
-function ArchiveAgent({
+function DeleteAgent({
   profile,
   action,
   reload,
-  onArchived,
+  onDeleted,
 }: {
   profile: Agent;
   action: ReturnType<typeof useAction>;
   reload: () => void;
-  onArchived?: () => void;
+  onDeleted: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
   const navigate = useNavigate();
@@ -257,15 +258,13 @@ function ArchiveAgent({
     }
   }, [confirm]);
 
-  if (profile.archived_at) return null;
-
   if (!confirm)
     return (
       <Action
         ref={trigger}
-        id="archive-agent"
-        label="Archive"
-        icon={Archive}
+        id="delete-agent"
+        label="Delete"
+        icon={Trash2}
         appearance="danger"
         disabled={action.pending}
         onClick={() => setConfirm(true)}
@@ -274,21 +273,25 @@ function ArchiveAgent({
 
   return (
     <div className="my-3 rounded-2xl bg-warning/10 px-4 py-3 text-warning wrap-anywhere">
-      <p>Archive this bot? Conversations will be preserved.</p>
+      <p id="delete-agent-warning">
+        Delete this bot? This stops its work and hides the bot, its conversations, and its
+        automations. All records and files are retained.
+      </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Action
-          id="confirm-archive-agent"
-          label="Archive bot"
-          icon={Archive}
+          id="confirm-delete-agent"
+          label="Delete bot"
+          icon={Trash2}
+          aria-describedby="delete-agent-warning"
           appearance="danger"
           aria-busy={action.pending}
           disabled={action.pending}
           onClick={() =>
             void action.run(async () => {
-              await api.archiveAgent(profile.id);
+              await api.deleteAgent(profile.id);
+              onDeleted();
               reload();
-              if (onArchived) onArchived();
-              else navigate('/agents');
+              navigate('/agents', { replace: true });
             })
           }
         />
@@ -317,7 +320,7 @@ function AgentFields({
 }: {
   value: AgentInput;
   setValue: (value: AgentInput) => void;
-  models: Array<import('../api.js').Model>;
+  models: Array<import('../apiTypes.ts').Model>;
   errors: Record<string, Array<string>>;
   inline: boolean;
   archived: boolean;
@@ -383,10 +386,11 @@ function AgentFields({
 
 interface AgentFormProps {
   profile?: Agent;
-  models: Array<import('../api.js').Model>;
+  models: Array<import('../apiTypes.ts').Model>;
   modelsError: string;
   reload: () => void;
   onSaved?: () => void;
+  onDeleted?: () => void;
   inline?: boolean;
 }
 
@@ -456,6 +460,7 @@ export function AgentForm({
   modelsError,
   reload,
   onSaved,
+  onDeleted,
   inline = false,
 }: AgentFormProps) {
   const draft = useFormDraft<AgentInput>(
@@ -533,7 +538,15 @@ export function AgentForm({
             inline={inline}
             archived={!!profile?.archived_at}
           />
-          <AgentFormActions profile={profile} action={action} reload={reload} onSaved={onSaved} />
+          <AgentFormActions
+            profile={profile}
+            action={action}
+            reload={reload}
+            onDeleted={() => {
+              draft.clear(value);
+              onDeleted?.();
+            }}
+          />
         </fieldset>
       </form>
     </section>
@@ -544,12 +557,12 @@ function AgentFormActions({
   profile,
   action,
   reload,
-  onSaved,
+  onDeleted,
 }: {
   profile?: Agent;
   action: ReturnType<typeof useAction>;
   reload: () => void;
-  onSaved?: () => void;
+  onDeleted: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3 pt-5">
@@ -563,7 +576,7 @@ function AgentFormActions({
         disabled={action.pending}
       />
       {profile && (
-        <ArchiveAgent profile={profile} action={action} reload={reload} onArchived={onSaved} />
+        <DeleteAgent profile={profile} action={action} reload={reload} onDeleted={onDeleted} />
       )}
     </div>
   );

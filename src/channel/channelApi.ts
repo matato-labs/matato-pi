@@ -1,12 +1,12 @@
-import type { ChannelIngress } from './ingress.js';
+import type { ChannelIngress } from './ingress.ts';
 
-import type { ChannelMessaging } from './messaging.js';
+import type { ChannelMessaging } from './messaging.ts';
 
-import type { ChannelRuntime } from './runtime.js';
+import type { ChannelRuntime } from './runtime.ts';
 
-import type { Connections } from './authority.js';
+import type { Connections } from './authority.ts';
 
-import type { ChannelsRepository } from './types.js';
+import type { ChannelsRepository } from './types.ts';
 
 function lifecycleApi(runtime: ChannelRuntime) {
   return {
@@ -51,6 +51,15 @@ function lifecycleApi(runtime: ChannelRuntime) {
      * @throws {Error} If persistence or worker execution fails.
      */
     flush: () => runtime.flush(),
+
+    /**
+     * Cancels and drains only the selected deletion work.
+     * @param scope - Already-cancelled event and delivery IDs.
+     * @returns Resolves before the owner is tombstoned; durable data remains intact.
+     * @throws {Error} If related worker cleanup fails.
+     */
+    drainCancelled: (scope: { eventIds: Array<number>; deliveryIds: Array<number> }) =>
+      runtime.drainCancelled(scope),
   };
 }
 

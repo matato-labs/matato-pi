@@ -3,8 +3,8 @@ import { useLayoutEffect } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-import { Transcript } from '../src/ui/components/transcript.js';
-import { sessionView } from './uiFixtures.js';
+import { Transcript } from '../src/ui/components/transcript.tsx';
+import { sessionView } from './uiFixtures.ts';
 
 afterEach(() => {
   cleanup();

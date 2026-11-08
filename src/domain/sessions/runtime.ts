@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
-import { activeStatuses, applyEvent, capEvent, commandView } from './state.js';
+import { activeStatuses, applyEvent, capEvent, commandView } from './state.ts';
 
-import { turnOutcome, validateTurn } from './turns.js';
+import { turnOutcome, validateTurn } from './turns.ts';
 
-import type { Runtime } from './lifecycle.js';
+import type { Runtime } from './lifecycle.ts';
 
-import type { SessionCatalog } from './catalog.js';
+import type { SessionCatalog } from './catalog.ts';
 
-import type { SessionsService } from './service.js';
+import type { SessionsService } from './service.ts';
 
 import type {
   DialogRequest,
@@ -18,7 +18,13 @@ import type {
   RpcCommand,
   RpcResponse,
   SessionsDependencies,
-} from './types.js';
+} from './types.ts';
+
+function webCommand(cmd: RpcCommand): RpcCommand {
+  const prompt = cmd.type === 'prompt' || cmd.type === 'steer' || cmd.type === 'follow_up';
+
+  return prompt ? { ...cmd, channelContext: undefined, hostContext: { origin: 'web' } } : cmd;
+}
 
 /** Apply runtime events and commands through the shared session coordinator. */
 export class SessionRuntimeController {
@@ -259,7 +265,7 @@ export class SessionRuntimeController {
 
     this.validateCommand(id, runtime, cmd);
 
-    const response = await runtime.process.request(cmd);
+    const response = await runtime.process.request(webCommand(cmd));
 
     if (!response.success) {
       this.commandError(id, runtime, response.error ?? 'Pi rejected the command');
@@ -392,7 +398,7 @@ export class SessionRuntimeController {
   peerContext = (id: string): PeerContext => {
     const runtime = this.service.runtimes.get(id);
 
-    if (!runtime) throw new Error('Peer session is not active');
+    if (!runtime || this.service.stopping.has(id)) throw new Error('Peer session is not active');
 
     return {
       agent_id: this.service.required(id).agent_id,

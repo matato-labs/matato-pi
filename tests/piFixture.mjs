@@ -57,6 +57,14 @@ function finish(reason = 'stop') {
 
 function prompt(cmd) {
   if (process.env.FIXTURE_LOG) appendFileSync(process.env.FIXTURE_LOG, JSON.stringify(cmd) + '\n');
+  // Fixture control words describe the user body; keep the wire log intact for transport tests.
+  cmd = {
+    ...cmd,
+    message: cmd.message.replace(
+      /^\[MATATO_PI_HOST_CONTEXT\]\n[^\n]*\n\[\/MATATO_PI_HOST_CONTEXT\]\n\n/,
+      '',
+    ),
+  };
   if (specialPrompt(cmd)) return;
   if (cmd.message !== 'noAck')
     respond(cmd, { disposition: cmd.message === 'handled' ? 'handled' : 'started' });

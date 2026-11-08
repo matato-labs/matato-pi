@@ -1,6 +1,10 @@
-import type { Turn, TurnPatch, TurnStatus } from './turnTypes.js';
+import type { Turn, TurnPatch, TurnStatus } from './turnTypes.ts';
 
-export type { Turn, TurnPatch, TurnStatus } from './turnTypes.js';
+import type { ChannelContext, HostContext } from './contextTypes.ts';
+
+export type { ChannelContext, HostContext } from './contextTypes.ts';
+
+export type { Turn, TurnPatch, TurnStatus } from './turnTypes.ts';
 
 export type JsonValue =
   | null
@@ -83,7 +87,11 @@ export type ImageInput = {
   mimeType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
 };
 
-export type TurnInput = { message: string; images?: Array<ImageInput> };
+export type TurnInput = {
+  message: string;
+  images?: Array<ImageInput>;
+  channelContext?: ChannelContext;
+};
 
 export type ContentBlock =
   | { type: 'text'; text: string; textSignature?: string }
@@ -183,6 +191,7 @@ export type RpcCommand =
   | ({
       type: 'prompt' | 'steer' | 'follow_up';
       streamingBehavior?: 'steer' | 'followUp';
+      hostContext?: HostContext;
     } & TurnInput)
   | {
       type:

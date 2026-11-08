@@ -1,10 +1,16 @@
-import type { Connection, JsonObject, NormalizedEvent, ProviderSink } from '../types.js';
+import type { Connection } from '../connectionTypes.ts';
 
-import { normalizeDiscord } from './events.js';
+import type { JsonObject } from '../jsonTypes.ts';
 
-import type { DiscordInteraction, DiscordMessage, DiscordReaction } from './events.js';
+import type { NormalizedEvent } from '../eventTypes.ts';
 
-import type { DiscordInteractions } from './interactions.js';
+import type { ProviderSink } from '../providerTypes.ts';
+
+import { normalizeDiscord } from './events.ts';
+
+import type { DiscordInteraction, DiscordMessage, DiscordReaction } from './events.ts';
+
+import type { DiscordInteractions } from './interactions.ts';
 
 export const discordIntents = 1 | 512 | 1024 | 4096 | 8192 | 32768;
 

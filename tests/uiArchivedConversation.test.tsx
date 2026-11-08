@@ -2,9 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { api } from '../src/ui/api.js';
-import { Conversation } from '../src/ui/screens/conversation.js';
-import { mockWorkspace, session, sessionView } from './uiFixtures.js';
+import { api } from '../src/ui/api.ts';
+import { Conversation } from '../src/ui/screens/conversation.tsx';
+import { mockWorkspace, session, sessionView } from './uiFixtures.ts';
 
 beforeEach(mockWorkspace);
 

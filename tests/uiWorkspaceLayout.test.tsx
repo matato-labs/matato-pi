@@ -3,9 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-import { App } from '../src/ui/App.js';
-import { api } from '../src/ui/api.js';
-import { agent, mockWorkspace, session } from './uiFixtures.js';
+import { App } from '../src/ui/App.tsx';
+import { api } from '../src/ui/api.ts';
+import { agent, mockWorkspace, session } from './uiFixtures.ts';
 
 beforeEach(() => {
   mockWorkspace();
@@ -59,7 +59,7 @@ it.each([
   ['waiting_for_input', 'Waiting for your response'],
   ['retrying', 'Reconnecting'],
   ['compacting', 'Preparing conversation'],
-])('shows %s as %s', async (status, label) => {
+])('omits visible header identity and %s status (%s)', async (status, label) => {
   vi.mocked(api.snapshot).mockResolvedValue({
     sequence: 1,
     view: { status: 'stopped', messages: [] },
@@ -67,7 +67,12 @@ it.each([
   });
   mount('/sessions/chat');
   const heading = await screen.findByRole('heading', { level: 1, name: 'Review' });
-  expect(within(heading.parentElement!).getByText(label)).toBeTruthy();
+  const header = heading.parentElement!;
+  expect(heading.classList.contains('sr-only')).toBe(true);
+  expect(within(header).queryByText(label)).toBeNull();
+  expect(header.querySelector('.avatar')).toBeNull();
+  expect(header.querySelectorAll('h1')).toHaveLength(1);
+  expect(within(header).queryByRole('button', { name: 'Rename conversation' })).toBeNull();
 });
 
 it('groups agents and sessions on the left and scopes details and automations to the selected agent', async () => {
@@ -99,7 +104,7 @@ it('groups agents and sessions on the left and scopes details and automations to
   expect(within(updatedContext).queryByRole('link', { name: 'Daily review' })).toBeNull();
 });
 
-it('places Main Bots first, keeps Create a bot available, and shows status below the chat title', async () => {
+it('places Main Bots first and keeps Create a bot and Settings available', async () => {
   mount();
   await screen.findByRole('textbox', { name: 'Message' });
 
@@ -121,11 +126,7 @@ it('places Main Bots first, keeps Create a bot available, and shows status below
   }
   const settings = screen.getByRole('link', { name: 'Settings' });
   expect(settings.getAttribute('aria-label')).toBe('Settings');
-  const heading = screen.getByRole('heading', { level: 1, name: 'Review' });
-  const status = within(heading.parentElement!).getByText('Stopped');
-
-  expect(status.tagName).toBe('P');
-  expect(heading.nextElementSibling).toBe(status);
+  expect(within(document.getElementById('chat-header')!).queryByText('Stopped')).toBeNull();
 });
 
 it('keeps automation deletion confirmation and failure recovery in the details panel', async () => {
@@ -181,6 +182,27 @@ it('does not close agent details when the composer handles Escape', async () => 
   ).toBe('true');
 });
 
+it('keeps the resized details width when the panel closes and reopens', async () => {
+  mount('/sessions/chat');
+  await screen.findByRole('link', { name: 'Daily review' });
+
+  const separator = screen.getByRole('separator', { name: 'Resize bot details' });
+  const shell = document.getElementById('context-sidebar')!.parentElement!;
+  const toggle = screen.getByRole('button', { name: 'Bot details and automations' });
+
+  fireEvent.keyDown(separator, { key: 'ArrowLeft' });
+  expect(shell.style.getPropertyValue('--details-width')).toBe('336px');
+  fireEvent.click(screen.getByRole('button', { name: 'Close bot details' }));
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(document.getElementById('context-sidebar')!.getAttribute('data-open')).toBe('false');
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(shell.style.getPropertyValue('--details-width')).toBe('336px');
+  expect(
+    screen.getByRole('separator', { name: 'Resize bot details' }).getAttribute('aria-valuenow'),
+  ).toBe('336');
+});
+
 it.each([899, 900])('matches the drawer breakpoint at %ipx', async (width) => {
   vi.stubGlobal('innerWidth', width);
   mount('/sessions/chat');
@@ -233,7 +255,7 @@ it('collapses panels on narrow windows, contains focus, and restores focus witho
 
   fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
 
-  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'New bot' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add category' }));
 
   fireEvent.keyDown(document, { key: 'Escape' });
 

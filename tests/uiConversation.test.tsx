@@ -3,9 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-import { App } from '../src/ui/App.js';
-import { api } from '../src/ui/api.js';
-import { mockWorkspace, session, sessionView, TestSocket } from './uiFixtures.js';
+import { App } from '../src/ui/App.tsx';
+import { api } from '../src/ui/api.ts';
+import { mockWorkspace, session, sessionView, TestSocket } from './uiFixtures.ts';
 
 beforeEach(() => {
   localStorage.clear();
@@ -162,6 +162,7 @@ it('selects slash commands without sending, preserves arguments and allows IME/n
 
   expect((messageInput() as HTMLTextAreaElement).value).toBe('/plan argument');
   expect(screen.queryByRole('listbox')).toBeNull();
+  expect(api.openSession).not.toHaveBeenCalled();
 
   fireEvent.keyDown(messageInput(), { key: 'Enter', shiftKey: true });
   fireEvent.keyDown(messageInput(), { key: 'Enter', isComposing: true });

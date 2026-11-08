@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { sessionFixture } from './sessionsFixture.js';
+import { sessionFixture } from './sessionsFixture.ts';
 
 test('durable web follow-ups appear in snapshot and successful abort cancels them despite settled-before-ACK', async () => {
   const fixture = sessionFixture({ scanIntervalMs: 3_600_000 });

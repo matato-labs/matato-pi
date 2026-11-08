@@ -1,9 +1,9 @@
 import { eq, ne, notInArray, or } from 'drizzle-orm';
 
-import type { ConnectionsRepository } from '../domain/desktopConnections/index.js';
+import type { ConnectionsRepository } from '../domain/desktopConnections/index.ts';
 
-import type { AppDatabase } from './database.js';
-import { desktopConnections, desktopWorkspace } from './schema.js';
+import type { AppDatabase } from './database.ts';
+import { desktopConnections, desktopWorkspace } from './schema.ts';
 
 export function createDesktopConnectionsRepository({ db }: AppDatabase): ConnectionsRepository {
   return {

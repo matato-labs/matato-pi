@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
-import { startApplication, type ApplicationOptions } from '../src/server/bootstrap.js';
-import { createPi } from '../src/pi/index.js';
+import { startApplication, type ApplicationOptions } from '../src/server/bootstrap.ts';
+import { createPi } from '../src/pi/index.ts';
 
 const cleanup: Array<() => Promise<void>> = [];
 
@@ -51,7 +51,7 @@ async function application(
 
 async function establishRoute(
   app: Awaited<ReturnType<typeof application>>,
-  connection: import('../src/channel/index.js').Connection,
+  connection: import('../src/channel/index.ts').Connection,
   channel: string,
 ) {
   const { channels, sessions } = app.services;
@@ -152,6 +152,8 @@ it('runs automations through real RPC using one durable session, preserving hist
   const firstFile = sessions.get(automation.session_id)?.session_file;
 
   expect(firstFile).toBeTruthy();
+  const header = JSON.parse(readFileSync(firstFile!, 'utf8').split('\n')[0]!) as { cwd: string };
+  expect(header.cwd).toBe(join(app.options.dataDirectory, 'workspace'));
 
   await automations.run(automation.id);
 
@@ -224,7 +226,7 @@ it('ordinary channel conversations produce one durable assistant reply through t
   const sent: Array<string> = [];
   const provider = {
     verify: async () => ({ id: '100' }),
-    send: async ({ delivery, part }: import('../src/channel/index.js').ProviderDeliveryRequest) => {
+    send: async ({ delivery, part }: import('../src/channel/index.ts').ProviderDeliveryRequest) => {
       if (delivery.purpose === 'reply') sent.push(part.text);
 
       return { state: 'sent' as const, messageKey: `message${sent.length}` };
@@ -271,7 +273,7 @@ it('delivers delegated final answers to the originating Discord thread after ano
   const sent: Array<{ text: string; thread: string }> = [];
   const provider = {
     verify: async () => ({ id: '100' }),
-    send: async ({ delivery, part }: import('../src/channel/index.js').ProviderDeliveryRequest) => {
+    send: async ({ delivery, part }: import('../src/channel/index.ts').ProviderDeliveryRequest) => {
       if (delivery.purpose === 'reply')
         sent.push({ text: part.text, thread: String(delivery.destination.thread_key ?? '') });
 
@@ -361,7 +363,7 @@ it('never sends a running turn into a replacement channel target', async () => {
   const sent: Array<string> = [];
   const provider = {
     verify: async () => ({ id: '100' }),
-    send: async ({ delivery }: import('../src/channel/index.js').ProviderDeliveryRequest) => {
+    send: async ({ delivery }: import('../src/channel/index.ts').ProviderDeliveryRequest) => {
       if (delivery.purpose === 'reply') sent.push(String(delivery.destination.channel_key));
 
       return { state: 'sent' as const, messageKey: 'fixture' };
@@ -489,7 +491,7 @@ it('binds UI and automation output to a unique ingress route and Discord replies
   const sent: Array<{ text: string; channel: string; thread: string }> = [];
   const provider = {
     verify: async () => ({ id: '100' }),
-    send: async ({ delivery, part }: import('../src/channel/index.js').ProviderDeliveryRequest) => {
+    send: async ({ delivery, part }: import('../src/channel/index.ts').ProviderDeliveryRequest) => {
       if (delivery.purpose === 'reply')
         sent.push({
           text: part.text,

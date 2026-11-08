@@ -1,18 +1,18 @@
 import { randomUUID } from 'node:crypto';
 
-import { SessionCatalog } from './catalog.js';
+import { SessionCatalog } from './catalog.ts';
 
-import { deleteSession } from './deletion.js';
+import { deleteSession } from './deletion.ts';
 
-import { SessionRuntimeController } from './runtime.js';
+import { SessionRuntimeController } from './runtime.ts';
 
-import { SessionTurnDispatcher } from './dispatcher.js';
+import { SessionTurnDispatcher } from './dispatcher.ts';
 
-import { SessionLifecycle } from './lifecycle.js';
+import { SessionLifecycle } from './lifecycle.ts';
 
-import { SessionNotifications } from './notifications.js';
+import { SessionNotifications } from './notifications.ts';
 
-import { admittedStatuses, unfinishedStatuses, validateTurn } from './turns.js';
+import { admittedStatuses, unfinishedStatuses, validateTurn } from './turns.ts';
 
 import type {
   CreateSessionOptions,
@@ -25,7 +25,7 @@ import type {
   TurnInput,
   TurnPatch,
   TurnStatus,
-} from './types.js';
+} from './types.ts';
 
 /** All metadata methods are synchronous; process/turn waiting methods return promises. */
 export class SessionsService {
@@ -431,6 +431,7 @@ export class SessionsService {
   enqueue = (id: string, sourceKey: string, sourceKind: string, input: TurnInput): Turn => {
     this.assertOpen();
     validateTurn(input, sourceKey, sourceKind);
+    if (this.stopping.has(id)) throw new Error('Session is stopping');
     this.profileFor(this.required(id));
 
     const timestamp = this.now();

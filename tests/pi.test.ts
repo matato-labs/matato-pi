@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
-import { JsonlFramer, createPi, safeChildEnvironment, redactDiagnostics } from '../src/pi/index.js';
-import { parseRecord } from '../src/pi/protocol.js';
+import { JsonlFramer, createPi, safeChildEnvironment, redactDiagnostics } from '../src/pi/index.ts';
+import { parseRecord } from '../src/pi/protocol.ts';
 
 import { resolve } from 'node:path';
 
@@ -30,6 +30,7 @@ test('child env removes server/channel/previous bridge secrets but retains model
     SECRET_KEY_BASE: 'secret',
     TELEGRAM_BOT_TOKEN: 'telegram',
     MATATO_PI_AGENT_ID: '99',
+    MATATO_PI_MEMORY_DIR: '/stale/memory',
     ANTHROPIC_API_KEY: 'providerKey',
   };
   const env = safeChildEnvironment(parent, {

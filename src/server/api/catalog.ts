@@ -1,12 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 
-import type { AgentInput } from '../../domain/agents/index.js';
-import type { Automation, AutomationInput } from '../../domain/automations/index.js';
-import type { SettingsInput } from '../../domain/settings/index.js';
+import type { AgentInput } from '../../domain/agents/index.ts';
+import type { Automation, AutomationInput } from '../../domain/automations/index.ts';
+import type { SettingsInput } from '../../domain/settings/index.ts';
 
-import type { ApiServices } from './index.js';
-import { ApiError, numericId } from './errors.js';
-import { agentBody, automationBody, idParams, nullableText, object, text } from './schema.js';
+import type { ApiServices } from './index.ts';
+import { ApiError, numericId } from './errors.ts';
+import { agentBody, automationBody, idParams, nullableText, object, text } from './schema.ts';
 
 type Id = { id: string };
 
@@ -108,7 +108,7 @@ export function registerAutomations(app: FastifyInstance, services: ApiServices)
 }
 
 /**
- * Register agent listing, creation, update, and archive routes.
+ * Register agent listing, creation, update, and deletion routes.
  * @param app - Fastify scope that receives the routes.
  * @param services - Application services used to manage agents.
  * @returns Nothing; routes are registered on the supplied scope.
@@ -130,11 +130,16 @@ export function registerAgents(app: FastifyInstance, services: ApiServices): voi
     { schema: { querystring: object({ include_archived: { enum: ['true', 'false'] } }) } },
     async (request) => {
       const unreadAgents = new Set(services.sessions.unreadAgentIds());
+      const workingAgents = new Set(services.sessions.workingAgentIds());
 
       return {
         agents: service
           .list({ includeArchived: request.query.include_archived === 'true' })
-          .map((agent) => ({ ...agent, has_unread: unreadAgents.has(agent.id) })),
+          .map((agent) => ({
+            ...agent,
+            has_unread: unreadAgents.has(agent.id),
+            is_working: workingAgents.has(agent.id),
+          })),
       };
     },
   );
@@ -153,11 +158,11 @@ export function registerAgents(app: FastifyInstance, services: ApiServices): voi
     }),
   );
 
-  app.post<{ Params: Id }>(
-    '/api/ui/agents/:id/archive',
+  app.delete<{ Params: Id }>(
+    '/api/ui/agents/:id',
     { schema: { params: idParams } },
     async (request, reply) => {
-      service.archive(numericId(request.params.id, 'Agent'));
+      await services.deleteAgent(numericId(request.params.id, 'Agent'));
 
       return reply.code(204).send();
     },

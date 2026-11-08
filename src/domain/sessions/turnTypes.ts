@@ -1,4 +1,4 @@
-import type { Message, RpcResponse, TurnInput } from './types.js';
+import type { Message, RpcResponse, TurnInput } from './types.ts';
 
 export type TurnStatus =
   | 'queued'

@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
-import { PiProcess } from '../src/pi/process.js';
+import { PiProcess } from '../src/pi/process.ts';
 
 test.skipIf(!process.env.MATATO_PI_BROWSER_EXECUTABLE || process.platform === 'win32')(
   'forced PiProcess stop cleans the real production MCP server and headed browser',

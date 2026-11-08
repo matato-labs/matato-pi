@@ -12,16 +12,17 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { api, type Automation } from '../api.js';
-import type { WorkspaceState } from '../hooks/useWorkspace.js';
-import { Feedback, useAction } from './common.js';
-import { Action, ActionLink } from './actions.js';
-import { BotList } from './botNavigation.js';
-import { WorkspaceSelector } from './workspaceSelector.js';
-import { AutomationEditor } from './automationEditor.js';
-import { scheduleDescription } from './automationSchedule.js';
+import { api } from '../api.ts';
+import { type Automation } from '../apiTypes.ts';
+import type { WorkspaceState } from '../hooks/useWorkspace.ts';
+import { Feedback, useAction } from './common.tsx';
+import { Action, ActionLink, SidebarActionsContext } from './actions.tsx';
+import { BotList } from './botNavigation.tsx';
+import { WorkspaceSelector } from './workspaceSelector.tsx';
+import { AutomationEditor } from './automationEditor.tsx';
+import { scheduleDescription } from './automationSchedule.tsx';
 
-export { agentInitials } from './botNavigation.js';
+export { agentInitials } from './botNavigation.tsx';
 
 function RowActions({
   label,
@@ -315,36 +316,32 @@ export function Automations({ state }: { state: WorkspaceState }) {
 
 export function SessionSidebar({ state }: { state: WorkspaceState }) {
   return (
-    <aside
-      id="session-sidebar"
-      className="col-start-1 row-start-1 m-3 mr-0 flex min-h-0 flex-col rounded-2xl bg-base-100 max-[900px]:m-0 max-[900px]:rounded-none max-[900px]:fixed max-[900px]:inset-y-0 max-[900px]:left-0 max-[900px]:z-30 max-[900px]:w-[min(17rem,calc(100vw-3rem))] max-[900px]:data-[open=false]:hidden"
-      data-open={state.drawer.open}
-      aria-label="Sessions"
-    >
-      <div className="flex h-16 shrink-0 items-center justify-between px-4 font-semibold tracking-tight">
-        <span>Matato Pi</span>
-        <ActionLink to="/agents/new" label="New bot" icon={Plus} />
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-4">
-        <div className="mb-3 flex items-center justify-between px-1.5">
-          <h2 className="m-0 text-xs font-semibold text-muted">Bots</h2>
-          <Action
-            label="Close menu"
-            icon={X}
-            iconOnly
-            className="min-[900px]:hidden"
-            onClick={state.drawer.close}
-          />
+    <SidebarActionsContext value={true}>
+      <aside
+        id="session-sidebar"
+        className="col-start-1 row-start-1 flex min-h-0 flex-col border-r border-base-content/15 bg-base-100 max-[900px]:fixed max-[900px]:inset-y-0 max-[900px]:left-0 max-[900px]:z-30 max-[900px]:w-[min(17rem,calc(100vw-3rem))] max-[900px]:data-[open=false]:hidden"
+        data-open={state.drawer.open}
+        aria-label="Sessions"
+      >
+        <div className="flex h-16 shrink-0 items-center justify-between px-4 font-semibold tracking-tight">
+          <span>Matato Pi</span>
         </div>
-        <Feedback error={state.catalog.error} />
-        <BotList state={state} />
-      </div>
-      <footer className="space-y-3 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-1">
-          <ActionLink id="project-settings-link" to="/settings" label="Settings" icon={Settings} />
-          <WorkspaceSelector />
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-4">
+          <Feedback error={state.catalog.error} />
+          <BotList state={state} />
         </div>
-      </footer>
-    </aside>
+        <footer className="space-y-3 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-1">
+            <ActionLink
+              id="project-settings-link"
+              to="/settings"
+              label="Settings"
+              icon={Settings}
+            />
+            <WorkspaceSelector />
+          </div>
+        </footer>
+      </aside>
+    </SidebarActionsContext>
   );
 }

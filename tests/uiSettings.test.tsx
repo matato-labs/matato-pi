@@ -3,9 +3,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-import { App } from '../src/ui/App.js';
-import { ApiError, api, type Connection } from '../src/ui/api.js';
-import { agent, mockWorkspace } from './uiFixtures.js';
+import { App } from '../src/ui/App.tsx';
+import { ApiError } from '../src/ui/apiRequest.ts';
+import { api } from '../src/ui/api.ts';
+import { type Connection } from '../src/ui/apiTypes.ts';
+import { agent, mockWorkspace } from './uiFixtures.ts';
 
 beforeEach(() => {
   localStorage.clear();
@@ -22,7 +24,7 @@ beforeEach(() => {
   vi.spyOn(api, 'deleteSecret').mockResolvedValue();
   vi.spyOn(api, 'putSecret').mockResolvedValue();
   vi.spyOn(api, 'saveAgent').mockResolvedValue({ agent });
-  vi.spyOn(api, 'archiveAgent').mockResolvedValue();
+  vi.spyOn(api, 'deleteAgent').mockResolvedValue();
   vi.spyOn(api, 'connections').mockResolvedValue({ connections: [] });
   vi.spyOn(api, 'connect').mockResolvedValue();
 });

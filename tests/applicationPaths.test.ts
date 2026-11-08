@@ -1,12 +1,12 @@
-import { existsSync, symlinkSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { createMediaStore } from '../src/channel/ingress/mediaStore.js';
-import { applicationPaths } from '../src/server/paths.js';
-import { temporaryDirectory } from './storageFixtures.js';
+import { createMediaStore } from '../src/channel/ingress/mediaStore.ts';
+import { applicationPaths } from '../src/server/paths.ts';
+import { temporaryDirectory } from './storageFixtures.ts';
 
 type OsModule = typeof os;
 
@@ -35,6 +35,9 @@ test.each([undefined, 'test', 'development', 'production', ''])(
 
     expect(paths.data).toBe(join(home, '.config', 'matato-pi-dev'));
     expect(paths.sessions).toBe(join(paths.data, 'sessions'));
+    expect(paths.memory).toBe(join(paths.data, 'memory'));
+    for (const scope of ['global', 'bots', 'users'])
+      expect(existsSync(join(paths.memory, scope))).toBe(true);
     expect(existsSync(join(home, '.config', 'matato-pi'))).toBe(false);
     expect(existsSync(join(home, '.pi'))).toBe(false);
     expect(paths.tools).toBe(
@@ -76,6 +79,7 @@ test.skipIf(process.platform === 'win32')(
     expect(paths.data).toBe(join(home, 'data'));
     expect(paths.sessions).toBe(join(home, 'sessions'));
     expect(paths.database).toBe(join(paths.data, 'matato-pi.sqlite3'));
+    expect(paths.memory).toBe(join(home, 'data', 'memory'));
     expect(store.localPath(artifact.id)).toBe(join(paths.data, 'channelMedia', artifact.id));
     expect(store.read(artifact.id).data.toString()).toBe('private');
   },
@@ -90,4 +94,31 @@ test('internal path injection keeps tests isolated from user data', () => {
 
   expect(paths.data).toBe(join(home, 'data'));
   expect(paths.sessions).toBe(join(home, 'sessions'));
+  expect(paths.workspace).toBe(join(paths.data, 'workspace'));
+  expect(paths.customPackage).toBe(join(paths.data, 'custom-pi-package'));
+  for (const directory of [
+    paths.workspace,
+    join(paths.customPackage, 'extensions'),
+    join(paths.customPackage, 'skills'),
+  ])
+    expect(statSync(directory).isDirectory()).toBe(true);
+  expect(JSON.parse(readFileSync(join(paths.customPackage, 'package.json'), 'utf8'))).toMatchObject(
+    {
+      private: true,
+      pi: { extensions: ['./extensions'], skills: ['./skills'] },
+    },
+  );
+
+  const manifest = join(paths.customPackage, 'package.json');
+  const extension = join(paths.customPackage, 'extensions', 'custom.ts');
+  const skill = join(paths.customPackage, 'skills', 'SKILL.md');
+  writeFileSync(manifest, '{"name":"user-customized","dependencies":{"example":"1.0.0"}}');
+  writeFileSync(extension, '// custom extension');
+  writeFileSync(skill, '# Custom skill');
+
+  applicationPaths({ dataDirectory: paths.data, sessionDirectory: paths.sessions });
+
+  expect(readFileSync(manifest, 'utf8')).toContain('user-customized');
+  expect(readFileSync(extension, 'utf8')).toBe('// custom extension');
+  expect(readFileSync(skill, 'utf8')).toBe('# Custom skill');
 });

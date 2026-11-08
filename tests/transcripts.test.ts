@@ -14,8 +14,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { JsonValue, Session } from '../src/domain/sessions/index.js';
-import { createTranscripts } from '../src/storage/transcripts.js';
+import type { JsonValue, Session } from '../src/domain/sessions/index.ts';
+import { createTranscripts } from '../src/storage/transcripts.ts';
 
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof filesystem>();

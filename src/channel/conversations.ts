@@ -1,14 +1,14 @@
-import { channelTime, channelTimestamp } from './time.js';
+import { channelTime, channelTimestamp } from './time.ts';
 
-import { beginAttempt } from './delivery/state.js';
+import { beginAttempt } from './delivery/state.ts';
 
-import type {
-  ChannelsRepository,
-  Connection,
-  Delivery,
-  DeliveryPart,
-  ProviderResult,
-} from './types.js';
+import type { ChannelsRepository } from './types.ts';
+
+import type { Connection } from './connectionTypes.ts';
+
+import type { Delivery, DeliveryPart } from './delivery/records.ts';
+
+import type { ProviderResult } from './providerTypes.ts';
 
 function conversationOutcome(result: ProviderResult, part: DeliveryPart): ProviderResult {
   if (result.state === 'sent' && result.messageKey !== part.payload.external_message_key)
@@ -101,7 +101,7 @@ async function runConversation(
 
   const current = repo.getDelivery(delivery.id);
 
-  if (!current || current.parts[0]?.state !== 'sending') return;
+  if (!current || current.state === 'cancelled' || current.parts[0]?.state !== 'sending') return;
 
   const finished = now().toISOString();
   const state = result.state === 'rateLimited' ? 'pending' : result.state;
@@ -172,6 +172,47 @@ function recoverConversations(repo: ChannelsRepository, now: () => Date) {
   }
 }
 
+async function performConversation(
+  dependencies: ConversationDependencies,
+  delivery: Delivery,
+  abort: AbortController,
+  transports: Map<Promise<ProviderResult>, number>,
+) {
+  const { repository: repo } = dependencies;
+  const connection = await dependencies.authorize(delivery);
+
+  if (abort.signal.aborted || repo.getDelivery(delivery.id)?.state !== 'pending') return;
+  if (!connection) {
+    repo.updateDelivery(delivery.id, { state: 'cancelled', error: 'stale or revoked route' });
+
+    return;
+  }
+  const now = dependencies.now?.() ?? new Date();
+
+  if (connection.next_attempt_at && channelTime(connection.next_attempt_at) > now.getTime()) return;
+
+  await runConversation(
+    {
+      ...dependencies,
+      ensure: async (current, request, part, signal) => {
+        let transport: Promise<ProviderResult> | undefined;
+
+        try {
+          transport = dependencies.ensure(current, request, part, signal);
+          transports.set(transport, request.id);
+
+          return await transport;
+        } finally {
+          if (transport) transports.delete(transport);
+        }
+      },
+    },
+    delivery,
+    connection,
+    abort,
+  );
+}
+
 /**
  * Creates a bounded owner for exact-thread creation and reconciliation.
  * @param dependencies - Repository, route authorization, provider transport and clock.
@@ -181,6 +222,7 @@ export function createConversationWorker(dependencies: ConversationDependencies)
   const { repository: repo } = dependencies;
   const now = dependencies.now ?? (() => new Date());
   const active = new Map<number, { abort: AbortController; work: Promise<void> }>();
+  const transports = new Map<Promise<ProviderResult>, number>();
   let closed = false;
 
   /**
@@ -200,24 +242,15 @@ export function createConversationWorker(dependencies: ConversationDependencies)
     );
   }
 
-  async function dispatch(delivery: Delivery) {
+  function dispatch(delivery: Delivery) {
     if (delivery.purpose !== 'conversation' || !available(delivery)) return;
 
-    const connection = await dependencies.authorize(delivery);
-
-    if (!connection) {
-      repo.updateDelivery(delivery.id, { state: 'cancelled', error: 'stale or revoked route' });
-
-      return;
-    }
-    if (!available(delivery)) return;
-    if (connection.next_attempt_at && channelTime(connection.next_attempt_at) > now().getTime())
-      return;
-
     const abort = new AbortController();
-    const work = runConversation(dependencies, delivery, connection, abort).finally(() => {
-      active.delete(delivery.id);
-    });
+    const work = Promise.resolve()
+      .then(() => performConversation(dependencies, delivery, abort, transports))
+      .finally(() => {
+        active.delete(delivery.id);
+      });
 
     active.set(delivery.id, { abort, work });
   }
@@ -230,7 +263,7 @@ export function createConversationWorker(dependencies: ConversationDependencies)
   async function tick() {
     if (closed) return;
 
-    for (const delivery of repo.listDeliveries(['pending'])) await dispatch(delivery);
+    for (const delivery of repo.listDeliveries(['pending'])) dispatch(delivery);
 
     await Promise.all([...active.values()].map((job) => job.work));
   }
@@ -257,5 +290,22 @@ export function createConversationWorker(dependencies: ConversationDependencies)
     await Promise.all([...active.values()].map((job) => job.work));
   }
 
-  return { recover, tick, revoke, stop };
+  /**
+   * Aborts selected requests and waits for workers and transports.
+   * @param ids - Already-cancelled delivery IDs.
+   * @returns Resolves when selected work settles.
+   * @throws {Error} If persistence fails.
+   */
+  async function cancel(ids: Array<number>) {
+    const jobs = ids.flatMap((id) => active.get(id) ?? []);
+
+    for (const job of jobs) job.abort.abort();
+
+    await Promise.all(jobs.map((job) => job.work));
+    await Promise.allSettled(
+      [...transports].filter(([, id]) => ids.includes(id)).map(([work]) => work),
+    );
+  }
+
+  return { recover, tick, revoke, stop, cancel };
 }

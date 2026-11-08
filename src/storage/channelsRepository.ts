@@ -1,14 +1,15 @@
-import { sqlTimestamp, type AppDatabase } from './database.js';
+import { sqlTimestamp, type AppDatabase } from './database.ts';
+import { liveChannel } from './liveOwner.ts';
 
-import type {
-  Binding,
-  ChannelEvent,
-  ChannelsRepository,
-  Connection,
-  Delivery,
-  JsonValue,
-  NewRecord,
-} from '../channel/types.js';
+import type { Binding, ChannelsRepository, NewRecord } from '../channel/types.ts';
+
+import type { ChannelEvent } from '../channel/eventTypes.ts';
+
+import type { Connection } from '../channel/connectionTypes.ts';
+
+import type { Delivery } from '../channel/delivery/records.ts';
+
+import type { JsonValue } from '../channel/jsonTypes.ts';
 
 type SqlValue = string | number | null;
 
@@ -93,7 +94,9 @@ function table<T extends ChannelRecord, R>(
    * @throws If SQLite reads or JSON decoding fail.
    */
   function get(id: number): T | undefined {
-    const row = sqlite.prepare<Array<SqlValue>, R>(`SELECT * FROM ${name} WHERE id = ?`).get(id);
+    const row = sqlite
+      .prepare<Array<SqlValue>, R>(`SELECT * FROM ${name} WHERE id = ? AND ${liveChannel[name]}`)
+      .get(id);
 
     return row === undefined ? undefined : decode(row);
   }
@@ -118,7 +121,7 @@ function table<T extends ChannelRecord, R>(
     list(states?: Array<string>): Array<T> {
       if (states?.length === 0) return [];
 
-      const clause = states ? ` WHERE state IN (${states.map(() => '?').join(',')})` : '';
+      const clause = ` WHERE ${liveChannel[name]}${states ? ` AND state IN (${states.map(() => '?').join(',')})` : ''}`;
 
       return sqlite
         .prepare<Array<SqlValue>, R>(`SELECT * FROM ${name}${clause} ORDER BY id`)
@@ -137,13 +140,15 @@ function table<T extends ChannelRecord, R>(
       const encoded = checked({ ...value, inserted_at: now, updated_at: now }, columns);
       const keys = Object.keys(encoded);
 
-      const result = sqlite
-        .prepare(
-          `INSERT INTO ${name} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`,
-        )
-        .run(...Object.values(encoded));
+      return sqlite.transaction(() => {
+        const result = sqlite
+          .prepare(
+            `INSERT INTO ${name} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`,
+          )
+          .run(...Object.values(encoded));
 
-      return required(Number(result.lastInsertRowid));
+        return required(Number(result.lastInsertRowid));
+      })();
     },
 
     /**
@@ -154,17 +159,20 @@ function table<T extends ChannelRecord, R>(
      * @throws If columns are invalid, the record is absent, or storage/decoding fails.
      */
     update(id: number, value: Partial<NewRecord<T>>): T {
+      required(id);
       const encoded = checked({ ...value, updated_at: sqlTimestamp() }, columns);
 
-      sqlite
-        .prepare(
-          `UPDATE ${name} SET ${Object.keys(encoded)
-            .map((key) => `${key} = ?`)
-            .join(',')} WHERE id = ?`,
-        )
-        .run(...Object.values(encoded), id);
+      return sqlite.transaction(() => {
+        sqlite
+          .prepare(
+            `UPDATE ${name} SET ${Object.keys(encoded)
+              .map((key) => `${key} = ?`)
+              .join(',')} WHERE id = ?`,
+          )
+          .run(...Object.values(encoded), id);
 
-      return required(id);
+        return required(id);
+      })();
     },
   };
 }

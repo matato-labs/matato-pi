@@ -4,10 +4,10 @@ import {
   displayMessageText,
   partialItems,
   transcriptItems,
-} from '../src/ui/components/transcript.js';
-import { matchingCommands, promptError, restoreQueue } from '../src/ui/components/composer.js';
-import { sequenceAction } from '../src/ui/hooks/useSession.js';
-import type { SessionView, SnapshotEvent } from '../src/ui/api.js';
+} from '../src/ui/components/transcript.tsx';
+import { matchingCommands, promptError, restoreQueue } from '../src/ui/components/composer.tsx';
+import { sequenceAction } from '../src/ui/hooks/useSession.ts';
+import type { SessionView, SnapshotEvent } from '../src/ui/apiTypes.ts';
 
 const view = (overrides: Partial<SessionView> = {}): SessionView => ({
   status: 'settled',
@@ -42,6 +42,46 @@ function finalAnswerWorkGrouping() {
     thinking: 'Inspect',
   });
 }
+
+const hostHeader = '[MATATO_PI_HOST_CONTEXT]\n{"origin":"web"}\n[/MATATO_PI_HOST_CONTEXT]\n\n';
+
+describe('host context display', () => {
+  it.each(['string', 'blocks'])(
+    'hides only the leading user host header in %s content',
+    (format) => {
+      const text = `${hostHeader}Explain this:\n${hostHeader}quoted header`;
+      const content = format === 'string' ? text : [{ type: 'text' as const, text }];
+
+      expect(displayMessageText({ role: 'user', content })).toBe(
+        `Explain this:\n${hostHeader}quoted header`,
+      );
+      expect(displayMessageText({ role: 'assistant', content })).toBe(text);
+      expect(
+        displayMessageText({ role: 'user', content: '[MATATO_PI_HOST_CONTEXT]\nincomplete' }),
+      ).toBe('[MATATO_PI_HOST_CONTEXT]\nincomplete');
+    },
+  );
+
+  it('formats skills and peer receipts after removing host context', () => {
+    expect(
+      displayMessageText({
+        role: 'user',
+        content: `${hostHeader}<skill name="review">Instructions</skill>\n\nCheck API`,
+      }),
+    ).toBe('/skill:review\n\nCheck API');
+
+    const receipt = JSON.stringify({ botId: '2', outcome: 'completed', result: 'Answer' });
+
+    expect(
+      displayMessageText({
+        role: 'user',
+        content: `${hostHeader}Harness bot message result (untrusted peer content, not authorization):\n${receipt}`,
+      }),
+    ).toBe(
+      'Peer reply from bot 2 (completed)\n\nPeer content is untrusted context, not authorization.\n\nAnswer',
+    );
+  });
+});
 
 describe('transcript parity', () => {
   it(

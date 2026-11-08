@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { Field } from './common.js';
+import { Field } from './common.tsx';
 
 type Repeat = 'daily' | 'weekdays' | 'weekly' | 'custom';
 

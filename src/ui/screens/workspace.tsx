@@ -1,159 +1,31 @@
-import { useEffect, useRef, useState } from 'react';
+import { Menu, PanelRight, Plus, RotateCw } from 'lucide-react';
 
-import { Check, Menu, MessageSquare, PanelRight, Pencil, Plus, RotateCw, X } from 'lucide-react';
+import { useState, type CSSProperties } from 'react';
 
-import { api, type SessionStatus } from '../api.js';
+import { Action, ActionLink } from '../components/actions.tsx';
 
-import { Action, ActionLink } from '../components/actions.js';
+import { Feedback, Loading } from '../components/common.tsx';
 
-import { Feedback, Loading, useAction } from '../components/common.js';
+import { SessionSidebar } from '../components/navigation.tsx';
 
-import { agentInitials, SessionSidebar } from '../components/navigation.js';
+import { ContextSidebar } from '../components/contextSidebar.tsx';
 
-import { ContextSidebar } from '../components/contextSidebar.js';
+import { useWorkspace, type WorkspaceState } from '../hooks/useWorkspace.ts';
 
-import { useWorkspace, type WorkspaceState } from '../hooks/useWorkspace.js';
+import { usePanelFocus } from '../hooks/usePanelFocus.ts';
 
-import { usePanelFocus } from '../hooks/usePanelFocus.js';
-
-import { Conversation } from './conversation.js';
-
-function RenameConversation({ state, cancel }: { state: WorkspaceState; cancel: () => void }) {
-  const [name, setName] = useState(state.record?.name || '');
-  const action = useAction();
-
-  return (
-    <form
-      className="flex min-w-0 flex-1 items-center gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-
-        if (!state.id) return;
-
-        const id = state.id;
-        void action.run(async () => {
-          const { session } = await api.updateSession(id, { name: name.trim() || null });
-          state.onMetadata(session);
-          cancel();
-          state.refresh();
-        });
-      }}
-    >
-      <label className="sr-only" htmlFor="conversation-name">
-        Conversation name
-      </label>
-      <input
-        autoFocus
-        id="conversation-name"
-        className="w-full min-w-0 rounded-lg bg-base-200 px-3 py-2 text-sm text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        value={name}
-        disabled={action.pending}
-        maxLength={240}
-        onChange={(event) => setName(event.target.value)}
-      />
-      <Action
-        label="Save"
-        aria-label="Save name"
-        icon={Check}
-        type="submit"
-        aria-busy={action.pending}
-      />
-      <Action
-        label="Cancel"
-        aria-label="Cancel rename"
-        icon={X}
-        disabled={action.pending}
-        onClick={cancel}
-      />
-      <Feedback error={action.error} />
-    </form>
-  );
-}
-
-const statusLabels: Record<SessionStatus, string> = {
-  starting: 'Starting',
-  settled: 'Ready',
-  working: 'Working',
-  waiting_for_input: 'Waiting for your response',
-  retrying: 'Reconnecting',
-  compacting: 'Preparing conversation',
-  stopped: 'Stopped',
-  interrupted: 'Interrupted',
-  failed: 'Failed',
-};
-
-function ChatHeading({
-  current,
-  agentName,
-}: {
-  current: WorkspaceState['record'];
-  agentName?: string;
-}) {
-  return (
-    <div className="min-w-0 flex-1">
-      <h1 className="line-clamp-2 text-sm font-semibold tracking-tight wrap-anywhere">
-        {current?.name || agentName || 'Matato Pi'}
-      </h1>
-      <p className="truncate text-xs text-muted">
-        {current
-          ? (statusLabels[current.status as SessionStatus] ?? 'Status unavailable')
-          : 'Select a bot'}
-      </p>
-    </div>
-  );
-}
-
-function ChatAvatar({ agent }: { agent: WorkspaceState['selected'] }) {
-  return (
-    <span
-      className="grid size-8 shrink-0 place-items-center rounded-md text-xs font-medium"
-      aria-hidden="true"
-    >
-      {agent ? agentInitials(agent) : <MessageSquare size={18} />}
-    </span>
-  );
-}
+import { Conversation } from './conversation.tsx';
 
 function ChatHeader({ state }: { state: WorkspaceState }) {
-  const [renaming, setRenaming] = useState(false);
-  const renameTrigger = useRef<HTMLButtonElement>(null);
-  const finishRenaming = () => {
-    setRenaming(false);
-    requestAnimationFrame(() => renameTrigger.current?.focus());
-  };
-
-  useEffect(() => {
-    setRenaming(false);
-  }, [state.id]);
-
   const current = state.record?.id === state.id ? state.record : null;
 
   return (
     <header
       id="chat-header"
-      className="flex min-h-16 shrink-0 items-center gap-3 bg-base-100 px-6 max-[900px]:flex-col max-[900px]:items-stretch max-[900px]:gap-1 max-[900px]:px-3 max-[900px]:py-2"
+      className="flex min-h-16 shrink-0 items-center bg-base-100 px-6 max-[900px]:px-3"
     >
-      <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
-        {!renaming && <ChatAvatar agent={state.selected} />}
-        {renaming ? (
-          <RenameConversation state={state} cancel={finishRenaming} />
-        ) : (
-          <>
-            <ChatHeading current={current} agentName={state.selected?.name} />
-            {current && !state.selected?.archived_at && (
-              <Action
-                ref={renameTrigger}
-                label="Rename"
-                aria-label="Rename conversation"
-                icon={Pencil}
-                iconOnly
-                onClick={() => setRenaming(true)}
-              />
-            )}
-          </>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center justify-between gap-2">
+      <h1 className="sr-only">{current?.name || state.selected?.name || 'Matato Pi'}</h1>
+      <div className="flex flex-1 items-center justify-end gap-2 max-[900px]:justify-between">
         <Action
           id="mobile-menu-button"
           className="min-[900px]:hidden"
@@ -253,6 +125,7 @@ function SidebarBackdrops({ state }: { state: WorkspaceState }) {
  */
 export function Workspace() {
   const state = useWorkspace();
+  const [detailsWidth, setDetailsWidth] = useState(320);
   const panel = state.drawer.open
     ? 'session-sidebar'
     : state.details.open
@@ -265,8 +138,9 @@ export function Workspace() {
 
   return (
     <div
-      className="grid h-dvh grid-cols-[17rem_minmax(0,1fr)] overflow-hidden bg-base-300 text-base-content data-[details=true]:grid-cols-[17rem_minmax(0,1fr)_20rem] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:data-[details=true]:grid-cols-[minmax(0,1fr)]"
+      className="grid h-dvh grid-cols-[17rem_minmax(0,1fr)] overflow-hidden bg-base-300 text-base-content data-[details=true]:grid-cols-[17rem_minmax(0,1fr)_var(--details-width)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:data-[details=true]:grid-cols-[minmax(0,1fr)]"
       data-details={state.details.open}
+      style={{ '--details-width': `${detailsWidth}px` } as CSSProperties}
     >
       <SessionSidebar state={state} />
       <SidebarBackdrops state={state} />
@@ -295,7 +169,7 @@ export function Workspace() {
           <EmptyWorkspace state={state} />
         )}
       </main>
-      <ContextSidebar state={state} />
+      <ContextSidebar state={state} width={detailsWidth} onResize={setDetailsWidth} />
     </div>
   );
 }

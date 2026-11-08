@@ -3,10 +3,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-import { App } from '../src/ui/App.js';
-import { api } from '../src/ui/api.js';
-import { ThemeProvider } from '../src/ui/components/theme.js';
-import { mockWorkspace } from './uiFixtures.js';
+import { App } from '../src/ui/App.tsx';
+import { api } from '../src/ui/api.ts';
+import { diagnosticsApi } from '../src/ui/diagnosticsApi.ts';
+import { ThemeProvider } from '../src/ui/components/theme.tsx';
+import { mockWorkspace } from './uiFixtures.ts';
 
 const storageKey = 'matato-pi-theme';
 
@@ -20,7 +21,7 @@ beforeEach(() => {
   vi.spyOn(api, 'saveSettings').mockResolvedValue();
   vi.spyOn(api, 'secrets').mockResolvedValue({ configured: true, secrets: [] });
   vi.spyOn(api, 'connections').mockResolvedValue({ connections: [] });
-  vi.spyOn(api, 'diagnostics').mockResolvedValue({
+  vi.spyOn(diagnosticsApi, 'diagnostics').mockResolvedValue({
     status: 'ok',
     uptime_seconds: 60,
     sessions: { active: 0, total: 1 },

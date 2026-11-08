@@ -4,7 +4,8 @@ import { PlugZap, RotateCw, Save, Trash2, X } from 'lucide-react';
 
 import { Link, useSearchParams } from 'react-router-dom';
 
-import { api, thinkingLevels, type Configuration, type ThinkingLevel } from '../api.js';
+import { api } from '../api.ts';
+import { thinkingLevels, type Configuration, type ThinkingLevel } from '../apiTypes.ts';
 import {
   Feedback,
   Field,
@@ -13,19 +14,19 @@ import {
   Page,
   useAction,
   useResource,
-} from '../components/common.js';
-import { useDesktopWorkspace } from '../components/workspaceSelector.js';
-import { ConnectionsSettings } from './connectionsSettings.js';
-import { ThemePicker } from '../components/theme.js';
+} from '../components/common.tsx';
+import { useDesktopWorkspace } from '../components/workspaceSelector.tsx';
+import { ConnectionsSettings } from './connectionsSettings.tsx';
+import { ThemePicker } from '../components/theme.tsx';
 import {
   draftFields,
   useFormDraft,
   useUnsavedFormWarning,
   type DraftValue,
-} from '../hooks/useFormDraft.js';
+} from '../hooks/useFormDraft.ts';
 
-import { Action, ActionLink } from '../components/actions.js';
-import { useInvalidFocus } from '../hooks/useInvalidFocus.js';
+import { Action, ActionLink } from '../components/actions.tsx';
+import { useInvalidFocus } from '../hooks/useInvalidFocus.ts';
 
 const timezones = Intl.supportedValuesOf('timeZone');
 
@@ -246,7 +247,7 @@ function DefaultsModel({
 }: {
   value: Configuration;
   setValue: (value: Configuration) => void;
-  models: ReturnType<typeof useResource<{ models: Array<import('../api.js').Model> }>>;
+  models: ReturnType<typeof useResource<{ models: Array<import('../apiTypes.ts').Model> }>>;
   errors?: Array<string>;
 }) {
   return (

@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 
-import { createSessionsRepository } from '../../src/storage/sessionsRepository.js';
+import { createSessionsRepository } from '../../src/storage/sessionsRepository.ts';
 
 const database = new Database(process.argv[2]!);
 

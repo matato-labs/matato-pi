@@ -1,4 +1,8 @@
-import type { ChannelsRepository, Delivery, DeliveryPart, ProviderResult } from '../types.js';
+import type { ChannelsRepository } from '../types.ts';
+
+import type { Delivery, DeliveryPart } from './records.ts';
+
+import type { ProviderResult } from '../providerTypes.ts';
 
 export type DeliveryOutcome = ProviderResult;
 
@@ -47,6 +51,14 @@ export interface DeliveryWorkerDependencies {
 }
 
 export interface DeliveryWorker {
+  /**
+   * Aborts selected sends and drains their workers and transports.
+   * @param ids - Already-cancelled delivery IDs.
+   * @returns Resolves after all selected work settles.
+   * @throws {Error} If outcome persistence fails.
+   */
+  cancel(ids: Array<number>): Promise<void>;
+
   /**
    * Scans immediately and starts timed scans without waiting for transport.
    * @returns Resolves after the first scan is scheduled.

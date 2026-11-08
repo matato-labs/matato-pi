@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 
-import type { JsonObject, JsonValue, NormalizedEvent } from '../types.js';
+import type { JsonObject, JsonValue } from '../jsonTypes.ts';
+
+import type { NormalizedEvent } from '../eventTypes.ts';
 
 export interface DiscordUser {
   id: string;
@@ -149,6 +151,9 @@ export function normalizeDiscord(event: DiscordEvent, sequence = ''): Normalized
     event_key: `discord:${event.name}:${key}`,
     kind: values.kind,
     actor_key: values.actor,
+    actor_type: 'user',
+    // Guild routes are shared; a missing guild alone does not prove a one-to-one DM.
+    audience: event.data.guild_id ? 'shared' : 'unknown',
     external_message_key: values.id,
     channel_key: event.data.channel_id,
     source_channel_key: event.data.channel_id,

@@ -1,6 +1,8 @@
-import { channelTime } from '../time.js';
+import { channelTime } from '../time.ts';
 
-import type { Connection, Delivery, DeliveryPart } from '../types.js';
+import type { Connection } from '../connectionTypes.ts';
+
+import type { Delivery, DeliveryPart } from './records.ts';
 
 import {
   beginAttempt,
@@ -10,21 +12,21 @@ import {
   pendingPart,
   recoverDeliveries,
   supportedDelivery,
-} from './state.js';
+} from './state.ts';
 
 import type {
   DeliveryOutcome,
   DeliveryRepository,
   DeliveryWorker,
   DeliveryWorkerDependencies,
-} from './types.js';
+} from './types.ts';
 
 export type {
   DeliveryOutcome,
   DeliveryRepository,
   DeliveryWorker,
   DeliveryWorkerDependencies,
-} from './types.js';
+} from './types.ts';
 
 interface ActiveSend {
   delivery: Delivery;
@@ -43,6 +45,7 @@ class DeliveryRunner implements DeliveryWorker {
   private readonly repository: DeliveryRepository;
   private readonly now: () => Date;
   private readonly active = new Map<number, ActiveSend>();
+  private readonly transports = new Map<Promise<DeliveryOutcome>, number>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private initialized = false;
   private running = false;
@@ -183,10 +186,17 @@ class DeliveryRunner implements DeliveryWorker {
     part: DeliveryPart,
     signal: AbortSignal,
   ): Promise<DeliveryOutcome> {
+    let transport: Promise<DeliveryOutcome> | undefined;
+
     try {
-      return await this.dependencies.send(delivery, part, signal);
+      transport = this.dependencies.send(delivery, part, signal);
+      this.transports.set(transport, delivery.id);
+
+      return await transport;
     } catch {
       return { state: 'uncertain', error: 'transport_failure' };
+    } finally {
+      if (transport) this.transports.delete(transport);
     }
   }
 
@@ -318,6 +328,23 @@ class DeliveryRunner implements DeliveryWorker {
   }
 
   /**
+   * Aborts selected work without scanning or waiting for unrelated sends.
+   * @param ids - Already-cancelled delivery IDs.
+   * @returns Resolves after workers and even interrupted transports settle.
+   * @throws {Error} If outcome persistence fails.
+   */
+  async cancel(ids: Array<number>): Promise<void> {
+    const tasks = ids.flatMap((id) => this.active.get(id) ?? []);
+
+    for (const task of tasks) task.cancel('bot_deleted');
+
+    await Promise.all(tasks.map((task) => task.done));
+    await Promise.allSettled(
+      [...this.transports].filter(([, id]) => ids.includes(id)).map(([work]) => work),
+    );
+  }
+
+  /**
    * Aborts sends and waits for their durable outcomes.
    * @returns Resolves after owned tasks settle.
    * @throws {Error} If a send task failed during persistence.
@@ -352,6 +379,14 @@ export function createDeliveryWorker(dependencies: DeliveryWorkerDependencies): 
      * @throws {Error} If worker persistence fails.
      */
     start: () => runner.start(),
+
+    /**
+     * Drains selected workers and transports before deletion.
+     * @param ids - Already-cancelled delivery IDs.
+     * @returns Resolves after selected work settles.
+     * @throws {Error} If outcome persistence fails.
+     */
+    cancel: (ids) => runner.cancel(ids),
 
     /**
      * Aborts sends and records their outcomes before stopping.

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { useDesktopWorkspace } from '../components/workspaceSelector.js';
+import { useDesktopWorkspace } from '../components/workspaceSelector.tsx';
 
 export type DraftValue =
   | string

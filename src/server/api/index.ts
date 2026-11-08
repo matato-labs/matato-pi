@@ -2,20 +2,20 @@ import { Ajv } from 'ajv';
 import websocket from '@fastify/websocket';
 import type { FastifyInstance } from 'fastify';
 
-import type { AgentsService } from '../../domain/agents/index.js';
-import type { AutomationsService } from '../../domain/automations/index.js';
-import type { BotMessages } from '../../domain/botMessages/index.js';
-import type { Sessions } from '../../domain/sessions/index.js';
-import type { SettingsService } from '../../domain/settings/index.js';
-import type { Channels } from '../../channel/index.js';
-import type { Bridge } from '../security.js';
+import type { AgentsService } from '../../domain/agents/index.ts';
+import type { AutomationsService } from '../../domain/automations/index.ts';
+import type { BotMessages } from '../../domain/botMessages/index.ts';
+import type { Sessions } from '../../domain/sessions/index.ts';
+import type { SettingsService } from '../../domain/settings/index.ts';
+import type { Channels } from '../../channel/index.ts';
+import type { Bridge } from '../security.ts';
 
-import { registerErrors } from './errors.js';
-import { registerAgents, registerAutomations, registerSettings } from './catalog.js';
-import { registerSessions } from './sessions.js';
-import { registerInternal } from './internal.js';
-import { registerConnections } from './connections.js';
-import { createSnapshots, registerEvents } from './events.js';
+import { registerErrors } from './errors.ts';
+import { registerAgents, registerAutomations, registerSettings } from './catalog.ts';
+import { registerSessions } from './sessions.ts';
+import { registerInternal } from './internal.ts';
+import { registerConnections } from './connections.ts';
+import { createSnapshots, registerEvents } from './events.ts';
 
 export interface Diagnostics {
   status: string;
@@ -32,6 +32,8 @@ export interface Diagnostics {
 
 export interface ApiServices {
   agents: AgentsService;
+  /** Mark a bot deleted after shutdown, retaining its records and files. */
+  deleteAgent(id: number): Promise<void>;
   automations: AutomationsService;
   settings: SettingsService;
   sessions: Sessions;

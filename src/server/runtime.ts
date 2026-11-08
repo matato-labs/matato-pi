@@ -1,40 +1,36 @@
-import { createAgentsService } from '../domain/agents/index.js';
-import { RemoteConnections } from '../domain/desktopConnections/index.js';
+import { createAgentDeletion } from './agentDeletion.ts';
+
+import { createAgentsService } from '../domain/agents/index.ts';
+import { RemoteConnections } from '../domain/desktopConnections/index.ts';
 import {
   createSettingsService,
   thinkingLevels,
   type EncryptionPort,
-} from '../domain/settings/index.js';
-import { createAutomationsService, createAutomationRuntime } from '../domain/automations/index.js';
+} from '../domain/settings/index.ts';
+import { createAutomationsService, createAutomationRuntime } from '../domain/automations/index.ts';
 import {
   createSessions,
   type PiPort,
   type PiEvent,
   type Turn,
   type Sessions,
-} from '../domain/sessions/index.js';
-import { createBotMessages, type BotMessages } from '../domain/botMessages/index.js';
+} from '../domain/sessions/index.ts';
+import { createBotMessages, type BotMessages } from '../domain/botMessages/index.ts';
 import {
   createChannels,
   type Channels,
   type ChannelProvider,
   type Provider,
-} from '../channel/index.js';
-import { DiscordProvider } from '../channel/discord/index.js';
-import { TelegramProvider } from '../channel/telegram/index.js';
-import { createChannelMedia } from '../channel/ingress/mediaBridge.js';
-import { openDatabase, type AppDatabase } from '../storage/database.js';
-import type { QueryObserver } from '../storage/queryMetrics.js';
-import { createAgentsRepository } from '../storage/agentsRepository.js';
-import { createSettingsRepository } from '../storage/settingsRepository.js';
-import { createDesktopConnectionsRepository } from '../storage/desktopConnectionsRepository.js';
-import { createAutomationsRepository } from '../storage/automationsRepository.js';
-import { createSessionsRepository } from '../storage/sessionsRepository.js';
-import { createBotMessagesRepository } from '../storage/botMessagesRepository.js';
-import { createChannelsRepository } from '../storage/channelsRepository.js';
-import { createEncryption, decodeEncryptionKey } from '../storage/encryption.js';
-import { createTranscripts } from '../storage/transcripts.js';
-import { createPi } from '../pi/index.js';
+} from '../channel/index.ts';
+import { DiscordProvider } from '../channel/discord/index.ts';
+import { TelegramProvider } from '../channel/telegram/index.ts';
+import { createChannelMedia } from '../channel/ingress/mediaBridge.ts';
+import { openDatabase, type AppDatabase } from '../storage/database.ts';
+import type { QueryObserver } from '../storage/queryMetrics.ts';
+import { createRepositories } from '../storage/repositories.ts';
+import { createEncryption, decodeEncryptionKey } from '../storage/encryption.ts';
+import { createTranscripts } from '../storage/transcripts.ts';
+import { createPi } from '../pi/index.ts';
 import {
   botAgents,
   botSessions,
@@ -42,9 +38,9 @@ import {
   channelSessions,
   provisionChannelBot,
   sessionAgent,
-} from './adapters.js';
-import type { Bridge } from './security.js';
-import type { applicationPaths } from './paths.js';
+} from './adapters.ts';
+import type { Bridge } from './security.ts';
+import type { applicationPaths } from './paths.ts';
 
 export interface RuntimeOptions {
   paths: ReturnType<typeof applicationPaths>;
@@ -118,42 +114,45 @@ function reserveBotResult(
 export function createRuntime(options: RuntimeOptions) {
   const key = options.encryptionKey ?? process.env.MATATO_PI_SECRETS_KEY;
   const encryption = createEncryption(key ? decodeEncryptionKey(key) : null);
-  const pi =
-    options.pi ??
-    createPi({
-      workingDirectory: options.paths.data,
-      packageRoot: options.paths.tools,
-      bridge: options.bridge,
-      baseUrl: options.baseUrl,
-    });
   const database = openDatabase(options.paths.database, { onQuery: options.onQuery });
 
   try {
-    return wireRuntime(options, database, encryption, pi);
+    return wireRuntime(options, database, encryption);
   } catch (error) {
     database.close();
     throw error;
   }
 }
 
-function wireRuntime(
-  options: RuntimeOptions,
-  database: AppDatabase,
-  encryption: EncryptionPort,
-  pi: PiPort,
-) {
+function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption: EncryptionPort) {
   const { paths, bridge, onError } = options;
-  const settings = createSettingsService({
-    repository: createSettingsRepository(database),
-    encryption,
-  });
-  const agents = createAgentsService({ repository: createAgentsRepository(database) });
+  const repositories = createRepositories(database);
+  const settings = createSettingsService({ repository: repositories.settings, encryption });
+  const pi =
+    options.pi ??
+    createPi({
+      workingDirectory: paths.workspace,
+      packageRoot: paths.tools,
+      memoryDirectory: paths.memory,
+      customPackageRoot: paths.customPackage,
+      databasePath: paths.database,
+      bridge,
+      baseUrl: options.baseUrl,
+      timezone: () => settings.get().timezone,
+    });
+  const agents = createAgentsService({ repository: repositories.agents });
   let botMessages: BotMessages | undefined;
   let channels: Channels | undefined;
   const channelOutputs = new Set<Promise<void>>();
+  const transcripts = createTranscripts({
+    sessionRoot: paths.sessions,
+    storageRoot: paths.data,
+    workingDirectory: paths.workspace,
+  });
+
   const sessions = createSessions({
-    repository: createSessionsRepository(database.sqlite),
-    transcripts: createTranscripts({ sessionRoot: paths.sessions, storageRoot: paths.data }),
+    repository: repositories.sessions,
+    transcripts,
     pi,
     getAgent: (id) => sessionAgent(agents, id),
     resolveSettings: (profile) => {
@@ -170,7 +169,7 @@ function wireRuntime(
     onTurn: (turn) => notifyChannel(channels, turn, channelOutputs, onError),
   });
   const automations = createAutomationsService({
-    repository: createAutomationsRepository(database),
+    repository: repositories.automations,
     agents,
     sessions,
   });
@@ -181,33 +180,16 @@ function wireRuntime(
     onError: (message) => onError(new Error(message)),
   });
   botMessages = createBotMessages({
-    repository: createBotMessagesRepository(database),
+    repository: repositories.botMessages,
     agents: botAgents(agents),
     sessions: botSessions(sessions),
     onMessageQueued: (message, turn) => reserveBotResult(channels, sessions, message.id, turn.id),
     onWorkerError: onError,
   });
 
-  const channelRepository = createChannelsRepository(database);
-  const providers = options.providers ?? {
-    discord: new DiscordProvider({
-      fetch,
-      socket: (url) => new WebSocket(url),
-      findThread: (connectionId, guildKey, threadKey) =>
-        channelRepository
-          .listBindings(connectionId)
-          .find(
-            (binding) =>
-              binding.state === 'active' &&
-              binding.guild_key === guildKey &&
-              binding.thread_key === threadKey,
-          ),
-      onError: (code) => onError(new Error(code)),
-    }),
-    telegram: new TelegramProvider({ fetch, onError: (code) => onError(new Error(code)) }),
-  };
+  const providers = options.providers ?? runtimeProviders(repositories.channels, onError);
   const channelService = createChannels({
-    repository: channelRepository,
+    repository: repositories.channels,
     sessions: channelSessions(sessions),
     secrets: channelSecrets(settings),
     providers,
@@ -225,14 +207,44 @@ function wireRuntime(
     botMessages,
     channels: channelService,
     bridge,
+    deleteAgent: createAgentDeletion({
+      agents,
+      sessions,
+      botMessages,
+      channels: channelService,
+      repository: repositories.agentDeletion,
+    }),
   };
 
   return {
     ...services,
     database,
-    desktopConnections: new RemoteConnections(createDesktopConnectionsRepository(database)),
+    desktopConnections: new RemoteConnections(repositories.desktopConnections),
     scheduler,
     ...runtimeLifecycle(services, { database, scheduler, pi, channelOutputs }),
+  };
+}
+
+function runtimeProviders(
+  repository: ReturnType<typeof createRepositories>['channels'],
+  onError: RuntimeOptions['onError'],
+): Record<Provider, ChannelProvider> {
+  return {
+    discord: new DiscordProvider({
+      fetch,
+      socket: (url) => new WebSocket(url),
+      findThread: (connectionId, guildKey, threadKey) =>
+        repository
+          .listBindings(connectionId)
+          .find(
+            (binding) =>
+              binding.state === 'active' &&
+              binding.guild_key === guildKey &&
+              binding.thread_key === threadKey,
+          ),
+      onError: (code) => onError(new Error(code)),
+    }),
+    telegram: new TelegramProvider({ fetch, onError: (code) => onError(new Error(code)) }),
   };
 }
 

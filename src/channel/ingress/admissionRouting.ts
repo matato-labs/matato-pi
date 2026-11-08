@@ -1,4 +1,6 @@
-import type { ChannelEvent, ChannelsRepository } from '../types.js';
+import type { ChannelEvent } from '../eventTypes.ts';
+
+import type { ChannelsRepository } from '../types.ts';
 
 /**
  * Detects disposable startup sessions for connections without an assigned agent.

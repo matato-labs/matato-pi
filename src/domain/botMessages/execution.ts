@@ -1,6 +1,6 @@
-import type { BotMessage, BotSessionEvent, BotTurn, MessageChanges } from './types.js';
+import type { BotMessage, BotSessionEvent, BotTurn, MessageChanges } from './types.ts';
 
-import { BotLedger } from './ledger.js';
+import { BotLedger } from './ledger.ts';
 
 import {
   BotMessagingError,
@@ -9,7 +9,7 @@ import {
   live,
   reject,
   terminal,
-} from './validation.js';
+} from './validation.ts';
 
 export class BotExecution {
   readonly activity = new Map<string, number>();

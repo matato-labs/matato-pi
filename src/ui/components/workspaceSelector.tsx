@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 
 import { ChevronDown, Monitor, RotateCw, Settings } from 'lucide-react';
 
-import type { WorkspaceState } from '../../shared/desktop.js';
+import type { WorkspaceState } from '../../shared/desktop.ts';
 
-import { Feedback, Field, useAction, useResource } from './common.js';
-import { Action, ActionLink } from './actions.js';
+import { Feedback, Field, useAction, useResource } from './common.tsx';
+import { Action, ActionLink, SidebarActionsContext } from './actions.tsx';
+import { ActionTooltip, useActionTooltip } from './actionTooltip.tsx';
 
 const loadWorkspace = async (): Promise<WorkspaceState | null> =>
   window.desktop ? window.desktop.workspaces.state() : null;
@@ -45,7 +46,9 @@ export function WorkspaceSelector() {
   const resource = useDesktopWorkspace();
   const action = useAction();
   const disclosure = useRef<HTMLDetailsElement>(null);
-  const trigger = useRef<HTMLElement>(null);
+  const compact = useContext(SidebarActionsContext);
+  const tip = useActionTooltip(compact, compact);
+  const trigger = tip.anchor;
   const [connecting, setConnecting] = useState<string | null>(null);
   if (!window.desktop) return null;
 
@@ -70,7 +73,7 @@ export function WorkspaceSelector() {
   };
 
   return (
-    <div className="relative w-full min-w-0">
+    <div className="relative min-w-0 flex-1">
       <MachineStatus state={state} connecting={connecting} error={failed} />
       <details
         ref={disclosure}
@@ -82,17 +85,12 @@ export function WorkspaceSelector() {
           close();
         }}
       >
-        <summary
-          ref={trigger}
-          role="button"
-          aria-label="Switch machine"
-          aria-busy={action.pending || !!state?.pendingId}
-          className="flex min-h-11 max-w-full cursor-pointer list-none items-center justify-center gap-2 rounded-md px-3 text-muted hover:bg-base-content/5 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
-        >
-          <Monitor size={18} aria-hidden="true" className="shrink-0" />
-          <span className="max-w-32 truncate">{machineName(state, state?.loadedId)}</span>
-          <ChevronDown size={18} aria-hidden="true" className="shrink-0" />
-        </summary>
+        <WorkspaceTrigger
+          compact={compact}
+          tip={tip}
+          pending={action.pending || !!state?.pendingId}
+          label={machineName(state, state?.loadedId)}
+        />
         <WorkspaceMenu
           resource={resource}
           pending={action.pending}
@@ -101,7 +99,50 @@ export function WorkspaceSelector() {
           close={close}
         />
       </details>
+      {tip.open && trigger.current && (
+        <ActionTooltip
+          anchor={trigger.current}
+          label="Switch machine"
+          onMouseEnter={tip.enter}
+          onMouseLeave={tip.leave}
+        />
+      )}
     </div>
+  );
+}
+
+function WorkspaceTrigger({
+  compact,
+  tip,
+  pending,
+  label,
+}: {
+  compact: boolean;
+  tip: ReturnType<typeof useActionTooltip>;
+  pending: boolean;
+  label: string;
+}) {
+  return (
+    <summary
+      ref={tip.anchor}
+      role="button"
+      aria-label="Switch machine"
+      aria-busy={pending}
+      onMouseEnter={tip.enter}
+      onMouseLeave={tip.leave}
+      onFocus={tip.focus}
+      onBlur={tip.blur}
+      onKeyDown={tip.keyDown}
+      className={`${compact ? 'w-11 min-w-11 p-0' : 'px-3'} flex min-h-11 max-w-full cursor-pointer list-none items-center justify-center gap-2 rounded-md text-muted hover:bg-base-content/5 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden`}
+    >
+      <Monitor size={18} aria-hidden="true" className="shrink-0" />
+      {!compact && (
+        <>
+          <span className="max-w-32 truncate">{label}</span>
+          <ChevronDown size={18} aria-hidden="true" className="shrink-0" />
+        </>
+      )}
+    </summary>
   );
 }
 

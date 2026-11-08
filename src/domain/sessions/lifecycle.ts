@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { hydrate, newView } from './state.js';
+import { hydrate, newView } from './state.ts';
 
 import type {
   AgentProfile,
@@ -12,7 +12,7 @@ import type {
   SessionUpdate,
   SessionView,
   Snapshot,
-} from './types.js';
+} from './types.ts';
 
 export type Runtime = {
   process: PiRuntime;
@@ -314,7 +314,7 @@ export class SessionLifecycle {
       this.runtimes.delete(metadata.id);
     }
 
-    if (original.session_file || !metadata.session_file) return;
+    if (this.stopping.has(metadata.id) || original.session_file || !metadata.session_file) return;
 
     this.dependencies.transcripts.removeCreated(metadata.session_file);
     if (this.dependencies.repository.get(metadata.id))

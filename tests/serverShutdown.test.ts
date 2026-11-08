@@ -5,7 +5,7 @@ const backend = vi.hoisted(() => ({
   close: vi.fn(async () => {}),
 }));
 
-vi.mock('../src/server/bootstrap.js', () => ({ createApplication: () => backend }));
+vi.mock('../src/server/bootstrap.ts', () => ({ createApplication: () => backend }));
 
 const initialExitCode = process.exitCode;
 const signals = new Map<NodeJS.Signals, ReadonlySet<object>>([
@@ -56,7 +56,7 @@ it('signals are installed before startup and pending startup cleanup is awaited 
       stopped = resolve;
     }),
   );
-  await import('../src/server/main.js');
+  await import('../src/server/main.ts');
   signalHandler('SIGTERM')('SIGTERM');
 
   expect(backend.close).toHaveBeenCalledOnce();
@@ -75,7 +75,7 @@ it('failed startup cleanup is handled and remains explicitly retryable through i
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
 
   backend.start.mockRejectedValueOnce(new Error('Fixture startup cleanup failed'));
-  await import('../src/server/main.js');
+  await import('../src/server/main.ts');
 
   await expect.poll(() => errors.mock.calls.length).toBe(1);
 
@@ -100,7 +100,7 @@ it('server handles cleanup rejection without unhandled errors or forced exit and
   });
 
   backend.close.mockRejectedValueOnce(new Error('Sensitive fixture failure'));
-  await import('../src/server/main.js');
+  await import('../src/server/main.ts');
 
   const interrupt = process
     .listeners('SIGINT')

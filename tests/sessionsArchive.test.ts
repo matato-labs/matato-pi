@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { expect, test } from 'vitest';
 
-import { sessionFixture } from './sessionsFixture.js';
+import { sessionFixture } from './sessionsFixture.ts';
 
 test('archiving rejects raw mutations and queued admission without stopping admitted work', async () => {
   const fixture = sessionFixture();

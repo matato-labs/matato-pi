@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 
-import { validSchedule } from '../src/domain/automations/index.js';
-import { cronFixture, cronRecord } from './automationCronFixtures.js';
+import { validSchedule } from '../src/domain/automations/index.ts';
+import { cronFixture, cronRecord } from './automationCronFixtures.ts';
 
 test.each(['*/5 * * * *', '*/10 * * * * *', '0 9 * JAN MON-FRI', '@daily', '0 9 L * *'])(
   'accepts native Croner schedule %s without starting timers',

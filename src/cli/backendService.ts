@@ -3,7 +3,7 @@ import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
-import { validateExternalOrigin } from '../server/security.js';
+import { validateExternalOrigin } from '../server/security.ts';
 
 const unit = 'matato-pi-backend.service';
 const label = 'com.matato-pi.backend';

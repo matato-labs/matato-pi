@@ -3,10 +3,11 @@ import { useState, type DragEvent } from 'react';
 import { Bot, Check, ChevronDown, ChevronRight, FolderPlus, Star, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { api, type Agent } from '../api.js';
-import type { WorkspaceState } from '../hooks/useWorkspace.js';
-import { Action, ActionLink } from './actions.js';
-import { Feedback, useAction } from './common.js';
+import { api } from '../api.ts';
+import { type Agent } from '../apiTypes.ts';
+import type { WorkspaceState } from '../hooks/useWorkspace.ts';
+import { Action, ActionLink } from './actions.tsx';
+import { Feedback, useAction } from './common.tsx';
 
 /** Return an explicit avatar label or up to two initials from the agent name. */
 export function agentInitials(agent: Pick<Agent, 'name' | 'avatar_ref'>): string {
@@ -27,12 +28,14 @@ export function agentInitials(agent: Pick<Agent, 'name' | 'avatar_ref'>): string
 const dragType = 'application/x-matato-pi';
 
 function BotLink({ agent, selected }: { agent: Agent; selected: boolean }) {
+  const status = agent.is_working ? ' — Working' : agent.has_unread ? ' — New answer' : '';
+
   return (
     <Link
       id={`select-agent-${agent.id}`}
       to={`/?agent=${agent.id}`}
-      aria-label={`${agent.name}${agent.has_unread ? ' — New answer' : ''}`}
-      title={`${agent.name}${agent.archived_at ? ' (archived)' : ''}`}
+      aria-label={`${agent.name}${status}`}
+      title={`${agent.name}${agent.archived_at ? ' (archived)' : ''}${status}`}
       aria-current={selected ? 'page' : undefined}
       className="mb-1 flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-md p-2.5 text-muted hover:text-base-content aria-[current=page]:bg-base-content/10 aria-[current=page]:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       data-unread={agent.has_unread}
@@ -48,8 +51,11 @@ function BotLink({ agent, selected }: { agent: Agent; selected: boolean }) {
         <span className="truncate text-sm font-medium text-base-content">{agent.name}</span>
         {agent.archived_at && <span className="truncate text-[11px] text-muted">Archived</span>}
       </span>
-      {agent.has_unread && (
-        <span className="size-2 shrink-0 rounded-full bg-warning" aria-hidden="true" />
+      {status && (
+        <span
+          className={`size-2 shrink-0 rounded-full ${agent.is_working ? 'bg-orange-500' : 'bg-success'}`}
+          aria-hidden="true"
+        />
       )}
     </Link>
   );
@@ -131,6 +137,7 @@ function BotSection({
       ) : (
         <Action
           className="w-full justify-start"
+          iconOnly={false}
           label={name}
           icon={collapsed ? ChevronRight : ChevronDown}
           aria-expanded={!collapsed}

@@ -1,11 +1,11 @@
 import { expect, test } from 'vitest';
 
-import { createAgentsService } from '../src/domain/agents/index.js';
-import { ValidationError } from '../src/domain/settings/index.js';
-import { createAgentsRepository } from '../src/storage/agentsRepository.js';
-import { openDatabase } from '../src/storage/database.js';
-import { apiFixture } from './apiFixture.js';
-import { storageFixture } from './storageFixtures.js';
+import { createAgentsService } from '../src/domain/agents/index.ts';
+import { ValidationError } from '../src/domain/settings/index.ts';
+import { createAgentsRepository } from '../src/storage/agentsRepository.ts';
+import { openDatabase } from '../src/storage/database.ts';
+import { apiFixture } from './apiFixture.ts';
+import { storageFixture } from './storageFixtures.ts';
 
 test('groups and independent main status persist while profile edits preserve assignment', () => {
   const fixture = storageFixture();

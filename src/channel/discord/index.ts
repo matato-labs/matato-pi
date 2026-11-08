@@ -1,30 +1,28 @@
-import { ChannelError } from '../types.js';
+import { ChannelError } from '../types.ts';
 
-import type {
-  ChannelProvider,
-  Connection,
-  NormalizedEvent,
-  ProviderDeliveryRequest,
-  ProviderSink,
-} from '../types.js';
+import type { ChannelProvider, ProviderDeliveryRequest, ProviderSink } from '../providerTypes.ts';
 
-import { DiscordHttp, snowflake } from './http.js';
+import type { Connection } from '../connectionTypes.ts';
 
-import type { DiscordFetch, DiscordResult } from './http.js';
+import type { NormalizedEvent } from '../eventTypes.ts';
 
-import { DiscordThreads } from './threads.js';
+import { DiscordHttp, snowflake } from './http.ts';
 
-import type { FindDiscordThread } from './threads.js';
+import type { DiscordFetch, DiscordResult } from './http.ts';
 
-import { DiscordGateway } from './gateway.js';
+import { DiscordThreads } from './threads.ts';
 
-import type { DiscordGatewayOptions } from './gateway.js';
+import type { FindDiscordThread } from './threads.ts';
 
-import { DiscordInteractions } from './interactions.js';
+import { DiscordGateway } from './gateway.ts';
 
-import { sendDiscord } from './outbound.js';
+import type { DiscordGatewayOptions } from './gateway.ts';
 
-import type { ReadDiscordArtifact } from './outbound.js';
+import { DiscordInteractions } from './interactions.ts';
+
+import { sendDiscord } from './outbound.ts';
+
+import type { ReadDiscordArtifact } from './outbound.ts';
 
 export interface DiscordProviderOptions extends DiscordGatewayOptions {
   fetch: DiscordFetch;
@@ -133,7 +131,7 @@ export function createDiscordProvider(options: DiscordProviderOptions): DiscordP
   return new DiscordProvider(options);
 }
 
-export { normalizeDiscord } from './events.js';
-export { discordIntents } from './gateway.js';
-export type { DiscordFetch, DiscordResult } from './http.js';
-export type { DiscordSocket } from './gateway.js';
+export { normalizeDiscord } from './events.ts';
+export { discordIntents } from './gateway.ts';
+export type { DiscordFetch, DiscordResult } from './http.ts';
+export type { DiscordSocket } from './gateway.ts';

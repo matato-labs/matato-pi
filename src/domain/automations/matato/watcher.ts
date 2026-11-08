@@ -1,4 +1,4 @@
-import type { ScheduledAutomation as Automation, AutomationConfig } from './types.js';
+import type { ScheduledAutomation as Automation, AutomationConfig } from './types.ts';
 
 export type WatcherOptions = {
   /**

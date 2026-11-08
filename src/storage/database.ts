@@ -5,8 +5,8 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import * as schema from './schema.js';
-import { observeQueries, type QueryObserver } from './queryMetrics.js';
+import * as schema from './schema.ts';
+import { observeQueries, type QueryObserver } from './queryMetrics.ts';
 
 /**
  * Opens SQLite, enables safety pragmas, and applies pending Drizzle migrations.

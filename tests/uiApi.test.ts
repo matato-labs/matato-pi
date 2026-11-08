@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { api } from '../src/ui/api.js';
+import { api } from '../src/ui/api.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -94,6 +94,20 @@ it('PATCHes an existing bot without changing its conversation or including store
       body: JSON.stringify(input),
     }),
   );
+});
+
+it('deletes a bot without a request body and accepts empty 204 without retrying failures', async () => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetcher);
+  expect(await api.deleteAgent(42)).toBeUndefined();
+  expect(fetcher).toHaveBeenCalledExactlyOnceWith(
+    '/api/ui/agents/42',
+    expect.objectContaining({ method: 'DELETE', credentials: 'same-origin' }),
+  );
+  expect(fetcher.mock.calls[0]?.[1]?.body).toBeUndefined();
+  fetcher.mockResolvedValue(new Response('Unavailable', { status: 503 }));
+  await expect(api.deleteAgent(42)).rejects.toMatchObject({ status: 503 });
+  expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
 it('surfaces field validation and non-JSON server failures without discarding drafts', async () => {

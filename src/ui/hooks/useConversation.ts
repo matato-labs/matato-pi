@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { api, type SessionRecord, type SessionView } from '../api.js';
+import { api } from '../api.ts';
+import { type SessionRecord, type SessionView } from '../apiTypes.ts';
 
-import { promptError, restoreQueue } from '../components/composer.js';
+import { promptError, restoreQueue } from '../components/composer.tsx';
 
-import { useAction } from '../components/common.js';
+import { useAction } from '../components/common.tsx';
 
-import { activeStatus } from '../components/transcript.js';
+import { activeStatus } from '../components/transcript.tsx';
 
-import { useSession } from './useSession.js';
+import { useSession } from './useSession.ts';
 
 function savedDraft(id: string): string {
   try {
@@ -117,14 +118,30 @@ function runActions(id: string, { session, view, draft, action }: ConversationSt
  * Coordinate live session state, persisted drafts, and guarded conversation actions.
  * @param id - Conversation ID; mount a new hook instance when it changes.
  * @param onMetadata - Receive refreshed conversation metadata.
+ * @param readOnly - Prevent command discovery from starting an archived bot.
  * @returns Session state, draft controls, feedback, and run actions.
  */
-export function useConversation(id: string, onMetadata: (metadata: SessionRecord) => void) {
+export function useConversation(
+  id: string,
+  onMetadata: (metadata: SessionRecord) => void,
+  readOnly = false,
+) {
   const session = useSession(id);
   const view = session.snapshot?.view;
   const draft = useDraft(id, view);
   const action = useAction();
   const state = { session, view, draft, action };
+  const needsCommands =
+    !readOnly && !!view && draft.draft.startsWith('/') && !view.commands?.length;
+
+  useEffect(() => {
+    if (!needsCommands) return;
+
+    void action.run(async () => {
+      await api.openSession(id);
+      await session.refresh();
+    });
+  }, [id, needsCommands]);
 
   useEffect(() => {
     if (session.snapshot?.metadata) onMetadata(session.snapshot.metadata);

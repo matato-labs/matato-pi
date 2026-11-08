@@ -1,6 +1,8 @@
-import { SessionsService } from './service.js';
+import { SessionsService } from './service.ts';
+import { activeStatuses } from './state.ts';
+import { withAgentDeletion } from './deletion.ts';
 
-import type { CreateSessionOptions, SessionFilters, SessionsDependencies } from './types.js';
+import type { CreateSessionOptions, SessionFilters, SessionsDependencies } from './types.ts';
 
 export type {
   JsonValue,
@@ -15,6 +17,8 @@ export type {
   Model,
   ImageInput,
   TurnInput,
+  ChannelContext,
+  HostContext,
   ContentBlock,
   Message,
   ToolResult,
@@ -44,7 +48,7 @@ export type {
   SessionsDependencies,
   CreateSessionOptions,
   RegisterSession,
-} from './types.js';
+} from './types.ts';
 
 export {
   applyEvent,
@@ -54,9 +58,9 @@ export {
   hydrate,
   newView,
   partialText,
-} from './state.js';
+} from './state.ts';
 
-export { validateTurn } from './turns.js';
+export { validateTurn } from './turns.ts';
 
 /**
  * Create the session catalog, runtime, turn, and automation API.
@@ -92,6 +96,16 @@ function catalogApi(service: SessionsService) {
 
     /** List agents with unread answers across every conversation. */
     unreadAgentIds: () => service.repo.unreadAgentIds(),
+
+    /** List agents whose live runtimes are starting or active. */
+    workingAgentIds: () =>
+      [...service.runtimes].flatMap(([id, runtime]) => {
+        const agentId = service.repo.get(id)?.agent_id;
+
+        return agentId && ['starting', ...activeStatuses].includes(runtime.view.status)
+          ? [agentId]
+          : [];
+      }),
 
     /** Acknowledge only the supplied eligible answer IDs for this session. */
     markRead: service.markRead,
@@ -184,6 +198,10 @@ function runtimeApi(service: SessionsService) {
      * @throws An error if missing, already stopping, or shutdown is not confirmed.
      */
     stop: service.stop,
+
+    /** Stop owned runtimes and fence all new work through the deletion commit. */
+    withAgentDeletion: (agentId: number, operation: () => Promise<void>) =>
+      withAgentDeletion(service, agentId, operation),
 
     /**
      * Stop and delete a session after reference checks.

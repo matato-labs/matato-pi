@@ -1,4 +1,52 @@
-import { test, expect, expectUnclipped, openConversation, sendPrompt } from './parityFixture.js';
+import {
+  test,
+  expect,
+  expectUnclipped,
+  openConversation,
+  sendPrompt,
+  snapshot,
+} from './parityFixture.ts';
+
+test('long conversations cannot scroll the document past the workspace', async ({ desktop }) => {
+  const { page } = desktop;
+
+  await openConversation(page);
+  await sendPrompt(page, 'A paragraph for the scrolling regression.\n\n'.repeat(60));
+  await expect.poll(async () => (await snapshot(page)).view.status).toBe('settled');
+  await expect(page.getByRole('button', { name: 'Copy message', exact: true })).toHaveCount(2);
+
+  const transcript = page.getByRole('region', { name: 'Conversation transcript', exact: true });
+
+  for (const viewport of [
+    { width: 1280, height: 860 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await transcript.evaluate((node) => {
+      node.scrollTop = 0;
+    });
+    await expect.poll(() => transcript.evaluate((node) => node.scrollTop)).toBe(0);
+    await transcript.evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
+    await expect.poll(() => transcript.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+
+    await transcript.hover();
+    await page.mouse.wheel(0, 10000);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => ({
+          height: document.documentElement.scrollHeight,
+          viewport: window.innerHeight,
+          scrollY: window.scrollY,
+        })),
+      )
+      .toEqual({ height: viewport.height, viewport: viewport.height, scrollY: 0 });
+    await expectUnclipped(page, '#composer-message');
+  }
+});
 
 test('desktop places sessions, chat and details in order and keeps narrow drawers keyboard accessible', async ({
   desktop,
@@ -23,6 +71,16 @@ test('desktop places sessions, chat and details in order and keeps narrow drawer
   expect(left!.x + left!.width).toBeLessThanOrEqual(center!.x);
   expect(center!.x + center!.width).toBeLessThanOrEqual(right!.x);
 
+  const settings = await sessions
+    .getByRole('link', { name: 'Settings', exact: true })
+    .boundingBox();
+  const machine = await sessions
+    .getByRole('button', { name: 'Switch machine', exact: true })
+    .boundingBox();
+
+  expect(machine!.y).toBe(settings!.y);
+  expect(machine!.x).toBeGreaterThanOrEqual(settings!.x + settings!.width);
+
   await expectUnclipped(page, '#composer-message');
 
   const draft = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -34,7 +92,7 @@ test('desktop places sessions, chat and details in order and keeps narrow drawer
   expect((await chat.boundingBox())!.width).toBeGreaterThan(center!.width);
   await expect(draft).toHaveValue('Keep the draft');
 
-  await page.getByRole('button', { name: 'Bot details', exact: true }).click();
+  await page.getByRole('button', { name: 'Bot details and automations', exact: true }).click();
 
   await expect(details).toBeVisible();
 
@@ -44,7 +102,7 @@ test('desktop places sessions, chat and details in order and keeps narrow drawer
   await expect(details).toBeHidden();
 
   await expectUnclipped(page, '#composer-message');
-  await page.getByRole('button', { name: 'Bot details', exact: true }).click();
+  await page.getByRole('button', { name: 'Bot details and automations', exact: true }).click();
 
   const close = page.getByRole('button', { name: 'Close bot details', exact: true });
 
@@ -52,7 +110,7 @@ test('desktop places sessions, chat and details in order and keeps narrow drawer
 
   await page.keyboard.press('Shift+Tab');
 
-  await expect(details.getByText('Instructions', { exact: true })).toBeFocused();
+  await expect(details.getByRole('button', { name: 'New automation', exact: true })).toBeFocused();
 
   await page.keyboard.press('Tab');
 
@@ -61,17 +119,19 @@ test('desktop places sessions, chat and details in order and keeps narrow drawer
   await page.keyboard.press('Escape');
 
   await expect(details).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Bot details', exact: true })).toBeFocused();
+  await expect(
+    page.getByRole('button', { name: 'Bot details and automations', exact: true }),
+  ).toBeFocused();
   await expect(draft).toHaveValue('Keep the draft');
 
   await page.getByRole('button', { name: 'Open menu', exact: true }).click();
 
   await expect(sessions).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Manage bots', exact: true })).toBeFocused();
+  await expect(sessions.getByRole('button', { name: 'Add category', exact: true })).toBeFocused();
 
   await page.keyboard.press('Shift+Tab');
 
-  await expect(page.getByRole('link', { name: 'Settings', exact: true })).toBeFocused();
+  await expect(sessions.getByRole('button', { name: 'Switch machine', exact: true })).toBeFocused();
 
   await page.keyboard.press('Escape');
 

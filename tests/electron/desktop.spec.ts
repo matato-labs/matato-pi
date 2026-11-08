@@ -5,8 +5,8 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { startApplication } from '../../src/server/bootstrap.js';
-import { desktopEnvironment } from './desktopEnvironment.js';
+import { startApplication } from '../../src/server/bootstrap.ts';
+import { desktopEnvironment } from './desktopEnvironment.ts';
 
 async function launch(directory: string) {
   const packaged = process.env.MATATO_PI_ELECTRON_PATH;
@@ -63,15 +63,13 @@ async function converse(page: Page) {
 
   await expect(page.getByText('Fixture reply: Desktop parity', { exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Rename conversation', exact: true }).click();
-  await page
-    .getByRole('textbox', { name: 'Conversation name', exact: true })
-    .fill('Retained desktop conversation');
-  await page.getByRole('button', { name: 'Save name', exact: true }).click();
-
-  await expect(
-    page.getByRole('heading', { name: 'Retained desktop conversation', exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rename conversation', exact: true })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole('textbox', { name: 'Conversation name', exact: true })).toHaveCount(
+    0,
+  );
+  await expect(page.locator('#chat-header h1')).toHaveClass('sr-only');
 
   expect(
     (
@@ -97,7 +95,12 @@ test('packaged sandboxed desktop retains agent conversations across restart', as
 
     await sandbox(page);
     await expect(page).toHaveTitle(/Matato Pi/);
-    await expect(page.getByRole('heading', { name: 'Matato Pi', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Matato Pi', exact: true })).toHaveClass(
+      'sr-only',
+    );
+    await expect(
+      page.getByRole('heading', { name: 'Create your first bot', exact: true }),
+    ).toBeVisible();
     await createAgent(page);
     await converse(page);
 

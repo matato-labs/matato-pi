@@ -1,10 +1,10 @@
 import { Cron } from 'croner';
 
-import type { Automation } from './types.js';
+import type { Automation } from './types.ts';
 
-import { createScheduler, type ScheduleFactory } from './matato/scheduler.js';
+import { createScheduler, type ScheduleFactory } from './matato/scheduler.ts';
 
-import { createWatcher } from './matato/watcher.js';
+import { createWatcher } from './matato/watcher.ts';
 
 /**
  * Validate a native five- or six-part Croner expression.

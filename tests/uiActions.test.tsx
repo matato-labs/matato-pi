@@ -5,11 +5,12 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Pencil } from 'lucide-react';
 import { createRef } from 'react';
 
-import { Action, ActionLink } from '../src/ui/components/actions.js';
+import { Action, ActionLink, SidebarActionsContext } from '../src/ui/components/actions.tsx';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -59,6 +60,61 @@ it('keeps a tooltip open while the pointer crosses into it, then dismisses it af
   fireEvent.mouseLeave(tooltip);
   act(() => vi.advanceTimersByTime(151));
   expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
+it('scopes compact buttons and links, retains heading opt-outs and keyboard/hover tooltips', () => {
+  render(
+    <MemoryRouter>
+      <Action label="Outside" icon={Pencil} iconOnly />
+      <SidebarActionsContext value={true}>
+        <Action label="Save" icon={Pencil} />
+        <ActionLink label="Settings" icon={Pencil} to="/settings" />
+        <Action label="Work" icon={Pencil} iconOnly={false} />
+      </SidebarActionsContext>
+    </MemoryRouter>,
+  );
+  for (const control of [
+    screen.getByRole('button', { name: 'Save' }),
+    screen.getByRole('link', { name: 'Settings' }),
+  ]) {
+    expect(control.querySelector('span')?.className).toBe('hidden');
+    expect(control.className).toContain('w-11 p-0 shrink-0');
+    expect(control.className).not.toContain('pointer:coarse');
+    fireEvent.focus(control);
+    expect(screen.getByRole('tooltip').textContent).toBe(control.getAttribute('aria-label'));
+    fireEvent.keyDown(control, { key: 'Escape' });
+    fireEvent.blur(control);
+    fireEvent.mouseEnter(control);
+    expect(screen.getByRole('tooltip').textContent).toBe(control.getAttribute('aria-label'));
+    fireEvent.keyDown(control, { key: 'Escape' });
+  }
+  expect(screen.getByRole('button', { name: 'Work' }).querySelector('span')?.className).toBe('');
+  expect(
+    screen.getByRole('button', { name: 'Outside' }).querySelector('span')?.className,
+  ).toContain('pointer:coarse');
+});
+
+it('keeps sidebar actions icon-only without tooltips on touch devices', () => {
+  vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }));
+  render(
+    <MemoryRouter>
+      <SidebarActionsContext value={true}>
+        <Action label="Save" icon={Pencil} />
+        <ActionLink label="New bot" icon={Pencil} to="/agents/new" />
+      </SidebarActionsContext>
+    </MemoryRouter>,
+  );
+  for (const control of [
+    screen.getByRole('button', { name: 'Save' }),
+    screen.getByRole('link', { name: 'New bot' }),
+  ]) {
+    expect(control.querySelector('span')?.className).toBe('hidden');
+    fireEvent.focus(control);
+    fireEvent.mouseEnter(control);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.blur(control);
+  }
+  expect(window.matchMedia).toHaveBeenCalledWith('(hover: none)');
 });
 
 it('routes links and blocks navigation while busy', () => {

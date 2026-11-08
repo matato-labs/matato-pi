@@ -1,4 +1,4 @@
-import type { Message, TurnInput } from '../sessions/index.js';
+import type { Message, TurnInput } from '../sessions/index.ts';
 
 export type Awaitable<T> = T | Promise<T>;
 
@@ -308,6 +308,9 @@ export interface ThreadListing {
 }
 
 export interface BotMessages {
+  /** Serialize deletion with admission, dispatch, and result delivery. */
+  exclusive(operation: () => Promise<void>): Promise<void>;
+
   /**
    * List available peer bots and their activity.
    * @param sourceSessionId - The active source session ID.

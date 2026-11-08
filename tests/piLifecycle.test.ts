@@ -4,8 +4,8 @@ import { join, resolve } from 'node:path';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
-import { PiProcess, createPi } from '../src/pi/index.js';
-import { sessionFixture } from './sessionsFixture.js';
+import { PiProcess, createPi } from '../src/pi/index.ts';
+import { sessionFixture } from './sessionsFixture.ts';
 
 test('correlates out-of-order responses and isolates one timeout without retrying', async () => {
   const process = new PiProcess({
@@ -101,14 +101,20 @@ test('bridge issues one process credential, advances generation at each turn and
     },
   };
   const root = mkdtempSync(join(tmpdir(), 'piEnv'));
+  let timezone = 'Europe/Berlin';
   const pi = createPi({
     executable: process.execPath,
     executableArgs: [resolve('tests/piFixture.mjs')],
-    workingDirectory: process.cwd(),
+    workingDirectory: root,
     packageRoot: '/fixture/package',
+    memoryDirectory: join(root, 'memory'),
+    customPackageRoot: join(root, 'custom-pi-package'),
+    databasePath: join(root, 'matato-pi.sqlite3'),
+    timezone: () => timezone,
     environment: {
       ...process.env,
       PORT: '9999',
+      MATATO_PI_MEMORY_DIR: '/untrusted/parent/memory',
       SECRET_KEY_BASE: 'parentSecret',
       FIXTURE_ENV: join(root, 'env.json'),
     },
@@ -119,11 +125,18 @@ test('bridge issues one process credential, advances generation at each turn and
   const fixture = sessionFixture({ pi });
 
   try {
-    const session = await fixture.sessions.create();
+    const agent = fixture.agents.create({
+      name: 'Custom bot',
+      instructions: 'Keep replies short.',
+    });
+    const session = await fixture.sessions.createForAgent(agent.id, {
+      identity: 'Session identity',
+    });
     const initial = scopes.get(session.id)!.generation;
     const capture = JSON.parse(readFileSync(join(root, 'env.json'), 'utf8')) as {
       environment: Record<string, string>;
       arguments: Array<string>;
+      cwd: string;
     };
 
     expect(capture.environment.PORT).toBe('4567');
@@ -132,8 +145,37 @@ test('bridge issues one process credential, advances generation at each turn and
     expect(capture.environment.MATATO_PI_SESSION_ID).toBe(session.id);
     expect(capture.environment.SECRET_KEY_BASE).toBeUndefined();
     expect(capture.environment.MATATO_PI_AGENT_ID).toBe(String(session.agent_id));
+    expect(capture.cwd).toBe(root);
+    expect(capture.arguments.filter((argument) => argument === '--extension')).toHaveLength(2);
     expect(capture.arguments).toContain('/fixture/package');
+    expect(capture.arguments).toContain(join(root, 'custom-pi-package'));
     expect(capture.arguments).toContain('--approve');
+    expect(capture.environment.MATATO_PI_MEMORY_DIR).toBe(join(root, 'memory'));
+    // Addenda preserve APPEND_SYSTEM.md through explicit discovery (piAppendPrompt.test.ts).
+    expect(capture.arguments.join(' ')).toContain('MATATO_PI_HOST_CONTEXT');
+    expect(capture.arguments.join(' ')).toContain('Use the memory skill');
+    expect(
+      capture.arguments.filter((argument) => argument === '--append-system-prompt'),
+    ).toHaveLength(3);
+    const instructions = capture.arguments.find((argument) =>
+      argument.startsWith('Work proactively'),
+    )!;
+    for (const text of [
+      'Work proactively',
+      'task-specific SQLite databases',
+      'Use absolute paths to this workspace',
+      root,
+      join(root, 'custom-pi-package'),
+      'skills/<name>/SKILL.md',
+      'Never read, modify, replace, or delete',
+      join(root, 'matato-pi.sqlite3'),
+      'WAL, SHM, and journal',
+      'Use application tools',
+      'User timezone: Europe/Berlin.',
+      'Session identity',
+      'Agent Custom bot:\nKeep replies short.',
+    ])
+      expect(instructions).toContain(text);
 
     const turn = fixture.sessions.submitTurn(session.id, 'generation', 'test', { message: 'done' });
 
@@ -147,6 +189,18 @@ test('bridge issues one process credential, advances generation at each turn and
     await fixture.sessions.stop(session.id);
 
     expect(scopes.has(session.id)).toBe(false);
+
+    timezone = 'America/New_York';
+    await fixture.sessions.createForAgent(agent.id);
+    const nextCapture = JSON.parse(readFileSync(join(root, 'env.json'), 'utf8')) as {
+      arguments: Array<string>;
+    };
+    const nextInstructions = nextCapture.arguments.find((argument) =>
+      argument.startsWith('Work proactively'),
+    )!;
+
+    expect(nextInstructions).toContain('User timezone: America/New_York.');
+    expect(nextInstructions).not.toContain('Europe/Berlin');
   } finally {
     await fixture.close();
     rmSync(root, { recursive: true, force: true });

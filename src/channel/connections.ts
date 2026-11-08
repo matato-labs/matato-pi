@@ -1,20 +1,16 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
-import { ChannelError } from './types.js';
+import { ChannelError } from './types.ts';
 
-import { discardLegacyTarget } from './routing.js';
+import { discardLegacyTarget } from './routing.ts';
 
-import type {
-  ChannelProvider,
-  ChannelSecrets,
-  ChannelSessions,
-  ChannelsRepository,
-  Connection,
-  NewRecord,
-  NormalizedEvent,
-  Provider,
-  ProviderSink,
-} from './types.js';
+import type { ChannelProvider, ProviderSink } from './providerTypes.ts';
+
+import type { ChannelSecrets, ChannelSessions, ChannelsRepository, NewRecord } from './types.ts';
+
+import type { Connection, Provider } from './connectionTypes.ts';
+
+import type { NormalizedEvent } from './eventTypes.ts';
 
 export type ConfigureConnection = Partial<
   Pick<
@@ -560,7 +556,8 @@ export class ConnectionsManager {
     if (existing) await this.disconnect(existing.id);
     this.assertOpen();
 
-    const key = `channels.${provider}.botToken`;
+    const key =
+      existing?.secret_ref ?? `channels.${provider}.botToken${randomUUID().replaceAll('-', '')}`;
 
     await this.ports.secrets.put(key, value);
     this.assertOpen();

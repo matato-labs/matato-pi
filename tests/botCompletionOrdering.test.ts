@@ -1,11 +1,11 @@
 import { expect, it, vi } from 'vitest';
 
-import { createAgentsService, type AgentsService } from '../src/domain/agents/index.js';
-import { createBotMessages, type BotMessage } from '../src/domain/botMessages/index.js';
-import { botAgents, botSessions, sessionAgent } from '../src/server/adapters.js';
-import { createAgentsRepository } from '../src/storage/agentsRepository.js';
-import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.js';
-import { sessionFixture } from './sessionsFixture.js';
+import { createAgentsService, type AgentsService } from '../src/domain/agents/index.ts';
+import { createBotMessages, type BotMessage } from '../src/domain/botMessages/index.ts';
+import { botAgents, botSessions, sessionAgent } from '../src/server/adapters.ts';
+import { createAgentsRepository } from '../src/storage/agentsRepository.ts';
+import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.ts';
+import { sessionFixture } from './sessionsFixture.ts';
 
 const timestamp = '2026-01-01T00:00:00.000Z';
 const answer = (content: string) => ({ role: 'assistant' as const, content, stopReason: 'stop' });

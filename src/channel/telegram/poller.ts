@@ -1,12 +1,16 @@
-import { ChannelError } from '../types.js';
+import { ChannelError } from '../types.ts';
 
-import type { Connection, NormalizedEvent, ProviderSink } from '../types.js';
+import type { Connection } from '../connectionTypes.ts';
 
-import { normalizeTelegram } from './events.js';
+import type { NormalizedEvent } from '../eventTypes.ts';
 
-import type { TelegramUpdate } from './events.js';
+import type { ProviderSink } from '../providerTypes.ts';
 
-import type { TelegramHttp } from './http.js';
+import { normalizeTelegram } from './events.ts';
+
+import type { TelegramUpdate } from './events.ts';
+
+import type { TelegramHttp } from './http.ts';
 
 export interface TelegramPollerOptions {
   connection: Connection;

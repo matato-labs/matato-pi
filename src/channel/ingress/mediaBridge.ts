@@ -1,10 +1,8 @@
-import type {
-  ChannelEvent,
-  ChannelMediaWorker,
-  ChannelsRepository,
-  Connection,
-  NewRecord,
-} from '../types.js';
+import type { ChannelEvent } from '../eventTypes.ts';
+
+import type { ChannelMediaWorker, ChannelsRepository, NewRecord } from '../types.ts';
+
+import type { Connection } from '../connectionTypes.ts';
 
 import { createMediaStore } from './mediaStore.ts';
 

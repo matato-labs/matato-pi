@@ -13,7 +13,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { manageBackendService } from '../src/cli/backendService.js';
+import { manageBackendService } from '../src/cli/backendService.ts';
 
 type OsModule = typeof import('node:os');
 

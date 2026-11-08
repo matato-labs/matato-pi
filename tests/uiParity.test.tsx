@@ -3,10 +3,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-import { App } from '../src/ui/App.js';
-import { api } from '../src/ui/api.js';
-import { secretUpdatedAt } from '../src/ui/screens/settings.js';
-import { agent, mockWorkspace, TestSocket } from './uiFixtures.js';
+import { App } from '../src/ui/App.tsx';
+import { api } from '../src/ui/api.ts';
+import { secretUpdatedAt } from '../src/ui/screens/settings.tsx';
+import { agent, mockWorkspace, TestSocket } from './uiFixtures.ts';
 
 beforeEach(mockWorkspace);
 
@@ -33,29 +33,10 @@ it('redirects a missing agent to the list with an error rather than an editable 
   expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('');
 });
 
-it('refreshes the archived agent list and preserves history navigation', async () => {
-  vi.spyOn(api, 'archiveAgent').mockResolvedValue();
-  const view = mount('/agents/1/edit');
-
-  const archive = await screen.findByRole('button', { name: 'Archive' });
-
-  expect(archive.getAttribute('type')).toBe('button');
-  expect(archive.parentElement).toBe(
-    screen.getByRole('button', { name: 'Save bot' }).parentElement,
-  );
-
-  fireEvent.click(archive);
-
-  expect(api.archiveAgent).not.toHaveBeenCalled();
-
+it('preserves legacy archived bot history navigation', async () => {
   vi.mocked(api.agents).mockResolvedValue({
     agents: [{ ...agent, archived_at: '2026-06-16T12:00:00Z' }],
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Archive bot' }));
-  await screen.findByRole('heading', { name: 'Create a bot' });
-  expect(api.archiveAgent).toHaveBeenCalledWith(1);
-  expect(api.agents).toHaveBeenLastCalledWith(true);
-  view.unmount();
   mount('/agents/1/edit');
   await screen.findByText('Archived');
   expect(screen.getByRole('link', { name: /Support Agent.*Archived/ }).getAttribute('href')).toBe(
@@ -94,7 +75,7 @@ it('unsubscribes the old live session when navigating away', async () => {
 
   const socket = TestSocket.instances[0]!;
 
-  fireEvent.click(screen.getByRole('link', { name: 'New bot' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Create a bot' }));
   await screen.findByRole('heading', { name: 'Bot settings' });
   await waitFor(() => expect(socket.closed).toBe(true));
 

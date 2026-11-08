@@ -1,6 +1,6 @@
-import { DomainError, ValidationError, type ValidationErrors } from '../settings/index.js';
+import { DomainError, ValidationError, type ValidationErrors } from '../settings/index.ts';
 
-import { validSchedule } from './runtime.js';
+import { validSchedule } from './runtime.ts';
 
 import type {
   Automation,
@@ -8,7 +8,7 @@ import type {
   AutomationAttributes,
   AutomationAgentsPort,
   AutomationsOptions,
-} from './types.js';
+} from './types.ts';
 
 export type {
   Automation,
@@ -18,7 +18,7 @@ export type {
   AutomationSessionsPort,
   AutomationAgentsPort,
   AutomationsOptions,
-} from './types.js';
+} from './types.ts';
 
 const field = <T>(value: T | undefined, fallback: T): T => (value === undefined ? fallback : value);
 
@@ -176,8 +176,8 @@ export function createAutomationsService({
 
 export type AutomationsService = ReturnType<typeof createAutomationsService>;
 
-export { createAutomationRuntime, validSchedule } from './runtime.js';
+export { createAutomationRuntime, validSchedule } from './runtime.ts';
 
-export type { AutomationRuntimeOptions } from './runtime.js';
+export type { AutomationRuntimeOptions } from './runtime.ts';
 
-export type { Schedule, ScheduleFactory } from './matato/scheduler.js';
+export type { Schedule, ScheduleFactory } from './matato/scheduler.ts';

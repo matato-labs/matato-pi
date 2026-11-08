@@ -1,10 +1,12 @@
-import { ChannelError } from '../types.js';
+import { ChannelError } from '../types.ts';
 
-import type { Binding, ChannelEvent } from '../types.js';
+import type { Binding } from '../types.ts';
 
-import { channelHelp } from './admissionProtocol.js';
+import type { ChannelEvent } from '../eventTypes.ts';
 
-import type { AdmissionDependencies, ChannelCommand } from './admissionProtocol.js';
+import { channelHelp } from './admissionProtocol.ts';
+
+import type { AdmissionDependencies, ChannelCommand } from './admissionProtocol.ts';
 
 export interface AdmissionCommandContext {
   /**

@@ -1,8 +1,8 @@
 import type { RawData, WebSocket } from 'ws';
 import { expect, test, vi } from 'vitest';
 
-import type { SessionRecord } from '../src/domain/sessions/index.js';
-import { apiFixture } from './apiFixture.js';
+import type { RuntimeStart, SessionRecord } from '../src/domain/sessions/index.ts';
+import { apiFixture } from './apiFixture.ts';
 
 function nextFrame(socket: WebSocket, readId?: string): Promise<{ metadata: SessionRecord }> {
   return new Promise((resolve) => {
@@ -46,7 +46,7 @@ test('read API scopes explicit snapshot IDs and publishes updated metadata to ot
 
   expect(snapshot.metadata.unread_turn_ids).toEqual([firstId]);
   expect((await app.inject('/api/ui/agents')).json()).toMatchObject({
-    agents: expect.arrayContaining([{ ...agent, has_unread: true }]),
+    agents: expect.arrayContaining([{ ...agent, has_unread: true, is_working: false }]),
   });
   expect((await app.inject('/api/ui/sessions')).json()).toMatchObject({
     sessions: expect.arrayContaining([
@@ -149,6 +149,35 @@ test('snapshot captures IDs before view creation so a later completed answer sta
   });
 
   expect(read.json()).toMatchObject({ session: { unread_turn_ids: [turn.id] } });
+});
+
+test('agent catalog follows live work through completion and stop', async () => {
+  const { app, services, pi } = await apiFixture();
+  const start = vi.spyOn(pi, 'start');
+  const agent = services.agents.create({ name: 'Working bot' });
+  const session = await services.sessions.createForAgent(agent.id);
+  const runtime = start.mock.calls[0]![0] as RuntimeStart;
+  const expectWorking = async (working: boolean) => {
+    expect((await app.inject('/api/ui/agents')).json()).toMatchObject({
+      agents: [expect.objectContaining({ id: agent.id, is_working: working })],
+    });
+  };
+
+  for (const type of ['agent_start', 'auto_retry_start', 'compaction_start'] as const) {
+    runtime.onEvent({ type });
+    await expectWorking(true);
+  }
+
+  runtime.onEvent({ type: 'extension_ui_request', id: 'confirm', method: 'confirm' });
+  await expectWorking(true);
+  runtime.onEvent({ type: 'agent_end' });
+  await expectWorking(true);
+  runtime.onEvent({ type: 'agent_settled' });
+  await expectWorking(false);
+  runtime.onEvent({ type: 'agent_start' });
+  await expectWorking(true);
+  await services.sessions.stop(session.id);
+  await expectWorking(false);
 });
 
 test('read API rejects malformed bodies and missing sessions', async () => {

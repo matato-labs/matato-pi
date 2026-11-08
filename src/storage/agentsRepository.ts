@@ -1,12 +1,12 @@
 import { randomBytes } from 'node:crypto';
 
-import { asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 
-import type { AgentsRepository } from '../domain/agents/index.js';
-import { DomainError, ValidationError } from '../domain/settings/index.js';
+import type { AgentsRepository } from '../domain/agents/index.ts';
+import { DomainError, ValidationError } from '../domain/settings/index.ts';
 
-import { type AppDatabase, sqlTimestamp } from './database.js';
-import { agents, botGroups, remoteSessions } from './schema.js';
+import { type AppDatabase, sqlTimestamp } from './database.ts';
+import { agents, botGroups, remoteSessions } from './schema.ts';
 
 function insertAgent(db: AppDatabase['db'], attributes: Parameters<AgentsRepository['create']>[0]) {
   return db.transaction(
@@ -75,7 +75,9 @@ export function createAgentsRepository({ db }: AppDatabase): AgentsRepository {
       db
         .select()
         .from(agents)
-        .where(includeArchived ? undefined : isNull(agents.archived_at))
+        .where(
+          and(isNull(agents.deleted_at), includeArchived ? undefined : isNull(agents.archived_at)),
+        )
         .orderBy(asc(agents.name), asc(agents.id))
         .all(),
 
@@ -84,7 +86,12 @@ export function createAgentsRepository({ db }: AppDatabase): AgentsRepository {
      * @param id - Agent ID.
      * @returns The agent, or null when absent.
      */
-    get: (id) => db.select().from(agents).where(eq(agents.id, id)).get() ?? null,
+    get: (id) =>
+      db
+        .select()
+        .from(agents)
+        .where(and(eq(agents.id, id), isNull(agents.deleted_at)))
+        .get() ?? null,
 
     /**
      * Inserts an agent and its standing session in one immediate transaction.
@@ -107,7 +114,7 @@ export function createAgentsRepository({ db }: AppDatabase): AgentsRepository {
         const updated = db
           .update(agents)
           .set({ ...attributes, updated_at: sqlTimestamp() })
-          .where(eq(agents.id, id))
+          .where(and(eq(agents.id, id), isNull(agents.deleted_at)))
           .returning()
           .get();
 
@@ -128,7 +135,7 @@ export function createAgentsRepository({ db }: AppDatabase): AgentsRepository {
       const updated = db
         .update(agents)
         .set({ archived_at: now, updated_at: now })
-        .where(eq(agents.id, id))
+        .where(and(eq(agents.id, id), isNull(agents.deleted_at)))
         .returning()
         .get();
 

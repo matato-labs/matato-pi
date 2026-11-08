@@ -4,15 +4,15 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { openDatabase } from '../../src/storage/database.js';
-import { createDesktopConnectionsRepository } from '../../src/storage/desktopConnectionsRepository.js';
+import { openDatabase } from '../../src/storage/database.ts';
+import { createDesktopConnectionsRepository } from '../../src/storage/desktopConnectionsRepository.ts';
 import {
   connectionSettings,
   launchDesktop,
   saveConnection,
   selectWorkspace,
-} from './desktopRemoteFixture.js';
-import { remoteFixture } from './remoteFixture.js';
+} from './desktopRemoteFixture.ts';
+import { remoteFixture } from './remoteFixture.ts';
 
 test('one main-page selector isolates servers and keeps connections and workers Local', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'piHybridDesktop'));

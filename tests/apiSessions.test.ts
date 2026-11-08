@@ -3,8 +3,8 @@ import { join } from 'node:path';
 
 import { expect, test, vi } from 'vitest';
 
-import type { Session } from '../src/domain/sessions/index.js';
-import { apiFixture } from './apiFixture.js';
+import type { Session } from '../src/domain/sessions/index.ts';
+import { apiFixture } from './apiFixture.ts';
 
 test('legacy creation and external registration cannot create botless sessions', async () => {
   const { app, services, root } = await apiFixture();
@@ -154,6 +154,38 @@ test.each([false, true])(
     });
 
     expect(rejected.statusCode).toBe(422);
+    expect(repository.turns(session.id)).toEqual([]);
+  },
+);
+
+test.each(['prompt', 'steer', 'follow_up'])(
+  'UI %s commands reject client-supplied identity and execution context',
+  async (type) => {
+    const { app, services, repository } = await apiFixture();
+    const agent = services.agents.create({ name: 'Context boundary' });
+    const session = await services.sessions.createForAgent(agent.id, { start: false });
+    const context = {
+      platform: 'telegram',
+      actorId: '999',
+      actorType: 'user',
+      audience: 'private',
+      channelId: '999',
+    };
+
+    for (const forged of [
+      { hostContext: { origin: 'channel', channel: context } },
+      { channelContext: context },
+      { source_kind: 'channel' },
+    ]) {
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/ui/sessions/${session.id}/command`,
+        payload: { type, message: 'done', ...forged },
+      });
+
+      expect(response.statusCode).toBe(422);
+    }
+
     expect(repository.turns(session.id)).toEqual([]);
   },
 );

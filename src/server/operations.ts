@@ -2,8 +2,8 @@ import { appendFileSync, existsSync, mkdirSync, renameSync, statSync, unlinkSync
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
-import { redactDiagnostics } from '../pi/environment.js';
-import { DatabaseMetrics } from './databaseMetrics.js';
+import { redactDiagnostics } from '../pi/environment.ts';
+import { DatabaseMetrics } from './databaseMetrics.ts';
 
 export interface OperationLog {
   timestamp: string;

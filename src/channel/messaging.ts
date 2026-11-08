@@ -1,27 +1,29 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import { ChannelError } from './types.js';
+import { ChannelError } from './types.ts';
 
 import type {
   Binding,
-  ChannelEvent,
   ChannelTurn,
   ChannelsRepository,
-  Connection,
   CompletedChannelTurn,
-  Delivery,
   Destination,
-  Provider,
   SessionContext,
-} from './types.js';
+} from './types.ts';
 
-import { buildDelivery, destinationSnapshot } from './outbox.js';
+import type { ChannelEvent } from './eventTypes.ts';
 
-import type { DeliverySource, Route } from './outbox.js';
+import type { Connection, Provider } from './connectionTypes.ts';
 
-import type { ChannelAuthority } from './authority.js';
+import type { Delivery } from './delivery/records.ts';
 
-import { channelResultText } from './ingress/admissionResult.js';
+import { buildDelivery, destinationSnapshot } from './outbox.ts';
+
+import type { DeliverySource, Route } from './outbox.ts';
+
+import type { ChannelAuthority } from './authority.ts';
+
+import { channelResultText } from './ingress/admissionResult.ts';
 
 type ReplyRoute = Pick<
   Delivery,

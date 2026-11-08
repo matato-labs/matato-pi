@@ -1,12 +1,13 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-import type { Destination, SessionContext } from '../../channel/index.js';
-import type { MessageStatusParams, SendMessageParams } from '../../domain/botMessages/index.js';
-import type { BridgeScope } from '../security.js';
+import type { Destination, SessionContext } from '../../channel/index.ts';
+import type { AgentInput } from '../../domain/agents/index.ts';
+import type { MessageStatusParams, SendMessageParams } from '../../domain/botMessages/index.ts';
+import type { BridgeScope } from '../security.ts';
 
-import type { ApiServices } from './index.js';
-import { ApiError } from './errors.js';
-import { actionBody, botBody, object, sendBody, text } from './schema.js';
+import type { ApiServices } from './index.ts';
+import { ApiError, numericId } from './errors.ts';
+import { actionBody, agentBody, botBody, idParams, object, sendBody, text } from './schema.ts';
 
 type Action = {
   action: string;
@@ -118,6 +119,7 @@ export async function registerInternal(app: FastifyInstance, services: ApiServic
     registerMessages(internal, services);
     registerActions(internal, services);
     registerBots(internal, services);
+    registerBotDeletion(internal, services);
   });
 }
 
@@ -209,6 +211,29 @@ function registerActions(app: FastifyInstance, services: ApiServices): void {
   );
 }
 
+function registerBotDeletion(app: FastifyInstance, services: ApiServices): void {
+  app.delete<{ Params: { id: string } }>(
+    '/api/internal/agents/:id',
+    {
+      onRequest: async (request) => {
+        source(request, services, true);
+      },
+      schema: { params: idParams },
+    },
+    async (request, reply) => {
+      const context = source(request, services, true);
+      const id =
+        request.params.id === 'self' ? context.agent_id : numericId(request.params.id, 'Agent');
+
+      if (id === null) throw new ApiError(403, 'Bot profile required');
+
+      await services.deleteAgent(id);
+
+      return reply.code(204).send();
+    },
+  );
+}
+
 function registerBots(app: FastifyInstance, services: ApiServices): void {
   const onRequest = async (request: FastifyRequest) => {
     source(request, services, true);
@@ -216,6 +241,43 @@ function registerBots(app: FastifyInstance, services: ApiServices): void {
 
   app.get('/api/internal/agents', { onRequest }, async (request) =>
     services.botMessages.listBots(source(request, services, true).session_id),
+  );
+
+  app.post<{ Body: AgentInput }>(
+    '/api/internal/agents',
+    { onRequest, schema: { body: agentBody } },
+    async (request, reply) => {
+      source(request, services, true);
+
+      const { id, name, model, thinking_level, bot_group_id, is_main } = services.agents.create(
+        request.body,
+      );
+
+      return reply
+        .code(201)
+        .send({ agent: { id, name, model, thinking_level, bot_group_id, is_main } });
+    },
+  );
+
+  app.patch<{ Params: { id: string }; Body: AgentInput }>(
+    '/api/internal/agents/:id',
+    { onRequest, schema: { params: idParams, body: agentBody } },
+    async (request) => {
+      const context = source(request, services, true);
+      const target =
+        request.params.id === 'self' ? context.agent_id : numericId(request.params.id, 'Agent');
+
+      if (target === null) throw new ApiError(403, 'Bot profile required');
+
+      services.agents.requireActive(target);
+
+      const { id, name, model, thinking_level, bot_group_id, is_main } = services.agents.update(
+        target,
+        request.body,
+      );
+
+      return { agent: { id, name, model, thinking_level, bot_group_id, is_main } };
+    },
   );
 
   app.get('/api/internal/threads', { onRequest }, async (request) =>

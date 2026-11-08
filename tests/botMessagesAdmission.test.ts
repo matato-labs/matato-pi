@@ -3,8 +3,8 @@ import { expect, it, vi } from 'vitest';
 import {
   createBotMessages,
   type BotMessagesDependencies,
-} from '../src/domain/botMessages/index.js';
-import { fixture } from './botMessagesFixture.js';
+} from '../src/domain/botMessages/index.ts';
+import { fixture } from './botMessagesFixture.ts';
 
 it('keeps a running continuation attached when a newer child result is queued', async () => {
   const c = fixture();

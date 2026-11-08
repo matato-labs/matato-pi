@@ -1,10 +1,10 @@
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import { DomainError, ValidationError } from '../../domain/settings/index.js';
-import { BotMessagingError } from '../../domain/botMessages/index.js';
-import { ChannelError } from '../../channel/index.js';
+import { DomainError, ValidationError } from '../../domain/settings/index.ts';
+import { BotMessagingError } from '../../domain/botMessages/index.ts';
+import { ChannelError } from '../../channel/index.ts';
 
-import { invalid } from './validation.js';
+import { invalid } from './validation.ts';
 
 export class ApiError extends Error {
   /**
@@ -43,6 +43,8 @@ const sessionErrors = new Map(
     'Delete the automation before deleting its session': 409,
     'Session file is already open': 409,
     'Session is stopping': 409,
+    'Bot deletion is in progress': 409,
+    'Channel changed during bot deletion': 409,
     'This interaction is no longer pending': 409,
     'Invalid session path': 422,
     'Session file not found': 422,

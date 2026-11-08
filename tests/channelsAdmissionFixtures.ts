@@ -1,19 +1,20 @@
 import { onTestFinished, vi } from 'vitest';
 
-import { openDatabase } from '../src/storage/database.js';
-import { createChannelsRepository } from '../src/storage/channelsRepository.js';
-import { createAdmissionWorker } from '../src/channel/ingress/admission.js';
-import type { AdmissionDependencies } from '../src/channel/ingress/admission.js';
+import { storageFixture } from './storageFixtures.ts';
+import { createChannelsRepository } from '../src/storage/channelsRepository.ts';
+import { createAdmissionWorker } from '../src/channel/ingress/admission.ts';
+import type { AdmissionDependencies } from '../src/channel/ingress/admission.ts';
 import type {
   Binding,
-  ChannelEvent,
   ChannelSessions,
   ChannelTurn,
   ChannelsRepository,
-  Delivery,
   NewRecord,
-  NormalizedEvent,
-} from '../src/channel/types.js';
+} from '../src/channel/types.ts';
+
+import type { ChannelEvent, NormalizedEvent } from '../src/channel/eventTypes.ts';
+
+import type { Delivery } from '../src/channel/delivery/records.ts';
 
 /**
  * Creates a promise that the test resolves or rejects explicitly.
@@ -216,7 +217,7 @@ function recordFixtures(repository: ChannelsRepository, connection: { id: number
  * @returns The worker, record builders, and controls with automatic cleanup.
  */
 export function admissionFixture() {
-  const database = openDatabase(':memory:');
+  const database = storageFixture();
   const repository = createChannelsRepository(database);
   const connection = createConnection(repository);
   const { sessions, turns, sources } = sessionFixture();
@@ -236,7 +237,6 @@ export function admissionFixture() {
 
   onTestFinished(async () => {
     await worker.stop();
-    database.close();
   });
 
   return {

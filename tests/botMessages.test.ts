@@ -4,8 +4,8 @@ import {
   createBotMessages,
   validateMessage,
   validateStatus,
-} from '../src/domain/botMessages/index.js';
-import { fixture } from './botMessagesFixture.js';
+} from '../src/domain/botMessages/index.ts';
+import { fixture } from './botMessagesFixture.ts';
 
 function validateMessageContract() {
   for (const message of [' ', 'x' + ' '.repeat(4000), 'e\u0301'.repeat(2001)]) {

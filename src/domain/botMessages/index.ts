@@ -1,4 +1,4 @@
-export { createBotMessages } from './service.js';
+export { createBotMessages } from './service.ts';
 
 export {
   BotMessagingError,
@@ -6,7 +6,7 @@ export {
   receipt,
   validateMessage,
   validateStatus,
-} from './validation.js';
+} from './validation.ts';
 
 export type {
   Awaitable,
@@ -33,4 +33,4 @@ export type {
   BotListing,
   ThreadListing,
   BotMessages,
-} from './types.js';
+} from './types.ts';

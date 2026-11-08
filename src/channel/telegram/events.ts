@@ -1,4 +1,6 @@
-import type { JsonObject, NormalizedEvent } from '../types.js';
+import type { JsonObject } from '../jsonTypes.ts';
+
+import type { NormalizedEvent } from '../eventTypes.ts';
 
 export interface TelegramFile {
   file_id: string;
@@ -10,9 +12,9 @@ export interface TelegramFile {
 
 export interface TelegramMessage {
   message_id?: number;
-  from?: { id: number };
+  from?: { id: number; is_bot?: boolean };
   sender_chat?: { id: number };
-  chat?: { id: number };
+  chat?: { id: number; type?: 'private' | 'group' | 'supergroup' | 'channel' };
   text?: string;
   caption?: string;
   message_thread_id?: number;
@@ -107,7 +109,7 @@ function updateMessage(
 
   if (channel)
     return {
-      message: { ...channel, from: channel.sender_chat ?? channel.from },
+      message: channel,
       kind: update.edited_channel_post ? 'edit' : 'message',
     };
 
@@ -116,9 +118,13 @@ function updateMessage(
   if (!query?.message) return null;
 
   return {
-    message: { ...query.message, from: query.from, text: query.data ?? '' },
+    message: { ...query.message, sender_chat: undefined, from: query.from, text: query.data ?? '' },
     kind: 'interaction',
   };
+}
+
+function actorType(message: TelegramMessage): NormalizedEvent['actor_type'] {
+  return message.sender_chat ? 'chat' : message.from?.is_bot ? 'bot' : 'user';
 }
 
 /**
@@ -134,7 +140,7 @@ export function normalizeTelegram(update: TelegramUpdate): NormalizedEvent | nul
   if (!normalized) return null;
 
   const { message, kind } = normalized;
-  const actor = message.from?.id;
+  const actor = message.sender_chat?.id ?? message.from?.id;
   const chat = message.chat?.id;
   const id = message.message_id;
 
@@ -147,6 +153,9 @@ export function normalizeTelegram(update: TelegramUpdate): NormalizedEvent | nul
     guild_key: '',
     thread_key: String(message.message_thread_id ?? ''),
     actor_key: String(actor),
+    actor_type: actorType(message),
+    audience:
+      message.chat?.type === 'private' ? 'private' : message.chat?.type ? 'shared' : 'unknown',
     external_message_key: String(id),
     text: message.text ?? message.caption ?? '',
     metadata: telegramMedia(message),

@@ -5,13 +5,13 @@ import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { Cron } from 'croner';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
-import { createSettingsService, ValidationError } from '../src/domain/settings/index.js';
-import { createAutomationRuntime } from '../src/domain/automations/index.js';
-import { openDatabase } from '../src/storage/database.js';
-import { createSettingsRepository } from '../src/storage/settingsRepository.js';
-import { createEncryption } from '../src/storage/encryption.js';
-import { temporaryDirectory } from './storageFixtures.js';
-import { cronRecord } from './automationCronFixtures.js';
+import { createSettingsService, ValidationError } from '../src/domain/settings/index.ts';
+import { createAutomationRuntime } from '../src/domain/automations/index.ts';
+import { openDatabase } from '../src/storage/database.ts';
+import { createSettingsRepository } from '../src/storage/settingsRepository.ts';
+import { createEncryption } from '../src/storage/encryption.ts';
+import { temporaryDirectory } from './storageFixtures.ts';
+import { cronRecord } from './automationCronFixtures.ts';
 
 test('timezone persists across restart, validates input and never enters agent overrides', () => {
   const path = join(temporaryDirectory(), 'timezone.sqlite3');
@@ -74,7 +74,7 @@ test('incremental migration keeps existing settings and gives them the default t
       timezone: 'Europe/Berlin',
       inserted_at: '2026-01-01T00:00:00.000Z',
     });
-    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(5);
+    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(6);
   } finally {
     upgraded.close();
   }

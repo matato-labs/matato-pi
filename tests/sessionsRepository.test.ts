@@ -2,9 +2,9 @@ import { expect, test } from 'vitest';
 
 import { join } from 'node:path';
 
-import { sessionFixture } from './sessionsFixture.js';
-import { openDatabase } from '../src/storage/database.js';
-import { createSessionsRepository } from '../src/storage/sessionsRepository.js';
+import { sessionFixture } from './sessionsFixture.ts';
+import { openDatabase } from '../src/storage/database.ts';
+import { createSessionsRepository } from '../src/storage/sessionsRepository.ts';
 
 test('immediate claim tolerates lock exhaustion and reserves at most one turn across connections', async () => {
   const fixture = sessionFixture({ autoStart: false });

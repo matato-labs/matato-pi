@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
 
-import { createOperations } from '../src/server/operations.js';
+import { createOperations } from '../src/server/operations.ts';
 
 it('bounds diagnostic logs, redacts credentials, and records request outcomes', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'piOperations'));

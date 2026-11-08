@@ -1,4 +1,4 @@
-import type { ImageInput, Turn, TurnInput, TurnPatch, TurnStatus } from './types.js';
+import type { ImageInput, Turn, TurnInput, TurnPatch, TurnStatus } from './types.ts';
 
 export const admittedStatuses: Array<TurnStatus> = [
   'dispatching',
@@ -24,14 +24,54 @@ export function validateTurn(input: TurnInput, sourceKey: string, sourceKind: st
   if (new TextEncoder().encode(input.message).length > 100_000)
     throw new Error('Prompt exceeds 100 KB');
 
-  if (Object.keys(input).some((key) => !['message', 'images'].includes(key)))
+  if (Object.keys(input).some((key) => !['message', 'images', 'channelContext'].includes(key)))
     throw new Error('Unsupported turn input');
+
+  if (input.channelContext !== undefined) validateChannelContext(input.channelContext, sourceKind);
 
   const images = input.images ?? [];
 
   if (!input.message.trim() && images.length === 0) throw new Error('Empty turn input');
 
   validateImages(images);
+}
+
+function validateChannelContext(
+  context: NonNullable<TurnInput['channelContext']>,
+  source: string,
+): void {
+  if (!context || typeof context !== 'object') throw new Error('Invalid channel context');
+
+  const fields = [
+    'platform',
+    'actorId',
+    'actorType',
+    'audience',
+    'channelId',
+    'guildId',
+    'threadId',
+  ];
+
+  if (
+    source !== 'channel' ||
+    Object.keys(context).some((key) => !fields.includes(key)) ||
+    !validChannelIdentity(context)
+  )
+    throw new Error('Invalid channel context');
+}
+
+function validChannelIdentity(context: NonNullable<TurnInput['channelContext']>): boolean {
+  const ids = [context.actorId, context.channelId];
+  const optionalIds = [context.guildId, context.threadId];
+  const validId = (id: string) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(id);
+
+  return (
+    ['discord', 'telegram'].includes(context.platform) &&
+    ['user', 'bot', 'chat', 'unknown'].includes(context.actorType) &&
+    ['private', 'shared', 'unknown'].includes(context.audience) &&
+    ids.every(validId) &&
+    optionalIds.every((id) => id === undefined || validId(id))
+  );
 }
 
 function validateImages(images: Array<ImageInput>): void {

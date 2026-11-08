@@ -2,10 +2,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import { AgentDialog, Composer } from '../src/ui/components/composer.js';
-import { Transcript } from '../src/ui/components/transcript.js';
-import { CopyButton } from '../src/ui/components/common.js';
-import { sessionView } from './uiFixtures.js';
+import { AgentDialog, Composer } from '../src/ui/components/composer.tsx';
+import { Transcript } from '../src/ui/components/transcript.tsx';
+import { CopyButton } from '../src/ui/components/common.tsx';
+import { sessionView } from './uiFixtures.ts';
 
 afterEach(() => {
   cleanup();
@@ -72,6 +72,22 @@ it('renders safe Markdown and code copy without completed thinking or tool calls
 
   fireEvent.click(screen.getAllByRole('button', { name: 'Copy message' })[0]!);
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('Inspect code'));
+});
+
+it('hides host context from rendered and copied user messages without changing stored content', async () => {
+  const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue();
+  const content = '[MATATO_PI_HOST_CONTEXT]\n{"origin":"web"}\n[/MATATO_PI_HOST_CONTEXT]\n\nHello';
+  const view = sessionView({ messages: [{ role: 'user', content }] });
+
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+  const { container } = render(<Transcript view={view} />);
+
+  expect(screen.getByText('Hello')).toBeTruthy();
+  expect(container.textContent).not.toContain('MATATO_PI_HOST_CONTEXT');
+  fireEvent.click(screen.getByRole('button', { name: 'Copy message' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('Hello'));
+  expect(view.messages[0]?.content).toBe(content);
 });
 
 it('replaces the latest thinking and dots with the final answer', () => {

@@ -1,43 +1,37 @@
 import { randomBytes } from 'node:crypto';
 
-import { AdmissionCommands } from './admissionCommands.js';
+import { AdmissionCommands } from './admissionCommands.ts';
 
-import { ChannelError } from '../types.js';
+import { flushAdmission } from './admissionDrain.ts';
 
-import { AdmissionObservation } from './admissionObservation.js';
+import { channelTurnInput } from '../turnContext.ts';
 
-import { orphanSession, sameConversation } from './admissionRouting.js';
+import { ChannelError } from '../types.ts';
 
-import { channelCommand, hasChannelAttachments, isControlCommand } from './admissionProtocol.js';
+import { AdmissionObservation } from './admissionObservation.ts';
 
-import type { AdmissionDependencies, ChannelCommand } from './admissionProtocol.js';
+import { orphanSession, sameConversation } from './admissionRouting.ts';
 
-export { channelCommands, channelCommand, isControlCommand } from './admissionProtocol.js';
+import { channelCommand, hasChannelAttachments, isControlCommand } from './admissionProtocol.ts';
+
+import type {
+  AdmissionDependencies,
+  AdmissionJob as Job,
+  ChannelCommand,
+} from './admissionProtocol.ts';
+
+export { channelCommands, channelCommand, isControlCommand } from './admissionProtocol.ts';
 export type {
   AdmissionDependencies,
   AdmissionReactionPhase,
   ChannelCommand,
-} from './admissionProtocol.js';
+} from './admissionProtocol.ts';
 
-import type {
-  Binding,
-  ChannelEvent,
-  ChannelSessions,
-  ChannelsRepository,
-  ChannelTurn,
-  Delivery,
-} from '../types.js';
+import type { Binding, ChannelSessions, ChannelsRepository, ChannelTurn } from '../types.ts';
 
-interface Job {
-  eventId: number;
-  bindingId: number | null;
-  control: boolean;
-  active: boolean;
-  done: Promise<void>;
+import type { ChannelEvent } from '../eventTypes.ts';
 
-  /** Releases the job wait and fences any late admission effects. */
-  interrupt(): void;
-}
+import type { Delivery } from '../delivery/records.ts';
 
 const admissionStates = ['pending', 'preparing', 'admitting'];
 
@@ -45,6 +39,7 @@ const source = (event: ChannelEvent) => `channel:${event.id}`;
 
 class AdmissionWorker {
   private readonly jobs = new Map<number, Job>();
+  private readonly executing = new Map<Promise<void>, number>();
   private readonly observations = new Map<number, Job>();
   private readonly effects = new Map<number, { bindingId: number | null; done: Promise<void> }>();
   private readonly recovery = new Set<number>();
@@ -207,8 +202,10 @@ class AdmissionWorker {
       .catch((error) => {
         this.failed(job, error instanceof ChannelError ? error.code : 'admission_failed');
       })
-      .finally(() => this.cleanup(event.id));
+      .finally(() => this.cleanup(event.id))
+      .finally(() => this.executing.delete(running));
 
+    this.executing.set(running, event.id);
     job.done = Promise.race([running, interrupted]).finally(() => {
       clearTimeout(timer);
       job.active = false;
@@ -484,7 +481,7 @@ class AdmissionWorker {
       const turn = await this.effect(job, () =>
         this.sessions.submitTurn(
           sessionId,
-          event.prepared_input ?? { message: event.payload.text },
+          channelTurnInput(this.repo.getConnection(event.connection_id)!, event),
           {
             key: source(event),
             kind: 'channel',
@@ -611,39 +608,33 @@ class AdmissionWorker {
     }
   }
 
-  private progress(): string {
-    return JSON.stringify(
-      this.repo
-        .listEvents()
-        .map((event) => [event.id, event.state, event.turn_id, event.prepared_input]),
+  /**
+   * Drains selected admission operations, including interrupted runtime calls.
+   * @param ids - Already-cancelled event IDs.
+   * @returns Resolves after selected operations and cleanup finish.
+   */
+  async cancel(ids: Array<number>): Promise<void> {
+    for (const id of ids) {
+      this.jobs.get(id)?.interrupt();
+      this.observations.get(id)?.interrupt();
+    }
+
+    await Promise.all(
+      [...this.executing].filter(([, id]) => ids.includes(id)).map(([work]) => work),
     );
   }
 
   /**
-   * Scans and waits for work until no further durable progress is observed.
-   * @returns Resolves when current work is idle or the owner stops.
+   * Scans admission until durable progress stops.
+   * @returns Resolves when current work is idle or stopped.
    */
-  async flush(): Promise<void> {
-    let idleScans = 0;
-
-    while (!this.stopped) {
-      const before = this.progress();
-
-      await this.tick();
-      await Promise.all(
-        [...this.jobs.values(), ...this.observations.values()].map((job) => job.done),
-      );
-      idleScans = before === this.progress() ? idleScans + 1 : 0;
-
-      const pending = this.repo.listEvents([
-        'pending',
-        'media_failed',
-        'running',
-        'uncertain',
-      ]).length;
-
-      if (idleScans >= Math.max(1, Math.ceil(pending / 4))) return;
-    }
+  flush(): Promise<void> {
+    return flushAdmission({
+      repository: this.repo,
+      tick: () => this.tick(),
+      stopped: () => this.stopped,
+      jobs: () => [...this.jobs.values(), ...this.observations.values()].map((job) => job.done),
+    });
   }
 
   /**
@@ -693,5 +684,12 @@ export function createAdmissionWorker(dependencies: AdmissionDependencies) {
      * @returns Resolves when current work is idle.
      */
     flush: () => worker.flush(),
+
+    /**
+     * Drains selected admission operations before deletion.
+     * @param ids - Already-cancelled event IDs.
+     * @returns Resolves after related operations finish.
+     */
+    cancel: (ids: Array<number>) => worker.cancel(ids),
   };
 }

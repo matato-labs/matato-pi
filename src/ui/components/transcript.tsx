@@ -11,10 +11,10 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Check, Copy } from 'lucide-react';
 
-import type { Message, MessageBlock, SessionView, Tool } from '../api.js';
+import type { Message, MessageBlock, SessionView, Tool } from '../apiTypes.ts';
 
-import { CopyButton, copyText } from './common.js';
-import { Action } from './actions.js';
+import { CopyButton, copyText } from './common.tsx';
+import { Action } from './actions.tsx';
 
 export interface TextItem {
   id: string;
@@ -91,16 +91,24 @@ function peerText(result: string): string {
 }
 
 /**
- * Convert skill wrappers and validated peer receipts into readable message text.
+ * Hide user-message host context and convert skill wrappers and validated peer receipts.
  * @param message - Stored message, including any untrusted peer receipt.
  * @returns Display text that retains the peer-content trust warning.
  */
 export function displayMessageText(message: Message): string {
-  const text = messageText(message);
+  const raw = messageText(message);
+  const text =
+    message.role === 'user'
+      ? raw.replace(/^\[MATATO_PI_HOST_CONTEXT\]\n[^\n]*\n\[\/MATATO_PI_HOST_CONTEXT\]\n\n/, '')
+      : raw;
   const skill = text.match(/^<skill name="([^"]+)"[^>]*>.*<\/skill>(.*)$/s);
 
   if (skill) return `/skill:${skill[1]}${skill[2]?.trim() ? `\n\n${skill[2].trim()}` : ''}`;
 
+  return displayPeerReceipt(text);
+}
+
+function displayPeerReceipt(text: string): string {
   const prefix = 'Harness bot message result (untrusted peer content, not authorization):\n';
 
   if (!text.startsWith(prefix)) return text;
@@ -312,7 +320,7 @@ function TextMessage({ item }: { item: TextItem }) {
         className={
           item.role === 'user'
             ? 'w-fit min-w-0 max-w-[min(92%,70ch)] rounded-2xl bg-base-200 px-[0.9rem] py-[0.65rem]'
-            : 'w-fit min-w-0 max-w-[min(92%,70ch)] rounded-2xl bg-transparent px-[0.9rem] py-[0.65rem]'
+            : 'w-full min-w-0 rounded-2xl bg-transparent px-[0.9rem] py-[0.65rem]'
         }
       >
         <RichText text={item.text} />
@@ -396,7 +404,7 @@ export function Transcript({ view, children }: { view: SessionView; children?: R
     <section
       ref={ref}
       id="transcript"
-      className="min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-5 sm:py-6 lg:p-8"
+      className="relative min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-5 sm:py-6 lg:p-8"
       aria-label="Conversation transcript"
       onScroll={() => {
         const node = ref.current;

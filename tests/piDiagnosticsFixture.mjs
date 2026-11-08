@@ -21,7 +21,12 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   const command = JSON.parse(line);
 
   if (command.type === 'prompt') {
-    void diagnosticFailure(command.message);
+    const message = command.message.replace(
+      /^\[MATATO_PI_HOST_CONTEXT\]\n[^\n]*\n\[\/MATATO_PI_HOST_CONTEXT\]\n\n/,
+      '',
+    );
+
+    void diagnosticFailure(message);
 
     return;
   }

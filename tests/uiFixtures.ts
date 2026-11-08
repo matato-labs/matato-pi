@@ -136,6 +136,7 @@ export function mockWorkspace() {
     thinking_levels: ['off', 'high'],
   });
   vi.spyOn(api, 'command').mockResolvedValue();
+  vi.spyOn(api, 'cancelQueued').mockResolvedValue();
   vi.spyOn(api, 'respond').mockResolvedValue();
   vi.spyOn(api, 'openSession').mockResolvedValue();
   vi.spyOn(api, 'stopSession').mockResolvedValue();

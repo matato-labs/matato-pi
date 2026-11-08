@@ -85,6 +85,7 @@ function ConversationComposer({
       send={state.send}
       stop={state.stop}
       abort={state.abort}
+      removeQueued={state.removeQueued}
     />
   );
 }

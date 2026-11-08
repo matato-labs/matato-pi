@@ -111,7 +111,21 @@ function runActions(id: string, { session, view, draft, action }: ConversationSt
       await session.refresh();
     });
 
-  return { send, stop, abort };
+  /** Remove a queued message, optionally restoring it before the current draft. */
+  const removeQueued = (turnId: string, edit: boolean) =>
+    action.run(async () => {
+      const turn = view?.queued_turns?.find((entry) => entry.id === turnId);
+
+      if (!turn) return;
+
+      await api.cancelQueued(id, turnId);
+
+      if (edit) draft.setDraft([turn.message, draft.current.current].filter(Boolean).join('\n\n'));
+
+      await session.refresh();
+    });
+
+  return { send, stop, abort, removeQueued };
 }
 
 /**

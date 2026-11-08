@@ -21,19 +21,34 @@ jobs:
         with:
           path: repository
           persist-credentials: false
-      - name: Install latest Matis release
+      - name: Install Matis release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/matis"
-          gh release download --repo LeonFelipeCordero/matis \
+          # Keep this release paired with its parser version below.
+          gh release download v0.1.6 --repo LeonFelipeCordero/matis \
             --pattern 'matis-*-x86_64-unknown-linux-gnu.tar.gz' \
             --pattern SHA256SUMS --dir "$RUNNER_TEMP/matis"
           cd "$RUNNER_TEMP/matis"
           sha256sum --check SHA256SUMS
           tar -xzf matis-*-x86_64-unknown-linux-gnu.tar.gz matis
           echo "$RUNNER_TEMP/matis" >> "$GITHUB_PATH"
+      - name: Download verified parser assets through the GitHub API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/parsers"
+          gh release download v1.20.0 --repo xberg-io/tree-sitter-language-pack \
+            --pattern parsers.json --pattern parsers-linux-x86_64.tar.zst \
+            --dir "$RUNNER_TEMP/parsers"
+          # Use supported file URLs; Matis still verifies the manifest's bundle checksum.
+          jq --arg url "file://$RUNNER_TEMP/parsers/parsers-linux-x86_64.tar.zst" \
+            '.platforms["linux-x86_64"].url = $url' "$RUNNER_TEMP/parsers/parsers.json" \
+            > "$RUNNER_TEMP/parsers/local.json"
+          echo "TREE_SITTER_LANGUAGE_PACK_MANIFEST_URL=file://$RUNNER_TEMP/parsers/local.json" >> "$GITHUB_ENV"
       - name: Analyze and check the active project
         shell: bash
         run: |

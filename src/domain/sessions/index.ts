@@ -1,4 +1,5 @@
 import { SessionsService } from './service.ts';
+import { activeStatuses } from './state.ts';
 import { withAgentDeletion } from './deletion.ts';
 
 import type { CreateSessionOptions, SessionFilters, SessionsDependencies } from './types.ts';
@@ -95,6 +96,16 @@ function catalogApi(service: SessionsService) {
 
     /** List agents with unread answers across every conversation. */
     unreadAgentIds: () => service.repo.unreadAgentIds(),
+
+    /** List agents whose live runtimes are starting or active. */
+    workingAgentIds: () =>
+      [...service.runtimes].flatMap(([id, runtime]) => {
+        const agentId = service.repo.get(id)?.agent_id;
+
+        return agentId && ['starting', ...activeStatuses].includes(runtime.view.status)
+          ? [agentId]
+          : [];
+      }),
 
     /** Acknowledge only the supplied eligible answer IDs for this session. */
     markRead: service.markRead,

@@ -6,6 +6,7 @@ import { api } from '../api.ts';
 import { AgentForm } from '../screens/agents.tsx';
 
 import type { WorkspaceState } from '../hooks/useWorkspace.ts';
+import { clearConversationDraft } from '../hooks/useConversation.ts';
 
 import { Action, SidebarActionsContext } from './actions.tsx';
 import { Feedback, useResource } from './common.tsx';
@@ -110,11 +111,7 @@ function BotDetails({ state, width, onResize }: ContextSidebarProps) {
               finishEditing();
             }}
             onDeleted={() => {
-              try {
-                if (state.id) localStorage.removeItem(`pi-draft:${state.id}`);
-              } catch {
-                /* Storage failure must not block navigation after deletion. */
-              }
+              if (state.id) clearConversationDraft(state.id);
             }}
             inline
           />

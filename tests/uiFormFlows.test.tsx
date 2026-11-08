@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 
@@ -113,7 +113,7 @@ it('locks fields and Delete during a bot save without discarding the draft', asy
   expect(name.matches(':disabled')).toBe(true);
   expect(screen.getByRole('button', { name: 'Delete' }).hasAttribute('disabled')).toBe(true);
   expect(screen.getByLabelText('Name')).toBe(name);
-  expect(Object.values(localStorage).join('')).toContain('Unsaved bot name');
+  await waitFor(() => expect(Object.values(localStorage).join('')).toContain('Unsaved bot name'));
   expect(api.deleteAgent).not.toHaveBeenCalled();
   await act(async () => fail(new Error('Save unavailable')));
   expect(screen.getByText('Save unavailable')).toBeTruthy();

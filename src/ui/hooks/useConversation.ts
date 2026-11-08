@@ -1,60 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect } from 'react';
 
 import { api } from '../api.ts';
 import { type SessionRecord, type SessionView } from '../apiTypes.ts';
 
-import { promptError, restoreQueue } from '../components/composer.tsx';
+import { promptError } from '../components/composer.tsx';
 
 import { useAction } from '../components/common.tsx';
 
 import { activeStatus } from '../components/transcript.tsx';
 
 import { useSession } from './useSession.ts';
+import { useConversationDraft } from './useConversationDraft.ts';
 
-function savedDraft(id: string): string {
-  try {
-    return localStorage.getItem(`pi-draft:${id}`) || '';
-  } catch {
-    return '';
-  }
-}
-
-function useDraft(id: string, view?: SessionView) {
-  const [draft, updateDraft] = useState(() => savedDraft(id));
-  const current = useRef(draft);
-  const hint = useRef<string | null>(null);
-
-  /**
-   * Update the current draft and save it when browser storage is available.
-   * @param value - Replacement editor text.
-   * @returns Nothing; storage failures preserve the in-memory draft.
-   */
-  const setDraft = (value: string) => {
-    current.current = value;
-    updateDraft(value);
-
-    try {
-      if (value) localStorage.setItem(`pi-draft:${id}`, value);
-      else localStorage.removeItem(`pi-draft:${id}`);
-    } catch {
-      /* Keep the in-memory draft when browser storage is disabled. */
-    }
-  };
-
-  useEffect(() => {
-    if (!view?.editor_text || view.editor_text.id === hint.current) return;
-
-    hint.current = view.editor_text.id;
-    setDraft(view.editor_text.text);
-  }, [view?.editor_text]);
-
-  return { draft, current, setDraft };
-}
+export { clearConversationDraft } from './useConversationDraft.ts';
 
 interface ConversationState {
   session: ReturnType<typeof useSession>;
   view: SessionView | undefined;
-  draft: ReturnType<typeof useDraft>;
+  draft: ReturnType<typeof useConversationDraft>;
   action: ReturnType<typeof useAction>;
 }
 
@@ -82,7 +45,7 @@ function runActions(id: string, { session, view, draft, action }: ConversationSt
       const type = activeStatus(view.status) ? 'follow_up' : 'prompt';
       await api.command(id, { type, message });
 
-      if (draft.current.current === original) draft.setDraft('');
+      draft.clear(original);
 
       await session.refresh();
     });
@@ -107,7 +70,7 @@ function runActions(id: string, { session, view, draft, action }: ConversationSt
       if (!view) return;
 
       await api.command(id, { type: 'abort' });
-      draft.setDraft(restoreQueue(view, draft.current.current));
+      draft.restore(view);
       await session.refresh();
     });
 
@@ -142,7 +105,7 @@ export function useConversation(
 ) {
   const session = useSession(id);
   const view = session.snapshot?.view;
-  const draft = useDraft(id, view);
+  const draft = useConversationDraft(id, view);
   const action = useAction();
   const state = { session, view, draft, action };
   const needsCommands =

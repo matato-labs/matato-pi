@@ -98,7 +98,7 @@ it('reads offline history without starting Pi, preserves drafts and keeps reject
 
   fireEvent.change(input, { target: { value: 'Reject this' } });
 
-  expect(localStorage.getItem('pi-draft:chat')).toBe('Reject this');
+  await waitFor(() => expect(localStorage.getItem('pi-draft:chat')).toBe('Reject this'));
 
   vi.mocked(api.command).mockRejectedValueOnce(new Error('Prompt rejected'));
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));

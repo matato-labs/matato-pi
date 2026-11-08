@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 
 import type { DesktopBridge, WorkspaceState } from '../src/shared/desktop.ts';
@@ -39,6 +39,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -65,6 +66,7 @@ it.each(['null', '{', '{"name":12}', '["unexpected"]', '{"name":"' + 'x'.repeat(
 );
 
 it('restores only allow-listed fields from untrusted storage', () => {
+  vi.useFakeTimers();
   localStorage.setItem(
     draftKey(),
     JSON.stringify({ name: 'Travel planner', bot_token: 'untrusted' }),
@@ -72,6 +74,7 @@ it('restores only allow-listed fields from untrusted storage', () => {
   const { result } = renderHook(() => useFormDraft('bot:new', initial, restore));
   expect(result.current.value).toEqual({ name: 'Travel planner' });
   act(() => result.current.setValue({ name: 'Trip planner' }));
+  act(() => vi.advanceTimersByTime(250));
   expect(localStorage.getItem(draftKey())).toBe('{"name":"Trip planner"}');
 });
 
@@ -149,6 +152,69 @@ it('keeps the form usable when browser storage is unavailable', () => {
   expect(result.current.available).toBe(false);
   act(() => result.current.clear());
   expect(result.current.dirty).toBe(false);
+});
+
+describe('debounced form persistence', () => {
+  beforeEach(() => vi.useFakeTimers());
+
+  it('updates state immediately and writes only the latest edit after 250 ms idle', () => {
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    const remove = vi.spyOn(Storage.prototype, 'removeItem');
+    const { result } = renderHook(() => useFormDraft('bot:new', initial, restore));
+    for (const name of ['T', 'Tr', 'Trip']) {
+      act(() => result.current.setValue({ name }));
+      expect(result.current.value).toEqual({ name });
+      expect(result.current.dirty).toBe(true);
+      act(() => vi.advanceTimersByTime(200));
+      expect(write).not.toHaveBeenCalled();
+    }
+    act(() => vi.advanceTimersByTime(49));
+    expect(write).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(write).toHaveBeenCalledExactlyOnceWith(draftKey(), '{"name":"Trip"}');
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it.each(['pagehide', 'hidden', 'unmount'])('flushes on %s and cancels the timer', (event) => {
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    const hook = renderHook(() => useFormDraft('bot:new', initial, restore));
+    act(() => hook.result.current.setValue({ name: 'Latest edit' }));
+    expect(write).not.toHaveBeenCalled();
+    act(() => {
+      if (event === 'unmount') hook.unmount();
+      else if (event === 'hidden') {
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+      } else window.dispatchEvent(new Event('pagehide'));
+    });
+    expect(localStorage.getItem(draftKey())).toBe('{"name":"Latest edit"}');
+    act(() => vi.runAllTimers());
+    expect(write).toHaveBeenCalledOnce();
+  });
+});
+
+it('does not let an unmounted save overwrite a newer form draft', () => {
+  vi.useFakeTimers();
+  const first = renderHook(() => useFormDraft('bot:new', initial, restore));
+  const submitted = { name: 'Submitted' };
+  act(() => first.result.current.setValue(submitted));
+  const finish = first.result.current.clear;
+  act(() => first.result.current.setValue({ name: 'Obsolete edit' }));
+  first.unmount();
+
+  const second = renderHook(() => useFormDraft('bot:new', initial, restore));
+  act(() => second.result.current.setValue({ name: 'New mounted edit' }));
+  act(() => vi.advanceTimersByTime(250));
+  const write = vi.spyOn(Storage.prototype, 'setItem');
+  act(() => finish(submitted));
+  expect(write).not.toHaveBeenCalled();
+  expect(second.result.current.value).toEqual({ name: 'New mounted edit' });
+  expect(second.result.current.dirty).toBe(true);
+  act(() => vi.runAllTimers());
+  second.unmount();
+
+  const third = renderHook(() => useFormDraft('bot:new', initial, restore));
+  expect(third.result.current.value).toEqual({ name: 'New mounted edit' });
 });
 
 it('warns on browser Back and keeps the current form when navigation is cancelled', () => {
@@ -236,12 +302,18 @@ it('isolates desktop workspaces before restoring a draft', async () => {
   vi.stubGlobal('desktop', desktop);
   const office = renderHook(() => useFormDraft('bot:1', initial, restore));
   await waitFor(() => expect(office.result.current.ready).toBe(true));
+  const submitted = { name: 'Submitted office bot' };
+  act(() => office.result.current.setValue(submitted));
+  const finish = office.result.current.clear;
   act(() => office.result.current.setValue({ name: 'Office bot' }));
   office.unmount();
   state = { ...state, loadedId: null, pendingId: 'home' };
   const home = renderHook(() => useFormDraft('bot:1', initial, restore));
   await waitFor(() => expect(home.result.current.ready).toBe(true));
   expect(home.result.current.value).toEqual(initial);
-  expect(localStorage.getItem(draftKey('bot:1', 'office'))).toContain('Office bot');
-  expect(localStorage.getItem(draftKey('bot:1', 'home'))).toBeNull();
+  act(() => home.result.current.setValue({ name: 'Home bot' }));
+  act(() => finish(submitted));
+  home.unmount();
+  expect(localStorage.getItem(draftKey('bot:1', 'office'))).toBe('{"name":"Office bot"}');
+  expect(localStorage.getItem(draftKey('bot:1', 'home'))).toBe('{"name":"Home bot"}');
 });

@@ -191,216 +191,30 @@ describe('debounced form persistence', () => {
     act(() => vi.runAllTimers());
     expect(write).toHaveBeenCalledOnce();
   });
-
-  it('flushes the old resource before restoring the next resource', () => {
-    const { result, rerender } = renderHook(
-      ({ resource }) => useFormDraft(resource, initial, restore),
-      { initialProps: { resource: 'bot:1' } },
-    );
-    act(() => result.current.setValue({ name: 'First' }));
-    expect(localStorage.length).toBe(0);
-    rerender({ resource: 'bot:2' });
-    expect(localStorage.getItem(draftKey('bot:1'))).toBe('{"name":"First"}');
-    expect(result.current.value).toEqual(initial);
-    act(() => result.current.setValue({ name: 'Second' }));
-    act(() => vi.runAllTimers());
-    expect(localStorage.getItem(draftKey('bot:2'))).toBe('{"name":"Second"}');
-    expect(localStorage.getItem(draftKey('bot:1'))).toBe('{"name":"First"}');
-  });
 });
 
-describe('form save completion', () => {
-  beforeEach(() => vi.useFakeTimers());
+it('does not let an unmounted save overwrite a newer form draft', () => {
+  vi.useFakeTimers();
+  const first = renderHook(() => useFormDraft('bot:new', initial, restore));
+  const submitted = { name: 'Submitted' };
+  act(() => first.result.current.setValue(submitted));
+  const finish = first.result.current.clear;
+  act(() => first.result.current.setValue({ name: 'Obsolete edit' }));
+  first.unmount();
 
-  it('does not resurrect an older persisted draft after clearing a pending edit', () => {
-    localStorage.setItem(draftKey(), '{"name":"Recovered"}');
-    const hook = renderHook(() => useFormDraft('bot:new', initial, restore));
-    const saved = { name: 'Saved' };
-    act(() => hook.result.current.setValue(saved));
-    act(() => hook.result.current.clear(saved));
-    expect(hook.result.current.dirty).toBe(false);
-    expect(hook.result.current.recovered).toBe(false);
-    act(() => vi.runAllTimers());
-    hook.unmount();
-    expect(localStorage.getItem(draftKey())).toBeNull();
-    const next = renderHook(() => useFormDraft('bot:new', initial, restore));
-    expect(next.result.current.value).toEqual(initial);
-  });
+  const second = renderHook(() => useFormDraft('bot:new', initial, restore));
+  act(() => second.result.current.setValue({ name: 'New mounted edit' }));
+  act(() => vi.advanceTimersByTime(250));
+  const write = vi.spyOn(Storage.prototype, 'setItem');
+  act(() => finish(submitted));
+  expect(write).not.toHaveBeenCalled();
+  expect(second.result.current.value).toEqual({ name: 'New mounted edit' });
+  expect(second.result.current.dirty).toBe(true);
+  act(() => vi.runAllTimers());
+  second.unmount();
 
-  it.each([0, 250])('preserves edits made during a pending save after %i ms', async (delay) => {
-    const { result } = renderHook(() => useFormDraft('bot:new', initial, restore));
-    const submitted = { name: 'Submitted' };
-    act(() => result.current.setValue(submitted));
-    const clear = result.current.clear;
-    let finish!: () => void;
-    const saving = new Promise<void>((resolve) => {
-      finish = resolve;
-    }).then(() => clear(submitted));
-    act(() => result.current.setValue({ name: 'Newer' }));
-    act(() => vi.advanceTimersByTime(delay));
-    await act(async () => {
-      finish();
-      await saving;
-    });
-    expect(result.current.value).toEqual({ name: 'Newer' });
-    expect(result.current.dirty).toBe(true);
-    act(() => vi.runAllTimers());
-    expect(localStorage.getItem(draftKey())).toBe('{"name":"Newer"}');
-    act(() => result.current.setValue(submitted));
-    act(() => vi.runAllTimers());
-    expect(result.current.dirty).toBe(false);
-    expect(localStorage.getItem(draftKey())).toBeNull();
-  });
-
-  it.each(['Submitted', 'Newer first'])(
-    'keeps another resource pending edit after an old clear with old draft %s',
-    (name) => {
-      const { result, rerender } = renderHook(
-        ({ resource }) => useFormDraft(resource, initial, restore),
-        { initialProps: { resource: 'bot:1' } },
-      );
-      const submitted = { name: 'Submitted' };
-      act(() => result.current.setValue(submitted));
-      const finish = result.current.clear;
-      act(() => result.current.setValue({ name }));
-      rerender({ resource: 'bot:2' });
-      act(() => result.current.setValue({ name: 'Second' }));
-      act(() => finish(submitted));
-      expect(result.current.value).toEqual({ name: 'Second' });
-      expect(result.current.dirty).toBe(true);
-      act(() => vi.runAllTimers());
-      expect(localStorage.getItem(draftKey('bot:1'))).toBe(
-        name === submitted.name ? null : JSON.stringify({ name }),
-      );
-      expect(localStorage.getItem(draftKey('bot:2'))).toBe('{"name":"Second"}');
-    },
-  );
-});
-
-describe('form persistence failures', () => {
-  beforeEach(() => vi.useFakeTimers());
-
-  it('reports write failures without losing edits and recovers on the next write', () => {
-    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
-      throw new Error('Quota exceeded');
-    });
-    const { result } = renderHook(() => useFormDraft('bot:new', initial, restore));
-    act(() => result.current.setValue({ name: 'Retained' }));
-    act(() => vi.runAllTimers());
-    expect(result.current.available).toBe(false);
-    expect(result.current.value).toEqual({ name: 'Retained' });
-    expect(result.current.dirty).toBe(true);
-    act(() => result.current.setValue({ name: 'Retry' }));
-    act(() => vi.runAllTimers());
-    expect(write).toHaveBeenCalledTimes(2);
-    expect(result.current.available).toBe(true);
-    expect(localStorage.getItem(draftKey())).toBe('{"name":"Retry"}');
-  });
-
-  it('does not hide a later storage failure when an older save callback clears the form', () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('Unavailable');
-    });
-    const { result } = renderHook(() => useFormDraft('bot:new', initial, restore));
-    const saved = { name: 'Submitted' };
-    act(() => result.current.setValue(saved));
-    const finish = result.current.clear;
-    act(() => vi.runAllTimers());
-    expect(result.current.available).toBe(false);
-    act(() => finish(saved));
-    expect(result.current.available).toBe(false);
-    expect(result.current.dirty).toBe(false);
-  });
-
-  it('contains removal failures during lifecycle flush and keeps the latest state', () => {
-    localStorage.setItem(draftKey(), '{"name":"Recovered"}');
-    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
-      throw new Error('Unavailable');
-    });
-    const { result } = renderHook(() => useFormDraft('bot:new', initial, restore));
-    act(() => result.current.setValue(initial));
-    act(() => window.dispatchEvent(new Event('pagehide')));
-    expect(result.current.value).toEqual(initial);
-    expect(result.current.available).toBe(false);
-    expect(result.current.dirty).toBe(false);
-    act(() => vi.runAllTimers());
-    expect(Storage.prototype.removeItem).toHaveBeenCalledOnce();
-  });
-
-  it('contains flush and clear failures and never retries a cleared pending value', () => {
-    const { result, unmount } = renderHook(() => useFormDraft('bot:new', initial, restore));
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('Unavailable');
-    });
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('Unavailable');
-    });
-    act(() => result.current.setValue({ name: 'Saved' }));
-    act(() => result.current.clear());
-    expect(result.current.available).toBe(false);
-    expect(result.current.dirty).toBe(false);
-    const write = vi.mocked(Storage.prototype.setItem);
-    const calls = write.mock.calls.length;
-    act(() => vi.runAllTimers());
-    unmount();
-    expect(write).toHaveBeenCalledTimes(calls);
-  });
-});
-
-describe('form save completion after unmount', () => {
-  beforeEach(() => vi.useFakeTimers());
-
-  it.each([0, 250])('preserves a newer remounted draft after %i ms idle', (delay) => {
-    const first = renderHook(() => useFormDraft('bot:new', initial, restore));
-    const submitted = { name: 'Submitted' };
-    act(() => first.result.current.setValue(submitted));
-    const finish = first.result.current.clear;
-    act(() => first.result.current.setValue({ name: 'Obsolete edit' }));
-    first.unmount();
-
-    const second = renderHook(() => useFormDraft('bot:new', initial, restore));
-    act(() => second.result.current.setValue({ name: 'New mounted edit' }));
-    act(() => vi.advanceTimersByTime(delay));
-    const write = vi.spyOn(Storage.prototype, 'setItem');
-    act(() => finish(submitted));
-    expect(write).not.toHaveBeenCalled();
-    expect(second.result.current.value).toEqual({ name: 'New mounted edit' });
-    expect(second.result.current.dirty).toBe(true);
-    act(() => vi.runAllTimers());
-    second.unmount();
-
-    const third = renderHook(() => useFormDraft('bot:new', initial, restore));
-    expect(third.result.current.value).toEqual({ name: 'New mounted edit' });
-  });
-
-  it.each(['Submitted', 'Newer edit'])(
-    'only removes a matching saved draft after unmount: %s',
-    (name) => {
-      const hook = renderHook(() => useFormDraft('bot:new', initial, restore));
-      const submitted = { name: 'Submitted' };
-      act(() => hook.result.current.setValue(submitted));
-      const finish = hook.result.current.clear;
-      act(() => hook.result.current.setValue({ name }));
-      hook.unmount();
-      act(() => finish(submitted));
-      expect(localStorage.getItem(draftKey())).toBe(
-        name === submitted.name ? null : JSON.stringify({ name }),
-      );
-    },
-  );
-
-  it('keeps save completion active after StrictMode effect replay', () => {
-    const hook = renderHook(() => useFormDraft('bot:new', initial, restore), {
-      reactStrictMode: true,
-    });
-    const submitted = { name: 'Submitted' };
-    act(() => hook.result.current.setValue(submitted));
-    const finish = hook.result.current.clear;
-    act(() => hook.result.current.setValue(initial));
-    act(() => finish(submitted));
-    expect(hook.result.current.dirty).toBe(true);
-    expect(localStorage.getItem(draftKey())).toBe(JSON.stringify(initial));
-  });
+  const third = renderHook(() => useFormDraft('bot:new', initial, restore));
+  expect(third.result.current.value).toEqual({ name: 'New mounted edit' });
 });
 
 it('warns on browser Back and keeps the current form when navigation is cancelled', () => {

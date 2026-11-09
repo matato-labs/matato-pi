@@ -158,7 +158,7 @@ function validateTimezone(
 }
 
 /**
- * Create settings validation, resolution, and backend-only secret access.
+ * Create settings validation, resolution, and controlled plaintext secret access.
  * @param options - The settings repository and encryption provider.
  * @returns The settings service.
  */
@@ -259,7 +259,7 @@ function secretApi(repository: SettingsRepository, encryption: EncryptionPort) {
     },
 
     /**
-     * Decrypt a secret for backend use only; never expose it through HTTP, UI, or Pi tools.
+     * Decrypt a secret for backend use or authenticated active bots; UI reads expose metadata only.
      * @param key - The secret name.
      * @returns The plaintext secret.
      * @throws DomainError if absent; decryption errors propagate.

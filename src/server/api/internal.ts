@@ -104,7 +104,7 @@ function validAction(action: Action): void {
 }
 
 /**
- * Register bridge-authenticated internal message, channel action, and bot routes.
+ * Register bridge-authenticated internal message, channel action, bot, and secret routes.
  * @param app - Fastify scope that receives an encapsulated authenticated scope.
  * @param services - Bridge, session, channel, and bot services used by the routes.
  * @returns A promise that resolves after internal route registration is requested.
@@ -120,7 +120,53 @@ export async function registerInternal(app: FastifyInstance, services: ApiServic
     registerActions(internal, services);
     registerBots(internal, services);
     registerBotDeletion(internal, services);
+    registerSecrets(internal, services);
   });
+}
+
+function registerSecrets(app: FastifyInstance, services: ApiServices): void {
+  app.post<{ Body: { key: string } }>(
+    '/api/internal/secrets/get',
+    {
+      onRequest: async (request) => {
+        const context = source(request, services, true);
+
+        if (context.agent_id === null) throw new ApiError(403, 'Bot profile required');
+
+        services.agents.requireActive(context.agent_id);
+      },
+      onSend: async (_request, reply, payload) => {
+        reply.header('Cache-Control', 'no-store');
+
+        return payload;
+      },
+      schema: {
+        body: object(
+          {
+            key: {
+              type: 'string',
+              pattern: '^[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)*(?![\\s\\S])',
+              maxLength: 160,
+            },
+          },
+          ['key'],
+        ),
+        querystring: object({}),
+      },
+    },
+    async (request) => {
+      const context = source(request, services, true);
+
+      if (context.agent_id === null) throw new ApiError(403, 'Bot profile required');
+
+      services.agents.requireActive(context.agent_id);
+
+      // shortcut: Any active bot can read all named secrets until per-bot grants are needed.
+      const { key } = request.body;
+
+      return { key, value: services.settings.fetchSecret(key) };
+    },
+  );
 }
 
 function registerMessages(app: FastifyInstance, services: ApiServices): void {

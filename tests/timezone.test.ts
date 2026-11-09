@@ -75,7 +75,7 @@ test('incremental migration keeps existing settings and gives them the default t
       timezone: 'Europe/Berlin',
       inserted_at: '2026-01-01T00:00:00.000Z',
     });
-    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(8);
+    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(7);
   } finally {
     upgraded.close();
   }

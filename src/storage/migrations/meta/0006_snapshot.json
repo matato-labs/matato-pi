@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "238d683f-292d-4053-af98-a2d1879a5020",
+  "id": "675939d3-2506-4d0e-9cc1-6c05b832626d",
   "prevId": "2801ea0f-02cf-485e-b802-7c1e3a8250fa",
   "tables": {
     "agents": {
@@ -1233,21 +1233,14 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "secrets": {
-      "name": "secrets",
+    "secret_metadata": {
+      "name": "secret_metadata",
       "columns": {
         "key": {
           "name": "key",
           "type": "text",
           "primaryKey": true,
           "notNull": true,
-          "autoincrement": false
-        },
-        "ciphertext": {
-          "name": "ciphertext",
-          "type": "blob",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "inserted_at": {

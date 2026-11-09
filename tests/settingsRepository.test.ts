@@ -43,7 +43,7 @@ test('metadata upsert stores only names and timestamps and preserves insertion t
   expect(repository.listSecrets().map((row) => row.key)).toEqual(['new']);
 });
 
-test('0007 replaces old secret rows with an empty metadata index once without native access', () => {
+test('0006 replaces old secret rows with an empty metadata index once without native access', () => {
   const root = temporaryDirectory();
   const path = join(root, 'upgrade.sqlite3');
   const migrations = readMigrationFiles({ migrationsFolder: 'src/storage/migrations' });
@@ -60,7 +60,7 @@ test('0007 replaces old secret rows with an empty metadata index once without na
   previous.exec(
     'CREATE TABLE __drizzle_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT NOT NULL, created_at NUMERIC)',
   );
-  for (const migration of migrations.slice(0, 7)) {
+  for (const migration of migrations.slice(0, 6)) {
     migration.sql.forEach((statement) => previous.exec(statement));
     previous
       .prepare('INSERT INTO __drizzle_migrations (hash, created_at) VALUES (?, ?)')
@@ -70,7 +70,7 @@ test('0007 replaces old secret rows with an empty metadata index once without na
   const insert = previous.prepare('INSERT INTO secrets VALUES (?, ?, ?, ?)');
 
   insert.run('legacy\n🔐', Buffer.from([0, 255, 42, 128]), timestamp, timestamp);
-  insert.run('native-only', null, timestamp, timestamp);
+  insert.run('native-only', Buffer.from([1, 2, 3]), timestamp, timestamp);
   previous
     .prepare('INSERT INTO configuration VALUES (?, ?, ?, ?)')
     .run('keep', 'application data', timestamp, timestamp);
@@ -90,7 +90,7 @@ test('0007 replaces old secret rows with an empty metadata index once without na
     expect(upgraded.sqlite.prepare('SELECT * FROM configuration').all()).toEqual([
       { key: 'keep', value: 'application data', inserted_at: timestamp, updated_at: timestamp },
     ]);
-    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(8);
+    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(7);
     expect(upgraded.sqlite.pragma('foreign_keys', { simple: true })).toBe(1);
     repository.upsertSecret('new-metadata');
   } finally {
@@ -103,7 +103,7 @@ test('0007 replaces old secret rows with an empty metadata index once without na
     expect(createSettingsRepository(reopened).listSecrets()).toEqual([
       { key: 'new-metadata', updated_at: expect.any(String) },
     ]);
-    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(8);
+    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(7);
     expect(entryFactory).not.toHaveBeenCalled();
     expect(nativeEntry.getPassword).not.toHaveBeenCalled();
     expect(nativeEntry.setPassword).not.toHaveBeenCalled();

@@ -320,11 +320,6 @@ function Secrets() {
       <h2 id="secrets-heading" tabIndex={-1} className="mb-3 text-xl font-semibold">
         Secrets
       </h2>
-      <p className="mb-3 text-sm text-muted">
-        Save and delete secrets in the server’s native OS credential service. Existing secret values
-        are never shown here. Authenticated active bots can retrieve named secrets as plaintext. To
-        connect a bot token, open Channels.
-      </p>
       <ActionLink to="/settings/channels" label="Channels" icon={PlugZap} />
       <Feedback error={resource.error || action.error} notice={action.notice} />
       {resource.error && <Action label="Retry" icon={RotateCw} onClick={resource.reload} />}

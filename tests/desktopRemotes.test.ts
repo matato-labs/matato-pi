@@ -83,6 +83,7 @@ vi.mock('../src/desktop/workspaceWindow.ts', () => ({
   },
 }));
 vi.mock('electron', () => ({
+  safeStorage: {},
   app: {
     requestSingleInstanceLock: () => true,
     whenReady: async () => {},
@@ -187,7 +188,21 @@ it.each([undefined, '4123'])('uses the default Local port or explicit PORT: %s',
   else vi.stubEnv('PORT', '4000');
   await launch();
   const { createApplication } = await import('../src/server/bootstrap.ts');
-  expect(createApplication).toHaveBeenCalledExactlyOnceWith({ port: Number(port ?? 4000) });
+  expect(createApplication).toHaveBeenCalledExactlyOnceWith({
+    port: Number(port ?? 4000),
+    externalOrigin: process.env.MATATO_PI_EXTERNAL_ORIGIN,
+    resolveEncryptionKey: expect.any(Function),
+  });
+});
+
+it('shows actionable vault recovery errors before creating a workspace', async () => {
+  const { VaultKeyError } = await import('../src/desktop/vaultKey.ts');
+  desktop.start.mockRejectedValueOnce(new VaultKeyError('Restore the original vault key.'));
+  await import('../src/desktop/main.ts');
+  await expect
+    .poll(() => desktop.showError.mock.calls)
+    .toEqual([['Matato Pi could not start', 'Restore the original vault key.']]);
+  expect(desktop.load).not.toHaveBeenCalled();
 });
 
 it('returns Local through the native menu and reuses its backend across switches', async () => {

@@ -29,6 +29,7 @@ import { openDatabase, type AppDatabase } from '../storage/database.ts';
 import type { QueryObserver } from '../storage/queryMetrics.ts';
 import { createRepositories } from '../storage/repositories.ts';
 import { createEncryption, decodeEncryptionKey } from '../storage/encryption.ts';
+import { secrets } from '../storage/schema.ts';
 import { createTranscripts } from '../storage/transcripts.ts';
 import { createPi } from '../pi/index.ts';
 import {
@@ -61,6 +62,11 @@ export interface RuntimeOptions {
   pi?: PiPort;
   providers?: Record<Provider, ChannelProvider>;
   encryptionKey?: string;
+  resolveEncryptionKey?: (input: {
+    dataDirectory: string;
+    existingKey: string | undefined;
+    secrets: Array<{ key: string; ciphertext: Uint8Array }>;
+  }) => string;
 }
 
 function notifyBot(
@@ -112,11 +118,21 @@ function reserveBotResult(
  * @throws If encryption setup, database migration, or service construction fails.
  */
 export function createRuntime(options: RuntimeOptions) {
-  const key = options.encryptionKey ?? process.env.MATATO_PI_SECRETS_KEY;
-  const encryption = createEncryption(key ? decodeEncryptionKey(key) : null);
+  const existingKey = options.encryptionKey ?? process.env.MATATO_PI_SECRETS_KEY;
   const database = openDatabase(options.paths.database, { onQuery: options.onQuery });
 
   try {
+    const key = options.resolveEncryptionKey
+      ? options.resolveEncryptionKey({
+          dataDirectory: options.paths.data,
+          existingKey,
+          secrets: database.db
+            .select({ key: secrets.key, ciphertext: secrets.ciphertext })
+            .from(secrets)
+            .all(),
+        })
+      : existingKey;
+    const encryption = createEncryption(key ? decodeEncryptionKey(key) : null);
     return wireRuntime(options, database, encryption);
   } catch (error) {
     database.close();

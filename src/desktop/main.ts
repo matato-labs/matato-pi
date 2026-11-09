@@ -1,4 +1,11 @@
-import { app, BrowserWindow, Menu, dialog, type MenuItemConstructorOptions } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  Menu,
+  dialog,
+  safeStorage,
+  type MenuItemConstructorOptions,
+} from 'electron';
 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +15,7 @@ import { createApplication } from '../server/bootstrap.ts';
 import type { RemoteConnections } from '../domain/desktopConnections/index.ts';
 import type { DesktopBridge, RemotePreferences, WorkspaceState } from '../shared/desktop.ts';
 
+import { desktopVaultKey, VaultKeyError } from './vaultKey.ts';
 import { registerWorkspaceIpc } from './workspaceIpc.ts';
 import { WorkspaceWindow } from './workspaceWindow.ts';
 
@@ -196,6 +204,7 @@ async function startDesktop() {
   application = createApplication({
     port: Number(process.env.PORT ?? 4000),
     externalOrigin: process.env.MATATO_PI_EXTERNAL_ORIGIN,
+    resolveEncryptionKey: desktopVaultKey(safeStorage),
   });
   backend = await application.start();
   if (shutdownRequested) return;
@@ -269,7 +278,7 @@ if (!app.requestSingleInstanceLock()) {
       if (shutdownRequested) return;
       dialog.showErrorBox(
         'Matato Pi could not start',
-        application
+        application && !(error instanceof VaultKeyError)
           ? 'Local startup failed. Choose Quit to clean up before restarting.'
           : error.message,
       );

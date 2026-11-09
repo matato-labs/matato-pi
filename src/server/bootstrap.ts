@@ -25,6 +25,7 @@ export interface ApplicationOptions {
   pi?: RuntimeOptions['pi'];
   providers?: RuntimeOptions['providers'];
   encryptionKey?: string;
+  resolveEncryptionKey?: RuntimeOptions['resolveEncryptionKey'];
   telemetryEndpoint?: string;
 }
 
@@ -197,6 +198,7 @@ async function bootApplication(
       pi: options.pi,
       providers: options.providers,
       encryptionKey: options.encryptionKey,
+      resolveEncryptionKey: options.resolveEncryptionKey,
     });
     const services = runtime;
 

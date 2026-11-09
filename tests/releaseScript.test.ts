@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,22 +28,23 @@ beforeEach(() => {
   copyFileSync(resolve('scripts/matatoPi.desktop'), join(root, 'scripts/matatoPi.desktop'));
   writeFileSync(join(root, 'package.json'), '{"version":"0.0.0"}\n');
   writeFileSync(join(root, 'commands'), '');
-  for (const command of ['npm', 'makepkg', 'dpkg-deb', 'gh', 'uname']) {
+  for (const command of ['npm', 'makepkg', 'dpkg-deb', 'gh', 'uname', 'node', 'git']) {
     writeFileSync(
       join(root, 'bin', command),
       `#!/bin/bash
 set -eu
 name="\${0##*/}"
-printf '%s\\n' "$name $*" >> "$COMMAND_LOG"
+if [[ "$name" != uname && ( "$name" != git || "$*" == 'fetch origin --tags' ) ]]; then
+  printf '%s\\n' "$name $*" >> "$COMMAND_LOG"
+fi
 if [[ "$name $*" == "\${FAIL_COMMAND:-}" ]]; then exit 42; fi
 case "$name $*" in
   'uname -s') echo "$HOST_OS" ;;
   'uname -m') echo x86_64 ;;
+  'git fetch origin --tags') ;;
+  "git "*) exec "$REAL_GIT" "$@" ;;
+  'node scripts/semanticRelease.mjs') echo "\${NEXT_VERSION-1.2.3}" ;;
   'npm run package')
-    if [[ "$HOST_OS" == Darwin ]]; then
-      mkdir -p 'out/Matato Pi-darwin-x64/Matato Pi.app/Contents/MacOS'
-      printf 'desktop runtime' > 'out/Matato Pi-darwin-x64/Matato Pi.app/Contents/MacOS/matatoPi'
-    else
       app=out/matato-pi-linux-x64
       mkdir -p "$app/resources"
       printf '#!/bin/sh\\necho desktop\\n' > "$app/matatoPi.bin"
@@ -50,7 +52,7 @@ case "$name $*" in
       chmod +x "$app/matatoPi.bin" "$app/resources/launcher.sh"
       cp "$app/matatoPi.bin" "$app/chrome-sandbox"
       ln -s resources/launcher.sh "$app/matatoPi"
-    fi ;;
+    ;;
   'makepkg --nodeps --force')
     cp PKGBUILD "$ROOT/PKGBUILD"
     tar -czf matato-pi-1.2.3-1-x86_64.pkg.tar.zst -C root . ;;
@@ -61,7 +63,8 @@ case "$name $*" in
     echo "$RELEASE_STATE" ;;
   'gh release view '*" --json assets --jq .assets[].name")
     if [[ -n "\${BAD_ASSETS:-}" ]]; then echo unexpected.zip
-    else printf '%s\\n' matato-pi-1.2.3-{ubuntu.deb,arch.pkg.tar.zst,macos.zip}; fi ;;
+    elif [[ "$DISTRO" == ubuntu ]]; then echo matato-pi-1.2.3-ubuntu.deb
+    else echo matato-pi-1.2.3-arch.pkg.tar.zst; fi ;;
 esac
 `,
       { mode: 0o755 },
@@ -105,6 +108,8 @@ function run(args: Array<string>, env: Record<string, string> = {}) {
       ROOT: root,
       COMMAND_LOG: join(root, 'commands'),
       HOST_OS: 'Linux',
+      DISTRO: 'arch',
+      REAL_GIT: spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim(),
       ...env,
     },
   });
@@ -115,7 +120,7 @@ function commands() {
 }
 
 function artifacts() {
-  for (const suffix of ['ubuntu.deb', 'arch.pkg.tar.zst', 'macos.zip']) {
+  for (const suffix of ['ubuntu.deb', 'arch.pkg.tar.zst']) {
     writeFileSync(join(root, `artifacts/matato-pi-1.2.3-${suffix}`), 'package bytes');
   }
 }
@@ -160,16 +165,6 @@ test.each(['arch', 'ubuntu'])(
   },
 );
 
-test('build macos produces one zip with the application bundle', () => {
-  const result = run(['build', 'macos', '1.2.3'], { HOST_OS: 'Darwin' });
-
-  expect(result.status, result.stderr).toBe(0);
-  const listing = spawnSync('unzip', ['-Z1', join(root, 'artifacts/matato-pi-1.2.3-macos.zip')], {
-    encoding: 'utf8',
-  });
-  expect(listing.stdout).toContain('Matato Pi.app/Contents/MacOS/matatoPi');
-});
-
 test.each(['npm ci', 'npm run package', 'makepkg --nodeps --force'])(
   'build stops when %s fails',
   (command) => {
@@ -188,6 +183,7 @@ test.each([
   ['build'],
   ['publish'],
   ['publish', '1.2.3', 'extra'],
+  ['publish', '1.2.3', 'arch', 'extra'],
   ['invalid'],
 ])('rejects invalid arguments or host: %j', (...args) => {
   expect(run(args).status).not.toBe(0);
@@ -196,7 +192,7 @@ test.each([
   ).toBe(false);
 });
 
-test('publish creates a draft, uploads exactly three packages, verifies assets and publishes', () => {
+test('publish creates a draft, uploads only the native package, verifies assets and publishes', () => {
   artifacts();
 
   const result = run(['publish', '1.2.3']);
@@ -206,7 +202,7 @@ test('publish creates a draft, uploads exactly three packages, verifies assets a
     /^gh release create v1.2.3 --draft --target [a-f0-9]+ --title v1.2.3 --generate-notes$/,
   );
   expect(commands().slice(2)).toEqual([
-    'gh release upload v1.2.3 artifacts/matato-pi-1.2.3-ubuntu.deb artifacts/matato-pi-1.2.3-arch.pkg.tar.zst artifacts/matato-pi-1.2.3-macos.zip --clobber',
+    'gh release upload v1.2.3 artifacts/matato-pi-1.2.3-arch.pkg.tar.zst --clobber',
     'gh release view v1.2.3 --json assets --jq .assets[].name',
     'gh release edit v1.2.3 --draft=false',
   ]);
@@ -229,25 +225,103 @@ test('publish resumes an existing draft but refuses a published release', () => 
   expect(commands()).toHaveLength(1);
 });
 
-test.each(['missing', 'empty', 'extra'])(
+test.each(['missing', 'empty', 'symlink'])(
   'publish rejects %s packages before contacting GitHub',
   (state) => {
     artifacts();
-    const file = join(root, 'artifacts/matato-pi-1.2.3-macos.zip');
+    const file = join(root, 'artifacts/matato-pi-1.2.3-arch.pkg.tar.zst');
     if (state === 'missing') rmSync(file);
     if (state === 'empty') writeFileSync(file, '');
-    if (state === 'extra')
-      writeFileSync(join(root, 'artifacts/matato-pi-1.2.3-extra.zip'), 'extra');
+    if (state === 'symlink') {
+      rmSync(file);
+      symlinkSync(join(root, 'artifacts/matato-pi-1.2.3-ubuntu.deb'), file);
+    }
 
     expect(run(['publish', '1.2.3']).status).not.toBe(0);
     expect(readFileSync(join(root, 'commands'), 'utf8')).toBe('');
   },
 );
 
+test.each(['arch', 'ubuntu'])(
+  'no arguments versions, builds and publishes the local %s package',
+  (platform) => {
+    const result = run([], { DISTRO: platform });
+
+    expect(result.status, result.stderr).toBe(0);
+    const suffix = platform === 'arch' ? 'arch.pkg.tar.zst' : 'ubuntu.deb';
+    expect(existsSync(join(root, `artifacts/matato-pi-1.2.3-${suffix}`))).toBe(true);
+    expect(commands().slice(0, 4)).toEqual([
+      'gh auth status',
+      'git fetch origin --tags',
+      'npm ci',
+      'node scripts/semanticRelease.mjs',
+    ]);
+    expect(commands()).toContain(
+      'npm version 1.2.3 --no-git-tag-version --ignore-scripts --allow-same-version',
+    );
+    expect(commands()).toContain(
+      `gh release upload v1.2.3 artifacts/matato-pi-1.2.3-${suffix} --clobber`,
+    );
+    expect(commands().at(-1)).toBe('gh release edit v1.2.3 --draft=false');
+  },
+);
+
+test.each([
+  'gh auth status',
+  'git fetch origin --tags',
+  'npm ci',
+  'node scripts/semanticRelease.mjs',
+  'npm run package',
+])('no arguments stops before publication when %s fails', (command) => {
+  expect(run([], { FAIL_COMMAND: command }).status).toBe(42);
+  expect(commands().at(-1)).toBe(command);
+  expect(commands().some((call) => call.startsWith('gh release'))).toBe(false);
+});
+
+test.each<Record<string, string>>([{ HOST_OS: 'Darwin' }, { DISTRO: 'fedora' }])(
+  'no arguments rejects unsupported hosts before side effects: %j',
+  (env) => {
+    expect(run([], env).status).not.toBe(0);
+    expect(readFileSync(join(root, 'commands'), 'utf8')).toBe('');
+  },
+);
+
+test.each([[], ['version']])(
+  'version dependency installation failure stops immediately: %j',
+  (...args) => {
+    expect(run(args, { FAIL_COMMAND: 'npm ci' }).status).toBe(42);
+    expect(commands().at(-1)).toBe('npm ci');
+    expect(commands()).not.toContain('node scripts/semanticRelease.mjs');
+  },
+);
+
+test.each(['invalid', '', '1.2.3\nlogs'])(
+  'no arguments rejects invalid computed version: %j',
+  (version) => {
+    expect(run([], { NEXT_VERSION: version }).status).toBe(1);
+    expect(commands().at(-1)).toBe('node scripts/semanticRelease.mjs');
+  },
+);
+
+test.each([false, true])(
+  'version installs dependencies only when missing: installed=%j',
+  (installed) => {
+    if (installed) mkdirSync(join(root, 'node_modules/semantic-release'), { recursive: true });
+
+    const result = run(['version']);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toBe('1.2.3\n');
+    expect(commands()).toEqual([
+      ...(installed ? [] : ['npm ci']),
+      'node scripts/semanticRelease.mjs',
+    ]);
+  },
+);
+
 test('failed upload or unexpected remote assets never publishes the draft', () => {
   artifacts();
-  const upload =
-    'gh release upload v1.2.3 artifacts/matato-pi-1.2.3-ubuntu.deb artifacts/matato-pi-1.2.3-arch.pkg.tar.zst artifacts/matato-pi-1.2.3-macos.zip --clobber';
+  const upload = 'gh release upload v1.2.3 artifacts/matato-pi-1.2.3-arch.pkg.tar.zst --clobber';
   expect(run(['publish', '1.2.3'], { FAIL_COMMAND: upload }).status).toBe(42);
   expect(commands().at(-1)).toBe(upload);
   expect(run(['publish', '1.2.3'], { BAD_ASSETS: '1' }).status).not.toBe(0);

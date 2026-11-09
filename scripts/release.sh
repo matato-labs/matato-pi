@@ -6,24 +6,26 @@ fail() { echo "$*" >&2; exit 1; }
 
 help() {
   cat <<'HELP'
-Usage: bash scripts/release.sh version
-       bash scripts/release.sh build <ubuntu|arch|macos> <version>
-       bash scripts/release.sh publish <version>
+Usage: bash scripts/release.sh
 
-Build on the matching OS and native architecture. Use the same architecture
-for Ubuntu and Arch. Ubuntu builds require dpkg-deb; Arch requires makepkg
-(run without root); macOS requires zip. All builds require Node 24+, npm, Git
-and the native build tools needed by Electron and better-sqlite3.
-version uses Conventional Commits and stable tags on main (fetch tags first).
-It prints the next semantic version, or fails when no release is needed.
+Detect native Ubuntu/Arch, check gh authentication, fetch origin tags, select
+and validate the version, build one native package, then publish it.
+Optional debugging commands:
+       bash scripts/release.sh version
+       bash scripts/release.sh build <ubuntu|arch> <version>
+       bash scripts/release.sh publish <version> [ubuntu|arch]
+
+Local builds only, on the matching distro and native architecture.
+Requires Node 24+, npm, Git, authenticated gh and native Electron build tools.
+Ubuntu requires dpkg-deb; Arch requires makepkg (run as a normal user).
+version uses Conventional Commits and stable tags on main. It fails when no
+release is needed. Missing version dependencies are installed automatically.
 build installs locked dependencies and stamps a temporary tracked-source copy.
-Outputs: artifacts/matato-pi-<version>-ubuntu.deb, -arch.pkg.tar.zst, -macos.zip.
-Linux packages install the desktop runtime, CLI and application launcher.
-macOS zip contains Matato Pi.app. Packages are unsigned.
-Collect all three packages in artifacts/ on one machine before publish.
-publish requires gh authentication and a pushed source commit. It creates or
-resumes a draft v<version>, checks the exact remote asset set, then publishes.
-No GitHub Actions runs or intermediate artifact uploads are used.
+Output: artifacts/matato-pi-<version>-ubuntu.deb OR -arch.pkg.tar.zst.
+Packages install the desktop runtime, CLI, sandbox helper and desktop launcher.
+publish requires a pushed source commit. It creates or resumes a draft
+v<version>, uploads one package, checks the exact remote asset set, then
+publishes. It refuses changes to published releases. No Actions storage.
 HELP
 }
 
@@ -31,18 +33,21 @@ validate_version() {
   [[ $1 =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || fail 'Expected stable major.minor.patch version'
 }
 
+detect_platform() {
+  [[ $(uname -s) == Linux ]] || fail 'Only native Ubuntu/Arch Linux is supported'
+  [[ -r /etc/os-release ]] || fail 'Missing /etc/os-release'
+  local ID='' ID_LIKE='' platform
+  . /etc/os-release
+  case "$ID" in ubuntu|arch) echo "$ID"; return ;; esac
+  for platform in ubuntu arch; do
+    if [[ " $ID_LIKE " == *" $platform "* ]]; then echo "$platform"; return; fi
+  done
+  fail "Unsupported Linux distribution: $ID"
+}
+
 build() {
-  local platform=$1 version=$2 host stage package output arch
-  host=$(uname -s)
-  case "$platform:$host" in
-    ubuntu:Linux|arch:Linux)
-      [[ -r /etc/os-release ]] || fail 'Missing /etc/os-release'
-      . /etc/os-release
-      [[ $ID == "$platform" || " ${ID_LIKE:-} " == *" $platform "* ]] || fail "Build $platform on $platform, not $ID"
-      ;;
-    macos:Darwin) ;;
-    *) fail "Build $platform on its matching OS" ;;
-  esac
+  local platform=$1 version=$2 stage package output arch
+  [[ $platform == "$(detect_platform)" ]] || fail "Build $platform on its matching native distro"
   stage=$(mktemp -d)
   trap "rm -rf '$stage'" EXIT
   mkdir -p "$stage/source" artifacts
@@ -54,14 +59,6 @@ build() {
     npm version "$version" --no-git-tag-version --ignore-scripts --allow-same-version >&2
     npm run package >&2
   )
-  if [[ $platform == macos ]]; then
-    local bundles=()
-    while IFS= read -r -d '' bundle; do bundles+=("$bundle"); done < <(find "$stage/source/out" -maxdepth 2 -type d -name '*.app' -print0)
-    [[ ${#bundles[@]} == 1 ]] || fail 'Expected one macOS application bundle'
-    (cd "$(dirname "${bundles[0]}")" && zip -qry "$stage/matato-pi.zip" "$(basename "${bundles[0]}")")
-    mv "$stage/matato-pi.zip" "artifacts/matato-pi-$version-macos.zip"
-    return
-  fi
   local bundles=()
   while IFS= read -r -d '' bundle; do bundles+=("$bundle"); done < <(find "$stage/source/out" -mindepth 1 -maxdepth 1 -type d -name '*-linux-*' -print0)
   [[ ${#bundles[@]} == 1 ]] || fail 'Expected one Linux application bundle'
@@ -103,28 +100,55 @@ PKGBUILD
 }
 
 publish() {
-  local version=$1 tag="v$1" file state expected actual commit
-  local files=("artifacts/matato-pi-$version-ubuntu.deb" "artifacts/matato-pi-$version-arch.pkg.tar.zst" "artifacts/matato-pi-$version-macos.zip")
-  for file in "${files[@]}"; do [[ -s $file && ! -L $file ]] || fail "Missing or empty package: $file"; done
-  expected=$(printf '%s\n' "${files[@]##*/}" | LC_ALL=C sort)
-  actual=$(find artifacts -maxdepth 1 -name "matato-pi-$version-*" -exec basename {} \; | LC_ALL=C sort)
-  [[ $actual == "$expected" ]] || fail 'Expected exactly three platform packages for this version'
+  local version=$1 platform=$2 tag="v$1" file state expected actual commit
+  [[ $platform == "$(detect_platform)" ]] || fail "Publish $platform on its matching native distro"
+  case "$platform" in
+    ubuntu) file="artifacts/matato-pi-$version-ubuntu.deb" ;;
+    arch) file="artifacts/matato-pi-$version-arch.pkg.tar.zst" ;;
+  esac
+  [[ -s $file && ! -L $file ]] || fail "Missing or empty package: $file"
+  expected=${file##*/}
   if state=$(gh release view "$tag" --json isDraft --jq '.isDraft' 2>/dev/null); then
     [[ $state == true ]] || fail "$tag is already published"
   else
     commit=$(git rev-parse --verify HEAD)
     gh release create "$tag" --draft --target "$commit" --title "$tag" --generate-notes
   fi
-  gh release upload "$tag" "${files[@]}" --clobber
+  gh release upload "$tag" "$file" --clobber
   actual=$(gh release view "$tag" --json assets --jq '.assets[].name' | LC_ALL=C sort)
   [[ $actual == "$expected" ]] || fail 'Remote assets differ; release remains draft'
   gh release edit "$tag" --draft=false
 }
 
-case ${1:---help} in
+version() {
+  if [[ ! -d node_modules/semantic-release ]]; then npm ci >&2 || return $?; fi
+  node scripts/semanticRelease.mjs
+}
+
+main() {
+  local platform releaseVersion
+  platform=$(detect_platform)
+  gh auth status
+  git fetch origin --tags
+  releaseVersion=$(version)
+  validate_version "$releaseVersion"
+  build "$platform" "$releaseVersion"
+  publish "$releaseVersion" "$platform"
+}
+
+if [[ $# == 0 ]]; then
+  main
+  exit
+fi
+
+case $1 in
   --help|-h) help ;;
-  version) [[ $# == 1 ]] || fail 'version takes no arguments'; node scripts/semanticRelease.mjs ;;
+  version) [[ $# == 1 ]] || fail 'version takes no arguments'; version ;;
   build) [[ $# == 3 ]] || fail 'build requires platform and version'; validate_version "$3"; build "$2" "$3" ;;
-  publish) [[ $# == 2 ]] || fail 'publish requires version'; validate_version "$2"; publish "$2" ;;
+  publish)
+    [[ $# == 2 || $# == 3 ]] || fail 'publish requires version and optional platform'
+    validate_version "$2"
+    publish "$2" "${3:-$(detect_platform)}"
+    ;;
   *) help >&2; exit 1 ;;
 esac

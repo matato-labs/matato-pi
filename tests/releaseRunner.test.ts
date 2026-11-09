@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -13,7 +13,6 @@ beforeEach(() => {
   mkdirSync(modulePath, { recursive: true });
   writeFileSync(join(modulePath, 'package.json'), '{"type":"module","exports":"./index.js"}');
   copyFileSync(resolve('scripts/semanticRelease.mjs'), join(root, 'semanticRelease.mjs'));
-  writeFileSync(join(root, 'output'), 'existing=value\n');
 });
 
 afterEach(() => {
@@ -26,28 +25,41 @@ function run(moduleSource: string) {
     cwd: root,
     encoding: 'utf8',
     timeout: 5_000,
-    env: { ...process.env, GITHUB_OUTPUT: join(root, 'output') },
   });
 }
 
-test('release runner exports the version returned by the installed semantic-release', () => {
-  const result = run('export default async () => ({ nextRelease: { version: "1.2.3" } });');
+test('version runs semantic-release without publishing and prints only the next version', () => {
+  const result = run(`
+    import assert from 'node:assert/strict';
+    export default async (options, streams) => {
+      assert.equal(options.dryRun, true);
+      assert.equal(options.ci, false);
+      assert.deepEqual(options.plugins.map(([name]) => name), [
+        '@semantic-release/commit-analyzer', '@semantic-release/release-notes-generator'
+      ]);
+      assert.equal(streams.stdout, process.stderr);
+      streams.stdout.write('analysis logs\\n');
+      return { nextRelease: { version: '1.2.3' } };
+    };
+  `);
 
   expect(result.status).toBe(0);
-  expect(readFileSync(join(root, 'output'), 'utf8')).toBe(
-    'existing=value\nnew_release_version=1.2.3\n',
-  );
+  expect(result.stdout).toBe('1.2.3\n');
+  expect(result.stderr).toContain('analysis logs');
 });
 
-test('release runner leaves the version unset when no release is needed', () => {
-  expect(run('export default async () => false;').status).toBe(0);
-  expect(readFileSync(join(root, 'output'), 'utf8')).toBe('existing=value\n');
+test('version fails explicitly when no release is needed', () => {
+  const result = run('export default async () => false;');
+
+  expect(result.status).toBe(1);
+  expect(result.stdout).toBe('');
+  expect(result.stderr).toContain('No release needed');
 });
 
-test('release runner fails without exporting a version when semantic-release fails', () => {
+test('version propagates semantic-release errors without printing a version', () => {
   const result = run('export default async () => { throw new Error("release failed"); };');
 
   expect(result.status).not.toBe(0);
   expect(result.stderr).toContain('release failed');
-  expect(readFileSync(join(root, 'output'), 'utf8')).toBe('existing=value\n');
+  expect(result.stdout).toBe('');
 });

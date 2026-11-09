@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Matato Pi
+Comment=Local Pi agent workspace
+Exec=matato-pi
+Icon=applications-development
+Terminal=false
+Categories=Development;
+StartupWMClass=matatoPi

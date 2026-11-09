@@ -67,19 +67,8 @@ export type SettingsRepository = {
    */
   listSecrets(): Array<SecretMetadata>;
 
-  /**
-   * Store or replace an encrypted secret.
-   * @param key - The secret name.
-   * @param ciphertext - The encrypted secret bytes.
-   */
-  putSecret(key: string, ciphertext: Uint8Array): void;
-
-  /**
-   * Read an encrypted secret.
-   * @param key - The secret name.
-   * @returns The encrypted bytes, or null when absent.
-   */
-  fetchSecret(key: string): Uint8Array | null;
+  /** Update metadata after the native store accepts a secret. */
+  upsertSecret(key: string): void;
 
   /**
    * Remove a stored secret.
@@ -88,30 +77,11 @@ export type SettingsRepository = {
   deleteSecret(key: string): void;
 };
 
-export type EncryptionPort = {
-  /**
-   * Check whether secret encryption is available.
-   * @returns Whether encryption is configured.
-   */
+export type SecretStorePort = {
   configured(): boolean;
-
-  /**
-   * Encrypt a secret bound to its name.
-   * @param name - The secret name used as encryption context.
-   * @param value - The plaintext secret.
-   * @returns The encrypted bytes.
-   * @throws An error if encryption is unavailable or fails.
-   */
-  encrypt(name: string, value: string): Uint8Array;
-
-  /**
-   * Decrypt a secret using its name as context.
-   * @param name - The secret name used during encryption.
-   * @param ciphertext - The encrypted bytes.
-   * @returns The plaintext secret.
-   * @throws An error if decryption or authentication fails.
-   */
-  decrypt(name: string, ciphertext: Uint8Array): string;
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+  delete(key: string): void;
 };
 
 const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' });
@@ -158,16 +128,16 @@ function validateTimezone(
 }
 
 /**
- * Create settings validation, resolution, and backend-only secret access.
- * @param options - The settings repository and encryption provider.
+ * Create settings validation, resolution, and controlled plaintext secret access.
+ * @param options - The settings repository and native secret store.
  * @returns The settings service.
  */
 export function createSettingsService({
   repository,
-  encryption,
+  secretStore,
 }: {
   repository: SettingsRepository;
-  encryption: EncryptionPort;
+  secretStore: SecretStorePort;
 }) {
   return {
     /**
@@ -223,60 +193,65 @@ export function createSettingsService({
       };
     },
 
-    ...secretApi(repository, encryption),
+    ...secretApi(repository, secretStore),
   };
 }
 
-function secretApi(repository: SettingsRepository, encryption: EncryptionPort) {
+function secretApi(repository: SettingsRepository, secretStore: SecretStorePort) {
   return {
     /**
-     * Check whether backend secret encryption is available.
-     * @returns Whether encryption is configured.
+     * Check whether the native secret store is available.
+     * @returns Whether the secret store is accessible.
      */
-    secretsConfigured: () => encryption.configured(),
+    secretsConfigured: () => secretStore.configured(),
 
     /**
-     * List stored secret metadata without decrypting values.
+     * List stored secret metadata without reading values.
      * @returns The secret names and update times.
      */
     listSecrets: () => repository.listSecrets(),
 
     /**
-     * Validate, encrypt, and store a secret.
+     * Validate and store a secret in the native store before updating metadata.
      * @param secret - The secret key and plaintext value.
-     * @throws DomainError for an invalid key or value; encryption errors propagate.
+     * @throws DomainError for an invalid key or value; native store errors propagate.
      */
     putSecret({ key, value }: { key: string; value: string }): void {
       if (
-        !/^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)*(?![\s\S])/.test(key) ||
-        textLength(key) > 160 ||
+        typeof key !== 'string' ||
+        !key ||
+        textLength(key) > 255 ||
         !value.trim() ||
         textLength(value) > 16_384
       )
         throw new DomainError('invalid_secret');
 
-      repository.putSecret(key, encryption.encrypt(key, value));
+      secretStore.set(key, value);
+      repository.upsertSecret(key);
     },
 
     /**
-     * Decrypt a secret for backend use only; never expose it through HTTP, UI, or Pi tools.
+     * Read a secret for backend use or authenticated active bots; UI reads expose metadata only.
      * @param key - The secret name.
      * @returns The plaintext secret.
-     * @throws DomainError if absent; decryption errors propagate.
+     * @throws DomainError if absent; native store errors propagate.
      */
     fetchSecret(key: string): string {
-      const ciphertext = repository.fetchSecret(key);
+      const value = secretStore.get(key);
 
-      if (ciphertext === null) throw new DomainError('not_found');
+      if (value === null) throw new DomainError('not_found');
 
-      return encryption.decrypt(key, ciphertext);
+      return value;
     },
 
     /**
      * Remove a secret without reading its value.
      * @param key - The secret name.
      */
-    deleteSecret: (key: string): void => repository.deleteSecret(key),
+    deleteSecret(key: string): void {
+      secretStore.delete(key);
+      repository.deleteSecret(key);
+    },
   };
 }
 

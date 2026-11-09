@@ -24,7 +24,7 @@ export interface ApplicationOptions {
   startWorkers?: boolean;
   pi?: RuntimeOptions['pi'];
   providers?: RuntimeOptions['providers'];
-  encryptionKey?: string;
+  secretStore?: RuntimeOptions['secretStore'];
   telemetryEndpoint?: string;
 }
 
@@ -91,7 +91,7 @@ function diagnostics(
 
 /**
  * Create a cancellable application owner without acquiring resources yet.
- * @param options - Listener, storage, worker, encryption, and telemetry settings.
+ * @param options - Listener, storage, worker, native credential, and telemetry settings.
  * @returns Startup and retryable shutdown operations sharing one resource owner.
  */
 export function createApplication(options: ApplicationOptions = {}) {
@@ -128,7 +128,7 @@ export function createApplication(options: ApplicationOptions = {}) {
 
 /**
  * Create an application owner and begin startup immediately.
- * @param options - Listener, directories, workers, encryption, and telemetry settings.
+ * @param options - Listener, directories, workers, native credential, and telemetry settings.
  * @returns The running backend and its close operation.
  * @throws Rejects on cancellation, lock conflict, setup failure, or worker startup failure.
  */
@@ -183,6 +183,7 @@ async function bootApplication(
     app = Fastify({
       logger: false,
       bodyLimit: 16_777_216,
+      routerOptions: { maxParamLength: 16_384 },
       forceCloseConnections: true,
       requestTimeout: 30_000,
     });
@@ -195,7 +196,7 @@ async function bootApplication(
       onQuery: logging.recordQuery,
       pi: options.pi,
       providers: options.providers,
-      encryptionKey: options.encryptionKey,
+      secretStore: options.secretStore,
     });
     const services = runtime;
 

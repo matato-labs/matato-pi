@@ -54,7 +54,7 @@ it('forwards cancellation and JSON bodies and accepts an empty mutation response
   vi.stubGlobal('fetch', fetcher);
 
   expect(
-    await request('/api/ui/settings', 'PATCH', { timezone: 'UTC' }, controller.signal),
+    await request('/api/ui/settings', 'PATCH', { timezone: 'UTC' }, { signal: controller.signal }),
   ).toBeUndefined();
   expect(fetcher).toHaveBeenCalledExactlyOnceWith('/api/ui/settings', {
     method: 'PATCH',

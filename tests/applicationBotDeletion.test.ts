@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
 
 import { createPi } from '../src/pi/index.ts';
+import { createSecretStoreFixture } from './secretStoreFixture.ts';
 import { startApplication } from '../src/server/bootstrap.ts';
 
 test.skipIf(process.platform !== 'linux')(
@@ -28,6 +29,7 @@ test.skipIf(process.platform !== 'linux')(
       port: 0,
       startWorkers: false,
       telemetryEndpoint: '',
+      secretStore: createSecretStoreFixture(),
       pi,
     });
 

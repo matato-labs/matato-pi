@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
+import { createSecretStoreFixture } from './secretStoreFixture.ts';
 import { startApplication, type ApplicationOptions } from '../src/server/bootstrap.ts';
 import { controlledShutdownPi } from './applicationShutdownFixture.ts';
 
@@ -26,6 +27,7 @@ function fixtureOptions() {
     port: 0,
     startWorkers: false,
     telemetryEndpoint: '',
+    secretStore: createSecretStoreFixture(),
   };
 
   return { options, directory };

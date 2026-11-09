@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-test('packaged memory tool registers and executes with the Pi runtime', () => {
+test('packaged memory and secret tools load with the Pi runtime', () => {
   const root = mkdtempSync(join(tmpdir(), 'memory-packaging-'));
   const env = {
     PATH: process.env.PATH,
@@ -33,6 +33,7 @@ test('packaged memory tool registers and executes with the Pi runtime', () => {
     const manifest = JSON.parse(readFileSync(join(root, 'dist/piPackage/package.json'), 'utf8'));
     const entry = './extensions/memory.js';
     expect(manifest.pi.extensions).toContain(entry);
+    expect(manifest.pi.extensions).toContain('./extensions/secrets.js');
 
     const extension = join(root, 'dist/piPackage', entry);
     expect(readFileSync(extension, 'utf8')).toContain('from "@earendil-works/pi-coding-agent"');
@@ -50,9 +51,15 @@ test('packaged memory tool registers and executes with the Pi runtime', () => {
         `import assert from 'node:assert/strict';
         import { readFile } from 'node:fs/promises';
         import { loadExtensions } from ${JSON.stringify(loader)};
-        const result = await loadExtensions([${JSON.stringify(extension)}], process.cwd());
+        const result = await loadExtensions([
+          ${JSON.stringify(extension)},
+          ${JSON.stringify(join(root, 'dist/piPackage/extensions/secrets.js'))},
+        ], process.cwd());
         assert.deepEqual(result.errors, []);
-        assert.equal(result.extensions.length, 1);
+        assert.equal(result.extensions.length, 2);
+        const secretTool = result.extensions[1].tools.get('getSecret').definition;
+        assert.equal(secretTool.name, 'getSecret');
+        assert.equal(typeof secretTool.execute, 'function');
         const tool = result.extensions[0].tools.get('memoryMutate').definition;
         await tool.execute('packaging-check', {
           path: 'global/packaging.md', oldText: '', newText: 'Packaged memory works.',

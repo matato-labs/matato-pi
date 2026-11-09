@@ -152,7 +152,7 @@ test('UI deletion retains all bot records and transcript but hides the bot witho
     { id: 'kept-message' },
     { id: 'owned-message' },
   ]);
-  expect(database.sqlite.prepare('SELECT * FROM secrets').all()).toHaveLength(1);
+  expect(database.sqlite.prepare('SELECT * FROM secret_metadata').all()).toHaveLength(1);
   expect(services.agents.get(other.id)).toEqual(other);
   expect(services.sessions.get(otherSession.id)).not.toBeNull();
   expect(services.sessions.getTurn(keptTurn.id)).toMatchObject({

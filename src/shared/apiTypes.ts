@@ -14,6 +14,8 @@
  * GET models?session_id=... -> {models,thinking_levels?}; includes current model if unavailable.
  * Session thinking_levels must be queried from Pi for the selected model (not the global enum).
  * GET secrets -> {secrets,configured}; PUT secrets/:key {value}; DELETE secrets/:key.
+ * Names preserve 1–255 graphemes; dot-only names use secrets/_?key=. (or ..).
+ * PUT with If-None-Match: * requires a new name; existing names return 412.
  * GET connections -> {connections}; POST/PATCH -> {connection}; payload ConnectionInput.
  * POST connections/:id/connect|disconnect; DELETE revokes credentials and authority.
  * Retained revoked connections return credentials_configured:false (never secret values).

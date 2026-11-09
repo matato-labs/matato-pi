@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { startApplication } from '../../src/server/bootstrap.ts';
+import { createSecretStoreFixture } from '../secretStoreFixture.ts';
 import { launchDesktop, saveConnection } from './desktopRemoteFixture.ts';
 
 async function closedPort() {
@@ -27,7 +28,7 @@ test('offline saved remote startup always owns Local and recovers in its normal 
     sessionDirectory: join(dataDirectory, 'sessions'),
     port: 0,
     startWorkers: false,
-    encryptionKey: '',
+    secretStore: createSecretStoreFixture(),
     telemetryEndpoint: '',
   };
   let app: ElectronApplication | undefined;

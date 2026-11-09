@@ -130,13 +130,17 @@ it('saves the labelled timezone and exposes server validation without losing the
   });
 });
 
-it('lists secret metadata in UTC without an entry form and confirms deletion', async () => {
+it('lists secret metadata in UTC with a masked entry form and confirms deletion', async () => {
   mount('/settings?section=secrets');
 
   const deletion = await screen.findByRole('button', { name: 'Delete service.apiKey' });
 
   expect(screen.getByText(/16 Jun 2026, 12:00 UTC/)).toBeTruthy();
-  expect(document.querySelector('#settings-secrets form')).toBeNull();
+  expect(screen.getByLabelText('Secret value').getAttribute('type')).toBe('password');
+  expect(screen.getByText(/Stored in the server’s native OS credential service/)).toBeTruthy();
+  expect(
+    screen.getByText(/Authenticated active bots can retrieve named secrets as plaintext/),
+  ).toBeTruthy();
 
   fireEvent.click(deletion);
 
@@ -147,6 +151,17 @@ it('lists secret metadata in UTC without an entry form and confirms deletion', a
   await screen.findByText('No secrets saved yet.');
 
   expect(api.putSecret).not.toHaveBeenCalled();
+});
+
+it('does not offer secret entry while storage is unconfigured', async () => {
+  vi.mocked(api.secrets).mockResolvedValue({ configured: false, secrets: [] });
+  mount('/settings?section=secrets');
+  await screen.findByText(/Secret storage is unavailable/);
+  expect(screen.getByText(/Enable and unlock a persistent OS credential service/)).toBeTruthy();
+  expect(screen.getByText(/including on headless servers/)).toBeTruthy();
+  expect(screen.queryByText(/MATATO_PI_SECRETS_KEY/)).toBeNull();
+  expect(screen.queryByLabelText('Secret value')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save secret' })).toBeNull();
 });
 
 it.each(['/agents/new', '/agents/1/edit'])(
@@ -317,7 +332,9 @@ it('deduplicates exact channel senders and never echoes credentials after a fail
 
   fireEvent.click(screen.getByRole('link', { name: 'Discord' }));
 
-  expect(((await screen.findByLabelText(/Allow list/)) as HTMLTextAreaElement).value).toBe('');
+  await waitFor(() =>
+    expect((screen.getByLabelText(/Allow list/) as HTMLTextAreaElement).value).toBe(''),
+  );
 });
 
 it.each([
@@ -435,6 +452,9 @@ it('shows channel storage readiness and provider-specific user ID help', async (
   });
   mount('/settings/channels');
   await screen.findByText(/Secret storage is unavailable/);
+  expect(screen.getByText(/Enable and unlock a persistent OS credential service/)).toBeTruthy();
+  expect(screen.getByText(/including on headless servers/)).toBeTruthy();
+  expect(screen.queryByText(/MATATO_PI_SECRETS_KEY/)).toBeNull();
   expect(screen.getByText(/personal_information.user_id/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Save and connect' }).hasAttribute('disabled')).toBe(
     true,

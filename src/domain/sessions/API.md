@@ -106,6 +106,16 @@ Dispatch sends `RpcCommand.hostContext = { origin: turn.source_kind, channel?: c
 
 The Pi adapter must expose `hostContext` as host-owned model context, separate from untrusted prompt content. An extra stock Pi RPC field alone does not expose it to the model. Only `actorType: 'user'` supplies a user-memory identity, keyed by `(platform, actorId)`. Chat and bot IDs are not user IDs. Unknown audiences do not authorize private-memory disclosure. Telegram uses provider chat type and sender identity; Discord guilds are shared, while a missing guild alone does not prove a private audience. Historical turns without this optional context remain valid and must not gain an inferred identity.
 
+## Internal secret retrieval
+
+Settings → Secrets can save new values through `PUT /api/ui/secrets/:key`. Names are percent-encoded; dot-only names use `/api/ui/secrets/_?key=.` (or `..`) to avoid browser path normalization. New-name saves send `If-None-Match: *`, which returns 412 if the exact name already exists. Replacement requires explicit UI confirmation and omits that precondition. Only metadata is returned by UI reads. Secret drafts stay in memory and the masked value clears after saving.
+
+The bundled Pi tool `getSecret({key})` calls `POST /api/internal/secrets/get`. The route accepts only `{key: string}` and returns `{key, value}` with the exact plaintext value. The key is an exact, nonempty name of at most 255 user-perceived characters (Unicode graphemes), as in `settings.putSecret`. Spaces, punctuation, uppercase letters and Unicode are accepted without trimming, normalization or path interpretation. Extra body fields and all query parameters are rejected.
+
+The request needs a bridge bearer credential and an exact `x-matato-pi-session` header for a live session owned by an active bot. Session ownership, runtime generation, credential revocation, and bot status are checked before body parsing and again before decryption. Standalone credentials and unassigned sessions cannot read secrets. Any active bot can read any named vault secret; there are no per-bot grants or internal list route.
+
+Responses use `Cache-Control: no-store`, including failures. UI secret reads still return metadata only. This route returns raw secrets, not a secure proxy: callers can expose values to models, tool results, or transcripts. Do not log returned values.
+
 ## Contracts
 
 - UI input, including the legacy `steer` HTTP command, enters the durable queue. Archived bots reject new turns and raw mutations; already admitted work can finish its pending dialog or be stopped.

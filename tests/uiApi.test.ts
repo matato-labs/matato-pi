@@ -18,6 +18,24 @@ it('encodes filters and session/secret paths rather than interpolating unsafe ch
   await api.deleteSecret('a/b');
 
   expect(fetcher.mock.calls[1]?.[0]).toBe('/api/ui/secrets/a%2Fb');
+  const key = ' UPPER /?#%🔐 ';
+  await api.putSecret(key, 'synthetic');
+  expect(fetcher).toHaveBeenLastCalledWith(
+    '/api/ui/secrets/' + encodeURIComponent(key),
+    expect.objectContaining({
+      method: 'PUT',
+      body: JSON.stringify({ value: 'synthetic' }),
+      headers: expect.objectContaining({ 'If-None-Match': '*' }),
+    }),
+  );
+  await api.putSecret('.', 'synthetic', true);
+  expect(fetcher).toHaveBeenLastCalledWith(
+    '/api/ui/secrets/_?key=.',
+    expect.objectContaining({
+      method: 'PUT',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    }),
+  );
 });
 
 it('sends the bot ID to resolve its canonical session and saves only integration credentials and senders', async () => {

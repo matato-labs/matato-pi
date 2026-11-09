@@ -17,6 +17,7 @@ import {
 } from '../components/common.tsx';
 import { useDesktopWorkspace } from '../components/workspaceSelector.tsx';
 import { ConnectionsSettings } from './connectionsSettings.tsx';
+import { SecretForm } from './secretForm.tsx';
 import { ThemePicker } from '../components/theme.tsx';
 import {
   draftFields,
@@ -295,8 +296,8 @@ function SecretStorageNotice({ configured }: { configured?: boolean }) {
       className="my-3 rounded-2xl bg-warning/10 px-4 py-3 text-warning wrap-anywhere"
       role="status"
     >
-      Secret storage is unavailable. Set the deployment’s MATATO_PI_SECRETS_KEY to a base64-encoded
-      32-byte key, then restart the server.
+      Secret storage is unavailable. Enable and unlock a persistent OS credential service for the
+      server’s user account, including on headless servers. Then restart the server.
     </p>
   );
 }
@@ -320,14 +321,18 @@ function Secrets() {
         Secrets
       </h2>
       <p className="mb-3 text-sm text-muted">
-        View saved secret names and delete secrets here. Secret values are never shown. To replace a
-        bot token, open Channels.
+        Save and delete secrets in the server’s native OS credential service. Existing secret values
+        are never shown here. Authenticated active bots can retrieve named secrets as plaintext. To
+        connect a bot token, open Channels.
       </p>
       <ActionLink to="/settings/channels" label="Channels" icon={PlugZap} />
       <Feedback error={resource.error || action.error} notice={action.notice} />
       {resource.error && <Action label="Retry" icon={RotateCw} onClick={resource.reload} />}
       {!resource.value && !resource.error && <Loading label="Loading secrets…" />}
       <SecretStorageNotice configured={resource.value?.configured} />
+      {resource.value?.configured && !resource.error && (
+        <SecretForm secrets={resource.value.secrets} reload={resource.reload} />
+      )}
       <div id="saved-secrets" className="my-6 space-y-3 [&>p]:py-6">
         {resource.value?.secrets.length === 0 && (
           <p id="secrets-empty" className="text-muted">

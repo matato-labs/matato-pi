@@ -137,10 +137,12 @@ it('lists secret metadata in UTC with a masked entry form and confirms deletion'
 
   expect(screen.getByText(/16 Jun 2026, 12:00 UTC/)).toBeTruthy();
   expect(screen.getByLabelText('Secret value').getAttribute('type')).toBe('password');
-  expect(screen.getByText(/Stored in the server’s native OS credential service/)).toBeTruthy();
+  expect(screen.queryByText(/Stored in the server’s native OS credential service/)).toBeNull();
   expect(
-    screen.getByText(/Authenticated active bots can retrieve named secrets as plaintext/),
-  ).toBeTruthy();
+    screen.queryByText(/Authenticated active bots can retrieve named secrets as plaintext/),
+  ).toBeNull();
+  expect(screen.queryByText(/Save and delete secrets in the server/)).toBeNull();
+  expect(screen.queryByText(/Use the exact name, up to 255 characters/)).toBeNull();
 
   fireEvent.click(deletion);
 

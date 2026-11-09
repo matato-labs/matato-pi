@@ -75,14 +75,26 @@ export function SecretForm({ secrets, reload }: { secrets: Array<Secret>; reload
           setReplacing(null);
         }}
       />
-      <SecretSaveActions
-        replacing={replacing === name ? name : null}
-        pending={action.pending}
-        cancel={() => {
-          setReplacing(null);
-          document.getElementById('secret-name')?.focus();
-        }}
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Action
+          label="Clear secret value"
+          icon={X}
+          disabled={action.pending}
+          onClick={() => {
+            setValue('');
+            setReplacing(null);
+            document.getElementById('secret-value')?.focus();
+          }}
+        />
+        <SecretSaveActions
+          replacing={replacing === name ? name : null}
+          pending={action.pending}
+          cancel={() => {
+            setReplacing(null);
+            document.getElementById('secret-name')?.focus();
+          }}
+        />
+      </div>
     </form>
   );
 }
@@ -102,11 +114,7 @@ function SecretFields({
 }) {
   return (
     <>
-      {' '}
-      <Field
-        label="Secret name"
-        hint="Use the exact name, up to 255 characters. Spaces and Unicode are preserved."
-      >
+      <Field label="Secret name">
         <input
           id="secret-name"
           required
@@ -137,10 +145,7 @@ function SecretValueField({
 
   return (
     <>
-      <Field
-        label="Secret value"
-        hint="Stored in the server’s native OS credential service. Existing values are never shown here. This value is not saved as a draft. Paste complete multiline values. Multiline paste replaces the whole value, even with a partial selection."
-      >
+      <Field label="Secret value">
         <input
           id="secret-value"
           type="password"
@@ -169,15 +174,6 @@ function SecretValueField({
           a new value.
         </p>
       )}
-      <Action
-        label="Clear secret value"
-        icon={X}
-        disabled={pending}
-        onClick={() => {
-          setValue('');
-          document.getElementById('secret-value')?.focus();
-        }}
-      />
     </>
   );
 }
@@ -203,7 +199,7 @@ function SecretSaveActions({
     );
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="flex w-full flex-wrap items-center gap-3">
       <p role="status">
         Replace {replacing}? The saved value will be lost. Dependent integrations may stop working.
       </p>

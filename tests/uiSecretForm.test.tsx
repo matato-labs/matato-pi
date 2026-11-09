@@ -94,7 +94,7 @@ it('replaces the whole value on multiline paste despite a partial single-line se
   paste('α\r\n•🔐');
   expect(field.readOnly).toBe(true);
   expect(field.value).toBe('α•••🔐');
-  expect(screen.getByText(/Multiline paste replaces the whole value/)).toBeTruthy();
+  expect(screen.queryByText(/Multiline paste replaces the whole value/)).toBeNull();
   expect(screen.getByText(/Multiline secret loaded/)).toBeTruthy();
   expect(screen.queryByRole('checkbox')).toBeNull();
   expect(document.querySelector('textarea')).toBeNull();

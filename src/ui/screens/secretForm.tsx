@@ -40,7 +40,9 @@ export function SecretForm({ secrets, reload }: { secrets: Array<Secret>; reload
         await api.putSecret(name, value, replacing === name);
       } catch {
         reload();
-        throw new Error('Could not save the secret. Refresh the list and try again.');
+        throw new Error(
+          'Could not save the secret. Unlock the server’s native OS credential service, refresh the list, and try again.',
+        );
       }
       setValue('');
       setReplacing(null);
@@ -117,23 +119,65 @@ function SecretFields({
           }}
         />
       </Field>
+      <SecretValueField value={value} pending={pending} setValue={setValue} />
+    </>
+  );
+}
+
+function SecretValueField({
+  value,
+  pending,
+  setValue,
+}: {
+  value: string;
+  pending: boolean;
+  setValue: (value: string) => void;
+}) {
+  const multiline = /[\r\n]/.test(value);
+
+  return (
+    <>
       <Field
         label="Secret value"
-        hint="Stored encrypted. Existing values are never shown. This value is not saved as a draft."
+        hint="Stored in the server’s native OS credential service. Existing values are never shown here. This value is not saved as a draft. Paste complete multiline values. Multiline paste replaces the whole value, even with a partial selection."
       >
         <input
           id="secret-value"
           type="password"
           autoComplete="new-password"
+          autoCapitalize="none"
           required
-          value={value}
+          value={value.replace(/[\r\n]/g, '•')}
+          readOnly={multiline}
           disabled={pending}
           spellCheck={false}
           onChange={(event) => {
-            setValue(event.target.value);
+            if (!pending && !multiline) setValue(event.target.value);
+          }}
+          onPaste={(event) => {
+            const pasted = event.clipboardData.getData('text/plain');
+            if (pending || multiline || /[\r\n]/.test(pasted)) {
+              event.preventDefault();
+              if (!pending) setValue(pasted);
+            }
           }}
         />
       </Field>
+      {multiline && (
+        <p className="text-sm text-muted">
+          Multiline secret loaded. Paste another complete value to replace it, or clear it to enter
+          a new value.
+        </p>
+      )}
+      <Action
+        label="Clear secret value"
+        icon={X}
+        disabled={pending}
+        onClick={() => {
+          setValue('');
+          document.getElementById('secret-value')?.focus();
+        }}
+      />
     </>
   );
 }

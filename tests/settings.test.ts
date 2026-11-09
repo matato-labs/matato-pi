@@ -4,18 +4,19 @@ import {
   createSettingsService,
   DomainError,
   ValidationError,
-  type EncryptionPort,
+  type SecretStorePort,
 } from '../src/domain/settings/index.ts';
 import { createEncryption, decodeEncryptionKey } from '../src/storage/encryption.ts';
 import { createSettingsRepository } from '../src/storage/settingsRepository.ts';
 import { storageFixture } from './storageFixtures.ts';
+import { createSecretStoreFixture } from './secretStoreFixture.ts';
 
-function fixture(encryption: EncryptionPort = createEncryption(Buffer.alloc(32, 7))) {
+function fixture(secretStore: SecretStorePort = createSecretStoreFixture()) {
   const storage = storageFixture();
 
   return {
     ...storage,
-    settings: createSettingsService({ repository: createSettingsRepository(storage), encryption }),
+    settings: createSettingsService({ repository: createSettingsRepository(storage), secretStore }),
   };
 }
 
@@ -39,7 +40,7 @@ test('persists singleton defaults, validation and explicit overrides without con
   expect(sqlite.prepare('SELECT * FROM configuration').all()).toEqual([]);
 });
 
-test('secrets remain encrypted/write-only, replace atomically, retain insertion date and delete idempotently', () => {
+test('secrets stay native/write-only, retain metadata insertion date and delete idempotently', () => {
   const { settings, sqlite } = fixture();
 
   settings.putSecret({ key: 'service.apiKey', value: 'private-value' });
@@ -47,10 +48,13 @@ test('secrets remain encrypted/write-only, replace atomically, retain insertion 
   expect(settings.fetchSecret('service.apiKey')).toBe('private-value');
 
   const stored = sqlite
-    .prepare<[], { ciphertext: Buffer; inserted_at: string }>('SELECT * FROM secrets')
+    .prepare<[], { ciphertext: Buffer | null; inserted_at: string }>('SELECT * FROM secrets')
     .get()!;
 
-  expect(stored.ciphertext.toString()).not.toContain('private-value');
+  expect(stored.ciphertext).toBeNull();
+  expect(JSON.stringify(sqlite.prepare('SELECT * FROM secrets').all())).not.toContain(
+    'private-value',
+  );
   expect(Object.keys(settings.listSecrets()[0]).sort()).toEqual(['key', 'updated_at']);
   expect(() => settings.putSecret({ key: 'service.apiKey', value: '' })).toThrow(DomainError);
   expect(settings.fetchSecret('service.apiKey')).toBe('private-value');
@@ -67,6 +71,81 @@ test('secrets remain encrypted/write-only, replace atomically, retain insertion 
   settings.deleteSecret('service.apiKey');
 
   expect(() => settings.fetchSecret('service.apiKey')).toThrow('not_found');
+});
+
+test('failed native overwrite preserves the previous value and metadata', () => {
+  const secretStore = createSecretStoreFixture();
+  const { settings } = fixture(secretStore);
+
+  settings.putSecret({ key: 'token', value: 'original' });
+  const metadata = settings.listSecrets();
+  secretStore.set = () => {
+    throw new DomainError('unavailable');
+  };
+
+  expect(() => settings.putSecret({ key: 'token', value: 'replacement' })).toThrow('unavailable');
+  expect(settings.fetchSecret('token')).toBe('original');
+  expect(settings.listSecrets()).toEqual(metadata);
+});
+
+test('metadata write failure retains the native value and a repeated save repairs the index', () => {
+  const secretStore = createSecretStoreFixture();
+  const { settings, sqlite } = fixture(secretStore);
+  sqlite.exec(
+    "CREATE TRIGGER fail_index BEFORE INSERT ON secrets BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END",
+  );
+  expect(() => settings.putSecret({ key: 'token', value: 'synthetic value' })).toThrow();
+  expect(secretStore.get('token')).toBe('synthetic value');
+  expect(settings.listSecrets()).toEqual([]);
+  sqlite.exec('DROP TRIGGER fail_index');
+  settings.putSecret({ key: 'token', value: 'synthetic value' });
+  expect(settings.listSecrets().map((row) => row.key)).toEqual(['token']);
+});
+
+test('metadata delete failure leaves only a stale name and repeated deletion repairs the index', () => {
+  const secretStore = createSecretStoreFixture();
+  const { settings, sqlite } = fixture(secretStore);
+  settings.putSecret({ key: 'token', value: 'synthetic value' });
+  sqlite.exec(
+    "CREATE TRIGGER fail_index BEFORE DELETE ON secrets BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END",
+  );
+  expect(() => settings.deleteSecret('token')).toThrow();
+  expect(secretStore.get('token')).toBeNull();
+  expect(settings.listSecrets().map((row) => row.key)).toEqual(['token']);
+  sqlite.exec('DROP TRIGGER fail_index');
+  settings.deleteSecret('token');
+  expect(settings.listSecrets()).toEqual([]);
+});
+
+test('secret validation retains whitespace and grapheme boundaries', () => {
+  const { settings } = fixture();
+  const value = 'e\u0301'.repeat(16_384);
+
+  settings.putSecret({ key: 'token', value });
+
+  expect(settings.fetchSecret('token')).toBe(value);
+  for (const invalid of [' \n\t ', value + 'x']) {
+    expect(() => settings.putSecret({ key: 'token', value: invalid })).toThrow('invalid_secret');
+    expect(settings.fetchSecret('token')).toBe(value);
+  }
+});
+
+test('failed native deletion preserves metadata and never reads the secret', () => {
+  const secretStore = createSecretStoreFixture();
+  const { settings } = fixture(secretStore);
+
+  settings.putSecret({ key: 'token', value: ' secret\n秘密 🔐 ' });
+
+  expect(settings.fetchSecret('token')).toBe(' secret\n秘密 🔐 ');
+  secretStore.get = () => {
+    throw new Error('must not read');
+  };
+  secretStore.delete = () => {
+    throw new DomainError('unavailable');
+  };
+
+  expect(() => settings.deleteSecret('token')).toThrow('unavailable');
+  expect(settings.listSecrets().map((row) => row.key)).toEqual(['token']);
 });
 
 test.each(['', 'x'.repeat(256), '🔐'.repeat(256), 'e\u0301'.repeat(256)])(
@@ -101,37 +180,31 @@ test.each([null, 7, true, [], {}])('rejects non-string secret names before stora
   expect(settings.listSecrets()).toEqual([]);
 });
 
-test('unconfigured encryption never persists plaintext', () => {
-  const { settings } = fixture(createEncryption(null));
+test('unavailable native storage never persists metadata or plaintext', () => {
+  const secretStore = createSecretStoreFixture();
+  secretStore.configured = () => false;
+  secretStore.set = () => {
+    throw new DomainError('unavailable');
+  };
+  const { settings } = fixture(secretStore);
 
   expect(settings.secretsConfigured()).toBe(false);
   expect(() => settings.putSecret({ key: 'service.token', value: 'secret' })).toThrow(
-    'not_configured',
+    'unavailable',
   );
   expect(settings.listSecrets()).toEqual([]);
 });
 
-test('ciphertext fails closed after renaming, corruption or changing/removing encryption key', () => {
-  const { settings, sqlite } = fixture();
-
-  settings.putSecret({ key: 'service.first', value: 'first-value' });
-
-  const ciphertext = sqlite
-    .prepare<[], { ciphertext: Buffer }>('SELECT ciphertext FROM secrets')
-    .get()!.ciphertext;
+test('legacy ciphertext fails closed after renaming, corruption or changing/removing encryption key', () => {
+  const encryption = createEncryption(Buffer.alloc(32, 7));
+  const ciphertext = encryption.encrypt('service.first', 'first-value');
 
   expect(() => createEncryption(null).decrypt('service.first', ciphertext)).toThrow('unavailable');
   expect(() => createEncryption(Buffer.alloc(32, 8)).decrypt('service.first', ciphertext)).toThrow(
     'unavailable',
   );
-
-  sqlite.exec("UPDATE secrets SET key = 'service.other'");
-
-  expect(() => settings.fetchSecret('service.other')).toThrow('unavailable');
-
-  sqlite.exec("UPDATE secrets SET key = 'service.first', ciphertext = x'1234'");
-
-  expect(() => settings.fetchSecret('service.first')).toThrow('unavailable');
+  expect(() => encryption.decrypt('service.other', ciphertext)).toThrow('unavailable');
+  expect(() => encryption.decrypt('service.first', Buffer.from('1234'))).toThrow('unavailable');
 });
 
 test.each(['', 'secret ✓\n🔐', 'x'.repeat(16_384)])(

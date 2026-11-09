@@ -45,10 +45,11 @@ function restoreAllowList(value: DraftValue): { allowList: string } | null {
 
 function SecretStorageStatus({ configured, error }: { configured?: boolean; error: string }) {
   let message = 'Checking secret storage…';
-  if (configured === true) message = 'Encrypted secret storage is ready.';
+  if (configured === true)
+    message = 'Native credential service is reachable. Saving may require unlocking it.';
   else if (configured === false)
     message =
-      'Secret storage is unavailable. Configure MATATO_PI_SECRETS_KEY on the server and restart it before saving a bot token.';
+      'Secret storage is unavailable. Enable and unlock a persistent OS credential service for the server’s user account, including on headless servers. Then restart the server before saving a bot token.';
   else if (error)
     message = 'Could not check secret storage. Check Settings → Secrets before saving a token.';
 
@@ -291,7 +292,7 @@ function TokenField({
     <Field
       label="Bot token"
       errors={errors}
-      hint={`${help} Saved tokens are encrypted. Unsaved tokens stay only in this form and are not recovered after you leave.`}
+      hint={`${help} Saved tokens use the server’s native OS credential service. Unsaved tokens stay only in this form and are not recovered after you leave.`}
     >
       <input
         id="connection-bot-token"

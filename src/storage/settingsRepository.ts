@@ -6,11 +6,11 @@ import { type AppDatabase, sqlTimestamp } from './database.ts';
 import { secrets, settings } from './schema.ts';
 
 /**
- * Creates the settings singleton and encrypted-secret persistence adapter.
+ * Creates the settings singleton and secret metadata persistence adapter.
  * @param database - Open application database.
- * @returns Settings and ciphertext storage operations; no plaintext encryption occurs here.
+ * @returns Settings, metadata, and explicit legacy migration operations.
  */
-export function createSettingsRepository({ db }: AppDatabase): SettingsRepository {
+export function createSettingsRepository({ db }: AppDatabase) {
   /**
    * Reads settings, creating the singleton with schema defaults when absent.
    * @returns The settings record.
@@ -62,40 +62,25 @@ export function createSettingsRepository({ db }: AppDatabase): SettingsRepositor
         .all(),
 
     /**
-     * Inserts or replaces ciphertext while preserving its original insertion time.
+     * Upserts metadata without clearing any pending legacy ciphertext.
      * @param key - Secret name.
-     * @param ciphertext - Already encrypted bytes to copy and store.
-     * @returns Nothing.
      */
-    putSecret(key, ciphertext) {
+    upsertSecret(key: string) {
       const now = sqlTimestamp();
-      const encrypted = Buffer.from(ciphertext);
 
       db.insert(secrets)
-        .values({ key, ciphertext: encrypted, inserted_at: now, updated_at: now })
-        .onConflictDoUpdate({
-          target: secrets.key,
-          set: { ciphertext: encrypted, updated_at: now },
-        })
+        .values({ key, inserted_at: now, updated_at: now })
+        .onConflictDoUpdate({ target: secrets.key, set: { updated_at: now } })
         .run();
     },
-
-    /**
-     * Reads encrypted bytes without decrypting them.
-     * @param key - Secret name.
-     * @returns Stored ciphertext, or null when absent.
-     */
-    fetchSecret: (key) =>
-      db.select({ ciphertext: secrets.ciphertext }).from(secrets).where(eq(secrets.key, key)).get()
-        ?.ciphertext ?? null,
 
     /**
      * Removes a secret if present.
      * @param key - Secret name.
      * @returns Nothing.
      */
-    deleteSecret(key) {
+    deleteSecret(key: string) {
       db.delete(secrets).where(eq(secrets.key, key)).run();
     },
-  };
+  } satisfies SettingsRepository;
 }

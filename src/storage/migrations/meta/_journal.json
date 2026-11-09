@@ -43,6 +43,13 @@
       "when": 1794069668829,
       "tag": "0005_agentSoftDeletion",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1794244268869,
+      "tag": "0006_nativeSecretMetadata",
+      "breakpoints": true
     }
   ]
 }

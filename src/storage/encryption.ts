@@ -1,6 +1,13 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
-import { DomainError, type EncryptionPort } from '../domain/settings/index.ts';
+import { DomainError } from '../domain/settings/index.ts';
+
+// Compatibility for explicit legacy migration; never used as a runtime secret store.
+type LegacyEncryption = {
+  configured(): boolean;
+  encrypt(name: string, value: string): Uint8Array;
+  decrypt(name: string, ciphertext: Uint8Array): string;
+};
 
 /**
  * Decodes a canonical base64 AES-256 key.
@@ -35,7 +42,7 @@ function decodePart(part: string): Buffer {
  * @returns Configuration inspection and secret encryption operations.
  * @throws If a supplied key does not contain exactly 32 bytes.
  */
-export function createEncryption(key: Uint8Array | null): EncryptionPort {
+export function createEncryption(key: Uint8Array | null): LegacyEncryption {
   const secret = key === null ? null : Buffer.from(key);
   if (secret !== null && secret.length !== 32)
     throw new Error('MATATO_PI_SECRETS_KEY must be a base64-encoded 32-byte key');

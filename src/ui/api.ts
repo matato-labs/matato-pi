@@ -177,7 +177,7 @@ export const api = {
   secrets: () => request<{ secrets: Array<Secret>; configured: boolean }>(`${base}/secrets`),
 
   /**
-   * Store an encrypted secret.
+   * Store a secret in the server’s native OS credential service.
    * @param key - Secret key.
    * @param value - Plaintext value sent only in the request body.
    * @param replace - Explicitly allow replacing an existing name; otherwise require a new name.

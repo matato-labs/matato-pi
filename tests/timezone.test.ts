@@ -9,17 +9,16 @@ import { createSettingsService, ValidationError } from '../src/domain/settings/i
 import { createAutomationRuntime } from '../src/domain/automations/index.ts';
 import { openDatabase } from '../src/storage/database.ts';
 import { createSettingsRepository } from '../src/storage/settingsRepository.ts';
-import { createEncryption } from '../src/storage/encryption.ts';
+import { createSecretStoreFixture } from './secretStoreFixture.ts';
 import { temporaryDirectory } from './storageFixtures.ts';
 import { cronRecord } from './automationCronFixtures.ts';
 
 test('timezone persists across restart, validates input and never enters agent overrides', () => {
   const path = join(temporaryDirectory(), 'timezone.sqlite3');
-  const encryption = createEncryption(null);
   const database = openDatabase(path);
   const settings = createSettingsService({
     repository: createSettingsRepository(database),
-    encryption,
+    secretStore: createSecretStoreFixture(),
   });
 
   expect(settings.get().timezone).toBe('Europe/Berlin');
@@ -74,7 +73,7 @@ test('incremental migration keeps existing settings and gives them the default t
       timezone: 'Europe/Berlin',
       inserted_at: '2026-01-01T00:00:00.000Z',
     });
-    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(6);
+    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(7);
   } finally {
     upgraded.close();
   }
@@ -87,7 +86,7 @@ test('saving timezone replaces native schedules on the next watcher poll without
   const database = openDatabase(join(temporaryDirectory(), 'scheduler.sqlite3'));
   const settings = createSettingsService({
     repository: createSettingsRepository(database),
-    encryption: createEncryption(null),
+    secretStore: createSecretStoreFixture(),
   });
   const resume = vi.spyOn(Cron.prototype, 'resume');
   const run = vi.fn(async () => {});

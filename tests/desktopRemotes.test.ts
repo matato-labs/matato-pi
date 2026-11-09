@@ -191,13 +191,13 @@ it.each([undefined, '4123'])('uses the default Local port or explicit PORT: %s',
   expect(createApplication).toHaveBeenCalledExactlyOnceWith({
     port: Number(port ?? 4000),
     externalOrigin: process.env.MATATO_PI_EXTERNAL_ORIGIN,
-    resolveEncryptionKey: expect.any(Function),
+    readLegacyDesktopKey: expect.any(Function),
   });
 });
 
-it('shows actionable vault recovery errors before creating a workspace', async () => {
-  const { VaultKeyError } = await import('../src/desktop/vaultKey.ts');
-  desktop.start.mockRejectedValueOnce(new VaultKeyError('Restore the original vault key.'));
+it('shows actionable migration recovery errors before creating a workspace', async () => {
+  const { SecretMigrationError } = await import('../src/storage/secretMigration.ts');
+  desktop.start.mockRejectedValueOnce(new SecretMigrationError('Restore the original vault key.'));
   await import('../src/desktop/main.ts');
   await expect
     .poll(() => desktop.showError.mock.calls)

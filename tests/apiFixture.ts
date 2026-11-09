@@ -15,7 +15,7 @@ import { createSettingsRepository } from '../src/storage/settingsRepository.ts';
 import { createAutomationsRepository } from '../src/storage/automationsRepository.ts';
 import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.ts';
 import { createChannelsRepository } from '../src/storage/channelsRepository.ts';
-import { createEncryption } from '../src/storage/encryption.ts';
+import { createSecretStoreFixture } from './secretStoreFixture.ts';
 import {
   botAgents,
   botSessions,
@@ -55,7 +55,7 @@ export async function apiFixture(options: { autoStart?: boolean } = {}) {
 
   const settings = createSettingsService({
     repository: createSettingsRepository(database),
-    encryption: createEncryption(Buffer.alloc(32, 7)),
+    secretStore: createSecretStoreFixture(),
   });
   const automations = createAutomationsService({
     repository: createAutomationsRepository(database),

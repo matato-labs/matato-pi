@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 
 import { createApplication } from '../src/server/bootstrap.ts';
 import { createPi } from '../src/pi/index.ts';
+import { createSecretStoreFixture } from './secretStoreFixture.ts';
 
 /** Start the built application with temporary storage and a local RPC fixture, never user data. */
 export async function themeBrowserFixture(port = 0) {
@@ -15,7 +16,7 @@ export async function themeBrowserFixture(port = 0) {
     uiDirectory: resolve('dist/ui'),
     startWorkers: false,
     telemetryEndpoint: '',
-    encryptionKey: Buffer.alloc(32, 7).toString('base64'),
+    secretStore: createSecretStoreFixture(),
     pi: createPi({
       executable: process.execPath,
       executableArgs: [resolve('tests/fixtures/piRpc.mjs')],

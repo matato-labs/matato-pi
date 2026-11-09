@@ -53,7 +53,8 @@ export const configuration = sqliteTable('configuration', {
 });
 export const secrets = sqliteTable('secrets', {
   key: text('key').primaryKey(),
-  ciphertext: blob('ciphertext', { mode: 'buffer' }).notNull(),
+  // Legacy ciphertext stays until explicit migration verifies the native-store copy.
+  ciphertext: blob('ciphertext', { mode: 'buffer' }),
   ...timestamps(),
 });
 

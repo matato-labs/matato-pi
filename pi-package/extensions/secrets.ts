@@ -7,7 +7,7 @@ const schema = Type.Object(
   {
     key: Type.String({
       minLength: 1,
-      description: "Exact vault name, from 1 to 255 characters. Spaces and Unicode are preserved.",
+      description: "Exact secret name, from 1 to 255 characters. Spaces and Unicode are preserved.",
     }),
   },
   { additionalProperties: false },
@@ -48,7 +48,7 @@ export const getSecretTool = {
   name: "getSecret",
   label: "Get secret",
   description:
-    "Read one vault secret by exact key. The full plaintext value enters model context and may persist in transcripts. Do not repeat the value in user replies. No secret listing is available.",
+    "Read one native-store secret by exact key. The full plaintext value enters model context and may persist in transcripts. Do not repeat the value in user replies. No secret listing is available.",
   parameters: schema,
   prepareArguments,
   async execute(_toolCallId, params, signal?: AbortSignal) {
@@ -80,7 +80,7 @@ export const getSecretTool = {
       if (data?.key !== key || typeof data?.value !== "string")
         throw new Error("Invalid secret response.");
 
-      // Return the whole value only in content; truncation would corrupt valid vault secrets.
+      // Return the whole value only in content; truncation would corrupt valid secret values.
       return {
         content: [{ type: "text" as const, text: JSON.stringify({ key, value: data.value }) }],
         details: undefined,

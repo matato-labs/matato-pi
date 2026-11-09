@@ -324,23 +324,23 @@ export function channelSessions(sessions: Sessions): ChannelSessions {
 }
 
 /**
- * Adapt encrypted settings secrets to the channel credential port.
- * @param settings - Settings service responsible for encryption and validation.
+ * Adapt native settings secrets to the channel credential port.
+ * @param settings - Settings service responsible for native storage and validation.
  * @returns Credential availability, lookup, and write operations.
  */
 export function channelSecrets(settings: SettingsService): ChannelSecrets {
   return {
     /**
      * Check credential storage availability.
-     * @returns Whether the encryption key is configured.
+     * @returns Whether the native credential store is available.
      */
     configured: settings.secretsConfigured,
 
     /**
-     * Decrypt a configured channel credential.
+     * Read a configured channel credential.
      * @param key - Secret key to read.
      * @returns The plaintext value, or null when the key is absent.
-     * @throws Rejects if encryption is unavailable or decryption fails.
+     * @throws Rejects if the native credential store is locked or unavailable.
      */
     get: async (key) => {
       if (!settings.listSecrets().some((secret) => secret.key === key)) return null;
@@ -348,11 +348,11 @@ export function channelSecrets(settings: SettingsService): ChannelSecrets {
     },
 
     /**
-     * Validate, encrypt, and persist a channel credential.
+     * Validate and persist a channel credential in the native store.
      * @param key - Secret key to write.
      * @param value - Plaintext credential.
      * @returns Completion of the write.
-     * @throws Rejects on invalid input, unavailable encryption, or persistence failure.
+     * @throws Rejects on invalid input, unavailable storage, or persistence failure.
      */
     put: async (key, value) => {
       settings.putSecret({ key, value });

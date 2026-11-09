@@ -6,6 +6,7 @@ import { expect, onTestFinished, test } from 'vitest';
 
 import type { Provider } from '../src/channel/connectionTypes.ts';
 import { createPi } from '../src/pi/index.ts';
+import { createSecretStoreFixture } from './secretStoreFixture.ts';
 import { startApplication } from '../src/server/bootstrap.ts';
 import { createChannelsRepository } from '../src/storage/channelsRepository.ts';
 import { openDatabase } from '../src/storage/database.ts';
@@ -19,7 +20,7 @@ async function applicationFixture() {
     port: 0,
     startWorkers: false,
     telemetryEndpoint: '',
-    encryptionKey: Buffer.alloc(32, 7).toString('base64'),
+    secretStore: createSecretStoreFixture(),
     providers: {
       discord: { verify: async () => ({ id: 'discordBot' }) },
       telegram: { verify: async () => ({ id: 'telegramBot' }) },

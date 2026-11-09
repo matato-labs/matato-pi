@@ -26,6 +26,10 @@ export async function desktopEnvironment(directory: string): Promise<Record<stri
     USERPROFILE: directory,
     XDG_CONFIG_HOME: join(directory, 'config'),
     XDG_CACHE_HOME: join(directory, 'cache'),
+    XDG_DATA_HOME: join(directory, 'data'),
+    XDG_RUNTIME_DIR: join(directory, 'runtime'),
+    DBUS_SESSION_BUS_ADDRESS: `unix:path=${join(directory, 'missing-bus')}`,
+    DBUS_SYSTEM_BUS_ADDRESS: `unix:path=${join(directory, 'missing-system-bus')}`,
     PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
     PORT: '0',
     NODE_ENV: '',
@@ -35,6 +39,7 @@ export async function desktopEnvironment(directory: string): Promise<Record<stri
     MATATO_PI_PACKAGE_ROOT: join(directory, 'ignored-package'),
     MATATO_PI_EXECUTABLE: join(directory, 'ignored-executable'),
     MATATO_PI_SECRETS_KEY: '',
+    MATATO_PI_MIGRATE_SECRETS: '',
     OTEL_ENDPOINT: '',
   };
 

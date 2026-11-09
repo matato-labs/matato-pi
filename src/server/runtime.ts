@@ -5,7 +5,7 @@ import { RemoteConnections } from '../domain/desktopConnections/index.ts';
 import {
   createSettingsService,
   thinkingLevels,
-  type EncryptionPort,
+  type SecretStorePort,
 } from '../domain/settings/index.ts';
 import { createAutomationsService, createAutomationRuntime } from '../domain/automations/index.ts';
 import {
@@ -28,8 +28,8 @@ import { createChannelMedia } from '../channel/ingress/mediaBridge.ts';
 import { openDatabase, type AppDatabase } from '../storage/database.ts';
 import type { QueryObserver } from '../storage/queryMetrics.ts';
 import { createRepositories } from '../storage/repositories.ts';
-import { createEncryption, decodeEncryptionKey } from '../storage/encryption.ts';
-import { secrets } from '../storage/schema.ts';
+import { createNativeSecretStore } from '../storage/nativeSecrets.ts';
+import { migrateSecrets } from '../storage/secretMigration.ts';
 import { createTranscripts } from '../storage/transcripts.ts';
 import { createPi } from '../pi/index.ts';
 import {
@@ -61,12 +61,8 @@ export interface RuntimeOptions {
   onQuery?: QueryObserver;
   pi?: PiPort;
   providers?: Record<Provider, ChannelProvider>;
-  encryptionKey?: string;
-  resolveEncryptionKey?: (input: {
-    dataDirectory: string;
-    existingKey: string | undefined;
-    secrets: Array<{ key: string; ciphertext: Uint8Array }>;
-  }) => string;
+  secretStore?: SecretStorePort;
+  readLegacyDesktopKey?: (dataDirectory: string) => string | undefined;
 }
 
 function notifyBot(
@@ -113,37 +109,32 @@ function reserveBotResult(
 
 /**
  * Open storage and wire the domain services without starting background workers.
- * @param options - Paths, bridge, logging, encryption, and optional runtime/provider ports.
+ * @param options - Paths, bridge, logging, and optional runtime/provider ports.
  * @returns Domain services, database, scheduler, and ordered worker lifecycle operations.
- * @throws If encryption setup, database migration, or service construction fails.
+ * @throws If native credential migration, database setup, or service construction fails.
  */
 export function createRuntime(options: RuntimeOptions) {
-  const existingKey = options.encryptionKey ?? process.env.MATATO_PI_SECRETS_KEY;
   const database = openDatabase(options.paths.database, { onQuery: options.onQuery });
 
   try {
-    const key = options.resolveEncryptionKey
-      ? options.resolveEncryptionKey({
-          dataDirectory: options.paths.data,
-          existingKey,
-          secrets: database.db
-            .select({ key: secrets.key, ciphertext: secrets.ciphertext })
-            .from(secrets)
-            .all(),
-        })
-      : existingKey;
-    const encryption = createEncryption(key ? decodeEncryptionKey(key) : null);
-    return wireRuntime(options, database, encryption);
+    const secretStore =
+      options.secretStore ?? createNativeSecretStore({ dataDir: options.paths.data });
+    migrateSecrets(database, secretStore, {
+      enabled: process.env.MATATO_PI_MIGRATE_SECRETS === '1',
+      dataDirectory: options.paths.data,
+      readDesktopKey: options.readLegacyDesktopKey,
+    });
+    return wireRuntime(options, database, secretStore);
   } catch (error) {
     database.close();
     throw error;
   }
 }
 
-function wireRuntime(options: RuntimeOptions, database: AppDatabase, encryption: EncryptionPort) {
+function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore: SecretStorePort) {
   const { paths, bridge, onError } = options;
   const repositories = createRepositories(database);
-  const settings = createSettingsService({ repository: repositories.settings, encryption });
+  const settings = createSettingsService({ repository: repositories.settings, secretStore });
   const pi =
     options.pi ??
     createPi({

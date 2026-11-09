@@ -55,7 +55,7 @@ it('hides informational extension notices but keeps warnings, errors and chat hi
     TestSocket.instances[0]!.emit({
       type: 'change',
       sequence: 2,
-      view: sessionView({ notices: [{ message: 'Live info notice', type: 'info' }] }),
+      change: { fields: { notices: [{ message: 'Live info notice', type: 'info' }] } },
     }),
   );
 
@@ -98,7 +98,7 @@ it('reads offline history without starting Pi, preserves drafts and keeps reject
 
   fireEvent.change(input, { target: { value: 'Reject this' } });
 
-  expect(localStorage.getItem('pi-draft:chat')).toBe('Reject this');
+  await waitFor(() => expect(localStorage.getItem('pi-draft:chat')).toBe('Reject this'));
 
   vi.mocked(api.command).mockRejectedValueOnce(new Error('Prompt rejected'));
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -180,10 +180,12 @@ it('resynchronizes gaps, ignores duplicate changes and applies editor/title hint
     socket.emit({
       type: 'change',
       sequence: 2,
-      view: sessionView({
-        editor_text: { id: 'hint', text: 'Suggested text' },
-        title: 'Live title',
-      }),
+      change: {
+        fields: {
+          editor_text: { id: 'hint', text: 'Suggested text' },
+          title: 'Live title',
+        },
+      },
     }),
   );
 
@@ -195,7 +197,7 @@ it('resynchronizes gaps, ignores duplicate changes and applies editor/title hint
     socket.emit({
       type: 'change',
       sequence: 2,
-      view: sessionView({ editor_text: { id: 'other', text: 'stale' } }),
+      change: { fields: { editor_text: { id: 'other', text: 'stale' } } },
     }),
   );
 
@@ -206,7 +208,7 @@ it('resynchronizes gaps, ignores duplicate changes and applies editor/title hint
     view: sessionView({ editor_text: { id: 'hint', text: 'Suggested text' } }),
   });
   act(() =>
-    socket.emit({ type: 'change', sequence: 4, view: sessionView({ error: 'Do not apply gap' }) }),
+    socket.emit({ type: 'change', sequence: 4, change: { fields: { error: 'Do not apply gap' } } }),
   );
   await waitFor(() => expect(api.snapshot).toHaveBeenCalledTimes(2));
 

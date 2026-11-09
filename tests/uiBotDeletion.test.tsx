@@ -16,6 +16,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 function CurrentPath() {
@@ -93,8 +94,43 @@ it('leaves the profile and draft available after a deletion failure without retr
   await screen.findByText('Deletion unavailable');
   expect(remove).toHaveBeenCalledExactlyOnceWith(1);
   expect(screen.getByLabelText('Current path').textContent).toBe('/agents/1/edit');
-  expect(Object.values(localStorage).join('')).toContain('Keep this draft');
+  await waitFor(() => expect(Object.values(localStorage).join('')).toContain('Keep this draft'));
   expect(screen.getByRole('button', { name: 'Cancel' }).matches(':disabled')).toBe(false);
+});
+
+it('preserves pending conversation edits while deletion is pending and after it fails', async () => {
+  let reject!: (error: Error) => void;
+  const remove = vi.spyOn(api, 'deleteAgent').mockImplementation(
+    () =>
+      new Promise<void>((_resolve, fail) => {
+        reject = fail;
+      }),
+  );
+  mount('/sessions/chat');
+  const message = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  vi.useFakeTimers();
+  fireEvent.change(message, { target: { value: 'Original draft' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Edit bot' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete bot' }));
+  fireEvent.change(message, { target: { value: 'Newer draft during deletion\n日本語 🧪' } });
+  expect(message.value).toBe('Newer draft during deletion\n日本語 🧪');
+  expect(localStorage.getItem('pi-draft:chat')).toBeNull();
+  await act(async () => reject(new Error('Deletion unavailable')));
+  expect(screen.getByText('Deletion unavailable')).toBeTruthy();
+  expect(remove).toHaveBeenCalledExactlyOnceWith(1);
+  expect(screen.getByLabelText('Current path').textContent).toBe('/sessions/chat');
+  expect(message.value).toBe('Newer draft during deletion\n日本語 🧪');
+  expect(TestSocket.instances.some((socket) => !socket.closed)).toBe(true);
+  act(() => window.dispatchEvent(new Event('pagehide')));
+  act(() => vi.advanceTimersByTime(1000));
+  expect(localStorage.getItem('pi-draft:chat')).toBe('Newer draft during deletion\n日本語 🧪');
+  cleanup();
+  vi.useRealTimers();
+  mount('/sessions/chat');
+  expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' })).value).toBe(
+    'Newer draft during deletion\n日本語 🧪',
+  );
 });
 
 it('leaves a deleted selected conversation, closes its socket, and clears only its current draft', async () => {
@@ -102,18 +138,23 @@ it('leaves a deleted selected conversation, closes its socket, and clears only i
     vi.mocked(api.agents).mockResolvedValue({ agents: [{ ...agent, id: 2, name: 'Other Agent' }] });
   });
   mount('/sessions/chat');
-  fireEvent.change(await screen.findByRole('textbox', { name: 'Message' }), {
-    target: { value: 'Deleted conversation draft' },
-  });
+  const message = await screen.findByRole('textbox', { name: 'Message' });
+  vi.useFakeTimers();
+  fireEvent.change(message, { target: { value: 'Deleted conversation draft' } });
+  expect(localStorage.getItem('pi-draft:chat')).toBeNull();
   localStorage.setItem('pi-draft:other', 'Other conversation draft');
   fireEvent.click(screen.getByRole('button', { name: 'Edit bot' }));
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
   fireEvent.click(screen.getByRole('button', { name: 'Delete bot' }));
-  await screen.findByRole('heading', { name: 'Create a bot' });
+  await act(async () => {});
+  expect(screen.getByRole('heading', { name: 'Create a bot' })).toBeTruthy();
   expect(screen.getByLabelText('Current path').textContent).toBe('/agents');
   expect(api.deleteAgent).toHaveBeenCalledExactlyOnceWith(1);
   expect(TestSocket.instances.every((socket) => socket.closed)).toBe(true);
   expect(api.createSession).not.toHaveBeenCalled();
+  expect(localStorage.getItem('pi-draft:chat')).toBeNull();
+  act(() => window.dispatchEvent(new Event('pagehide')));
+  act(() => vi.advanceTimersByTime(1000));
   expect(localStorage.getItem('pi-draft:chat')).toBeNull();
   expect(localStorage.getItem('pi-draft:other')).toBe('Other conversation draft');
 });

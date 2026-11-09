@@ -41,6 +41,23 @@ export class SessionRuntimeController {
   ) {}
 
   /**
+   * Read supported thinking levels from an opened session runtime.
+   * @param id - The session ID.
+   * @returns The supported levels, defaulting to off if omitted.
+   * @throws An error if runtime discovery fails.
+   */
+  availableThinkingLevels = async (id: string) => {
+    const response = await this.command(id, {
+      type: 'get_available_thinking_levels',
+    });
+
+    if (!response.success)
+      throw new Error(response.error ?? 'Could not load thinking levels from Pi');
+
+    return response.data?.levels ?? ['off' as const];
+  };
+
+  /**
    * Persist and publish catalog activity for the current runtime status.
    * @param id - The session ID.
    * @param runtime - The runtime containing the current view.
@@ -125,7 +142,7 @@ export class SessionRuntimeController {
       this.dialogTimer(id, runtime);
 
     if (event.type === 'session_info_changed' && event.name?.trim())
-      this.service.repo.update(id, { name: event.name.trim() });
+      this.service.updateMetadata(id, { name: event.name.trim() });
 
     if (event.type === 'agent_settled') {
       clearTimeout(runtime.dialogTimer);
@@ -242,6 +259,7 @@ export class SessionRuntimeController {
     this.status(id, runtime);
     this.service.publish(id, { type: 'exit', error });
     this.service.runtimes.delete(id);
+    this.service.streaming.release(id);
   };
 
   /**
@@ -279,7 +297,7 @@ export class SessionRuntimeController {
     if (
       ['set_model', 'set_thinking_level', 'cycle_model', 'cycle_thinking_level'].includes(cmd.type)
     )
-      this.service.publish(id, { type: 'snapshot', snapshot: this.service.snapshot(id) });
+      this.service.publish(id, { type: 'view_changed' });
 
     return response;
   };
@@ -316,7 +334,7 @@ export class SessionRuntimeController {
           ['queued'],
         ),
       );
-      this.service.publish(id, { type: 'snapshot', snapshot: this.service.snapshot(id) });
+      this.service.publish(id, { type: 'view_changed' });
 
       return response;
     } catch (error) {

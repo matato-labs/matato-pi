@@ -1,3 +1,5 @@
+import { memo } from 'react';
+
 import { RotateCw, Square } from 'lucide-react';
 
 import { api } from '../api.ts';
@@ -56,6 +58,16 @@ function SessionNotices({ view }: { view: SessionView }) {
   );
 }
 
+const ConversationTranscript = memo(function ConversationTranscript({
+  view,
+  readOnly,
+}: {
+  view: SessionView;
+  readOnly: boolean;
+}) {
+  return <Transcript view={view}>{!readOnly && <SessionNotices view={view} />}</Transcript>;
+});
+
 function ConversationFeedback({ state }: { state: ReturnType<typeof useConversation> }) {
   return (
     <div id="session-error" className="px-3 empty:hidden sm:px-6">
@@ -85,6 +97,7 @@ function ConversationComposer({
       send={state.send}
       stop={state.stop}
       abort={state.abort}
+      removeQueued={state.removeQueued}
     />
   );
 }
@@ -166,7 +179,7 @@ export function Conversation({
             : 'Connection lost. Attempting to reconnect…'}
         </p>
       )}
-      <Transcript view={view}>{!readOnly && <SessionNotices view={view} />}</Transcript>
+      <ConversationTranscript view={view} readOnly={readOnly} />
       <ConversationFeedback state={state} />
       <Feedback error={readError} />
       {view.dialog && (

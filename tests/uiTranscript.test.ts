@@ -220,11 +220,16 @@ describe('composer and synchronization contracts', () => {
   });
 
   it('ignores duplicates, accepts next updates and refetches on gaps', () => {
-    const event: SnapshotEvent = { type: 'change', sequence: 5, view: view() };
+    const event: SnapshotEvent = {
+      type: 'change',
+      sequence: 5,
+      change: { fields: { status: 'working' } },
+    };
 
     expect(sequenceAction(5, event)).toBe('ignore');
     expect(sequenceAction(4, event)).toBe('apply');
     expect(sequenceAction(2, event)).toBe('refetch');
-    expect(sequenceAction(99, { ...event, type: 'snapshot' })).toBe('apply');
+    expect(sequenceAction(99, { type: 'snapshot', sequence: 5, view: view() })).toBe('ignore');
+    expect(sequenceAction(-1, event)).toBe('refetch');
   });
 });

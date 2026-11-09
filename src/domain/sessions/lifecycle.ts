@@ -123,12 +123,16 @@ export class SessionLifecycle {
       ...this.dependencies.transcripts.read(this.hooks.required(id)),
       ...this.offlineFeedback.get(id),
     };
+    const queuedTurns = this.dependencies.repository.queuedWebTurns(id);
     const queue = {
       ...view.queue,
-      followUp: [...view.queue.followUp, ...this.dependencies.repository.queuedWebMessages(id)],
+      followUp: [...view.queue.followUp, ...queuedTurns.map((turn) => turn.message)],
     };
 
-    return { sequence: this.hooks.sequence(id), view: structuredClone({ ...view, queue }) };
+    return {
+      sequence: this.hooks.sequence(id),
+      view: structuredClone({ ...view, queue, queued_turns: queuedTurns }),
+    };
   };
 
   /**

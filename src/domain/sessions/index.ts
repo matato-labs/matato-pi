@@ -235,6 +235,9 @@ function runtimeApi(service: SessionsService) {
      */
     snapshot: service.snapshot,
 
+    /** Normalize a captured view with sequenced display hints. */
+    displayView: service.streaming.view,
+
     /**
      * Subscribe to bounded, serialized session notifications.
      * @param id - The session ID.
@@ -323,6 +326,9 @@ function turnsApi(service: SessionsService) {
      * @throws An error if missing, stopping, or runtime shutdown is not confirmed.
      */
     cancelTurn: service.cancelTurn,
+
+    /** Cancel an owned queued web turn; throws if absent, non-web, or no longer queued. */
+    cancelQueuedTurn: service.cancelQueuedTurn,
 
     /**
      * Requeue only a turn explicitly rejected by the runtime.

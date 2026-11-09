@@ -1,3 +1,5 @@
+import type { SessionNotification } from './notificationTypes.ts';
+
 import type { Turn, TurnPatch, TurnStatus } from './turnTypes.ts';
 
 import type { ChannelContext, HostContext } from './contextTypes.ts';
@@ -317,6 +319,7 @@ export type SessionView = {
   tools: Record<string, ToolView>;
   tool_order: Array<string>;
   queue: { steering: Array<string>; followUp: Array<string> };
+  queued_turns?: Array<{ id: string; message: string }>;
   dialog: DialogRequest | null;
   notices: Array<DialogRequest>;
   model: Model | null;
@@ -334,21 +337,7 @@ export type SessionView = {
 
 export type Snapshot = { sequence: number; view: SessionView };
 
-export type SessionUpdate =
-  | { type: 'event'; event: PiEvent }
-  | { type: 'hint'; event: DialogRequest }
-  | { type: 'snapshot'; snapshot: Snapshot }
-  | { type: 'resync' }
-  | { type: 'dialog_cleared' }
-  | { type: 'command_error' | 'commands_failed' | 'exit'; error: string }
-  | { type: 'commands_ready'; commands: Array<DiscoverableCommand> }
-  | { type: 'turn'; turn: Turn };
-
-export type SessionNotification = {
-  sessionId: string;
-  sequence: number;
-  update: SessionUpdate;
-};
+export type { SessionUpdate, SessionNotification } from './notificationTypes.ts';
 
 /**
  * Consume a sequenced session notification.
@@ -483,6 +472,9 @@ export interface SessionsRepository {
    * @returns The queued prompt texts.
    */
   queuedWebMessages(sessionId: string): Array<string>;
+
+  /** Read queued web IDs and messages in insertion timestamp and ID order. */
+  queuedWebTurns(sessionId: string): Array<{ id: string; message: string }>;
 
   /**
    * Atomically reserve an eligible queued turn for dispatch.

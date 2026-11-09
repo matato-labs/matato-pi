@@ -83,7 +83,7 @@ test('accepts commands discovered after startup through live updates', async () 
     TestSocket.instances[0]!.emit({
       type: 'change',
       sequence: 2,
-      view: sessionView({ status: 'settled', commands }),
+      change: { fields: { status: 'settled', commands } },
     }),
   );
 

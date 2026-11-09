@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useDesktopWorkspace } from '../components/workspaceSelector.tsx';
 
+import { useDraftPersistence } from './useDraftPersistence.ts';
+
 export type DraftValue =
   | string
   | number
@@ -52,15 +54,24 @@ export function useFormDraft<T>(
       : { value: initial, recovered: false, available: false }),
   }));
   const baseline = useRef(initial);
-  const activeKey = useRef(key);
+  const activeKey = useRef<string | null | undefined>(key);
   const current = useRef(state.value);
   const parser = useRef(restore);
+  const { schedule, flush } = useDraftPersistence(key);
   parser.current = restore;
 
   useEffect(() => {
-    if (!key || key === state.key) return;
-    const next = readDraft(key, initial, parser.current);
     activeKey.current = key;
+    return () => {
+      activeKey.current = undefined;
+    };
+  }, [key]);
+
+  useEffect(() => {
+    if (key === state.key) return;
+    const next = key
+      ? readDraft(key, initial, parser.current)
+      : { value: initial, recovered: false, available: false };
     current.current = next.value;
     baseline.current = initial;
     setState({ key, ...next });
@@ -68,30 +79,41 @@ export function useFormDraft<T>(
 
   const setValue = (value: T) => {
     current.current = value;
-    let available = state.available;
-    try {
-      if (key) {
-        if (JSON.stringify(value) === JSON.stringify(baseline.current))
-          localStorage.removeItem(key);
-        else localStorage.setItem(key, JSON.stringify(value));
-        available = true;
-      }
-    } catch {
-      available = false;
-    }
-    setState({ key, value, recovered: state.recovered, available });
+    const original = baseline.current;
+    schedule(
+      key
+        ? () => {
+            let available = true;
+            try {
+              const text = JSON.stringify(value);
+              if (text === JSON.stringify(original)) localStorage.removeItem(key);
+              else localStorage.setItem(key, text);
+            } catch {
+              available = false;
+            }
+            setState((previous) => (previous.key === key ? { ...previous, available } : previous));
+            return available;
+          }
+        : null,
+    );
+    setState((previous) => ({ ...previous, key, value }));
   };
 
   const clear = (savedValue: T = current.current) => {
     const active = activeKey.current === key;
+    let available = active ? flush() : undefined;
     if (active) baseline.current = savedValue;
-    let available = state.available;
     try {
       clearSavedDraft(key, savedValue, active ? current.current : savedValue);
     } catch {
       available = false;
     }
-    if (active) setState((previous) => ({ ...previous, recovered: false, available }));
+    if (active)
+      setState((previous) => ({
+        ...previous,
+        recovered: false,
+        available: available ?? previous.available,
+      }));
   };
 
   return {

@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { Destination, SessionContext } from '../../channel/index.ts';
 import type { AgentInput } from '../../domain/agents/index.ts';
+import { textLength } from '../../domain/settings/index.ts';
 import type { MessageStatusParams, SendMessageParams } from '../../domain/botMessages/index.ts';
 import type { BridgeScope } from '../security.ts';
 
@@ -145,8 +146,7 @@ function registerSecrets(app: FastifyInstance, services: ApiServices): void {
           {
             key: {
               type: 'string',
-              pattern: '^[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)*(?![\\s\\S])',
-              maxLength: 160,
+              minLength: 1,
             },
           },
           ['key'],
@@ -163,6 +163,8 @@ function registerSecrets(app: FastifyInstance, services: ApiServices): void {
 
       // shortcut: Any active bot can read all named secrets until per-bot grants are needed.
       const { key } = request.body;
+
+      if (textLength(key) > 255) throw new ApiError(422, 'Invalid secret key');
 
       return { key, value: services.settings.fetchSecret(key) };
     },

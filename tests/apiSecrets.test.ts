@@ -28,7 +28,11 @@ async function secretFixture() {
 
 test.each([
   [key, '  secret ✓\r\n🔐 e\u0301\n第二行\t\n  '],
-  ['a'.repeat(160), '🔐'.repeat(16_384)],
+  ['a'.repeat(255), '🔐'.repeat(16_384)],
+  ['e\u0301'.repeat(255), 'synthetic Unicode boundary'],
+  [' UPPER /?#% name ', 'synthetic exact value'],
+  ['../token', 'synthetic literal name'],
+  [' ', 'synthetic space name'],
 ])('secret retrieval preserves exact plaintext and limits (case %#)', async (name, plaintext) => {
   const { app, services, headers } = await secretFixture();
 
@@ -221,18 +225,7 @@ test('secret retrieval rejects invalid keys, forged fields and query overrides',
     { key: true },
     { key: [key] },
     { key: { name: key } },
-    ...[
-      '',
-      '../token',
-      'service bad',
-      'Service.key',
-      'service..key',
-      'service.Key',
-      'service_key',
-      'service-key',
-      'service.key\n',
-      'a'.repeat(161),
-    ].map((key) => ({ key })),
+    ...['', 'a'.repeat(256), '🔐'.repeat(256), 'e\u0301'.repeat(256)].map((key) => ({ key })),
     ...['agent_id', 'session_id', 'generation', 'sender_id', 'value', 'grant'].map((field) => ({
       key,
       [field]: 'forged',

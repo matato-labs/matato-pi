@@ -132,29 +132,22 @@ test("default export registers getSecret and both package manifests include it",
   assert(build.includes("'./extensions/secrets.js'"));
 });
 
-test("schema accepts only exact vault keys up to 160 characters", async () => {
-  for (const valid of ["a", key, "aB9.cD2", "a".repeat(160)]) {
+test("schema accepts exact names and raw validation limits names to 255 graphemes", async () => {
+  for (const valid of [
+    "a",
+    key,
+    "UPPER case / ?#%",
+    "../token",
+    " ",
+    "clé",
+    "a\n",
+    "🔐".repeat(255),
+    "e\u0301".repeat(255),
+  ]) {
     assert.equal(Value.Check(getSecretTool.parameters, { key: valid }), true);
   }
 
-  for (const invalid of [
-    "",
-    "ApiKey",
-    "service.ApiKey",
-    "service..key",
-    "service.",
-    ".service",
-    "service_key",
-    "service-key",
-    "service/key",
-    "service key",
-    "clé",
-    "a".repeat(161),
-    "service.key\n",
-    "service.key\r\n",
-    "service.key\u2028",
-  ]) {
-    assert.equal(Value.Check(getSecretTool.parameters, { key: invalid }), false);
+  for (const invalid of ["", "a".repeat(256), "🔐".repeat(256), "e\u0301".repeat(256)]) {
     await assert.rejects(getSecretTool.execute("invalid", { key: invalid }), {
       message: "Invalid secret key. No request sent.",
     });
@@ -197,7 +190,12 @@ test("Pi's tool-call path rejects raw non-string keys before coercion", async ()
     { key: true },
     { key: false },
     { key: 7 },
+    {},
+    { key: [] },
+    { key: [key] },
+    { key: { name: key } },
     { key, url: foreignUrl },
+    { key: "e\u0301".repeat(256) },
   ];
 
   for (const args of invalidArguments) {
@@ -215,14 +213,17 @@ test("Pi's tool-call path rejects raw non-string keys before coercion", async ()
   assert.equal(fetchAttempts, 0);
   assert.equal(calls.length, 0);
 
-  const result = await runToolCall(
-    { type: "toolCall", id: "valid", name: "getSecret", arguments: { key } },
-    options,
-  );
+  for (const [index, name] of [key, " UPPER /?#% 🔐 ", "e\u0301".repeat(255)].entries()) {
+    response = JSON.stringify({ key: name, value: "synthetic-value" });
+    const result = await runToolCall(
+      { type: "toolCall", id: "valid", name: "getSecret", arguments: { key: name } },
+      options,
+    );
 
-  assert.equal(result.isError, false);
-  assert.deepEqual(result.result.content, [{ type: "text", text: response }]);
-  assert.equal(calls.length, 1);
+    assert.equal(result.isError, false);
+    assert.deepEqual(result.result.content, [{ type: "text", text: response }]);
+    assert.equal(calls.length, index + 1);
+  }
 });
 
 test("POST uses loopback, bridge and session headers, exact body, and ignores WEB_APP_URL", async () => {

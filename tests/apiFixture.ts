@@ -106,7 +106,7 @@ export async function apiFixture() {
       }),
     },
   };
-  const app = Fastify();
+  const app = Fastify({ routerOptions: { maxParamLength: 16_384 } });
 
   await registerApi(app, services);
   await app.ready();

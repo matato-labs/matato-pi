@@ -183,6 +183,7 @@ async function bootApplication(
     app = Fastify({
       logger: false,
       bodyLimit: 16_777_216,
+      routerOptions: { maxParamLength: 16_384 },
       forceCloseConnections: true,
       requestTimeout: 30_000,
     });

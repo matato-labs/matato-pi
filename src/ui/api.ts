@@ -22,6 +22,12 @@ const base = '/api/ui';
 
 const part = (id: string | number) => encodeURIComponent(String(id));
 
+// Dot-only URL segments are normalized by browsers, so carry these names in the query.
+const secretPath = (key: string) =>
+  key === '.' || key === '..'
+    ? `${base}/secrets/_?key=${part(key)}`
+    : `${base}/secrets/${part(key)}`;
+
 export const api = {
   /**
    * List agent profiles, optionally including archived agents.
@@ -69,7 +75,7 @@ export const api = {
       `${base}/sessions?${new URLSearchParams({ agent_id: filter.agentId === null ? '' : String(filter.agentId), search: filter.search, archived: String(filter.archived), page: String(filter.page) })}`,
       'GET',
       undefined,
-      signal,
+      { signal },
     ),
 
   /**
@@ -96,7 +102,7 @@ export const api = {
    * @returns The semantic view, sequence, and optional metadata.
    */
   snapshot: (id: string, signal?: AbortSignal) =>
-    request<Snapshot>(`${base}/sessions/${part(id)}/snapshot`, 'GET', undefined, signal),
+    request<Snapshot>(`${base}/sessions/${part(id)}/snapshot`, 'GET', undefined, { signal }),
 
   /**
    * Open or resume Pi for a conversation.
@@ -170,17 +176,23 @@ export const api = {
    * Store an encrypted secret.
    * @param key - Secret key.
    * @param value - Plaintext value sent only in the request body.
+   * @param replace - Explicitly allow replacing an existing name; otherwise require a new name.
    * @returns Completion of the secret update.
    */
-  putSecret: (key: string, value: string) =>
-    request<void>(`${base}/secrets/${part(key)}`, 'PUT', { value }),
+  putSecret: (key: string, value: string, replace = false) =>
+    request<void>(
+      secretPath(key),
+      'PUT',
+      { value },
+      { headers: replace ? {} : { 'If-None-Match': '*' } },
+    ),
 
   /**
    * Permanently delete a saved secret.
    * @param key - Secret key.
    * @returns Completion of the deletion.
    */
-  deleteSecret: (key: string) => request<void>(`${base}/secrets/${part(key)}`, 'DELETE'),
+  deleteSecret: (key: string) => request<void>(secretPath(key), 'DELETE'),
 
   /**
    * List integration state without returning credentials.

@@ -130,13 +130,13 @@ it('saves the labelled timezone and exposes server validation without losing the
   });
 });
 
-it('lists secret metadata in UTC without an entry form and confirms deletion', async () => {
+it('lists secret metadata in UTC with a masked entry form and confirms deletion', async () => {
   mount('/settings?section=secrets');
 
   const deletion = await screen.findByRole('button', { name: 'Delete service.apiKey' });
 
   expect(screen.getByText(/16 Jun 2026, 12:00 UTC/)).toBeTruthy();
-  expect(document.querySelector('#settings-secrets form')).toBeNull();
+  expect(screen.getByLabelText('Secret value').getAttribute('type')).toBe('password');
 
   fireEvent.click(deletion);
 
@@ -147,6 +147,14 @@ it('lists secret metadata in UTC without an entry form and confirms deletion', a
   await screen.findByText('No secrets saved yet.');
 
   expect(api.putSecret).not.toHaveBeenCalled();
+});
+
+it('does not offer secret entry while storage is unconfigured', async () => {
+  vi.mocked(api.secrets).mockResolvedValue({ configured: false, secrets: [] });
+  mount('/settings?section=secrets');
+  await screen.findByText(/Secret storage is unavailable/);
+  expect(screen.queryByLabelText('Secret value')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save secret' })).toBeNull();
 });
 
 it.each(['/agents/new', '/agents/1/edit'])(

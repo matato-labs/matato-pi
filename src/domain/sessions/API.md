@@ -103,7 +103,9 @@ The Pi adapter must expose `hostContext` as host-owned model context, separate f
 
 ## Internal secret retrieval
 
-The bundled Pi tool `getSecret({key})` calls `POST /api/internal/secrets/get`. The route accepts only `{key: string}` and returns `{key, value}` with the exact plaintext value. The key is required, uses the same dotted-name pattern as `settings.putSecret`, and has a maximum length of 160. Extra body fields and all query parameters are rejected.
+Settings → Secrets can save new values through `PUT /api/ui/secrets/:key`. Names are percent-encoded; dot-only names use `/api/ui/secrets/_?key=.` (or `..`) to avoid browser path normalization. New-name saves send `If-None-Match: *`, which returns 412 if the exact name already exists. Replacement requires explicit UI confirmation and omits that precondition. Only metadata is returned by UI reads. Secret drafts stay in memory and the masked value clears after saving.
+
+The bundled Pi tool `getSecret({key})` calls `POST /api/internal/secrets/get`. The route accepts only `{key: string}` and returns `{key, value}` with the exact plaintext value. The key is an exact, nonempty name of at most 255 user-perceived characters (Unicode graphemes), as in `settings.putSecret`. Spaces, punctuation, uppercase letters and Unicode are accepted without trimming, normalization or path interpretation. Extra body fields and all query parameters are rejected.
 
 The request needs a bridge bearer credential and an exact `x-matato-pi-session` header for a live session owned by an active bot. Session ownership, runtime generation, credential revocation, and bot status are checked before body parsing and again before decryption. Standalone credentials and unassigned sessions cannot read secrets. Any active bot can read any named vault secret; there are no per-bot grants or internal list route.
 

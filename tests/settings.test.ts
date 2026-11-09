@@ -69,7 +69,7 @@ test('secrets remain encrypted/write-only, replace atomically, retain insertion 
   expect(() => settings.fetchSecret('service.apiKey')).toThrow('not_found');
 });
 
-test.each(['', '../token', 'service bad', 'service.token\n', 'x'.repeat(161)])(
+test.each(['', 'x'.repeat(256), '🔐'.repeat(256), 'e\u0301'.repeat(256)])(
   'rejects invalid secret key %s',
   (key) => {
     const { settings } = fixture();
@@ -78,6 +78,28 @@ test.each(['', '../token', 'service bad', 'service.token\n', 'x'.repeat(161)])(
     expect(settings.listSecrets()).toEqual([]);
   },
 );
+
+test.each(['../token', 'UPPER case /?#%', ' ', 'name\n', '🔐'.repeat(255), 'e\u0301'.repeat(255)])(
+  'preserves arbitrary secret name %j without normalization',
+  (key) => {
+    const { settings } = fixture();
+
+    settings.putSecret({ key, value: 'synthetic' });
+
+    expect(settings.fetchSecret(key)).toBe('synthetic');
+    expect(settings.listSecrets()[0]?.key).toBe(key);
+    expect(() => settings.fetchSecret(key + ' ')).toThrow('not_found');
+  },
+);
+
+test.each([null, 7, true, [], {}])('rejects non-string secret names before storage', (key) => {
+  const { settings } = fixture();
+
+  expect(() => Reflect.apply(settings.putSecret, settings, [{ key, value: 'synthetic' }])).toThrow(
+    'invalid_secret',
+  );
+  expect(settings.listSecrets()).toEqual([]);
+});
 
 test('unconfigured encryption never persists plaintext', () => {
   const { settings } = fixture(createEncryption(null));

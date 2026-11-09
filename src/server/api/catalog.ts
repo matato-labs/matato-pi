@@ -206,23 +206,35 @@ export function registerSettings(app: FastifyInstance, services: ApiServices): v
     configured: service.secretsConfigured(),
   }));
 
-  app.put<{ Params: { key: string }; Body: { value: string } }>(
+  app.put<{ Params: { key: string }; Querystring: { key?: string }; Body: { value: string } }>(
     '/api/ui/secrets/:key',
     {
-      schema: { params: object({ key: text }, ['key']), body: object({ value: text }, ['value']) },
+      schema: {
+        params: object({ key: text }, ['key']),
+        querystring: object({ key: text }),
+        body: object({ value: text }, ['value']),
+      },
     },
     async (request, reply) => {
-      service.putSecret({ key: request.params.key, value: request.body.value });
+      const key = request.query.key ?? request.params.key;
+
+      if (
+        request.headers['if-none-match'] === '*' &&
+        service.listSecrets().some((secret) => secret.key === key)
+      )
+        throw new ApiError(412, 'Secret already exists. Confirm replacement before saving.');
+
+      service.putSecret({ key, value: request.body.value });
 
       return reply.code(204).send();
     },
   );
 
-  app.delete<{ Params: { key: string } }>(
+  app.delete<{ Params: { key: string }; Querystring: { key?: string } }>(
     '/api/ui/secrets/:key',
-    { schema: { params: object({ key: text }, ['key']) } },
+    { schema: { params: object({ key: text }, ['key']), querystring: object({ key: text }) } },
     async (request, reply) => {
-      service.deleteSecret(request.params.key);
+      service.deleteSecret(request.query.key ?? request.params.key);
 
       return reply.code(204).send();
     },

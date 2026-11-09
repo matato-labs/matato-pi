@@ -2,14 +2,12 @@ import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-age
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 
-const keyPattern = /^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)*(?![\s\S])/;
+const segmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
 const schema = Type.Object(
   {
     key: Type.String({
-      pattern: keyPattern.source,
-      maxLength: 160,
-      description:
-        "Exact vault key, such as service.apiKey. Each dot-separated part starts lowercase.",
+      minLength: 1,
+      description: "Exact vault name, from 1 to 255 characters. Spaces and Unicode are preserved.",
     }),
   },
   { additionalProperties: false },
@@ -17,7 +15,8 @@ const schema = Type.Object(
 
 const prepareArguments: NonNullable<ToolDefinition<typeof schema>["prepareArguments"]> = (args) => {
   // Pi otherwise coerces null and booleans to valid secret names before execution.
-  if (!Value.Check(schema, args)) throw new Error("Invalid secret key. No request sent.");
+  if (!Value.Check(schema, args) || [...segmenter.segment(args.key)].length > 255)
+    throw new Error("Invalid secret key. No request sent.");
 
   return args;
 };

@@ -248,8 +248,9 @@ function secretApi(repository: SettingsRepository, encryption: EncryptionPort) {
      */
     putSecret({ key, value }: { key: string; value: string }): void {
       if (
-        !/^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)*(?![\s\S])/.test(key) ||
-        textLength(key) > 160 ||
+        typeof key !== 'string' ||
+        !key ||
+        textLength(key) > 255 ||
         !value.trim() ||
         textLength(value) > 16_384
       )

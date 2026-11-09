@@ -4,6 +4,14 @@ import { api } from '../src/ui/api.ts';
 import { apiFixture } from './apiFixture.ts';
 
 const names = [
+  '\ud800',
+  '\ud801',
+  '\udc00',
+  '\ufffd',
+  'prefix\ud800',
+  'prefix\ud801',
+  'prefix\ufffd',
+  '\\ud800',
   'UPPER /?#% name ',
   ' ',
   '../token',
@@ -71,7 +79,18 @@ test('UI client saves exact arbitrary names over live HTTP and the bot retrieves
 
   expect((await api.secrets()).secrets).toHaveLength(names.length);
 
-  for (const key of names) await api.deleteSecret(key);
+  for (const key of (await api.secrets()).secrets.map((secret) => secret.key)) {
+    await api.deleteSecret(key);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/internal/secrets/get',
+      headers: { authorization: `Bearer ${token}`, 'x-matato-pi-session': session.id },
+      payload: { key },
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(services.settings.listSecrets().some((secret) => secret.key === key)).toBe(false);
+  }
 
   expect((await api.secrets()).secrets).toEqual([]);
 });
@@ -95,6 +114,8 @@ test('UI writes reject invalid names, forged values and fields without storing a
     { value: true },
     { value: 1 },
     { value: 'synthetic', key: 'forged' },
+    { value: 'synthetic', exactKey: null },
+    { value: 'synthetic', exactKey: 1 },
   ]) {
     const response = await app.inject({ method: 'PUT', url: '/api/ui/secrets/name', payload });
 

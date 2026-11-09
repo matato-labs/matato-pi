@@ -10,6 +10,7 @@ import {
   type ApplicationOptions,
 } from '../src/server/bootstrap.ts';
 import { controlledShutdownPi } from './applicationShutdownFixture.ts';
+import { createSecretStoreFixture } from './secretStoreFixture.ts';
 
 const cleanup: Array<() => Promise<void>> = [];
 
@@ -29,7 +30,7 @@ function optionsFixture() {
     uiDirectory: directory,
     port: 0,
     telemetryEndpoint: '',
-    encryptionKey: Buffer.alloc(32, 7).toString('base64'),
+    secretStore: createSecretStoreFixture(),
   };
 
   return { options, directory };

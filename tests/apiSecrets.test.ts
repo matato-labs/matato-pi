@@ -3,8 +3,8 @@ import { request as httpRequest } from 'node:http';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
 import { getSecretTool } from '../pi-package/extensions/secrets.ts';
-import { createSettingsService } from '../src/domain/settings/index.ts';
-import { createEncryption } from '../src/storage/encryption.ts';
+import { createSettingsService, DomainError } from '../src/domain/settings/index.ts';
+import { createSecretStoreFixture } from './secretStoreFixture.ts';
 import { createSettingsRepository } from '../src/storage/settingsRepository.ts';
 import { apiFixture } from './apiFixture.ts';
 
@@ -169,22 +169,25 @@ test.each([
   ['stale', 403],
   ['revoked', 401],
   ['stopped', 403],
-] as const)('secret retrieval rejects a %s source without decrypting', async (state, status) => {
-  const { app, services, agent, session, headers } = await secretFixture();
-  const fetchSecret = vi.spyOn(services.settings, 'fetchSecret');
+] as const)(
+  'secret retrieval rejects a %s source without reading the store',
+  async (state, status) => {
+    const { app, services, agent, session, headers } = await secretFixture();
+    const fetchSecret = vi.spyOn(services.settings, 'fetchSecret');
 
-  if (state === 'inactive') services.agents.archive(agent.id);
-  else if (state === 'stale') services.bridge.updateGeneration(session.id, 'stale');
-  else if (state === 'revoked') services.bridge.revoke(session.id);
-  else await services.sessions.stop(session.id);
+    if (state === 'inactive') services.agents.archive(agent.id);
+    else if (state === 'stale') services.bridge.updateGeneration(session.id, 'stale');
+    else if (state === 'revoked') services.bridge.revoke(session.id);
+    else await services.sessions.stop(session.id);
 
-  const response = await app.inject({ method: 'POST', url, headers, payload: { key } });
+    const response = await app.inject({ method: 'POST', url, headers, payload: { key } });
 
-  expect(response.statusCode).toBe(status);
-  expect(response.headers['cache-control']).toBe('no-store');
-  expect(response.body).not.toContain(value);
-  expect(fetchSecret).not.toHaveBeenCalled();
-});
+    expect(response.statusCode).toBe(status);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).not.toContain(value);
+    expect(fetchSecret).not.toHaveBeenCalled();
+  },
+);
 
 test('secret retrieval returns a safe error for a missing secret', async () => {
   const { app, headers } = await secretFixture();
@@ -195,21 +198,29 @@ test('secret retrieval returns a safe error for a missing secret', async () => {
   expect(response.headers['cache-control']).toBe('no-store');
 });
 
-test.each([null, Buffer.alloc(32, 8)])(
-  'secret retrieval fails closed with unconfigured or wrong encryption (case %#)',
-  async (encryptionKey) => {
+test.each(['not_configured', 'unavailable'] as const)(
+  'secret retrieval fails closed when the native store is %s',
+  async (code) => {
     const { app, services, database, headers } = await secretFixture();
 
     services.settings = createSettingsService({
       repository: createSettingsRepository(database),
-      encryption: createEncryption(encryptionKey),
+      secretStore: {
+        ...createSecretStoreFixture(),
+        configured: () => code !== 'not_configured',
+        get: () => {
+          throw new DomainError(code);
+        },
+      },
     });
 
     const reportError = vi.spyOn(services.diagnostics, 'reportError');
     const response = await app.inject({ method: 'POST', url, headers, payload: { key } });
 
     expect(response.statusCode).toBe(422);
-    expect(response.json()).toEqual({ error: 'Service unavailable' });
+    expect(response.json()).toEqual({
+      error: code === 'not_configured' ? 'Secret storage is not configured' : 'Service unavailable',
+    });
     expect(response.headers['cache-control']).toBe('no-store');
     expect(reportError).not.toHaveBeenCalled();
   },

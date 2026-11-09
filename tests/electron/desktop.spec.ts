@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { startApplication } from '../../src/server/bootstrap.ts';
+import { createSecretStoreFixture } from '../secretStoreFixture.ts';
 import { desktopEnvironment } from './desktopEnvironment.ts';
 
 async function launch(directory: string) {
@@ -149,7 +150,7 @@ test('desktop and web share the default data location and reject concurrent owne
     port: 0,
     startWorkers: false,
     telemetryEndpoint: '',
-    encryptionKey: '',
+    secretStore: createSecretStoreFixture(),
   };
   let desktop: Awaited<ReturnType<typeof launch>> | undefined;
 

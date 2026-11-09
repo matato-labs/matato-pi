@@ -6,6 +6,7 @@ import { afterEach, expect, it } from 'vitest';
 
 import { startApplication, type ApplicationOptions } from '../src/server/bootstrap.ts';
 import { createPi } from '../src/pi/index.ts';
+import { createSecretStoreFixture } from './secretStoreFixture.ts';
 
 const cleanup: Array<() => Promise<void>> = [];
 
@@ -13,9 +14,7 @@ afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
 });
 
-async function application(
-  overrides: Pick<ApplicationOptions, 'providers' | 'encryptionKey'> = {},
-) {
+async function application(overrides: Pick<ApplicationOptions, 'providers' | 'secretStore'> = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'piApplication'));
 
   cleanup.push(async () => {
@@ -34,6 +33,7 @@ async function application(
     port: 0,
     startWorkers: false,
     telemetryEndpoint: '',
+    secretStore: createSecretStoreFixture(),
     pi: createPi({
       executable: process.execPath,
       executableArgs: [resolve('tests/fixtures/piRpc.mjs')],
@@ -234,7 +234,6 @@ it('ordinary channel conversations produce one durable assistant reply through t
   };
   const { services } = await application({
     providers: { telegram: provider, discord: provider },
-    encryptionKey: Buffer.alloc(32, 7).toString('base64'),
   });
   const connection = await services.channels.saveIntegration(
     'telegram',
@@ -282,7 +281,6 @@ it('delivers delegated final answers to the originating Discord thread after ano
   };
   const app = await application({
     providers: { telegram: provider, discord: provider },
-    encryptionKey: Buffer.alloc(32, 7).toString('base64'),
   });
   const { channels, sessions, botMessages, agents } = app.services;
   const connection = await channels.saveIntegration('discord', 'fixture-token', ['42'], '99');
@@ -371,7 +369,6 @@ it('never sends a running turn into a replacement channel target', async () => {
   };
   const app = await application({
     providers: { telegram: provider, discord: provider },
-    encryptionKey: Buffer.alloc(32, 7).toString('base64'),
   });
   const { channels, sessions } = app.services;
   const connection = await channels.saveIntegration('discord', 'fixture-token', ['42'], '99');
@@ -504,7 +501,6 @@ it('binds UI and automation output to a unique ingress route and Discord replies
   };
   const app = await application({
     providers: { telegram: provider, discord: provider },
-    encryptionKey: Buffer.alloc(32, 7).toString('base64'),
   });
   const { channels, sessions, automations } = app.services;
   const connection = await channels.saveIntegration('discord', 'fixture-token', ['42'], '99');

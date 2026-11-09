@@ -187,7 +187,10 @@ it.each([undefined, '4123'])('uses the default Local port or explicit PORT: %s',
   else vi.stubEnv('PORT', '4000');
   await launch();
   const { createApplication } = await import('../src/server/bootstrap.ts');
-  expect(createApplication).toHaveBeenCalledExactlyOnceWith({ port: Number(port ?? 4000) });
+  expect(createApplication).toHaveBeenCalledExactlyOnceWith({
+    port: Number(port ?? 4000),
+    externalOrigin: process.env.MATATO_PI_EXTERNAL_ORIGIN,
+  });
 });
 
 it('returns Local through the native menu and reuses its backend across switches', async () => {

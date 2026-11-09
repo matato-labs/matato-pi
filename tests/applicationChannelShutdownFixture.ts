@@ -7,6 +7,7 @@ import { afterEach } from 'vitest';
 import { startApplication } from '../src/server/bootstrap.ts';
 import type { ChannelProvider } from '../src/channel/index.ts';
 import { controlledShutdownPi } from './applicationShutdownFixture.ts';
+import { createSecretStoreFixture } from './secretStoreFixture.ts';
 
 const cleanup: Array<() => Promise<void>> = [];
 
@@ -33,7 +34,7 @@ export async function channelApplication(provider: ChannelProvider, restore = ()
     port: 0,
     startWorkers: false,
     telemetryEndpoint: '',
-    encryptionKey: Buffer.alloc(32, 7).toString('base64'),
+    secretStore: createSecretStoreFixture(),
     pi: controlledShutdownPi().pi,
     providers: { telegram: provider, discord: provider },
   };

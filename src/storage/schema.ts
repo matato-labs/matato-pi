@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
 import type { ThinkingLevel } from '../domain/settings/index.ts';
 import {
-  blob,
   check,
+  customType,
   index,
   integer,
   sqliteTable,
@@ -51,9 +51,16 @@ export const configuration = sqliteTable('configuration', {
   value: text('value').notNull(),
   ...timestamps(),
 });
-export const secrets = sqliteTable('secrets', {
-  key: text('key').primaryKey(),
-  ciphertext: blob('ciphertext', { mode: 'buffer' }).notNull(),
+
+// SQLite TEXT binding replaces lone surrogates; BLOB keys preserve exact UTF-16 identities.
+const secretKey = customType<{ data: string; driverData: string | Buffer }>({
+  dataType: () => 'text',
+  toDriver: (key) => (/\p{Surrogate}/u.test(key) ? Buffer.from(key, 'utf16le') : key),
+  fromDriver: (key) => (typeof key === 'string' ? key : key.toString('utf16le')),
+});
+
+export const secrets = sqliteTable('secret_metadata', {
+  key: secretKey('key').primaryKey(),
   ...timestamps(),
 });
 

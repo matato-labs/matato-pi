@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 
 import { createPi } from '../../src/pi/index.ts';
 import { startApplication } from '../../src/server/bootstrap.ts';
+import { createSecretStoreFixture } from '../secretStoreFixture.ts';
 
 export async function remoteFixture(directory: string, name: string) {
   const origin = `https://${name.toLowerCase()}.example.ts.net`;
@@ -13,7 +14,7 @@ export async function remoteFixture(directory: string, name: string) {
     sessionDirectory: join(directory, 'sessions'),
     port: 0,
     externalOrigin: origin,
-    encryptionKey: '',
+    secretStore: createSecretStoreFixture(),
     telemetryEndpoint: '',
     startWorkers: false,
     pi: createPi({

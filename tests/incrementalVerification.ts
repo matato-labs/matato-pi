@@ -16,6 +16,7 @@ import { applySessionChange } from '../src/shared/sessionProtocol.ts';
 import { parseSessionEvent } from '../src/shared/sessionValidation.ts';
 import { createApplication } from '../src/server/bootstrap.ts';
 import { createPi } from '../src/pi/index.ts';
+import { createSecretStoreFixture } from './secretStoreFixture.ts';
 
 const baselineCommit = '9bf1a68df9723bed78795510f03999e80182fc54';
 
@@ -191,7 +192,7 @@ async function browserFixture() {
     uiDirectory: resolve('dist/ui'),
     startWorkers: false,
     telemetryEndpoint: '',
-    encryptionKey: Buffer.alloc(32, 7).toString('base64'),
+    secretStore: createSecretStoreFixture(),
     pi: createPi({
       executable: process.execPath,
       executableArgs: [join(directory, 'pi.mjs')],

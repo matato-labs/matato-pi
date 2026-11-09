@@ -1,0 +1,235 @@
+import { expect, test } from 'vitest';
+
+import { applyEvent, hydrate, newView } from '../src/domain/sessions/state.ts';
+import { SessionStreaming } from '../src/domain/sessions/streaming.ts';
+import type { PiEvent } from '../src/domain/sessions/types.ts';
+import type { Snapshot } from '../src/shared/apiTypes.ts';
+import { applySessionChange } from '../src/shared/sessionProtocol.ts';
+import { parseSessionEvent } from '../src/shared/sessionValidation.ts';
+
+function replay(events: Array<PiEvent>) {
+  const streaming = new SessionStreaming();
+  let view = newView();
+  let snapshot: Snapshot = { sequence: 0, view: streaming.view('session', view) };
+  streaming.capture(
+    'session',
+    0,
+    { type: 'snapshot', snapshot: { sequence: 0, view } },
+    { view, queued: [] },
+  );
+
+  events.forEach((event, index) => {
+    view = applyEvent(view, event, index * 10);
+    const sequence = index + 1;
+    const change = streaming.capture(
+      'session',
+      sequence,
+      { type: 'event', event },
+      { view, queued: [] },
+    );
+    const wire = parseSessionEvent(
+      JSON.stringify({ type: 'change', session_id: 'session', sequence, change }),
+      'session',
+    );
+
+    if (wire?.type !== 'change') throw new Error('Expected a change');
+
+    snapshot = applySessionChange(snapshot, wire);
+    expect(snapshot.view).toEqual(streaming.view('session', view));
+  });
+
+  return snapshot;
+}
+
+test('deltas and replacements retain exact capped text, thinking, tool arguments, final messages and server run timing', () => {
+  const snapshot = replay([
+    { type: 'agent_start' },
+    {
+      type: 'message_update',
+      assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: '界'.repeat(8_100) },
+    },
+    {
+      type: 'message_update',
+      assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: 'suffix beyond cap' },
+    },
+    {
+      type: 'message_update',
+      assistantMessageEvent: { type: 'thinking_delta', contentIndex: 1, delta: 'First' },
+    },
+    {
+      type: 'message_update',
+      assistantMessageEvent: { type: 'thinking_delta', contentIndex: 1, delta: ' second' },
+    },
+    {
+      type: 'message_update',
+      assistantMessageEvent: { type: 'thinking_end', contentIndex: 1, content: 'Replacement' },
+    },
+    {
+      type: 'message_update',
+      assistantMessageEvent: {
+        type: 'toolcall_start',
+        contentIndex: 2,
+        id: 'tool',
+        toolName: 'bash',
+      },
+    },
+    {
+      type: 'message_update',
+      assistantMessageEvent: { type: 'toolcall_delta', contentIndex: 2, delta: 'x'.repeat(25_000) },
+    },
+    {
+      type: 'message_update',
+      assistantMessageEvent: {
+        type: 'toolcall_delta',
+        contentIndex: 2,
+        delta: 'ignored beyond cap',
+      },
+    },
+    {
+      type: 'message_update',
+      assistantMessageEvent: {
+        type: 'toolcall_end',
+        contentIndex: 2,
+        toolCall: { id: 'tool', name: 'bash', arguments: { command: 'pwd' } },
+      },
+    },
+    { type: 'tool_execution_start', toolCallId: 'tool' },
+    {
+      type: 'tool_execution_update',
+      toolCallId: 'tool',
+      partialResult: { content: [{ type: 'text', text: 'abc' }] },
+    },
+    {
+      type: 'tool_execution_update',
+      toolCallId: 'tool',
+      partialResult: { content: [{ type: 'text', text: 'abcdef' }] },
+    },
+    {
+      type: 'tool_execution_update',
+      toolCallId: 'tool',
+      partialResult: { content: [{ type: 'text', text: 'Replacement' }] },
+    },
+    {
+      type: 'tool_execution_end',
+      toolCallId: 'tool',
+      result: { content: [{ type: 'text', text: 'Done' }] },
+      isError: true,
+    },
+    {
+      type: 'message_end',
+      message: { role: 'assistant', content: [{ type: 'text', text: 'Final' }] },
+    },
+    { type: 'agent_settled' },
+  ]);
+
+  expect(snapshot.view.messages).toEqual([
+    { role: 'assistant', content: [{ type: 'text', text: 'Final' }] },
+  ]);
+  expect(snapshot.view.partial?.blocks).toEqual({});
+  expect(snapshot.view.tools?.tool).toMatchObject({
+    args: '{"command":"pwd"}',
+    status: 'done',
+    error: true,
+  });
+  expect(snapshot.view.last_run_duration).toBe(160);
+  expect(snapshot.view.run_started_at).toBeNull();
+});
+
+test('normal streaming payload is constant as transcript history grows', () => {
+  const measurements = [0, 100, 1_000].map((count) => {
+    const streaming = new SessionStreaming();
+    let view = hydrate(
+      newView(),
+      Array.from({ length: count }, () => ({ role: 'assistant', content: 'history'.repeat(150) })),
+    );
+    streaming.capture(
+      'session',
+      0,
+      { type: 'snapshot', snapshot: { sequence: 0, view } },
+      { view, queued: [] },
+    );
+    const baselineBytes = JSON.stringify(streaming.view('session', view)).length;
+    let changeBytes = 0;
+
+    for (let sequence = 1; sequence <= 100; sequence++) {
+      const event: PiEvent = {
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: 'x' },
+      };
+      view = applyEvent(view, event);
+      const change = streaming.capture(
+        'session',
+        sequence,
+        { type: 'event', event },
+        { view, queued: [] },
+      );
+      const payload = JSON.stringify({ type: 'change', sequence, change });
+
+      expect(change?.messages).toBeUndefined();
+      expect(payload).not.toContain('history');
+      changeBytes += payload.length;
+    }
+
+    return { count, baselineBytes, changeBytes };
+  });
+
+  expect(measurements[2]!.baselineBytes).toBeGreaterThan(1_000_000);
+  expect(new Set(measurements.map((measurement) => measurement.changeBytes)).size).toBe(1);
+  expect(measurements[2]!.changeBytes).toBeLessThan(20_000);
+});
+
+test.each([
+  { model: { id: 'model', provider: 'fixture', name: null } },
+  { model: { id: 'model', provider: 'fixture', thinking_levels: null } },
+  { model: { id: 'model', provider: 'fixture', thinking_levels: 'high' } },
+  { model: { id: 'model', provider: 'fixture', thinking_levels: [null] } },
+  { queued_turns: null },
+  { queued_turns: [{ id: 1, message: 'Queued' }] },
+  { queued_turns: [{ id: 'turn', message: null }] },
+  { available_models: [null] },
+  { available_models: [{ id: 'model', provider: 'fixture', name: {} }] },
+  { available_models: [{ id: 'model', provider: 'fixture', thinking_levels: ['invalid'] }] },
+])('rejects invalid optional model data in changes and snapshots: %j', (fields) => {
+  for (const event of [
+    { type: 'change', sequence: 1, change: { fields } },
+    { type: 'snapshot', sequence: 1, view: { status: 'settled', messages: [], ...fields } },
+  ])
+    expect(() => parseSessionEvent(JSON.stringify(event), 'session')).toThrow();
+});
+
+test.each([
+  {},
+  { model: null, available_models: [], thinking_levels: [] },
+  { queued_turns: [] },
+  { queued_turns: [{ id: 'turn', message: 'Queued' }] },
+  { model: { id: 'model', provider: 'fixture' } },
+  {
+    model: { id: 'model', provider: 'fixture', name: '', thinking_levels: [] },
+    available_models: [
+      { id: 'model', provider: 'fixture' },
+      { id: 'other', provider: 'fixture', name: 'Other', thinking_levels: ['off', 'max'] },
+    ],
+  },
+])('accepts valid optional model data in changes and snapshots: %j', (fields) => {
+  for (const event of [
+    { type: 'change', sequence: 1, change: { fields } },
+    { type: 'snapshot', sequence: 1, view: { status: 'settled', messages: [], ...fields } },
+  ])
+    expect(parseSessionEvent(JSON.stringify(event), 'session')).toEqual(event);
+});
+
+test.each([
+  { type: 'change', sequence: -1, change: {} },
+  { type: 'change', sequence: 1.5, change: {} },
+  { type: 'change', sequence: 1, change: { fields: { messages: [] } } },
+  {
+    type: 'change',
+    sequence: 1,
+    change: { partial: { blocks: { 0: { type: 'text', delta: 3 } } } },
+  },
+  { type: 'change', sequence: 1, change: { tools: { tool: { argsDelta: [] } } } },
+  { type: 'change', sequence: 1, view: { status: 'working', messages: [] } },
+  { type: 'snapshot', sequence: 1, view: { status: 'working', messages: 'invalid' } },
+])('rejects invalid protocol operations: %j', (event) => {
+  expect(() => parseSessionEvent(JSON.stringify(event), 'session')).toThrow();
+});

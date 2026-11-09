@@ -1,15 +1,17 @@
 import type { RawData, WebSocket } from 'ws';
 import { expect, test, vi } from 'vitest';
 
-import type { Snapshot } from '../src/domain/sessions/types.ts';
+import type { SnapshotEvent } from '../src/shared/apiTypes.ts';
+import { applySessionChange } from '../src/shared/sessionProtocol.ts';
+import { parseSessionEvent } from '../src/shared/sessionValidation.ts';
 import { apiFixture } from './apiFixture.ts';
 
-type QueueSnapshot = Snapshot & { type: string };
+type QueueSnapshot = SnapshotEvent;
 
-function nextFrame(socket: WebSocket): Promise<QueueSnapshot> {
+function nextFrame(socket: WebSocket, sessionId: string): Promise<QueueSnapshot> {
   return new Promise((resolve) =>
     socket.once('message', (data: RawData) =>
-      resolve(JSON.parse(data.toString()) as QueueSnapshot),
+      resolve(parseSessionEvent(data.toString(), sessionId)!),
     ),
   );
 }
@@ -50,15 +52,19 @@ test('cancelling one queued web turn publishes its removal without stopping acti
     {},
     {
       onInit: (client) => {
-        initial = nextFrame(client);
+        initial = nextFrame(client, session.id);
       },
     },
   );
 
   try {
-    expect((await initial).view.queued_turns).toEqual(expected);
+    const snapshot = await initial;
 
-    const changed = nextFrame(socket);
+    if (snapshot.type !== 'snapshot') throw new Error('Expected initial snapshot');
+
+    expect(snapshot.view.queued_turns).toEqual(expected);
+
+    const changed = nextFrame(socket, session.id);
     const response = await app.inject({
       method: 'DELETE',
       url: `/api/ui/sessions/${session.id}/queue/${first.id}`,
@@ -74,8 +80,12 @@ test('cancelling one queued web turn publishes its removal without stopping acti
     const update = await changed;
 
     expect(update.sequence).toBeGreaterThan(before.sequence);
-    expect(update.view.queued_turns).toEqual([{ id: other.id, message: 'Same text' }]);
-    expect(update.view.queue.followUp).toEqual(['Same text']);
+    if (update.type !== 'change') throw new Error('Expected incremental change');
+
+    const next = applySessionChange(snapshot, update);
+
+    expect(next.view.queued_turns).toEqual([{ id: other.id, message: 'Same text' }]);
+    expect(next.view.queue?.followUp).toEqual(['Same text']);
     expect((await app.inject(`/api/ui/sessions/${session.id}/snapshot`)).json()).toMatchObject({
       view: { queued_turns: [{ id: other.id, message: 'Same text' }] },
     });

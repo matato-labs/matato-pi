@@ -10,6 +10,8 @@ import { SessionTurnDispatcher } from './dispatcher.ts';
 
 import { SessionLifecycle } from './lifecycle.ts';
 
+import { SessionStreaming } from './streaming.ts';
+
 import { SessionNotifications } from './notifications.ts';
 
 import {
@@ -53,7 +55,12 @@ export class SessionsService {
     this.changed = this.catalog.changed;
     this.required = this.catalog.required;
     this.profileFor = this.catalog.profileFor;
-    this.updateMetadata = this.catalog.updateMetadata;
+    this.updateMetadata = (id, patch) => {
+      const metadata = this.catalog.updateMetadata(id, patch);
+      this.publish(id, { type: 'view_changed' });
+
+      return metadata;
+    };
     this.promptActivity = this.catalog.promptActivity;
 
     const lifecycle = new SessionLifecycle(dependencies, {
@@ -107,7 +114,7 @@ export class SessionsService {
 
     if (this.repo.markRead(id, turnIds)) {
       this.changed();
-      this.publish(id, { type: 'resync' });
+      this.publish(id, { type: 'view_changed' });
     }
 
     return this.repo.get(id)!;
@@ -117,7 +124,19 @@ export class SessionsService {
 
   private readonly dispatcher = new SessionTurnDispatcher(this, () => this.started);
 
-  private readonly notifications = new SessionNotifications((error) => this.report(error));
+  readonly streaming = new SessionStreaming();
+
+  private readonly notifications = new SessionNotifications(
+    (error) => this.report(error),
+    (id, sequence, update) => ({
+      change: this.streaming.capture(id, sequence, update, {
+        view: this.runtimes.get(id)?.view,
+        queued: this.repo.queuedWebMessages(id),
+        queuedTurns: this.repo.queuedWebTurns(id),
+      }),
+      metadata: this.streaming.metadata(id, this.repo.get(id)),
+    }),
+  );
 
   private readonly catalog: SessionCatalog;
 
@@ -170,11 +189,7 @@ export class SessionsService {
    */
   readonly deleteSession: (id: string) => Promise<void>;
 
-  /**
-   * Queue a sequenced update without waiting for subscribers.
-   * @param id - The session ID.
-   * @param update - The session update to publish.
-   */
+  /** Queue a sequenced update without waiting for subscribers. */
   publish = this.notifications.publish;
 
   /**
@@ -612,22 +627,8 @@ export class SessionsService {
       : models;
   };
 
-  /**
-   * Read supported thinking levels from an opened session runtime.
-   * @param id - The session ID.
-   * @returns The supported levels, defaulting to off if omitted.
-   * @throws An error if runtime discovery fails.
-   */
-  availableThinkingLevels = async (id: string) => {
-    const response = await this.runtimeController.command(id, {
-      type: 'get_available_thinking_levels',
-    });
-
-    if (!response.success)
-      throw new Error(response.error ?? 'Could not load thinking levels from Pi');
-
-    return response.data?.levels ?? ['off' as const];
-  };
+  /** Read model-specific thinking levels from the runtime controller. */
+  availableThinkingLevels = (id: string) => this.runtimeController.availableThinkingLevels(id);
 
   /**
    * Execute a durable automation turn after checking agent ownership.

@@ -97,6 +97,7 @@ it('uses native field sizing without reading scrollHeight on mount or draft chan
     send: vi.fn(),
     stop: vi.fn(),
     abort: vi.fn(),
+    removeQueued: vi.fn().mockResolvedValue(true),
   };
   const { rerender } = render(<Composer {...props} draft="Short" />);
   const input = screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement;

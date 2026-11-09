@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { api } from '../src/ui/api.ts';
 import { Conversation } from '../src/ui/screens/conversation.tsx';
-import { mockWorkspace, sessionView, TestSocket } from './uiFixtures.ts';
+import { mockWorkspace, TestSocket } from './uiFixtures.ts';
 
 const exactDraft = '  日本語 🧑🏽‍💻 e\u0301 العربية\n\nsecond\tline\n尾\n  ';
 const onMetadata = () => {};
@@ -71,11 +71,13 @@ it('keeps slash input while live notices and answers update the memoized transcr
     TestSocket.instances.at(-1)!.emit({
       type: 'change',
       sequence: 2,
-      view: sessionView({
-        commands: [{ name: 'plan', description: 'Plan carefully' }],
-        notices: [{ type: 'warning', message: 'Live warning' }],
+      change: {
+        fields: {
+          commands: [{ name: 'plan', description: 'Plan carefully' }],
+          notices: [{ type: 'warning', message: 'Live warning' }],
+        },
         messages: [{ role: 'assistant', content: [{ type: 'text', text: 'Live answer' }] }],
-      }),
+      },
     }),
   );
   expect(screen.getByText('Live warning').getAttribute('role')).toBe('status');

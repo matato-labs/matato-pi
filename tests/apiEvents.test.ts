@@ -1,7 +1,11 @@
 import type { RawData, WebSocket } from 'ws';
 import { expect, test, vi } from 'vitest';
 
-import type { SessionListener } from '../src/domain/sessions/types.ts';
+import { applySessionChange } from '../src/shared/sessionProtocol.ts';
+import { parseSessionEvent } from '../src/shared/sessionValidation.ts';
+
+import type { Sessions } from '../src/domain/sessions/index.ts';
+import type { PiEvent, RuntimeStart, SessionListener } from '../src/domain/sessions/types.ts';
 import type { Snapshot, SnapshotEvent } from '../src/ui/apiTypes.ts';
 import { createSnapshots, sendSnapshot, type LiveSocket } from '../src/server/api/events.ts';
 import { apiFixture } from './apiFixture.ts';
@@ -38,24 +42,245 @@ async function closeEvents(app: Awaited<ReturnType<typeof apiFixture>>['app'], s
   await closed;
 }
 
-test('WebSocket streams full monotonic snapshots, translates hints and unsubscribes on close', async () => {
-  const { app, services } = await apiFixture();
+type EmitEvent = (event: PiEvent) => Promise<Extract<SnapshotEvent, { type: 'change' }>>;
+
+async function streamText(emit: EmitEvent): Promise<void> {
+  await emit({ type: 'agent_start' });
+  await emit({ type: 'message_start', message: { role: 'assistant' } });
+  await emit({
+    type: 'message_update',
+    assistantMessageEvent: { type: 'text_start', contentIndex: 0 },
+  });
+  await emit({
+    type: 'message_update',
+    assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: 'Hello' },
+  });
+  const text = await emit({
+    type: 'message_update',
+    assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: ' 世界' },
+  });
+
+  expect(text.change.partial?.blocks[0]).toEqual({ type: 'text', delta: ' 世界' });
+
+  await emit({
+    type: 'message_update',
+    assistantMessageEvent: { type: 'thinking_delta', contentIndex: 1, delta: 'Reason' },
+  });
+  await emit({
+    type: 'message_update',
+    assistantMessageEvent: { type: 'thinking_end', contentIndex: 1, content: 'Final reasoning' },
+  });
+}
+
+async function streamTools(emit: EmitEvent): Promise<void> {
+  await emit({
+    type: 'message_update',
+    assistantMessageEvent: {
+      type: 'toolcall_start',
+      contentIndex: 2,
+      id: 'tool',
+      toolName: 'bash',
+    },
+  });
+  const args = await emit({
+    type: 'message_update',
+    assistantMessageEvent: { type: 'toolcall_delta', contentIndex: 2, delta: '{"command":' },
+  });
+
+  expect(args.change.tools?.tool).toEqual({ argsDelta: '{"command":' });
+
+  await emit({
+    type: 'message_update',
+    assistantMessageEvent: {
+      type: 'toolcall_end',
+      contentIndex: 2,
+      toolCall: { id: 'tool', name: 'bash', arguments: { command: 'pwd' } },
+    },
+  });
+  await emit({
+    type: 'message_end',
+    message: {
+      role: 'assistant',
+      content: [
+        { type: 'text', text: 'Hello 世界' },
+        { type: 'toolCall', id: 'tool', name: 'bash', arguments: { command: 'pwd' } },
+      ],
+    },
+  });
+  await emit({ type: 'tool_execution_start', toolCallId: 'tool', toolName: 'bash' });
+  await emit({
+    type: 'tool_execution_update',
+    toolCallId: 'tool',
+    partialResult: { content: [{ type: 'text', text: '/tmp' }] },
+  });
+  const result = await emit({
+    type: 'tool_execution_update',
+    toolCallId: 'tool',
+    partialResult: { content: [{ type: 'text', text: '/tmp/work' }] },
+  });
+
+  expect(result.change.tools?.tool).toEqual({ resultDelta: '/work' });
+
+  await emit({
+    type: 'tool_execution_end',
+    toolCallId: 'tool',
+    result: { content: [{ type: 'text', text: '/tmp/work' }] },
+  });
+}
+
+async function streamHints(emit: EmitEvent): Promise<void> {
+  for (const event of [
+    { type: 'extension_ui_request', id: 'editor', method: 'set_editor_text', text: 'Draft' },
+    { type: 'extension_ui_request', id: 'title', method: 'setTitle', title: 'Title' },
+    {
+      type: 'extension_ui_request',
+      id: 'status',
+      method: 'setStatus',
+      statusKey: 'work',
+      statusText: 'Busy',
+    },
+    {
+      type: 'extension_ui_request',
+      id: 'widget',
+      method: 'setWidget',
+      widgetKey: 'work',
+      widgetLines: ['Line'],
+    },
+    {
+      type: 'extension_ui_request',
+      id: 'notice',
+      method: 'notify',
+      message: 'Warning',
+      notifyType: 'warning',
+    },
+    { type: 'extension_ui_request', id: 'confirm', method: 'confirm', title: 'Continue?' },
+  ] satisfies Array<PiEvent>)
+    await emit(event);
+}
+
+type ApplyNext = (work: () => void | Promise<void>) => ReturnType<EmitEvent>;
+
+async function streamCommands(sessions: Sessions, id: string, applyNext: ApplyNext): Promise<void> {
+  await applyNext(() =>
+    sessions.respond(id, {
+      type: 'extension_ui_response',
+      id: 'confirm',
+      confirmed: true,
+    }),
+  );
+  await applyNext(() => {
+    sessions.rename(id, 'Renamed');
+  });
+  await applyNext(async () => {
+    await sessions.command(id, { type: 'set_thinking_level', level: 'high' });
+  });
+}
+
+test('normal streaming sends semantic deltas and reproduces the authoritative view without snapshot reads', async () => {
+  const { app, services, pi, repository } = await apiFixture();
+  const start = vi.spyOn(pi, 'start');
   const session = await services.sessions.createForAgent(
     services.agents.create({ name: 'Events fixture' }).id,
-    {
-      start: false,
-    },
+  );
+  const runtime = start.mock.calls[0]![0] as RuntimeStart;
+  const readSnapshot = services.sessions.snapshot;
+  const snapshotReads = vi.spyOn(services.sessions, 'snapshot');
+  const { socket, first } = await openEvents(app, session.id);
+  const initial = await first;
+
+  expect(initial.type).toBe('snapshot');
+  if (initial.type !== 'snapshot') throw new Error('Missing baseline');
+
+  let current: Snapshot = initial;
+  const frames: Array<SnapshotEvent> = [];
+
+  socket.on('message', (data: RawData) => {
+    const frame = parseSessionEvent(data.toString(), session.id);
+
+    if (frame) frames.push(frame);
+  });
+  snapshotReads.mockClear();
+
+  const applyNext = async (work: () => void | Promise<void>) => {
+    const next = nextFrame(socket);
+
+    await work();
+
+    const frame = await next;
+
+    expect(frame.type).toBe('change');
+    if (frame.type !== 'change') throw new Error('Expected an incremental change');
+
+    current = applySessionChange(current, frame);
+    const authoritative = readSnapshot(session.id);
+
+    expect(current.view).toEqual(services.sessions.displayView(session.id, authoritative.view));
+    expect(current.metadata).toEqual(services.sessions.get(session.id));
+    expect(current.sequence).toBe(authoritative.sequence);
+
+    return frame;
+  };
+  const emit = (event: PiEvent) => applyNext(() => runtime.onEvent(event));
+
+  await streamText(emit);
+  await streamTools(emit);
+  await emit({ type: 'queue_update', steering: ['Steer'], followUp: ['Runtime next'] });
+  await applyNext(() => {
+    services.sessions.submitTurn(session.id, 'queued-web', 'web', { message: 'Durable next' });
+  });
+
+  expect(current.view.queue).toEqual({
+    steering: ['Steer'],
+    followUp: ['Runtime next', 'Durable next'],
+  });
+
+  await streamHints(emit);
+
+  await streamCommands(services.sessions, session.id, applyNext);
+  await emit({ type: 'extension_error', error: 'Extension failed' });
+
+  const writes = vi.spyOn(repository, 'update');
+  await emit({
+    type: 'message_update',
+    assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: 'Unchanged status' },
+  });
+
+  expect(writes).not.toHaveBeenCalled();
+
+  const process = start.mock.results[0]!.value;
+  vi.spyOn(process, 'request').mockResolvedValueOnce({
+    type: 'response',
+    success: false,
+    error: 'Rejected',
+  });
+  await applyNext(async () => {
+    await services.sessions.command(session.id, { type: 'set_thinking_level', level: 'low' });
+  });
+  expect(current.view.error).toBe('Rejected');
+  await applyNext(() => runtime.onFailure?.('Transport failed'));
+  expect(current.view.status).toBe('interrupted');
+  const exited = nextFrame(socket);
+  runtime.onExit('Process exited');
+  expect(await exited).toMatchObject({
+    type: 'change',
+    change: { fields: { error: 'Process exited' } },
+  });
+  expect(snapshotReads).not.toHaveBeenCalled();
+  expect(frames.every((frame) => !('view' in frame))).toBe(true);
+
+  await closeEvents(app, socket);
+});
+
+test('delayed updates retain captured state and recovery uses the actual snapshot sequence', async () => {
+  const { app, services } = await apiFixture();
+  const session = await services.sessions.createForAgent(
+    services.agents.create({ name: 'Delayed' }).id,
+    { start: false },
   );
   let snapshot = services.sessions.snapshot(session.id);
-
-  vi.spyOn(services.sessions, 'snapshot').mockImplementation(() => snapshot);
-
+  const reads = vi.spyOn(services.sessions, 'snapshot').mockImplementation(() => snapshot);
   let listener: SessionListener = () => {};
-  let didUnsubscribe!: () => void;
-  const unsubscribed = new Promise<void>((resolve) => {
-    didUnsubscribe = resolve;
-  });
-  const unsubscribe = vi.fn(didUnsubscribe);
+  const unsubscribe = vi.fn();
 
   vi.spyOn(services.sessions, 'subscribe').mockImplementation((_id, callback) => {
     listener = callback;
@@ -64,78 +289,45 @@ test('WebSocket streams full monotonic snapshots, translates hints and unsubscri
   });
 
   const { socket, first } = await openEvents(app, session.id);
-  const initial = await first;
 
-  expect(initial).toMatchObject({ type: 'snapshot', sequence: 0, session_id: session.id });
+  await first;
+  reads.mockClear();
+  snapshot = { sequence: 7, view: { ...snapshot.view, title: 'Future' } };
 
-  snapshot = { ...snapshot, sequence: 1 };
-
-  const editor = nextFrame(socket);
-
+  const change = nextFrame(socket);
   await listener({
     sessionId: session.id,
     sequence: 1,
-    update: {
-      type: 'hint',
-      event: {
-        type: 'extension_ui_request',
-        id: 'editor',
-        method: 'set_editor_text',
-        text: 'Recovered draft',
-      },
-    },
+    update: { type: 'view_changed' },
+    change: { fields: { title: 'Captured' } },
   });
 
-  expect(await editor).toMatchObject({
+  expect(await change).toMatchObject({
     type: 'change',
     sequence: 1,
-    view: { editor_text: { id: '1:editor', text: 'Recovered draft' } },
+    change: { fields: { title: 'Captured' } },
   });
+  expect(reads).not.toHaveBeenCalled();
 
-  snapshot = { ...snapshot, sequence: 2 };
+  const recovery = nextFrame(socket);
+  await listener({ sessionId: session.id, sequence: 4, update: { type: 'resync' } });
 
-  const title = nextFrame(socket);
-
+  expect(await recovery).toMatchObject({
+    type: 'snapshot',
+    sequence: 7,
+    view: { title: 'Future' },
+  });
   await listener({
     sessionId: session.id,
-    sequence: 2,
-    update: {
-      type: 'hint',
-      event: { type: 'extension_ui_request', id: 'title', method: 'setTitle', title: 'Renamed' },
-    },
+    sequence: 5,
+    update: { type: 'view_changed' },
+    change: { fields: { title: 'Stale' } },
   });
 
-  expect(await title).toMatchObject({
-    sequence: 2,
-    view: { title: 'Renamed', editor_text: { text: 'Recovered draft' } },
-  });
-
-  snapshot = { ...snapshot, sequence: 140 };
-
-  const resync = nextFrame(socket);
-
-  await listener({ sessionId: session.id, sequence: 140, update: { type: 'resync' } });
-
-  expect(await resync).toMatchObject({
-    type: 'snapshot',
-    sequence: 140,
-    view: { title: 'Renamed' },
-  });
-
+  expect(reads).toHaveBeenCalledOnce();
   await closeEvents(app, socket);
-  await unsubscribed;
 
   expect(unsubscribe).toHaveBeenCalledOnce();
-
-  const { socket: reconnect, first: reconnectFrame } = await openEvents(app, session.id);
-
-  expect(await reconnectFrame).toMatchObject({
-    type: 'snapshot',
-    sequence: 140,
-    view: { editor_text: { id: '1:editor' }, title: 'Renamed' },
-  });
-
-  reconnect.terminate();
 });
 
 test('slow and oversized websocket consumers are closed rather than buffered without bounds', async () => {

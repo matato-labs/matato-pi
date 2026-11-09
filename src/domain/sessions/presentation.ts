@@ -1,9 +1,4 @@
-import type {
-  ContentBlock,
-  DialogRequest,
-  Message,
-  SessionView,
-} from '../../domain/sessions/types.ts';
+import type { ContentBlock, DialogRequest, Message, SessionView } from './types.ts';
 
 export type Hints = {
   editor_text?: { id: string; text: string };
@@ -53,6 +48,16 @@ function status(value: SessionView['status']) {
   return value === 'error' ? 'failed' : value;
 }
 
+export function noticeSnapshot(notices: SessionView['notices'], hints: Hints) {
+  return [
+    ...notices.map((notice) => ({
+      message: notice.message ?? notice.text ?? '',
+      type: notice.notifyType,
+    })),
+    ...hints.notices.map((notice) => ({ message: notice.message })),
+  ];
+}
+
 /**
  * Convert a semantic session view to the UI wire shape and merge display hints.
  * @param view - Current session view, including messages, tools, and dialog state.
@@ -79,13 +84,7 @@ export function viewSnapshot(view: SessionView, hints: Hints) {
     messages: view.messages.map(message),
     tools,
     dialog: dialog(view.dialog),
-    notices: [
-      ...view.notices.map((notice) => ({
-        message: notice.message ?? notice.text ?? '',
-        type: notice.notifyType,
-      })),
-      ...hints.notices.map((notice) => ({ message: notice.message })),
-    ],
+    notices: noticeSnapshot(view.notices, hints),
     editor_text: view.editor_text ?? hints.editor_text ?? null,
     title: view.title ?? hints.title ?? null,
   };

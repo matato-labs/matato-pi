@@ -1,3 +1,5 @@
+import type { SessionNotification } from './notificationTypes.ts';
+
 import type { Turn, TurnPatch, TurnStatus } from './turnTypes.ts';
 
 import type { ChannelContext, HostContext } from './contextTypes.ts';
@@ -335,21 +337,7 @@ export type SessionView = {
 
 export type Snapshot = { sequence: number; view: SessionView };
 
-export type SessionUpdate =
-  | { type: 'event'; event: PiEvent }
-  | { type: 'hint'; event: DialogRequest }
-  | { type: 'snapshot'; snapshot: Snapshot }
-  | { type: 'resync' }
-  | { type: 'dialog_cleared' }
-  | { type: 'command_error' | 'commands_failed' | 'exit'; error: string }
-  | { type: 'commands_ready'; commands: Array<DiscoverableCommand> }
-  | { type: 'turn'; turn: Turn };
-
-export type SessionNotification = {
-  sessionId: string;
-  sequence: number;
-  update: SessionUpdate;
-};
+export type { SessionUpdate, SessionNotification } from './notificationTypes.ts';
 
 /**
  * Consume a sequenced session notification.

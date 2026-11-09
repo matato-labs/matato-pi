@@ -51,7 +51,14 @@ export class SessionNotifications {
    * Create sequenced notifications and turn waits with error reporting.
    * @param report - The callback for failed subscriber delivery.
    */
-  constructor(private readonly report: (error: Error) => void) {}
+  constructor(
+    private readonly report: (error: Error) => void,
+    private readonly capture?: (
+      id: string,
+      sequence: number,
+      update: SessionUpdate,
+    ) => Pick<SessionNotification, 'change' | 'metadata'>,
+  ) {}
 
   /**
    * Queue a sequenced update without waiting for subscribers.
@@ -63,6 +70,7 @@ export class SessionNotifications {
 
     this.sequences.set(id, sequence);
 
+    const captured = this.capture?.(id, sequence, update);
     const subscribers = this.listeners.get(id);
 
     if (!subscribers?.size) return;
@@ -71,7 +79,7 @@ export class SessionNotifications {
       update.type === 'snapshot'
         ? { ...update, snapshot: { ...update.snapshot, sequence } }
         : update;
-    const notification = { sessionId: id, sequence, update: normalized };
+    const notification = { sessionId: id, sequence, update: normalized, ...captured };
     const bytes = new TextEncoder().encode(JSON.stringify(notification)).length;
 
     for (const subscriber of subscribers) {
@@ -83,7 +91,14 @@ export class SessionNotifications {
   private queueNotification(subscriber: Subscriber, entry: QueuedNotification): void {
     if (subscriber.queue.length >= 128 || subscriber.queuedBytes + entry.bytes > 2_097_152) {
       subscriber.queue = [
-        { notification: { ...entry.notification, update: { type: 'resync' } }, bytes: 0 },
+        {
+          notification: {
+            sessionId: entry.notification.sessionId,
+            sequence: entry.notification.sequence,
+            update: { type: 'resync' },
+          },
+          bytes: 0,
+        },
       ];
       subscriber.queuedBytes = 0;
 

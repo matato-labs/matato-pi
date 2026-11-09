@@ -37,14 +37,19 @@ test('oversized views use bounded invalidations, but a full wire queue still clo
   expect(socket.terminate).not.toHaveBeenCalled();
 
   socket.bufferedAmount = wireLimit;
-  await sendSnapshot(socket, { ...snapshot, type: 'change', session_id: session.id });
+  await sendSnapshot(socket, {
+    type: 'change',
+    sequence: 1,
+    change: { fields: { title: 'Live' } },
+    session_id: session.id,
+  });
 
   expect(frames).toHaveLength(1);
   expect(socket.close).toHaveBeenCalledWith(1013, 'Reconnect to resynchronize');
   expect(socket.terminate).toHaveBeenCalledOnce();
 });
 
-test('resynchronization prefers retained editor and title hints over older API hints', async () => {
+test('resynchronization preserves retained editor and title hints', async () => {
   const { sessions, services } = await apiFixture();
   const session = await sessions.createForAgent(
     services.agents.create({ name: 'Snapshot fixture' }).id,
@@ -54,40 +59,12 @@ test('resynchronization prefers retained editor and title hints over older API h
   );
   const snapshots = createSnapshots(sessions);
 
-  snapshots.update({
-    sessionId: session.id,
-    sequence: 1,
-    update: {
-      type: 'hint',
-      event: {
-        type: 'extension_ui_request',
-        id: 'oldEditor',
-        method: 'set_editor_text',
-        text: 'Old draft',
-      },
-    },
-  });
-  snapshots.update({
-    sessionId: session.id,
-    sequence: 2,
-    update: {
-      type: 'hint',
-      event: {
-        type: 'extension_ui_request',
-        id: 'oldTitle',
-        method: 'setTitle',
-        title: 'Old title',
-      },
-    },
-  });
-
   const retained = sessions.snapshot(session.id);
 
   retained.sequence = 160;
   retained.view.editor_text = { id: '159:latestEditor', text: 'Retained draft' };
   retained.view.title = 'Retained title';
   vi.spyOn(sessions, 'snapshot').mockReturnValue(retained);
-  snapshots.update({ sessionId: session.id, sequence: 160, update: { type: 'resync' } });
 
   expect(snapshots.get(session.id)).toMatchObject({
     sequence: 160,

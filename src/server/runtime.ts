@@ -29,7 +29,6 @@ import { openDatabase, type AppDatabase } from '../storage/database.ts';
 import type { QueryObserver } from '../storage/queryMetrics.ts';
 import { createRepositories } from '../storage/repositories.ts';
 import { createNativeSecretStore } from '../storage/nativeSecrets.ts';
-import { migrateSecrets } from '../storage/secretMigration.ts';
 import { createTranscripts } from '../storage/transcripts.ts';
 import { createPi } from '../pi/index.ts';
 import {
@@ -62,7 +61,6 @@ export interface RuntimeOptions {
   pi?: PiPort;
   providers?: Record<Provider, ChannelProvider>;
   secretStore?: SecretStorePort;
-  readLegacyDesktopKey?: (dataDirectory: string) => string | undefined;
 }
 
 function notifyBot(
@@ -111,7 +109,7 @@ function reserveBotResult(
  * Open storage and wire the domain services without starting background workers.
  * @param options - Paths, bridge, logging, and optional runtime/provider ports.
  * @returns Domain services, database, scheduler, and ordered worker lifecycle operations.
- * @throws If native credential migration, database setup, or service construction fails.
+ * @throws If database setup or service construction fails.
  */
 export function createRuntime(options: RuntimeOptions) {
   const database = openDatabase(options.paths.database, { onQuery: options.onQuery });
@@ -119,11 +117,6 @@ export function createRuntime(options: RuntimeOptions) {
   try {
     const secretStore =
       options.secretStore ?? createNativeSecretStore({ dataDir: options.paths.data });
-    migrateSecrets(database, secretStore, {
-      enabled: process.env.MATATO_PI_MIGRATE_SECRETS === '1',
-      dataDirectory: options.paths.data,
-      readDesktopKey: options.readLegacyDesktopKey,
-    });
     return wireRuntime(options, database, secretStore);
   } catch (error) {
     database.close();

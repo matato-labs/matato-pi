@@ -51,6 +51,7 @@ test('incremental migration keeps existing settings and gives them the default t
   const initial = readMigrationFiles({ migrationsFolder: 'src/storage/migrations' })[0];
   const previous = new Database(path);
 
+  previous.exec('BEGIN');
   for (const statement of initial.sql) previous.exec(statement);
 
   previous.exec(
@@ -62,6 +63,7 @@ test('incremental migration keeps existing settings and gives them the default t
   previous.exec(
     "INSERT INTO settings (id, model, thinking_level, inserted_at, updated_at) VALUES (1, 'keep/model', 'high', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
   );
+  previous.exec('COMMIT');
   previous.close();
 
   const upgraded = openDatabase(path);
@@ -73,7 +75,7 @@ test('incremental migration keeps existing settings and gives them the default t
       timezone: 'Europe/Berlin',
       inserted_at: '2026-01-01T00:00:00.000Z',
     });
-    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(7);
+    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(8);
   } finally {
     upgraded.close();
   }

@@ -83,7 +83,6 @@ vi.mock('../src/desktop/workspaceWindow.ts', () => ({
   },
 }));
 vi.mock('electron', () => ({
-  safeStorage: {},
   app: {
     requestSingleInstanceLock: () => true,
     whenReady: async () => {},
@@ -191,18 +190,7 @@ it.each([undefined, '4123'])('uses the default Local port or explicit PORT: %s',
   expect(createApplication).toHaveBeenCalledExactlyOnceWith({
     port: Number(port ?? 4000),
     externalOrigin: process.env.MATATO_PI_EXTERNAL_ORIGIN,
-    readLegacyDesktopKey: expect.any(Function),
   });
-});
-
-it('shows actionable migration recovery errors before creating a workspace', async () => {
-  const { SecretMigrationError } = await import('../src/storage/secretMigration.ts');
-  desktop.start.mockRejectedValueOnce(new SecretMigrationError('Restore the original vault key.'));
-  await import('../src/desktop/main.ts');
-  await expect
-    .poll(() => desktop.showError.mock.calls)
-    .toEqual([['Matato Pi could not start', 'Restore the original vault key.']]);
-  expect(desktop.load).not.toHaveBeenCalled();
 });
 
 it('returns Local through the native menu and reuses its backend across switches', async () => {

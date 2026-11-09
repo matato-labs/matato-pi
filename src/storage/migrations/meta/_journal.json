@@ -50,6 +50,13 @@
       "when": 1794244268869,
       "tag": "0006_nativeSecretMetadata",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1794247785064,
+      "tag": "0007_resetSecretMetadata",
+      "breakpoints": true
     }
   ]
 }

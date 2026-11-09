@@ -1,14 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { ThinkingLevel } from '../domain/settings/index.ts';
-import {
-  blob,
-  check,
-  index,
-  integer,
-  sqliteTable,
-  text,
-  uniqueIndex,
-} from 'drizzle-orm/sqlite-core';
+import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 // Timestamps use ISO UTC strings; adapters decode JSON domain payloads.
 const timestamps = () => ({
@@ -51,10 +43,8 @@ export const configuration = sqliteTable('configuration', {
   value: text('value').notNull(),
   ...timestamps(),
 });
-export const secrets = sqliteTable('secrets', {
+export const secrets = sqliteTable('secret_metadata', {
   key: text('key').primaryKey(),
-  // Legacy ciphertext stays until explicit migration verifies the native-store copy.
-  ciphertext: blob('ciphertext', { mode: 'buffer' }),
   ...timestamps(),
 });
 

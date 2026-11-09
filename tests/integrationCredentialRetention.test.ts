@@ -103,7 +103,9 @@ test.each(cases)(
       interaction_ack_state: null,
       admission_session_id: session.id,
     });
-    const secret = sqlite.prepare('SELECT * FROM secrets WHERE key = ?').get(old.secret_ref);
+    const secret = sqlite
+      .prepare('SELECT * FROM secret_metadata WHERE key = ?')
+      .get(old.secret_ref);
     const deletion = await fetch(`${url}/api/ui/agents/${old.agent_id}`, { method: 'DELETE' });
 
     expect(deletion.status, await deletion.text()).toBe(204);
@@ -114,7 +116,7 @@ test.each(cases)(
       session: sqlite.prepare('SELECT * FROM remote_sessions WHERE id = ?').get(session.id),
       binding: sqlite.prepare('SELECT * FROM channel_bindings WHERE id = ?').get(binding.id),
       event: sqlite.prepare('SELECT * FROM channel_events WHERE id = ?').get(event.id),
-      secret: sqlite.prepare('SELECT * FROM secrets WHERE key = ?').get(old.secret_ref),
+      secret: sqlite.prepare('SELECT * FROM secret_metadata WHERE key = ?').get(old.secret_ref),
     });
     const before = retained();
     const blank = await fetch(`${url}/api/ui/connections`, {
@@ -157,7 +159,7 @@ test.each(cases)(
     expect(restarted.services.sessions.get(newSession.id)).not.toBeNull();
     expect(repository.listBindings()).toEqual([]);
     expect(repository.listEvents()).toEqual([]);
-    expect(sqlite.prepare('SELECT * FROM secrets').all()).toHaveLength(2);
+    expect(sqlite.prepare('SELECT * FROM secret_metadata').all()).toHaveLength(2);
     expect(sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   },
 );

@@ -8,7 +8,7 @@ import { secrets, settings } from './schema.ts';
 /**
  * Creates the settings singleton and secret metadata persistence adapter.
  * @param database - Open application database.
- * @returns Settings, metadata, and explicit legacy migration operations.
+ * @returns Settings and secret metadata operations.
  */
 export function createSettingsRepository({ db }: AppDatabase) {
   /**
@@ -51,7 +51,7 @@ export function createSettingsRepository({ db }: AppDatabase) {
     },
 
     /**
-     * Lists secret names and modification timestamps without reading ciphertext.
+     * Lists secret names and modification timestamps.
      * @returns Secret metadata in key order.
      */
     listSecrets: () =>
@@ -62,7 +62,7 @@ export function createSettingsRepository({ db }: AppDatabase) {
         .all(),
 
     /**
-     * Upserts metadata without clearing any pending legacy ciphertext.
+     * Upserts a secret name and its modification timestamp.
      * @param key - Secret name.
      */
     upsertSecret(key: string) {
@@ -75,7 +75,7 @@ export function createSettingsRepository({ db }: AppDatabase) {
     },
 
     /**
-     * Removes a secret if present.
+     * Removes secret metadata if present.
      * @param key - Secret name.
      * @returns Nothing.
      */

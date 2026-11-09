@@ -39,7 +39,6 @@ export async function desktopEnvironment(directory: string): Promise<Record<stri
     MATATO_PI_PACKAGE_ROOT: join(directory, 'ignored-package'),
     MATATO_PI_EXECUTABLE: join(directory, 'ignored-executable'),
     MATATO_PI_SECRETS_KEY: '',
-    MATATO_PI_MIGRATE_SECRETS: '',
     OTEL_ENDPOINT: '',
   };
 

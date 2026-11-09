@@ -6,7 +6,6 @@ import {
   ValidationError,
   type SecretStorePort,
 } from '../src/domain/settings/index.ts';
-import { createEncryption, decodeEncryptionKey } from '../src/storage/encryption.ts';
 import { createSettingsRepository } from '../src/storage/settingsRepository.ts';
 import { storageFixture } from './storageFixtures.ts';
 import { createSecretStoreFixture } from './secretStoreFixture.ts';
@@ -48,11 +47,11 @@ test('secrets stay native/write-only, retain metadata insertion date and delete 
   expect(settings.fetchSecret('service.apiKey')).toBe('private-value');
 
   const stored = sqlite
-    .prepare<[], { ciphertext: Buffer | null; inserted_at: string }>('SELECT * FROM secrets')
+    .prepare<[], { key: string; inserted_at: string }>('SELECT * FROM secret_metadata')
     .get()!;
 
-  expect(stored.ciphertext).toBeNull();
-  expect(JSON.stringify(sqlite.prepare('SELECT * FROM secrets').all())).not.toContain(
+  expect(Object.keys(stored).sort()).toEqual(['inserted_at', 'key', 'updated_at']);
+  expect(JSON.stringify(sqlite.prepare('SELECT * FROM secret_metadata').all())).not.toContain(
     'private-value',
   );
   expect(Object.keys(settings.listSecrets()[0]).sort()).toEqual(['key', 'updated_at']);
@@ -62,7 +61,7 @@ test('secrets stay native/write-only, retain metadata insertion date and delete 
   settings.putSecret({ key: 'service.apiKey', value: 'replacement' });
 
   expect(settings.fetchSecret('service.apiKey')).toBe('replacement');
-  expect(sqlite.prepare('SELECT inserted_at FROM secrets').get()).toEqual({
+  expect(sqlite.prepare('SELECT inserted_at FROM secret_metadata').get()).toEqual({
     inserted_at: stored.inserted_at,
   });
   expect(settings.listSecrets()).toHaveLength(1);
@@ -92,7 +91,7 @@ test('metadata write failure retains the native value and a repeated save repair
   const secretStore = createSecretStoreFixture();
   const { settings, sqlite } = fixture(secretStore);
   sqlite.exec(
-    "CREATE TRIGGER fail_index BEFORE INSERT ON secrets BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END",
+    "CREATE TRIGGER fail_index BEFORE INSERT ON secret_metadata BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END",
   );
   expect(() => settings.putSecret({ key: 'token', value: 'synthetic value' })).toThrow();
   expect(secretStore.get('token')).toBe('synthetic value');
@@ -107,7 +106,7 @@ test('metadata delete failure leaves only a stale name and repeated deletion rep
   const { settings, sqlite } = fixture(secretStore);
   settings.putSecret({ key: 'token', value: 'synthetic value' });
   sqlite.exec(
-    "CREATE TRIGGER fail_index BEFORE DELETE ON secrets BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END",
+    "CREATE TRIGGER fail_index BEFORE DELETE ON secret_metadata BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END",
   );
   expect(() => settings.deleteSecret('token')).toThrow();
   expect(secretStore.get('token')).toBeNull();
@@ -193,101 +192,4 @@ test('unavailable native storage never persists metadata or plaintext', () => {
     'unavailable',
   );
   expect(settings.listSecrets()).toEqual([]);
-});
-
-test('legacy ciphertext fails closed after renaming, corruption or changing/removing encryption key', () => {
-  const encryption = createEncryption(Buffer.alloc(32, 7));
-  const ciphertext = encryption.encrypt('service.first', 'first-value');
-
-  expect(() => createEncryption(null).decrypt('service.first', ciphertext)).toThrow('unavailable');
-  expect(() => createEncryption(Buffer.alloc(32, 8)).decrypt('service.first', ciphertext)).toThrow(
-    'unavailable',
-  );
-  expect(() => encryption.decrypt('service.other', ciphertext)).toThrow('unavailable');
-  expect(() => encryption.decrypt('service.first', Buffer.from('1234'))).toThrow('unavailable');
-});
-
-test.each(['', 'secret ✓\n🔐', 'x'.repeat(16_384)])(
-  'roundtrips versioned AES-256-GCM secrets (case %#)',
-  (value) => {
-    const encryption = createEncryption(Buffer.alloc(32, 7));
-
-    expect(encryption.configured()).toBe(true);
-
-    const encrypted = Buffer.from(encryption.encrypt('service.token', value)).toString();
-    const repeated = Buffer.from(encryption.encrypt('service.token', value)).toString();
-
-    expect(encrypted).toMatch(/^v1\.[A-Za-z0-9_-]+$/);
-
-    const bytes = Buffer.from(encrypted.slice(3), 'base64url');
-
-    expect(bytes.length).toBe(28 + Buffer.byteLength(value));
-    expect(bytes.subarray(0, 12)).not.toEqual(
-      Buffer.from(repeated.slice(3), 'base64url').subarray(0, 12),
-    );
-    expect(encryption.decrypt('service.token', Buffer.from(encrypted))).toBe(value);
-  },
-);
-
-test.each([0, 12, 28])('rejects tampering with nonce, tag or ciphertext at byte %i', (offset) => {
-  const encryption = createEncryption(Buffer.alloc(32, 7));
-  const token = Buffer.from(encryption.encrypt('service.token', 'secret ✓')).toString();
-  const bytes = Buffer.from(token.slice(3), 'base64url');
-
-  bytes[offset] ^= 1;
-
-  expect(() =>
-    encryption.decrypt('service.token', Buffer.from(`v1.${bytes.toString('base64url')}`)),
-  ).toThrow(new DomainError('unavailable'));
-});
-
-test.each([
-  '',
-  'v2.AAAA',
-  'v1.',
-  'v1.A',
-  'v1.AAAA',
-  'v1.!!!!',
-  `v1.${'A'.repeat(38)}=`,
-  `v1.${'A'.repeat(37)}B`,
-])('rejects malformed or unsupported envelopes: %s', (token) => {
-  expect(() =>
-    createEncryption(Buffer.alloc(32, 7)).decrypt('service.token', Buffer.from(token)),
-  ).toThrow(new DomainError('unavailable'));
-});
-
-test('rejects old XChaCha and wrapped AES-GCM envelopes without fallback', () => {
-  const encryption = createEncryption(Buffer.alloc(32, 7));
-  // Generated and verified with baseline Plug.Crypto using a 32-byte key of repeated 0x07.
-  const xcp = 'XCP.Z0mlekFh8xZnvnfzuOOg2JZ0W5qyCSp2i3XIi2iLrbC0EHD8vDRomY-iGQh4U6bGgZJkRpy52zhE';
-  const aes =
-    'QTEyOEdDTQ.PZY_L9es3bNx7bJzt32jg5zZpFB54FcNATo4B-OM4MQKCgoKCgoKCgoKCgo.CQkJCQkJCQkJCQkJ.Mrm-q0_d2AUNllDeKfcJKwNcJ9Pi.k1k6y2RfDcrjchQRLhVTvg';
-
-  for (const token of [xcp, aes]) {
-    expect(() => encryption.decrypt('service.token', Buffer.from(token))).toThrow(
-      new DomainError('unavailable'),
-    );
-  }
-});
-
-test('validates encryption keys without leaking malformed key material', () => {
-  const key = Buffer.alloc(32, 7);
-
-  expect(decodeEncryptionKey(key.toString('base64'))).toEqual(key);
-
-  for (const size of [0, 16, 24, 31, 33]) {
-    expect(() => createEncryption(Buffer.alloc(size))).toThrow(
-      'MATATO_PI_SECRETS_KEY must be a base64-encoded 32-byte key',
-    );
-  }
-  for (const value of [
-    '',
-    'not base64!',
-    Buffer.from('short').toString('base64'),
-    Buffer.alloc(33).toString('base64'),
-  ]) {
-    expect(() => decodeEncryptionKey(value)).toThrow(
-      'MATATO_PI_SECRETS_KEY must be a base64-encoded 32-byte key',
-    );
-  }
 });

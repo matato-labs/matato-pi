@@ -1,19 +1,17 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import lockfile from 'proper-lockfile';
+import Database from 'better-sqlite3';
+import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { startApplication, type ApplicationOptions } from '../src/server/bootstrap.ts';
-import { openDatabase } from '../src/storage/database.ts';
-import { createEncryption } from '../src/storage/encryption.ts';
 import { secrets } from '../src/storage/schema.ts';
 
 import { createSecretStoreFixture } from './secretStoreFixture.ts';
 
 const cleanup: Array<() => Promise<void>> = [];
-const originalKey = Buffer.alloc(32, 73).toString('base64');
 
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -44,85 +42,82 @@ function fixture() {
     },
   };
 
-  async function start(overrides: Partial<ApplicationOptions> = {}) {
-    const application = await startApplication({ ...options, ...overrides });
+  async function start() {
+    const application = await startApplication(options);
     cleanup.push(application.close);
     return application;
   }
 
-  function seed() {
-    const database = openDatabase(join(directory, 'matato-pi.sqlite3'));
-    try {
-      database.db
-        .insert(secrets)
-        .values({
-          key: 'channel token',
-          ciphertext: Buffer.from(
-            createEncryption(Buffer.from(originalKey, 'base64')).encrypt(
-              'channel token',
-              'synthetic\nchannel 🔐',
-            ),
-          ),
-          inserted_at: 'original',
-          updated_at: 'original',
-        })
-        .run();
-      return database.db.select().from(secrets).all();
-    } finally {
-      database.close();
-    }
-  }
-
-  return { directory, secretStore, start, seed };
+  return { directory, secretStore, start };
 }
 
-test('desktop and headless restart use one store and never consult master keys after migration', async () => {
+function seedLegacyDatabase(directory: string): void {
+  const database = new Database(join(directory, 'matato-pi.sqlite3'));
+  try {
+    database.exec('BEGIN');
+    database.exec(
+      'CREATE TABLE __drizzle_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT NOT NULL, created_at NUMERIC)',
+    );
+    const migrations = readMigrationFiles({ migrationsFolder: 'src/storage/migrations' });
+    for (const migration of migrations.slice(0, -1)) {
+      migration.sql.forEach((statement) => database.exec(statement));
+      database
+        .prepare('INSERT INTO __drizzle_migrations (hash, created_at) VALUES (?, ?)')
+        .run(migration.hash, migration.folderMillis);
+    }
+    database
+      .prepare('INSERT INTO secrets VALUES (?, ?, ?, ?)')
+      .run('old token', Buffer.from('synthetic discarded ciphertext'), 'original', 'original');
+    database.exec("INSERT INTO configuration VALUES ('keep', 'retained', 'original', 'original')");
+    database.exec('COMMIT');
+  } finally {
+    database.close();
+  }
+}
+
+test('desktop and headless restarts use native values and ignore legacy key material', async () => {
   const f = fixture();
-  f.seed();
-  vi.stubEnv('MATATO_PI_MIGRATE_SECRETS', '1');
-  vi.stubEnv('MATATO_PI_SECRETS_KEY', undefined);
-  const readLegacyDesktopKey = vi.fn(() => originalKey);
-  const desktop = await f.start({ readLegacyDesktopKey });
-  expect(desktop.services.settings.fetchSecret('channel token')).toBe('synthetic\nchannel 🔐');
-  expect(readLegacyDesktopKey).toHaveBeenCalledOnce();
-  expect(desktop.services.database.db.select().from(secrets).all()[0]?.ciphertext).toBeNull();
+  vi.stubEnv('MATATO_PI_SECRETS_KEY', 'invalid and ignored');
+  const keyPath = join(f.directory, 'desktop-vault-key.bin');
+  writeFileSync(keyPath, 'synthetic inaccessible old material');
+  const desktop = await f.start();
+  desktop.services.settings.putSecret({ key: 'channel token', value: 'synthetic\nchannel 🔐' });
+  expect(Object.keys(desktop.services.database.db.select().from(secrets).all()[0]!).sort()).toEqual(
+    ['inserted_at', 'key', 'updated_at'],
+  );
   await desktop.close();
 
-  vi.stubEnv('MATATO_PI_MIGRATE_SECRETS', undefined);
-  vi.stubEnv('MATATO_PI_SECRETS_KEY', 'invalid and ignored after migration');
   const headless = await f.start();
   expect(headless.services.settings.fetchSecret('channel token')).toBe('synthetic\nchannel 🔐');
   headless.services.settings.putSecret({ key: 'other exact name', value: 'native value' });
   await headless.close();
-  const restartedDesktop = await f.start({ readLegacyDesktopKey });
+  const restartedDesktop = await f.start();
   expect(restartedDesktop.services.settings.fetchSecret('other exact name')).toBe('native value');
-  expect(readLegacyDesktopKey).toHaveBeenCalledOnce();
+  expect(readFileSync(keyPath, 'utf8')).toBe('synthetic inaccessible old material');
 });
 
-test('migration failure releases the data lock and preserves original rows for explicit retry', async () => {
+test('startup drops legacy rows without keys or native access and preserves unrelated data', async () => {
   const f = fixture();
-  const original = f.seed();
-  vi.stubEnv('MATATO_PI_MIGRATE_SECRETS', undefined);
-  await expect(f.start()).rejects.toThrow(/explicit migration/);
-  expect(await lockfile.check(f.directory)).toBe(false);
-  const database = openDatabase(join(f.directory, 'matato-pi.sqlite3'));
-  expect(database.db.select().from(secrets).all()).toEqual(original);
-  database.close();
-  vi.stubEnv('MATATO_PI_MIGRATE_SECRETS', '1');
-  vi.stubEnv('MATATO_PI_SECRETS_KEY', originalKey);
-  const recovered = await f.start();
-  expect(recovered.services.settings.fetchSecret('channel token')).toBe('synthetic\nchannel 🔐');
-});
-
-test('fresh startup never reads legacy key material even when migration flag is set', async () => {
-  const f = fixture();
-  vi.stubEnv('MATATO_PI_MIGRATE_SECRETS', '1');
-  vi.stubEnv('MATATO_PI_SECRETS_KEY', 'invalid legacy key');
-  const readLegacyDesktopKey = vi.fn(() => {
-    throw new Error('Legacy storage must not be consulted');
-  });
-  const app = await f.start({ readLegacyDesktopKey });
-  expect(readLegacyDesktopKey).not.toHaveBeenCalled();
-  app.services.settings.putSecret({ key: 'fresh', value: 'synthetic native value' });
-  expect(app.services.database.db.select().from(secrets).all()[0]?.ciphertext).toBeNull();
+  seedLegacyDatabase(f.directory);
+  f.secretStore.set('retained native', 'synthetic native value');
+  const get = vi.spyOn(f.secretStore, 'get');
+  const set = vi.spyOn(f.secretStore, 'set');
+  const remove = vi.spyOn(f.secretStore, 'delete');
+  vi.stubEnv('MATATO_PI_SECRETS_KEY', undefined);
+  const app = await f.start();
+  expect(get).not.toHaveBeenCalled();
+  expect(set).not.toHaveBeenCalled();
+  expect(remove).not.toHaveBeenCalled();
+  expect(app.services.settings.listSecrets()).toEqual([]);
+  expect(
+    app.services.database.sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE name = 'secrets'")
+      .get(),
+  ).toBeUndefined();
+  expect(
+    app.services.database.sqlite
+      .prepare("SELECT value FROM configuration WHERE key = 'keep'")
+      .get(),
+  ).toEqual({ value: 'retained' });
+  expect(f.secretStore.get('retained native')).toBe('synthetic native value');
 });

@@ -25,7 +25,6 @@ export interface ApplicationOptions {
   pi?: RuntimeOptions['pi'];
   providers?: RuntimeOptions['providers'];
   secretStore?: RuntimeOptions['secretStore'];
-  readLegacyDesktopKey?: RuntimeOptions['readLegacyDesktopKey'];
   telemetryEndpoint?: string;
 }
 
@@ -198,7 +197,6 @@ async function bootApplication(
       pi: options.pi,
       providers: options.providers,
       secretStore: options.secretStore,
-      readLegacyDesktopKey: options.readLegacyDesktopKey,
     });
     const services = runtime;
 

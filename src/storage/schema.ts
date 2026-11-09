@@ -1,6 +1,14 @@
 import { sql } from 'drizzle-orm';
 import type { ThinkingLevel } from '../domain/settings/index.ts';
-import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+  check,
+  customType,
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
 
 // Timestamps use ISO UTC strings; adapters decode JSON domain payloads.
 const timestamps = () => ({
@@ -43,8 +51,16 @@ export const configuration = sqliteTable('configuration', {
   value: text('value').notNull(),
   ...timestamps(),
 });
+
+// SQLite TEXT binding replaces lone surrogates; BLOB keys preserve exact UTF-16 identities.
+const secretKey = customType<{ data: string; driverData: string | Buffer }>({
+  dataType: () => 'text',
+  toDriver: (key) => (/\p{Surrogate}/u.test(key) ? Buffer.from(key, 'utf16le') : key),
+  fromDriver: (key) => (typeof key === 'string' ? key : key.toString('utf16le')),
+});
+
 export const secrets = sqliteTable('secret_metadata', {
-  key: text('key').primaryKey(),
+  key: secretKey('key').primaryKey(),
   ...timestamps(),
 });
 

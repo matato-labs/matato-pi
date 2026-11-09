@@ -4,10 +4,13 @@ import Database from 'better-sqlite3';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { expect, test, vi } from 'vitest';
 
+import { createSettingsService } from '../src/domain/settings/index.ts';
+import { channelSecrets } from '../src/server/adapters.ts';
 import { openDatabase } from '../src/storage/database.ts';
 import { createNativeSecretStore } from '../src/storage/nativeSecrets.ts';
 import { createSettingsRepository } from '../src/storage/settingsRepository.ts';
 import { storageFixture, temporaryDirectory } from './storageFixtures.ts';
+import { createSecretStoreFixture } from './secretStoreFixture.ts';
 
 test('metadata upsert stores only names and timestamps and preserves insertion time', () => {
   const storage = storageFixture();
@@ -41,6 +44,111 @@ test('metadata upsert stores only names and timestamps and preserves insertion t
   repository.deleteSecret(key);
 
   expect(repository.listSecrets().map((row) => row.key)).toEqual(['new']);
+});
+
+const names = [
+  '\ud800',
+  '\ud801',
+  '\udc00',
+  '\ufffd',
+  '\ud800\udc00',
+  'prefix\ud800',
+  'prefix\ud801',
+  'prefix\ufffd',
+  'prefix',
+  '\\ud800',
+  '00d8',
+  'é',
+  'e\u0301',
+  '\0\ud800',
+  '\0\ufffd',
+];
+
+test('exact UTF-16 metadata identities survive updates, restart, channel reads and deletion', async () => {
+  const path = join(temporaryDirectory(), 'exact.sqlite3');
+  const secretStore = createSecretStoreFixture();
+  const database = openDatabase(path);
+  const timestamp = '2020-01-01T00:00:00.000Z';
+
+  try {
+    database.sqlite
+      .prepare('INSERT INTO secret_metadata VALUES (?, ?, ?)')
+      .run('existing', timestamp, timestamp);
+    database.sqlite
+      .prepare('INSERT INTO secret_metadata VALUES (?, ?, ?)')
+      .run(Buffer.from(names[0]!, 'utf16le'), timestamp, timestamp);
+    const service = createSettingsService({
+      repository: createSettingsRepository(database),
+      secretStore,
+    });
+
+    for (const [index, key] of names.entries())
+      service.putSecret({ key, value: `synthetic-${index}` });
+    service.putSecret({ key: names[0]!, value: 'synthetic-updated' });
+    expect(
+      service
+        .listSecrets()
+        .map((row) => row.key)
+        .sort(),
+    ).toEqual([...names, 'existing'].sort());
+    expect(
+      database.sqlite
+        .prepare(
+          'SELECT typeof(key) AS type, count(*) AS count FROM secret_metadata GROUP BY typeof(key)',
+        )
+        .all(),
+    ).toEqual([
+      { type: 'blob', count: names.filter((key) => /\p{Surrogate}/u.test(key)).length },
+      { type: 'text', count: names.filter((key) => !/\p{Surrogate}/u.test(key)).length + 1 },
+    ]);
+  } finally {
+    database.close();
+  }
+
+  const restarted = openDatabase(path);
+
+  try {
+    const service = createSettingsService({
+      repository: createSettingsRepository(restarted),
+      secretStore,
+    });
+    const metadata = service.listSecrets();
+
+    expect(metadata.map((row) => row.key).sort()).toEqual([...names, 'existing'].sort());
+    expect(metadata.every((row) => typeof row.updated_at === 'string')).toBe(true);
+    expect(
+      restarted.sqlite
+        .prepare('SELECT inserted_at FROM secret_metadata WHERE key = ?')
+        .get('existing'),
+    ).toEqual({ inserted_at: timestamp });
+    expect(
+      restarted.sqlite
+        .prepare('SELECT inserted_at FROM secret_metadata WHERE key = ?')
+        .get(Buffer.from(names[0]!, 'utf16le')),
+    ).toEqual({ inserted_at: timestamp });
+    for (const [index, key] of names.entries()) {
+      const value = index === 0 ? 'synthetic-updated' : `synthetic-${index}`;
+
+      expect(service.fetchSecret(key)).toBe(value);
+      expect(await channelSecrets(service).get(key)).toBe(value);
+    }
+    for (const { key } of metadata.filter((row) => row.key !== 'existing')) {
+      service.deleteSecret(key);
+      service.deleteSecret(key);
+      expect(secretStore.get(key)).toBeNull();
+      expect(() => service.fetchSecret(key)).toThrow();
+      expect(await channelSecrets(service).get(key)).toBeNull();
+      expect(
+        service
+          .listSecrets()
+          .filter((row) => row.key !== 'existing')
+          .every((row) => secretStore.get(row.key) !== null),
+      ).toBe(true);
+    }
+    expect(service.listSecrets()).toEqual([{ key: 'existing', updated_at: timestamp }]);
+  } finally {
+    restarted.close();
+  }
 });
 
 test('0006 replaces old secret rows with an empty metadata index once without native access', () => {

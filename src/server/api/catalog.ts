@@ -206,17 +206,21 @@ export function registerSettings(app: FastifyInstance, services: ApiServices): v
     configured: service.secretsConfigured(),
   }));
 
-  app.put<{ Params: { key: string }; Querystring: { key?: string }; Body: { value: string } }>(
+  app.put<{
+    Params: { key: string };
+    Querystring: { key?: string };
+    Body: { exactKey?: string; value: string };
+  }>(
     '/api/ui/secrets/:key',
     {
       schema: {
         params: object({ key: text }, ['key']),
         querystring: object({ key: text }),
-        body: object({ value: text }, ['value']),
+        body: object({ exactKey: text, value: text }, ['value']),
       },
     },
     async (request, reply) => {
-      const key = request.query.key ?? request.params.key;
+      const key = request.body.exactKey ?? request.query.key ?? request.params.key;
 
       if (
         request.headers['if-none-match'] === '*' &&
@@ -230,11 +234,24 @@ export function registerSettings(app: FastifyInstance, services: ApiServices): v
     },
   );
 
-  app.delete<{ Params: { key: string }; Querystring: { key?: string } }>(
+  app.delete<{
+    Params: { key: string };
+    Querystring: { key?: string };
+    Body: { exactKey?: string };
+  }>(
     '/api/ui/secrets/:key',
-    { schema: { params: object({ key: text }, ['key']), querystring: object({ key: text }) } },
+    {
+      schema: {
+        params: object({ key: text }, ['key']),
+        querystring: object({ key: text }),
+        body: object({ exactKey: text }),
+      },
+      preValidation: async (request) => {
+        if (request.body === undefined) request.body = {};
+      },
+    },
     async (request, reply) => {
-      service.deleteSecret(request.query.key ?? request.params.key);
+      service.deleteSecret(request.body.exactKey ?? request.query.key ?? request.params.key);
 
       return reply.code(204).send();
     },

@@ -22,11 +22,13 @@ const base = '/api/ui';
 
 const part = (id: string | number) => encodeURIComponent(String(id));
 
-// Dot-only URL segments are normalized by browsers, so carry these names in the query.
+// Lone surrogates need JSON bodies; browsers normalize dot-only URL segments.
 const secretPath = (key: string) =>
-  key === '.' || key === '..'
-    ? `${base}/secrets/_?key=${part(key)}`
-    : `${base}/secrets/${part(key)}`;
+  /\p{Surrogate}/u.test(key)
+    ? `${base}/secrets/_`
+    : key === '.' || key === '..'
+      ? `${base}/secrets/_?key=${part(key)}`
+      : `${base}/secrets/${part(key)}`;
 
 export const api = {
   /**
@@ -187,8 +189,10 @@ export const api = {
     request<void>(
       secretPath(key),
       'PUT',
-      { value },
-      { headers: replace ? {} : { 'If-None-Match': '*' } },
+      /\p{Surrogate}/u.test(key) ? { exactKey: key, value } : { value },
+      {
+        headers: replace ? {} : { 'If-None-Match': '*' },
+      },
     ),
 
   /**
@@ -196,7 +200,12 @@ export const api = {
    * @param key - Secret key.
    * @returns Completion of the deletion.
    */
-  deleteSecret: (key: string) => request<void>(secretPath(key), 'DELETE'),
+  deleteSecret: (key: string) =>
+    request<void>(
+      secretPath(key),
+      'DELETE',
+      /\p{Surrogate}/u.test(key) ? { exactKey: key } : undefined,
+    ),
 
   /**
    * List integration state without returning credentials.

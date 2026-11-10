@@ -20,12 +20,6 @@ module.exports = {
     ],
   },
   rebuildConfig: {},
-  makers: [
-    { name: '@electron-forge/maker-zip', platforms: ['linux', 'darwin', 'win32'] },
-    {
-      name: '@electron-forge/maker-deb',
-      config: { options: { name: 'matato-pi', bin: 'resources/launcher.sh' } },
-    },
-  ],
+  makers: [],
   plugins: [{ name: '@electron-forge/plugin-auto-unpack-natives', config: {} }],
 };

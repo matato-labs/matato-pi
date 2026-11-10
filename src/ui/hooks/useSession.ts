@@ -4,6 +4,7 @@ import { api, eventsUrl } from '../api.ts';
 import { type Snapshot, type SnapshotEvent } from '../apiTypes.ts';
 import { applySessionChange, sequenceAction } from '../../shared/sessionProtocol.ts';
 import { parseSessionEvent } from '../../shared/sessionValidation.ts';
+import { createSessionCacheWriter, readSessionCache } from './sessionCache.ts';
 
 export { sequenceAction } from '../../shared/sessionProtocol.ts';
 
@@ -175,6 +176,7 @@ function subscribeSession(
 ) {
   const { setSnapshot, setError, setConnection } = setters;
   let disposed = false;
+  const cache = createSessionCacheWriter(id);
   const updates: SessionUpdates = {
     sequence: -1,
     requiredSequence: -1,
@@ -182,7 +184,10 @@ function subscribeSession(
     pending: new Map(),
     pendingBytes: 0,
     read: async () => {},
-    setSnapshot,
+    setSnapshot: (snapshot) => {
+      cache.schedule(snapshot.view);
+      setSnapshot(snapshot);
+    },
     setError,
   };
   let generation = 0;
@@ -237,6 +242,7 @@ function subscribeSession(
   return () => {
     disposed = true;
     controller.abort();
+    cache.flush();
     clearTimeout(timer);
     socket?.close();
     reload.current = async () => {};
@@ -250,6 +256,7 @@ function subscribeSession(
  */
 export function useSession(id: string) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [cached, setCached] = useState<{ id: string; view: Snapshot['view'] } | null>(null);
   const [error, setError] = useState('');
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const reload = useRef<() => Promise<void>>(async () => {});
@@ -263,5 +270,23 @@ export function useSession(id: string) {
 
   useEffect(() => subscribeSession(id, { setSnapshot, setError, setConnection }, reload), [id]);
 
-  return { snapshot, error, connection, refresh };
+  useEffect(() => {
+    let disposed = false;
+    setCached(null);
+    void readSessionCache(id).then((view) => {
+      if (!disposed && view) setCached({ id, view });
+    });
+
+    return () => {
+      disposed = true;
+    };
+  }, [id]);
+
+  return {
+    snapshot,
+    cachedView: cached?.id === id ? cached.view : null,
+    error,
+    connection,
+    refresh,
+  };
 }

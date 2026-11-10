@@ -47,6 +47,7 @@ it('types 20 edits without rerendering Markdown or writing storage, then persist
   });
   vi.mocked(useSession).mockReturnValue({
     snapshot: { sequence: 1, view },
+    cachedView: null,
     connection: 'live',
     error: '',
     refresh: vi.fn(async () => {}),

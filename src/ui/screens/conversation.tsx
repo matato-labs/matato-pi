@@ -164,7 +164,20 @@ export function Conversation({
     onRead,
   );
 
-  if (!view) return <ConversationLoading session={session} />;
+  if (!view)
+    return (
+      <>
+        {session.cachedView && (
+          <>
+            <p role="status" className="bg-base-200 px-6 py-2 text-xs text-muted">
+              Showing cached messages. Checking for updates…
+            </p>
+            <ConversationTranscript view={session.cachedView} readOnly />
+          </>
+        )}
+        <ConversationLoading session={session} />
+      </>
+    );
 
   return (
     <>

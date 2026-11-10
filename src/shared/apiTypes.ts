@@ -189,6 +189,8 @@ export interface SessionView {
 }
 
 export interface Snapshot {
+  /** Absolute semantic message offsets for opt-in history pages: [start, end). */
+  history?: { start: number; end: number; total: number };
   sequence: number;
   view: SessionView;
   metadata?: SessionRecord;

@@ -7,20 +7,23 @@ import type { Sessions } from '../../domain/sessions/index.ts';
 import type { ApiServices } from './index.ts';
 import { ApiError } from './errors.ts';
 import { object, text } from './schema.ts';
+import { historyOptions, sessionHistory, type HistoryQuery } from './sessionHistory.ts';
 
 /** Read full views only for initial subscription and recovery. */
 export function createSnapshots(sessions: Sessions) {
   return {
-    get(id: string) {
+    get(id: string, query: HistoryQuery = {}) {
       const metadata = sessions.get(id);
 
       if (!metadata) throw new ApiError(404, 'Session not found');
 
       const snapshot = sessions.snapshot(id);
+      const { view, history } = sessionHistory(snapshot.view, query);
 
       return {
+        ...(history ? { history } : {}),
         sequence: snapshot.sequence,
-        view: sessions.displayView(id, snapshot.view),
+        view: sessions.displayView(id, view),
         metadata,
       };
     },
@@ -103,8 +106,16 @@ export async function sendSnapshot(
   });
 }
 
-function subscribe(socket: LiveSocket, id: string, services: ApiServices, snapshots: Snapshots) {
-  const initial = snapshots.get(id);
+function subscribe(
+  socket: LiveSocket,
+  id: string,
+  {
+    services,
+    snapshots,
+    query,
+  }: { services: ApiServices; snapshots: Snapshots; query: HistoryQuery },
+) {
+  const initial = snapshots.get(id, query);
   let sequence = initial.sequence;
   const initialized = sendSnapshot(socket, { ...initial, type: 'snapshot', session_id: id });
 
@@ -122,7 +133,7 @@ function subscribe(socket: LiveSocket, id: string, services: ApiServices, snapsh
         notification.sequence !== sequence + 1 ||
         !notification.change
       ) {
-        const snapshot = snapshots.get(id);
+        const snapshot = snapshots.get(id, query);
 
         // Recovery reads are current state, never state at the delayed notification's sequence.
         sequence = snapshot.sequence;
@@ -159,18 +170,31 @@ export function registerEvents(
   services: ApiServices,
   snapshots: Snapshots,
 ): void {
-  app.get<{ Querystring: { session_id: string } }>(
+  app.get<{ Querystring: { session_id: string; history_limit?: string } }>(
     '/api/ui/events',
     {
       websocket: true,
-      schema: { querystring: object({ session_id: { ...text, minLength: 1 } }, ['session_id']) },
+      schema: {
+        querystring: object({ session_id: { ...text, minLength: 1 }, history_limit: text }, [
+          'session_id',
+        ]),
+      },
       preValidation: async (request) => {
+        historyOptions(request.query);
+
+        if (typeof request.query.session_id !== 'string' || !request.query.session_id)
+          throw new ApiError(422, 'Invalid session_id');
+
         if (!services.sessions.get(request.query.session_id))
           throw new ApiError(404, 'Session not found');
       },
     },
     (socket, request) => {
-      const unsubscribe = subscribe(socket, request.query.session_id, services, snapshots);
+      const unsubscribe = subscribe(socket, request.query.session_id, {
+        services,
+        snapshots,
+        query: { history_limit: request.query.history_limit },
+      });
 
       socket.on('close', unsubscribe);
       socket.on('error', unsubscribe);

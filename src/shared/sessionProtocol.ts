@@ -56,7 +56,22 @@ export function applySessionChange(snapshot: Snapshot, event: ChangeEvent): Snap
   if (change.tools) applyTools(view, change.tools);
   if (change.toolOrder?.length) view.tool_order = [...(view.tool_order ?? []), ...change.toolOrder];
 
-  return { sequence: event.sequence, view, metadata: event.metadata ?? snapshot.metadata };
+  const appended = change.messages?.length ?? 0;
+
+  return {
+    sequence: event.sequence,
+    view,
+    metadata: event.metadata ?? snapshot.metadata,
+    ...(snapshot.history
+      ? {
+          history: {
+            ...snapshot.history,
+            end: snapshot.history.end + appended,
+            total: snapshot.history.total + appended,
+          },
+        }
+      : {}),
+  };
 }
 
 /** Reject stale updates and require a full baseline before applying deltas. */

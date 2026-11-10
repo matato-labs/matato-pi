@@ -202,28 +202,38 @@ export function partialItems(view: SessionView): Array<LeafItem> {
     });
 }
 
-function finishTurn(items: Array<LeafItem>, active: boolean): Array<TimelineItem> {
+function activeWork(items: Array<LeafItem>, id: string): TimelineItem {
+  const thinking = items.findLast((item) => item.kind === 'thinking');
+
+  return { id: `work-${id}`, kind: 'work', thinking: thinking?.text };
+}
+
+function takeFinalReply(items: Array<LeafItem>, active: boolean): LeafItem | undefined {
+  if (active) return undefined;
+
+  const index = items.findLastIndex((item) => item.kind === 'message' && item.role === 'agent');
+
+  return index < 0 ? undefined : items.splice(index, 1)[0];
+}
+
+function finishTurn(
+  items: Array<LeafItem>,
+  active: boolean,
+  truncated = false,
+): Array<TimelineItem> {
   const user = items[0];
 
-  if (user?.kind !== 'message' || user.role !== 'user') return items;
+  const hasUser = user?.kind === 'message' && user.role === 'user';
 
-  const errors = items.slice(1).filter((item) => item.kind === 'error');
-  const work = items.slice(1).filter((item) => item.kind !== 'error');
-  const finalIndex = active
-    ? -1
-    : work.findLastIndex((item) => item.kind === 'message' && item.role === 'agent');
-  const final = finalIndex < 0 ? undefined : work.splice(finalIndex, 1)[0];
-  const result: Array<TimelineItem> = [user];
+  if (!hasUser && !truncated) return items;
 
-  if (active) {
-    const thinking = work.findLast((item) => item.kind === 'thinking');
+  const replies = hasUser ? items.slice(1) : items;
+  const errors = replies.filter((item) => item.kind === 'error');
+  const work = replies.filter((item) => item.kind !== 'error');
+  const final = takeFinalReply(work, active);
+  const result: Array<TimelineItem> = hasUser ? [user] : [];
 
-    result.push({
-      id: `work-${user.id}`,
-      kind: 'work',
-      thinking: thinking?.kind === 'thinking' ? thinking.text : undefined,
-    });
-  }
+  if (active) result.push(activeWork(work, user?.id ?? 'truncated'));
 
   result.push(...errors);
 
@@ -237,22 +247,24 @@ function finishTurn(items: Array<LeafItem>, active: boolean): Array<TimelineItem
  * @param view - Complete semantic session view.
  * @returns Final replies and the latest thinking text for the active turn.
  */
-export function transcriptItems(view: SessionView): Array<TimelineItem> {
+export function transcriptItems(view: SessionView, start = 0): Array<TimelineItem> {
   const result: Array<TimelineItem> = [];
   let current: Array<LeafItem> = [];
 
   for (const item of view.messages.flatMap((message, index) =>
-    messageItems(message, index, view.tools ?? {}),
+    messageItems(message, start + index, view.tools ?? {}),
   )) {
     if (item.kind === 'message' && item.role === 'user') {
-      result.push(...finishTurn(current, false));
+      result.push(...finishTurn(current, false, start > 0));
       current = [];
     }
 
     current.push(item);
   }
 
-  result.push(...finishTurn([...current, ...partialItems(view)], activeStatus(view.status)));
+  result.push(
+    ...finishTurn([...current, ...partialItems(view)], activeStatus(view.status), start > 0),
+  );
 
   return result;
 }
@@ -390,30 +402,137 @@ function Item({ item }: { item: TimelineItem }) {
  * @param props - Session view and optional notices before the timeline.
  * @returns The scrollable transcript with accessible live messages.
  */
-export function Transcript({ view, children }: { view: SessionView; children?: ReactNode }) {
+export interface TranscriptHistory {
+  start: number;
+  loadOlder?: () => Promise<void>;
+  loadingOlder?: boolean;
+  historyError?: string;
+}
+
+function useTranscriptScroll() {
   const ref = useRef<HTMLElement>(null);
   const follow = useRef(true);
-  const items = transcriptItems(view);
-  // Follow before queued scroll events observe the newly committed layout.
+  const anchor = useRef<{ id: string; offset: number } | null>(null);
+  const position = useRef(0);
+
+  function remember() {
+    const node = ref.current;
+
+    if (!node) return;
+
+    const top = node.getBoundingClientRect().top + node.clientTop;
+    const visible = Array.from(node.querySelectorAll<HTMLElement>('#messages > [id]')).find(
+      (item) => {
+        const rect = item.getBoundingClientRect();
+
+        return rect.bottom > top && rect.top < top + node.clientHeight;
+      },
+    );
+
+    anchor.current = visible
+      ? { id: visible.id, offset: visible.getBoundingClientRect().top - top }
+      : null;
+    position.current = node.scrollTop;
+  }
+
+  function restore() {
+    const node = ref.current;
+
+    if (!node) return;
+
+    if (follow.current) {
+      node.scrollTop = node.scrollHeight;
+    } else if (anchor.current) {
+      const item = node.querySelector<HTMLElement>(`#${anchor.current.id}`);
+
+      if (item) {
+        const top = node.getBoundingClientRect().top + node.clientTop;
+
+        node.scrollTop += item.getBoundingClientRect().top - top - anchor.current.offset;
+      }
+    }
+
+    remember();
+  }
+
+  useLayoutEffect(restore);
 
   useLayoutEffect(() => {
-    if (follow.current && ref.current) ref.current.scrollTop = ref.current.scrollHeight;
-  }, [view]);
+    const node = ref.current;
+    const content = node?.firstElementChild;
+
+    if (!node || !content || typeof ResizeObserver === 'undefined') return;
+
+    // Compensate for images, fonts, and notices without counting output below the anchor.
+    const observer = new ResizeObserver(restore);
+
+    observer.observe(content);
+    observer.observe(node);
+
+    return () => observer.disconnect();
+  }, []);
+
+  function onScroll() {
+    const node = ref.current;
+
+    // Browser scroll events from our correction must not change follow or fetch another page.
+    if (!node || node.scrollTop === position.current) return false;
+
+    follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 96;
+    remember();
+
+    return true;
+  }
+
+  return { ref, onScroll, restore };
+}
+
+export function Transcript({
+  view,
+  children,
+  start = 0,
+  loadOlder,
+  loadingOlder,
+  historyError,
+}: {
+  view: SessionView;
+  children?: ReactNode;
+} & Partial<TranscriptHistory>) {
+  const { ref, onScroll, restore } = useTranscriptScroll();
+  const items = transcriptItems(view, start);
 
   return (
     <section
       ref={ref}
       id="transcript"
-      className="relative min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-5 sm:py-6 lg:p-8"
+      className="relative min-h-0 flex-1 overflow-y-auto px-3 py-5 [overflow-anchor:none] sm:px-5 sm:py-6 lg:p-8"
       aria-label="Conversation transcript"
+      onLoadCapture={restore}
       onScroll={() => {
-        const node = ref.current;
+        if (!onScroll()) return;
 
-        if (node) follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 96;
+        if (ref.current!.scrollTop < 160 && start > 0 && !loadingOlder && !historyError)
+          void loadOlder?.();
       }}
     >
       <div className="mx-auto max-w-3xl">
         {children}
+        {start > 0 && loadOlder && (
+          <div className="mb-4 text-sm text-muted">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={loadingOlder}
+              onClick={() => void loadOlder()}
+            >
+              {loadingOlder ? 'Loading older messages…' : 'Load older messages'}
+            </button>
+            <span className="sr-only" role="status">
+              {loadingOlder ? 'Loading older messages…' : ''}
+            </span>
+            {historyError && <p role="alert">{historyError}</p>}
+          </div>
+        )}
         {items.length === 0 && (
           <div className="mx-auto flex max-w-md flex-col gap-3 py-16 text-muted sm:py-20">
             <h2 className="text-xl font-semibold text-base-content">Ready for a task</h2>

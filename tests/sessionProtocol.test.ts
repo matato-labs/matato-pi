@@ -219,6 +219,78 @@ test.each([
 });
 
 test.each([
+  null,
+  {},
+  { start: -1, end: 1, total: 1 },
+  { start: 0.5, end: 1.5, total: 2 },
+  { start: 2, end: 1, total: 2 },
+  { start: 0, end: 2, total: 1 },
+  { start: 0, end: 1, total: 2 },
+  { start: 0, end: 0, total: 9007199254740992 },
+  { start: '0', end: 0, total: 0 },
+])('rejects invalid snapshot history: %j', (history) => {
+  const event = {
+    type: 'snapshot',
+    sequence: 1,
+    history,
+    view: { status: 'settled', messages: [] },
+  };
+
+  expect(() => parseSessionEvent(JSON.stringify(event), 'session')).toThrow();
+});
+
+test.each([
+  { start: 0, end: 0, total: 0 },
+  { start: 5, end: 5, total: 10 },
+  { start: 10, end: 10, total: 10 },
+])('accepts valid empty page history: %j', (history) => {
+  const event = {
+    type: 'snapshot',
+    sequence: 1,
+    history,
+    view: { status: 'settled', messages: [] },
+  };
+
+  expect(parseSessionEvent(JSON.stringify(event), 'session')).toEqual(event);
+});
+
+test('changes preserve page offsets and count only appended semantic messages', () => {
+  const original: Snapshot = {
+    sequence: 1,
+    history: { start: 50, end: 51, total: 51 },
+    view: { status: 'working', messages: [{ role: 'user', content: 'Existing' }] },
+  };
+  const fields = applySessionChange(original, {
+    type: 'change',
+    sequence: 2,
+    change: { fields: { title: 'New title' } },
+  });
+  const next = applySessionChange(fields, {
+    type: 'change',
+    sequence: 3,
+    change: { messages: [{ role: 'user' }, { role: 'assistant' }] },
+  });
+
+  expect(fields.history).toEqual(original.history);
+  expect(next.history).toEqual({ start: 50, end: 53, total: 53 });
+  expect(original.history).toEqual({ start: 50, end: 51, total: 51 });
+  expect(next.view.messages).toHaveLength(3);
+  expect(parseSessionEvent(JSON.stringify({ ...next, type: 'snapshot' }), 'session')).toEqual({
+    ...next,
+    type: 'snapshot',
+  });
+  const legacy = applySessionChange(
+    { sequence: 0, view: original.view },
+    {
+      type: 'change',
+      sequence: 1,
+      change: { messages: [{ role: 'user' }] },
+    },
+  );
+  expect(legacy).not.toHaveProperty('history');
+});
+
+test.each([
   { type: 'change', sequence: -1, change: {} },
   { type: 'change', sequence: 1.5, change: {} },
   { type: 'change', sequence: 1, change: { fields: { messages: [] } } },

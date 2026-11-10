@@ -107,7 +107,24 @@ function needsSnapshot(
   previous: Baseline | undefined,
   view: SessionView | undefined,
 ): boolean {
-  return update.type === 'snapshot' || Boolean(view && !previous?.view);
+  if (update.type === 'snapshot' || (view && !previous?.view)) return true;
+  if (update.type !== 'event') return false;
+
+  const id = startedToolId(update.event);
+
+  // Reused provider IDs need authoritative order, including tools omitted from paged history.
+  return id !== undefined && previous?.view?.tools[id]?.status === 'done';
+}
+
+function startedToolId(
+  event: Extract<SessionUpdate, { type: 'event' }>['event'],
+): string | undefined {
+  if (event.type === 'tool_execution_start') return event.toolCallId;
+  if (event.type !== 'message_update') return undefined;
+
+  const update = event.assistantMessageEvent;
+
+  return update.type === 'toolcall_start' ? update.id : undefined;
 }
 
 function offlineError(

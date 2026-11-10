@@ -247,6 +247,21 @@ function snapshot(value: Json | undefined): void {
   if (order !== undefined) strings(order);
 }
 
+function history(value: Json | undefined, view: Json | undefined): void {
+  if (value === undefined) return;
+
+  const item = object(value);
+
+  for (const key of ['start', 'end', 'total'])
+    requireValue(
+      typeof item[key] === 'number' && Number.isSafeInteger(item[key]) && item[key] >= 0,
+    );
+
+  const { start, end, total } = item as { start: number; end: number; total: number };
+  const messages = object(view).messages as Array<Json>;
+  requireValue(start <= end && end <= total && end - start === messages.length);
+}
+
 /** Validate the live envelope and operation payload before applying typed changes. */
 export function parseSessionEvent(text: string, id: string): SnapshotEvent | null {
   const event = object(JSON.parse(text) as Json);
@@ -259,8 +274,10 @@ export function parseSessionEvent(text: string, id: string): SnapshotEvent | nul
   );
   metadata(event.metadata);
 
-  if (event.type === 'snapshot') snapshot(event.view);
-  else if (event.type === 'change') change(event.change);
+  if (event.type === 'snapshot') {
+    snapshot(event.view);
+    history(event.history, event.view);
+  } else if (event.type === 'change') change(event.change);
   else requireValue(event.type === 'resync');
 
   return event as SnapshotEvent;

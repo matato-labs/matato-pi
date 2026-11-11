@@ -215,8 +215,12 @@ it('kills an uncooperative script and confirms exit before stop resolves', async
 it.each(['throw new Error("secret-from-script");', 'process.abort();', 'process.exit(12);'])(
   'sanitizes crashes: %s',
   async (body) => {
-    const { exit } = await start(`export async function run() { ${body} }`);
-    expect(await exit).toBe('Subscription worker failed');
+    // A fast crash can happen before the ready frame reaches the parent.
+    const failure = await start(`export async function run() { ${body} }`).then(
+      ({ exit }) => exit,
+      (error: Error) => error.message,
+    );
+    expect(failure).toBe('Subscription worker failed');
   },
 );
 

@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { ActionLink } from './components/actions.tsx';
 
@@ -17,9 +17,14 @@ import { Workspace } from './screens/workspace.tsx';
  * @returns Application routes, including the not-found fallback.
  */
 export function App() {
+  const navigation = useLocation().state as { resetWorkspace?: boolean } | null;
+
   return (
     <Routes>
-      <Route path="/" element={<Workspace />} />
+      <Route
+        path="/"
+        element={<Workspace key={navigation?.resetWorkspace ? 'home' : undefined} />}
+      />
       <Route path="/sessions/:id" element={<Workspace />} />
       <Route path="/agents" element={<AgentsScreen />} />
       <Route path="/agents/new" element={<AgentsScreen />} />

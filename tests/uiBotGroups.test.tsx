@@ -33,12 +33,13 @@ function mount(path = '/') {
   );
 }
 
-it('shows main bots first and collapses a category without losing its assignment', async () => {
+it('shows main bots first without a visible heading and preserves category behavior', async () => {
   mount();
   const writer = await screen.findByRole('link', { name: 'Writer' });
   const main = screen.getByRole('region', { name: 'Main Bots' });
 
-  expect(within(main).getByRole('heading', { name: 'Main Bots' }).textContent).toBe('Main Bots');
+  expect(within(main).queryByRole('heading')).toBeNull();
+  expect(within(main).queryByText('Main Bots')).toBeNull();
   expect(screen.getByRole('button', { name: 'Work' }).textContent).toBe('Work');
   expect(screen.getByRole('button', { name: 'Work' }).querySelector('span')?.className).toBe('');
   expect(screen.queryByRole('link', { name: 'New bot' })).toBeNull();
@@ -221,6 +222,19 @@ it('offers category changes in the inline editor but not the creation form', asy
   mount('/agents/new');
   await screen.findByRole('textbox', { name: 'Name' });
   expect(screen.queryByRole('combobox', { name: 'Category' })).toBeNull();
+});
+
+it('keeps an empty main category available for drops without a visible heading', async () => {
+  vi.mocked(api.agents).mockResolvedValue({ agents: [{ ...agent, is_main: false }] });
+  vi.spyOn(api, 'moveBot').mockResolvedValue({ agent });
+  mount();
+  await screen.findByRole('link', { name: 'Support Agent' });
+  const main = screen.getByRole('region', { name: 'Main Bots' });
+
+  expect(main.textContent).toBe('');
+  expect(main.firstElementChild?.className).toBe('min-h-12');
+  fireEvent.drop(main, { dataTransfer: { getData: () => '1' } });
+  await waitFor(() => expect(api.moveBot).toHaveBeenCalledWith(1, null, true));
 });
 
 it('drops a bot onto a collapsed category and ignores foreign drag data', async () => {

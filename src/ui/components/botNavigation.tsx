@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react';
 
-import { Bot, Check, ChevronDown, ChevronRight, FolderPlus, Star, X } from 'lucide-react';
+import { Bot, Check, ChevronDown, ChevronRight, FolderPlus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { api } from '../api.ts';
@@ -129,12 +129,7 @@ function BotSection({
       }}
       onDrop={drop}
     >
-      {main ? (
-        <h3 className="m-0 flex min-h-9 w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-xs font-semibold text-muted">
-          <Star size={13} aria-hidden="true" />
-          {name}
-        </h3>
-      ) : (
+      {!main && (
         <Action
           className="w-full justify-start"
           iconOnly={false}
@@ -145,7 +140,11 @@ function BotSection({
           onClick={() => setCollapsed(!collapsed)}
         />
       )}
-      <div id={`bot-group-${destination}`} hidden={!main && collapsed}>
+      <div
+        id={`bot-group-${destination}`}
+        className={main ? 'min-h-12' : undefined}
+        hidden={!main && collapsed}
+      >
         {agents.map((agent) => (
           <BotRow
             key={agent.id}

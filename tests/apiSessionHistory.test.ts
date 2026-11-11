@@ -66,7 +66,7 @@ function addTools(view: SessionView): void {
   };
 }
 
-test('slicing precedes normalization and retains referenced, partial and non-done tool baselines', async () => {
+test('slicing precedes normalization and excludes tool data without changing backend history', async () => {
   const { sessions, id, raw } = await fixture(2);
   addTools(raw.view);
   // An excluded message must never reach display normalization.
@@ -77,32 +77,25 @@ test('slicing precedes normalization and retains referenced, partial and non-don
   });
   const snapshot = createSnapshots(sessions).get(id, { history_limit: '1' });
 
-  expect(snapshot.view.messages[0]?.content).toEqual([
-    { type: 'toolCall', id: 'shown', name: 'bash', arguments: '{"command":"pwd"}' },
-  ]);
-  expect(Object.keys(snapshot.view.tools ?? {})).toEqual([
-    'shown',
-    'partial',
-    'running',
-    'preparing',
-  ]);
-  expect(snapshot.view.tool_order).toEqual(['shown', 'partial', 'running', 'preparing']);
+  expect(snapshot.view.messages[0]?.content).toEqual([]);
+  expect(snapshot.view).not.toHaveProperty('tools');
+  expect(snapshot.view).not.toHaveProperty('tool_order');
+  expect(snapshot.view.partial?.blocks).toEqual({});
   expect(Object.keys(raw.view.tools)).toHaveLength(5);
   expect(raw.view.messages).toHaveLength(2);
   const empty = createSnapshots(sessions).get(id, { history_limit: '1', before: '0' });
   expect(empty.view.messages).toEqual([]);
-  expect(empty.view.tool_order).toEqual(['partial', 'running', 'preparing']);
+  expect(empty.view).not.toHaveProperty('tools');
+  expect(empty.view).not.toHaveProperty('tool_order');
 
   const next = applySessionChange(snapshot, {
     type: 'change',
     sequence: 1,
     change: {
-      tools: { partial: { argsDelta: '+' }, running: { resultDelta: '+' } },
       messages: [{ role: 'assistant', content: 'Appended' }],
     },
   });
-  expect(next.view.tools?.partial?.args).toBe('base+');
-  expect(next.view.tools?.running?.result?.content[0]?.text).toBe('base+');
+  expect(next.view).not.toHaveProperty('tools');
   expect(next.history).toEqual({ start: 1, end: 3, total: 3 });
 });
 

@@ -1,3 +1,5 @@
+import type { MessageBlock, SessionView as UiSessionView } from '../../shared/apiTypes.ts';
+
 import type { ContentBlock, DialogRequest, Message, SessionView } from './types.ts';
 
 export type Hints = {
@@ -6,21 +8,24 @@ export type Hints = {
   notices: Array<{ id: string; message: string }>;
 };
 
-function block(value: ContentBlock) {
-  if (value.type !== 'toolCall') return value;
+function block(value: ContentBlock): Array<MessageBlock> {
+  if (value.type === 'text') return [{ type: 'text', text: value.text }];
+  if (value.type === 'thinking') return [{ type: 'thinking', thinking: value.thinking }];
+  if (value.type === 'image')
+    return [{ type: 'image', data: value.data, mimeType: value.mimeType }];
 
-  return {
-    ...value,
-    arguments:
-      typeof value.arguments === 'string' ? value.arguments : JSON.stringify(value.arguments),
-  };
+  return [];
 }
 
 function message(value: Message) {
-  if (typeof value.content === 'string' || value.content === undefined)
-    return { ...value, content: value.content };
-
-  return { ...value, content: value.content.map(block) };
+  return {
+    role: value.role,
+    content: typeof value.content === 'string' ? value.content : value.content?.flatMap(block),
+    ...(value.summary === undefined ? {} : { summary: value.summary }),
+    ...(value.stopReason === 'error'
+      ? { stopReason: value.stopReason, errorMessage: value.errorMessage }
+      : {}),
+  };
 }
 
 function dialog(value: DialogRequest | null) {
@@ -62,27 +67,26 @@ export function noticeSnapshot(notices: SessionView['notices'], hints: Hints) {
  * Convert a semantic session view to the UI wire shape and merge display hints.
  * @param view - Current session view, including messages, tools, and dialog state.
  * @param hints - Cached notices, editor text, and title used when needed.
- * @returns A view with normalized status, tool arguments, text results, and UI hints.
- * @throws {TypeError} If tool arguments cannot be JSON-serialized.
+ * @returns Only display data; tool state and backend metadata stay on the server.
  */
-export function viewSnapshot(view: SessionView, hints: Hints) {
-  const tools = Object.fromEntries(
-    Object.entries(view.tools).map(([key, tool]) => [
-      key,
-      {
-        ...tool,
-        result: tool.result
-          ? { content: tool.result.content.filter((part) => part.type === 'text') }
-          : null,
-      },
-    ]),
-  );
-
+export function viewSnapshot(view: SessionView, hints: Hints): UiSessionView {
   return {
-    ...view,
     status: status(view.status),
-    messages: view.messages.map(message),
-    tools,
+    messages: view.messages
+      .filter((value) =>
+        ['user', 'assistant', 'custom', 'branchSummary', 'compactionSummary'].includes(value.role),
+      )
+      .map(message),
+    partial: {
+      blocks: Object.fromEntries(
+        Object.entries(view.partial.blocks).filter(([, value]) => value.type !== 'tool_call'),
+      ),
+    },
+    queue: view.queue,
+    ...(view.queued_turns ? { queued_turns: view.queued_turns } : {}),
+    error: view.error,
+    commands: view.commands.map(({ name, description }) => ({ name, description })),
+    commands_error: view.commands_error,
     dialog: dialog(view.dialog),
     notices: noticeSnapshot(view.notices, hints),
     editor_text: view.editor_text ?? hints.editor_text ?? null,

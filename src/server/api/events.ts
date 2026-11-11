@@ -7,6 +7,7 @@ import type { Sessions } from '../../domain/sessions/index.ts';
 
 import type { ApiServices } from './index.ts';
 import { ApiError } from './errors.ts';
+import { sessionMetadata } from './sessionMetadata.ts';
 import { object, text } from './schema.ts';
 import { historyOptions, sessionHistory, type HistoryQuery } from './sessionHistory.ts';
 
@@ -25,7 +26,7 @@ export function createSnapshots(sessions: Sessions) {
         ...(history ? { history } : {}),
         sequence: snapshot.sequence,
         view: sessions.displayView(id, view),
-        metadata,
+        metadata: sessionMetadata(metadata),
       };
     },
   };
@@ -162,7 +163,7 @@ function subscribe(
         session_id: id,
         sequence,
         change: notification.change,
-        metadata: notification.metadata,
+        metadata: notification.metadata ? sessionMetadata(notification.metadata) : undefined,
       };
       const payload =
         Buffer.byteLength(JSON.stringify(change)) > wireLimit

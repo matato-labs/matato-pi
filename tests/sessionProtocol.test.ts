@@ -34,6 +34,11 @@ function replay(events: Array<PiEvent>) {
 
     if (wire?.type !== 'change') throw new Error('Expected a change');
 
+    expect(wire.change).not.toHaveProperty('tools');
+    expect(wire.change).not.toHaveProperty('toolOrder');
+    expect(Object.values(wire.change.partial?.blocks ?? {})).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ type: 'tool_call' })]),
+    );
     snapshot = applySessionChange(snapshot, wire);
     expect(snapshot.view).toEqual(streaming.view('session', view));
   });
@@ -41,7 +46,7 @@ function replay(events: Array<PiEvent>) {
   return snapshot;
 }
 
-test('deltas and replacements retain exact capped text, thinking, tool arguments, final messages and server run timing', () => {
+test('deltas retain displayed text and thinking without sending tool data or backend timing', () => {
   const snapshot = replay([
     { type: 'agent_start' },
     {
@@ -126,13 +131,62 @@ test('deltas and replacements retain exact capped text, thinking, tool arguments
     { role: 'assistant', content: [{ type: 'text', text: 'Final' }] },
   ]);
   expect(snapshot.view.partial?.blocks).toEqual({});
-  expect(snapshot.view.tools?.tool).toMatchObject({
-    args: '{"command":"pwd"}',
-    status: 'done',
-    error: true,
-  });
-  expect(snapshot.view.last_run_duration).toBe(160);
-  expect(snapshot.view.run_started_at).toBeNull();
+  expect(snapshot.view).not.toHaveProperty('tools');
+  expect(snapshot.view).not.toHaveProperty('tool_order');
+  expect(snapshot.view).not.toHaveProperty('last_run_duration');
+  expect(snapshot.view).not.toHaveProperty('run_started_at');
+});
+
+test('snapshots and appended messages exclude tools, signatures and runtime metadata', () => {
+  const streaming = new SessionStreaming();
+  const messages = [
+    { role: 'user', content: 'Question' },
+    {
+      role: 'assistant',
+      content: [
+        { type: 'text' as const, text: 'Answer', textSignature: 'private signature' },
+        { type: 'thinking' as const, thinking: 'Reason', thinkingSignature: 'private reasoning' },
+        { type: 'toolCall' as const, id: 'call', name: 'bash', arguments: { secret: 'argument' } },
+      ],
+      usage: { tokens: 100 },
+      provider: 'private provider',
+    },
+    { role: 'toolResult', toolCallId: 'call', content: 'private output' },
+  ];
+  const before = newView();
+  const view = hydrate(before, messages);
+  view.session_file = '/private/transcript.jsonl';
+  const backendMessages = structuredClone(view.messages);
+  const snapshot = streaming.view('session', view);
+  const displayed = [
+    { role: 'user', content: 'Question' },
+    {
+      role: 'assistant',
+      content: [
+        { type: 'text', text: 'Answer' },
+        { type: 'thinking', thinking: 'Reason' },
+      ],
+    },
+  ];
+
+  expect(snapshot.messages).toEqual(displayed);
+  expect(JSON.stringify(snapshot)).not.toMatch(/private|secret|toolCall|toolResult|usage/);
+  expect(snapshot).not.toHaveProperty('tools');
+  expect(snapshot).not.toHaveProperty('tool_order');
+  expect(snapshot).not.toHaveProperty('session_file');
+  expect(view.tools.call).toBeDefined();
+  expect(view.messages).toEqual(backendMessages);
+
+  streaming.capture(
+    'session',
+    0,
+    { type: 'snapshot', snapshot: { sequence: 0, view: before } },
+    { view: before, queued: [] },
+  );
+  const change = streaming.capture('session', 1, { type: 'view_changed' }, { view, queued: [] });
+
+  expect(change?.messages).toEqual(displayed);
+  expect(JSON.stringify(change)).not.toMatch(/private|secret|toolCall|toolResult|usage/);
 });
 
 test('normal streaming payload is constant as transcript history grows', () => {

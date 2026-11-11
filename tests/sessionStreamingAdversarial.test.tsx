@@ -286,7 +286,7 @@ test('delayed notifications preserve text, thinking, tool updates and two finali
   expect(first).toEqual(second);
   expect(first.view.messages).toHaveLength(3);
   expect(first.view.partial?.blocks).toEqual({});
-  expect(first.view.tools?.call?.result?.content[0]?.text).toBe('/tmp/work');
+  expect(first.view).not.toHaveProperty('tools');
   expect(report).not.toHaveBeenCalled();
   notifications.close();
 });

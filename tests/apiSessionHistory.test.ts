@@ -1,28 +1,10 @@
-import type { RawData, WebSocket } from 'ws';
 import { expect, test, vi } from 'vitest';
 
 import { createSnapshots } from '../src/server/api/events.ts';
 import type { SessionListener, SessionView } from '../src/domain/sessions/index.ts';
 import type { Snapshot, SnapshotEvent } from '../src/shared/apiTypes.ts';
 import { applySessionChange } from '../src/shared/sessionProtocol.ts';
-import { parseSessionEvent } from '../src/shared/sessionValidation.ts';
-import { apiFixture } from './apiFixture.ts';
-
-async function fixture(count = 125) {
-  const f = await apiFixture();
-  const session = await f.sessions.createForAgent(
-    f.services.agents.create({ name: 'History' }).id,
-    { start: false },
-  );
-  const raw = f.sessions.snapshot(session.id);
-  raw.view.messages = Array.from({ length: count }, (_, index) => ({
-    role: 'user',
-    content: `Message ${index}`,
-  }));
-  const reads = vi.spyOn(f.sessions, 'snapshot').mockReturnValue(raw);
-
-  return { ...f, id: session.id, raw, reads, url: `/api/ui/sessions/${session.id}/snapshot` };
-}
+import { historyFixture as fixture, nextFrame, openEvents } from './backendHistoryFixture.ts';
 
 test('HTTP pages use stable exclusive absolute offsets and legacy requests return full history', async () => {
   const { app, url, raw, sessions } = await fixture();
@@ -59,30 +41,6 @@ test.each([
   expect(response.statusCode).toBe(200);
   expect(response.json<Snapshot>().history).toEqual(history);
   expect(response.json<Snapshot>().view.messages).toEqual(raw.view.messages.slice(0, history.end));
-});
-
-test.each([
-  'history_limit=0',
-  'history_limit=101',
-  'history_limit=-1',
-  'history_limit=1.5',
-  'history_limit=1e1',
-  'history_limit=',
-  'history_limit=no',
-  'history_limit=9007199254740992',
-  'history_limit=1&history_limit=2',
-  'history_limit=50&before=-1',
-  'history_limit=50&before=126',
-  'history_limit=50&before=0.5',
-  'history_limit=50&before=1e1',
-  'history_limit=50&before=',
-  'history_limit=50&before=no',
-  'history_limit=50&before=9007199254740992',
-  'history_limit=50&before=1&before=2',
-])('HTTP rejects invalid history query %s', async (query) => {
-  const { app, url } = await fixture();
-
-  expect((await app.inject(`${url}?${query}`)).statusCode).toBe(422);
 });
 
 function addTools(view: SessionView): void {
@@ -148,18 +106,6 @@ test('slicing precedes normalization and retains referenced, partial and non-don
   expect(next.history).toEqual({ start: 1, end: 3, total: 3 });
 });
 
-function nextFrame(socket: WebSocket, id: string): Promise<SnapshotEvent> {
-  return new Promise((resolve, reject) => {
-    socket.once('message', (data: RawData) => {
-      try {
-        resolve(parseSessionEvent(data.toString(), id)!);
-      } catch (error) {
-        reject(error);
-      }
-    });
-  });
-}
-
 function expectSnapshot(
   event: SnapshotEvent,
 ): asserts event is Extract<SnapshotEvent, { type: 'snapshot' }> {
@@ -167,11 +113,7 @@ function expectSnapshot(
   if (event.type !== 'snapshot') throw new Error('Expected snapshot');
 }
 
-function expectedHistory(_limit: string | undefined, total: number): Snapshot['history'] {
-  return { start: total - 50, end: total, total };
-}
-
-test.each([undefined, '50'])(
+test.each([undefined, 50])(
   'WS initial and recovery snapshots honor limit %s; changes stay unchanged',
   async (limit) => {
     const { app, sessions, id, raw, reads } = await fixture();
@@ -181,58 +123,34 @@ test.each([undefined, '50'])(
 
       return () => {};
     });
-    let first!: Promise<SnapshotEvent>;
-    const suffix = limit ? `&history_limit=${limit}` : '';
-    const socket = await app.injectWS(
-      `/api/ui/events?session_id=${id}${suffix}`,
-      {},
-      {
-        onInit: (client) => {
-          first = nextFrame(client, id);
-        },
-      },
-    );
+    const { socket, first } = await openEvents({ app, id }, limit);
+    const initial = await first;
+    expectSnapshot(initial);
+    expect(initial.history).toEqual({ start: 75, end: 125, total: 125 });
+    expect(initial.view.messages).toHaveLength(50);
+    reads.mockClear();
 
-    try {
-      const initial = await first;
-      expectSnapshot(initial);
-      expect(initial.history).toEqual(expectedHistory(limit, 125));
-      expect(initial.view.messages).toHaveLength(50);
-      reads.mockClear();
+    const change = { messages: [{ role: 'user', content: 'Appended' }] };
+    const changed = nextFrame(socket, id);
+    await listener({ sessionId: id, sequence: 1, update: { type: 'view_changed' }, change });
+    const event = await changed;
+    expect(event).toEqual({ type: 'change', session_id: id, sequence: 1, change });
+    expect(reads).not.toHaveBeenCalled();
+    if (event.type !== 'change') throw new Error('Expected change');
+    expect(applySessionChange(initial, event).history).toEqual({
+      start: 75,
+      end: 126,
+      total: 126,
+    });
 
-      const change = { messages: [{ role: 'user', content: 'Appended' }] };
-      const changed = nextFrame(socket, id);
-      await listener({ sessionId: id, sequence: 1, update: { type: 'view_changed' }, change });
-      const event = await changed;
-      expect(event).toEqual({ type: 'change', session_id: id, sequence: 1, change });
-      expect(reads).not.toHaveBeenCalled();
-      if (event.type !== 'change') throw new Error('Expected change');
-      expect(applySessionChange(initial, event).history).toEqual(
-        initial.history ? { ...initial.history, end: 126, total: 126 } : undefined,
-      );
-
-      raw.sequence = 7;
-      raw.view.messages.push(...change.messages);
-      const recovered = nextFrame(socket, id);
-      await listener({ sessionId: id, sequence: 4, update: { type: 'resync' } });
-      const recovery = await recovered;
-      expectSnapshot(recovery);
-      expect(recovery.sequence).toBe(7);
-      expect(recovery.history).toEqual(expectedHistory(limit, 126));
-      expect(recovery.view.messages).toEqual(raw.view.messages.slice(76));
-    } finally {
-      socket.terminate();
-      for (const client of app.websocketServer.clients) client.terminate();
-    }
-  },
-);
-
-test.each(['0', '101', '-1', '1.5', '', 'no'])(
-  'WS rejects invalid limit %s before upgrade',
-  async (limit) => {
-    const { app, id } = await fixture();
-    const response = await app.inject(`/api/ui/events?session_id=${id}&history_limit=${limit}`);
-
-    expect(response.statusCode).toBe(422);
+    raw.sequence = 7;
+    raw.view.messages.push(...change.messages);
+    const recovered = nextFrame(socket, id);
+    await listener({ sessionId: id, sequence: 4, update: { type: 'resync' } });
+    const recovery = await recovered;
+    expectSnapshot(recovery);
+    expect(recovery.sequence).toBe(7);
+    expect(recovery.history).toEqual({ start: 76, end: 126, total: 126 });
+    expect(recovery.view.messages).toEqual(raw.view.messages.slice(76));
   },
 );

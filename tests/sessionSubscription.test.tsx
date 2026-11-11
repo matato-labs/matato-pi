@@ -35,8 +35,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test('concurrent refresh callers share completion after an accepted snapshot', async () => {
-  const { result, socket } = fixture();
+test('concurrent refresh callers share completion and unmount settles a later pending refresh', async () => {
+  const { result, socket, unmount } = fixture();
   const settled = vi.fn();
   const first = result.current.refresh();
   const second = result.current.refresh();
@@ -50,6 +50,11 @@ test('concurrent refresh callers share completion after an accepted snapshot', a
   await first;
   expect(settled).toHaveBeenCalledOnce();
   expect(result.current.snapshot?.sequence).toBe(11);
+  expect(vi.getTimerCount()).toBe(0);
+
+  const refresh = result.current.refresh();
+  unmount();
+  await refresh;
   expect(vi.getTimerCount()).toBe(0);
 });
 
@@ -158,13 +163,16 @@ test('disconnect and disposal settle pending reads and ignore old socket respons
   const refresh = result.current.refresh();
   act(() => socket.onclose?.());
   await refresh;
+  act(() => socket.emit({ type: 'snapshot', ...snapshot(101) }));
   act(() => vi.advanceTimersByTime(1000));
   const current = TestSocket.instances[1]!;
   act(() => {
+    current.onopen?.();
     current.emit({ type: 'snapshot', ...snapshot(0) });
     socket.emit({ type: 'snapshot', ...snapshot(99) });
   });
   expect(result.current.snapshot?.sequence).toBe(0);
+  expect(result.current.connection).toBe('live');
   let older!: Promise<void>;
   act(() => {
     older = result.current.loadOlder();
@@ -172,13 +180,5 @@ test('disconnect and disposal settle pending reads and ignore old socket respons
   unmount();
   await older;
   expect(current.closed).toBe(true);
-  expect(vi.getTimerCount()).toBe(0);
-});
-
-test('unmount settles a pending refresh and clears its timeout', async () => {
-  const { result, unmount } = fixture();
-  const refresh = result.current.refresh();
-  unmount();
-  await refresh;
   expect(vi.getTimerCount()).toBe(0);
 });

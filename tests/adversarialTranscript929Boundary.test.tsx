@@ -36,34 +36,42 @@ function longTurn(status: SessionView['status']): SessionView {
   return { ...hydrate(newView(), messages), status };
 }
 
-test('latest page inside an active long tool turn retains the working indicator', () => {
-  const full = longTurn('working');
-  const streaming = new SessionStreaming();
-  const { unmount } = render(<Transcript view={streaming.view('chat', full)} />);
+test.each(['working', 'settled'] as const)(
+  'long %s tool turns retain their rendering and final reply identity across page boundaries',
+  (status) => {
+    const full = longTurn(status);
+    const streaming = new SessionStreaming();
+    const { unmount } = render(<Transcript view={streaming.view('chat', full)} />);
+    if (status === 'settled') expect(screen.getByText('Final review')).toBeTruthy();
+    expect(screen.queryAllByText(/^Intermediate inspection/)).toHaveLength(0);
+    if (status === 'working')
+      expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
 
-  expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
-  unmount();
-  const page = sessionHistory(full, { history_limit: '50' });
-  expect(page.history?.start).toBeGreaterThan(0);
-  render(<Transcript view={streaming.view('chat', page.view)} start={page.history!.start} />);
+    unmount();
 
-  expect(screen.queryByRole('status', { name: 'Bot is working' })).not.toBeNull();
-});
+    const pages = ['50', '100'].map((limit) => sessionHistory(full, { history_limit: limit }));
+    expect(pages.map((page) => page.history?.start)).toEqual([full.messages.length - 50, 0]);
+    pages.push({
+      view: { ...full, messages: full.messages.slice(12) },
+      history: { start: 12, end: full.messages.length, total: full.messages.length },
+    });
+    for (const page of pages) {
+      const mounted = render(
+        <Transcript view={streaming.view('chat', page.view)} start={page.history!.start} />,
+      );
+      const reply = status === 'settled' ? screen.getByText('Final review') : null;
+      expect(screen.queryAllByText(/^Intermediate inspection/)).toHaveLength(0);
+      if (status === 'working')
+        expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
 
-test('latest page inside a settled long tool turn does not expose intermediate replies', () => {
-  const full = longTurn('settled');
-  const streaming = new SessionStreaming();
-  const { unmount } = render(<Transcript view={streaming.view('chat', full)} />);
-
-  expect(screen.getByText('Final review')).toBeTruthy();
-  expect(screen.queryAllByText(/^Intermediate inspection/)).toHaveLength(0);
-  unmount();
-  const page = sessionHistory(full, { history_limit: '50' });
-  render(<Transcript view={streaming.view('chat', page.view)} start={page.history!.start} />);
-
-  expect(screen.getByText('Final review')).toBeTruthy();
-  expect(screen.queryAllByText(/^Intermediate inspection/)).toHaveLength(0);
-});
+      mounted.rerender(<Transcript view={streaming.view('chat', full)} start={0} />);
+      expect(screen.queryAllByText(/^Intermediate inspection/)).toHaveLength(0);
+      expect(screen.getByText('Inspect the repository')).toBeTruthy();
+      if (status === 'settled') expect(screen.getByText('Final review')).toBe(reply);
+      mounted.unmount();
+    }
+  },
+);
 
 test('a page containing only a tool result still retains active work', () => {
   render(
@@ -78,28 +86,4 @@ test('a page containing only a tool result still retains active work', () => {
 
   expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
   expect(screen.queryByText('Tool finished')).toBeNull();
-});
-
-test('prepending the missing user does not expose intermediate replies or replace the final reply', () => {
-  const full = new SessionStreaming().view('chat', longTurn('settled'));
-  const { rerender } = render(
-    <Transcript view={{ ...full, messages: full.messages.slice(12) }} start={12} />,
-  );
-  const reply = screen.getByText('Final review');
-
-  rerender(<Transcript view={full} />);
-
-  expect(screen.getByText('Inspect the repository')).toBeTruthy();
-  expect(screen.getByText('Final review')).toBe(reply);
-  expect(screen.queryAllByText(/^Intermediate inspection/)).toHaveLength(0);
-});
-
-test('a latest page that includes the user boundary preserves normal turn rendering', () => {
-  const full = longTurn('settled');
-  const page = sessionHistory(full, { history_limit: '100' });
-  const streaming = new SessionStreaming();
-  render(<Transcript view={streaming.view('chat', page.view)} start={page.history!.start} />);
-
-  expect(screen.getByText('Final review')).toBeTruthy();
-  expect(screen.queryAllByText(/^Intermediate inspection/)).toHaveLength(0);
 });

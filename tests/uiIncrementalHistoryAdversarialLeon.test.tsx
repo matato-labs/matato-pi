@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -57,20 +57,15 @@ function reading() {
   return node;
 }
 
+beforeEach(geometry);
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
-it('mounts an already available initial page at the bottom', () => {
-  geometry();
-  render(<Transcript view={sessionView()} start={75} />);
-  expect(position).toBe(1500);
-});
-
 it('allows keyboard older-page loading when the page cannot scroll', async () => {
-  geometry();
   height = 300;
   const loadOlder = vi.fn(async () => {});
   render(<Transcript view={sessionView()} start={75} loadOlder={loadOlder} />);
@@ -81,17 +76,7 @@ it('allows keyboard older-page loading when the page cannot scroll', async () =>
   expect(loadOlder).toHaveBeenCalledOnce();
 });
 
-it('does not move a reader for a separate live append', () => {
-  geometry();
-  const { rerender } = render(<Transcript view={page(75)} start={75} />);
-  reading();
-  height += 200;
-  rerender(<Transcript view={page(75, 126)} start={75} />);
-  expect(position).toBe(300);
-});
-
 it('preserves the visible message when a history error adds content above it', () => {
-  geometry();
   const view = sessionView();
   const loadOlder = async () => {};
   const { rerender } = render(
@@ -107,7 +92,6 @@ it('preserves the visible message when a history error adds content above it', (
 });
 
 it('preserves the reading position when a fresh tail snapshot replaces expanded history', () => {
-  geometry();
   const { rerender } = render(<Transcript view={page(25)} start={25} />);
   const node = reading();
   node.scrollTop = 1300;
@@ -118,18 +102,21 @@ it('preserves the reading position when a fresh tail snapshot replaces expanded 
   expect(position).toBe(700);
 });
 
-it('does not include live content appended below the anchor in prepend compensation', () => {
-  geometry();
+it('keeps a reader still for live append and compensates only above the anchor on prepend', () => {
   const { rerender } = render(<Transcript view={page(75)} start={75} />);
+  expect(position).toBe(1500);
   reading();
+  height += 200;
+  rerender(<Transcript view={page(75, 126)} start={75} />);
+  expect(position).toBe(300);
+
   // The same commit adds 600px above and 200px of live output below the reader.
   height += 800;
-  rerender(<Transcript view={page(25, 126)} start={25} />);
+  rerender(<Transcript view={page(25, 127)} start={25} />);
   expect(position).toBe(900);
 });
 
 it('keeps a reader anchored when an image above the visible message finishes loading', () => {
-  geometry();
   imageLayout = true;
   render(
     <Transcript
@@ -150,7 +137,6 @@ it('keeps a reader anchored when an image above the visible message finishes loa
 });
 
 it('uses ResizeObserver to preserve a reader and follows resizes only at the bottom', () => {
-  geometry();
   const resized = vi.fn<ResizeObserverCallback>();
   const observe = vi.fn();
   const disconnect = vi.fn();
@@ -192,7 +178,6 @@ it('uses ResizeObserver to preserve a reader and follows resizes only at the bot
 });
 
 it('does not fetch another page on a scroll event caused by anchor compensation', () => {
-  geometry();
   const loadOlder = vi.fn(async () => {});
   const { rerender } = render(<Transcript view={page(75)} start={75} loadOlder={loadOlder} />);
   const node = reading();

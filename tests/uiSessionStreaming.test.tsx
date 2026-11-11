@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { api } from '../src/ui/api.ts';
 import type { Snapshot } from '../src/shared/apiTypes.ts';
 import { useSession } from '../src/ui/hooks/useSession.ts';
-import { socketReads, sessionView, TestSocket } from './uiFixtures.ts';
+import { sessionView, TestSocket } from './uiFixtures.ts';
 
 beforeEach(() => {
   TestSocket.instances = [];
@@ -20,12 +20,13 @@ afterEach(() => {
 
 test('applies real deltas, final messages and authoritative fields without HTTP reads or replacing unchanged history', async () => {
   const baseline: Snapshot = { sequence: 0, view: sessionView({ partial: { blocks: {} } }) };
-  const reads = vi.spyOn(socketReads, 'snapshot').mockResolvedValue(baseline);
+  const reads = vi.spyOn(api, 'snapshot').mockRejectedValue(new Error('HTTP forbidden'));
   const { result } = renderHook(() => useSession('chat'));
-  await waitFor(() => expect(result.current.snapshot?.sequence).toBe(0));
   const socket = TestSocket.instances[0]!;
+  expect(result.current.snapshot).toBeNull();
 
   act(() => {
+    socket.emit({ type: 'snapshot', ...baseline });
     socket.emit({
       type: 'change',
       sequence: 1,
@@ -69,20 +70,7 @@ test('applies real deltas, final messages and authoritative fields without HTTP 
   expect(result.current.snapshot?.view.partial?.blocks).toEqual({});
   expect(result.current.snapshot?.view.last_run_duration).toBe(123);
   expect(result.current.snapshot?.view.queue?.followUp).toEqual(['Durable']);
-  expect(reads).toHaveBeenCalledOnce();
-});
-
-test('waits for the socket baseline before applying consecutive realtime changes', async () => {
-  const reads = vi.spyOn(api, 'snapshot').mockRejectedValue(new Error('HTTP forbidden'));
-  const { result } = renderHook(() => useSession('chat'));
-  const socket = TestSocket.instances[0]!;
-  expect(result.current.snapshot).toBeNull();
-  act(() => {
-    socket.emit({ type: 'snapshot', sequence: 10, view: sessionView() });
-    socket.emit({ type: 'change', sequence: 11, change: { fields: { title: 'Latest' } } });
-  });
-  expect(result.current.snapshot?.sequence).toBe(11);
-  expect(result.current.snapshot?.view.title).toBe('Latest');
+  expect(result.current.snapshot?.sequence).toBe(3);
   expect(socket.sent).toEqual([]);
   expect(reads).not.toHaveBeenCalled();
 });

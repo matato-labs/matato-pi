@@ -1,34 +1,13 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import type { Snapshot } from '../src/shared/apiTypes.ts';
-import { useSession } from '../src/ui/hooks/useSession.ts';
 import { prependHistory } from '../src/ui/hooks/sessionHistory.ts';
-import { socketReads, sessionView, TestSocket } from './uiFixtures.ts';
+import { sessionView, TestSocket } from './uiFixtures.ts';
+import { historyPage, pendingHistory } from './uiHistoryFixture.ts';
 
-function page(start: number, end: number, sequence = 10): Snapshot {
-  return {
-    sequence,
-    history: { start, end, total: 100 },
-    view: sessionView({
-      messages: Array.from({ length: end - start }, (_, index) => ({
-        role: 'user',
-        content: `Message ${start + index}`,
-      })),
-    }),
-  };
-}
-
-function pendingPage() {
-  let resolve!: (value: Snapshot) => void;
-  let reject!: (reason: Error) => void;
-  const promise = new Promise<Snapshot>((done, fail) => {
-    resolve = done;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
-}
+const page = (start: number, end: number, sequence = 10) =>
+  historyPage(start, end, sequence, { total: 100 });
 
 beforeEach(() => {
   TestSocket.instances = [];
@@ -43,18 +22,13 @@ afterEach(() => {
 });
 
 test('loads the latest page first and prepends older pages with one request per boundary', async () => {
-  const older = pendingPage();
+  const { older, reads, result, socket } = await pendingHistory();
   const latest = page(50, 100);
-  const reads = vi
-    .spyOn(socketReads, 'snapshot')
-    .mockResolvedValueOnce(latest)
-    .mockReturnValueOnce(older.promise)
-    .mockResolvedValue(page(0, 25));
-  const { result } = renderHook(() => useSession('chat'));
-  await waitFor(() => expect(result.current.snapshot).toMatchObject(latest));
+  reads.mockResolvedValue(page(0, 25));
+  expect(result.current.snapshot).toMatchObject(latest);
 
   expect(reads).toHaveBeenCalledExactlyOnceWith('chat', expect.any(AbortSignal));
-  const url = new URL(TestSocket.instances[0]!.url);
+  const url = new URL(socket.url);
   expect(url.searchParams.get('session_id')).toBe('chat');
   expect(url.searchParams.get('history_limit')).toBe('50');
   act(() => {
@@ -67,43 +41,27 @@ test('loads the latest page first and prepends older pages with one request per 
   await act(async () => older.resolve(page(25, 50)));
 
   expect(result.current.snapshot?.history).toEqual({ start: 25, end: 100, total: 100 });
-  expect(result.current.snapshot?.view.messages.map((message) => message.content)).toEqual(
-    page(25, 100).view.messages.map((message) => message.content),
-  );
+  expect(result.current.snapshot?.view.messages).toEqual(page(25, 100).view.messages);
   expect(result.current.loadingOlder).toBe(false);
   await act(async () => result.current.loadOlder());
   expect(reads).toHaveBeenLastCalledWith('chat', expect.any(AbortSignal), 25);
-  expect(result.current.snapshot?.view.messages).toHaveLength(100);
+  const expanded = result.current.snapshot;
+  expect(expanded).toMatchObject(page(0, 100));
   await act(async () => result.current.loadOlder());
   expect(reads).toHaveBeenCalledTimes(3);
-});
 
-test('rejects a stale page after a live revision and lets the user retry without losing live state', async () => {
-  const older = pendingPage();
-  vi.spyOn(socketReads, 'snapshot')
-    .mockResolvedValueOnce(page(50, 100))
-    .mockReturnValueOnce(older.promise)
-    .mockResolvedValue(page(0, 50, 11));
-  const { result } = renderHook(() => useSession('chat'));
-  await waitFor(() => expect(result.current.snapshot?.sequence).toBe(10));
+  act(() => socket.emit({ type: 'snapshot', ...latest }));
+  expect(result.current.snapshot).toBe(expanded);
   act(() => {
-    void result.current.loadOlder();
-  });
-  act(() =>
-    TestSocket.instances[0]!.emit({
-      type: 'change',
+    const event = {
+      type: 'change' as const,
       sequence: 11,
-      change: { fields: { title: 'Live title' } },
-    }),
-  );
-  await act(async () => older.resolve(page(0, 50)));
-  expect(result.current.snapshot?.history?.start).toBe(50);
-  expect(result.current.snapshot?.view.title).toBe('Live title');
-  expect(result.current.historyError).toContain('conversation changed');
-  await act(async () => result.current.loadOlder());
-  expect(result.current.snapshot?.history?.start).toBe(0);
-  expect(result.current.snapshot?.view.title).toBe('Live title');
-  expect(result.current.historyError).toBe('');
+      change: { messages: [{ role: 'user', content: 'chat:100' }] },
+    };
+    socket.emit(event);
+    socket.emit(event);
+  });
+  expect(result.current.snapshot).toMatchObject(historyPage(0, 101, 11));
 });
 
 test('does not merge duplicate, overlapping, or wrong-revision pages and preserves authoritative live fields', () => {
@@ -120,16 +78,8 @@ test('does not merge duplicate, overlapping, or wrong-revision pages and preserv
 test.each(['resolve', 'reject'] as const)(
   'aborts older reads on session switch and ignores their late %s',
   async (outcome) => {
-    const older = pendingPage();
-    const reads = vi
-      .spyOn(socketReads, 'snapshot')
-      .mockResolvedValueOnce(page(50, 100))
-      .mockReturnValueOnce(older.promise)
-      .mockResolvedValue(page(0, 2, 1));
-    const { result, rerender, unmount } = renderHook(({ id }) => useSession(id), {
-      initialProps: { id: 'chat' },
-    });
-    await waitFor(() => expect(result.current.snapshot?.sequence).toBe(10));
+    const { older, reads, result, rerender, unmount, socket } = await pendingHistory();
+    reads.mockResolvedValue(page(0, 2, 1));
     act(() => {
       void result.current.loadOlder();
     });
@@ -137,7 +87,7 @@ test.each(['resolve', 'reject'] as const)(
     rerender({ id: 'other' });
     await waitFor(() => expect(result.current.snapshot?.sequence).toBe(1));
     expect(signal.aborted).toBe(true);
-    expect(TestSocket.instances[0]!.closed).toBe(true);
+    expect(socket.closed).toBe(true);
     await act(async () => {
       if (outcome === 'resolve') older.resolve(page(0, 50));
       else older.reject(new Error('Old failure'));
@@ -151,21 +101,16 @@ test.each(['resolve', 'reject'] as const)(
 );
 
 test('ignores an older page from before reconnect even when the new revision has the same sequence', async () => {
-  const older = pendingPage();
-  vi.spyOn(socketReads, 'snapshot')
-    .mockResolvedValueOnce(page(50, 100))
-    .mockReturnValueOnce(older.promise)
-    .mockResolvedValue({
-      ...page(50, 100),
-      view: { ...page(50, 100).view, title: 'New connection' },
-    });
-  const { result } = renderHook(() => useSession('chat'));
-  await waitFor(() => expect(result.current.snapshot?.sequence).toBe(10));
+  const { older, reads, result, socket } = await pendingHistory();
+  reads.mockResolvedValue({
+    ...page(50, 100),
+    view: { ...page(50, 100).view, title: 'New connection' },
+  });
   act(() => {
     void result.current.loadOlder();
   });
   vi.useFakeTimers();
-  act(() => TestSocket.instances[0]!.onclose?.());
+  act(() => socket.onclose?.());
   await act(async () => {
     vi.advanceTimersByTime(1000);
   });
@@ -178,14 +123,12 @@ test('ignores an older page from before reconnect even when the new revision has
 });
 
 test('reports a page failure and retries the same boundary', async () => {
-  const reads = vi
-    .spyOn(socketReads, 'snapshot')
-    .mockResolvedValueOnce(page(50, 100))
-    .mockRejectedValueOnce(new Error('Page unavailable'))
-    .mockResolvedValue(page(0, 50));
-  const { result } = renderHook(() => useSession('chat'));
-  await waitFor(() => expect(result.current.snapshot?.sequence).toBe(10));
-  await act(async () => result.current.loadOlder());
+  const { older, reads, result } = await pendingHistory();
+  reads.mockResolvedValue(page(0, 50));
+  act(() => {
+    void result.current.loadOlder();
+  });
+  await act(async () => older.reject(new Error('Page unavailable')));
   expect(result.current.historyError).toBe('Page unavailable');
   expect(result.current.loadingOlder).toBe(false);
   expect(result.current.snapshot?.history?.start).toBe(50);

@@ -1,14 +1,14 @@
-import type { RawData, WebSocket } from 'ws';
 import { expect, test, vi } from 'vitest';
 
 import { applyEvent, hydrate, newView } from '../src/domain/sessions/state.ts';
 import { SessionStreaming } from '../src/domain/sessions/streaming.ts';
 import type { Message, PiEvent, RuntimeStart, SessionView } from '../src/domain/sessions/index.ts';
 import { sessionHistory } from '../src/server/api/sessionHistory.ts';
-import type { Snapshot, SnapshotEvent } from '../src/shared/apiTypes.ts';
+import type { Snapshot } from '../src/shared/apiTypes.ts';
 import { applySessionChange, sequenceAction } from '../src/shared/sessionProtocol.ts';
 import { parseSessionEvent } from '../src/shared/sessionValidation.ts';
 import { apiFixture } from './apiFixture.ts';
+import { nextFrame, openEvents } from './backendHistoryFixture.ts';
 
 const events: Array<PiEvent> = [
   { type: 'agent_start' },
@@ -114,15 +114,6 @@ function initialView(): SessionView {
   ]);
 }
 
-function captureBaseline(streaming: SessionStreaming, view: SessionView): void {
-  streaming.capture(
-    '929',
-    0,
-    { type: 'snapshot', snapshot: { sequence: 0, view } },
-    { view, queued: [] },
-  );
-}
-
 const replayCases = [1, 2, 3].flatMap((limit) =>
   Array.from({ length: events.length + 1 }, (_, join) => ({ limit, join })),
 );
@@ -132,7 +123,12 @@ test.each(replayCases)(
   ({ limit, join }) => {
     const streaming = new SessionStreaming();
     let view = initialView();
-    captureBaseline(streaming, view);
+    streaming.capture(
+      '929',
+      0,
+      { type: 'snapshot', snapshot: { sequence: 0, view } },
+      { view, queued: [] },
+    );
     for (const [index, event] of events.slice(0, join).entries()) {
       view = applyEvent(view, event, index * 10);
       streaming.capture('929', index + 1, { type: 'event', event }, { view, queued: [] });
@@ -163,19 +159,8 @@ test.each(replayCases)(
       Object.keys(change?.tools ?? {}).forEach((id) => included.add(id));
       current = applySessionChange(current, frame);
       const expected = streaming.view('929', view);
-      expect(current.view).toEqual({
-        ...expected,
-        messages: expected.messages.slice(start),
-        tools: Object.fromEntries(
-          Object.entries(expected.tools).filter(([id]) => included.has(id)),
-        ),
-        tool_order: expected.tool_order.filter((id) => included.has(id)),
-      });
-      expect(current.history).toEqual({
-        start,
-        end: view.messages.length,
-        total: view.messages.length,
-      });
+      expectTail(current, expected, [...included]);
+      expect(current.history?.start).toBe(start);
       expect(
         parseSessionEvent(JSON.stringify({ ...current, type: 'snapshot' }), '929'),
       ).not.toBeNull();
@@ -183,25 +168,6 @@ test.each(replayCases)(
     }
   },
 );
-
-function nextFrame(socket: WebSocket, id: string): Promise<SnapshotEvent> {
-  return new Promise((resolve, reject) => {
-    const deadline = setTimeout(
-      () => reject(new Error('929 timed out waiting for producer frame')),
-      3000,
-    );
-    socket.once('message', (data: RawData) => {
-      clearTimeout(deadline);
-      try {
-        const frame = parseSessionEvent(data.toString(), id);
-        if (!frame) throw new Error('Unexpected session');
-        resolve(frame);
-      } catch (error) {
-        reject(error);
-      }
-    });
-  });
-}
 
 async function runtimeFixture(historyLimit = 1) {
   const fixture = await apiFixture();
@@ -236,59 +202,15 @@ async function runtimeFixture(historyLimit = 1) {
     type: 'message_end',
     message: { role: 'user', content: 'New unrelated request' },
   });
-  let first!: Promise<SnapshotEvent>;
-  const socket = await fixture.app.injectWS(
-    `/api/ui/events?session_id=${session.id}${historyLimit === 0 ? '' : `&history_limit=${historyLimit}`}`,
-    {},
-    {
-      onInit: (client) => {
-        first = nextFrame(client, session.id);
-      },
-    },
+  const { socket, first } = await openEvents(
+    { app: fixture.app, id: session.id },
+    historyLimit || undefined,
   );
   const initial = await first;
   if (initial.type !== 'snapshot') throw new Error('Expected initial snapshot');
 
   return { ...fixture, id: session.id, runtime, socket, initial };
 }
-
-test('929 real runtime and WS producer reproduce a paginated tail without recovery reads', async () => {
-  const { app, id, runtime, socket, initial, sessions } = await runtimeFixture();
-  const read = sessions.snapshot;
-  const reads = vi.spyOn(sessions, 'snapshot');
-  let current: Snapshot = initial;
-  const start = initial.history!.start;
-  try {
-    for (const event of events) {
-      const pending = nextFrame(socket, id);
-      runtime.onEvent(event);
-      const frame = await pending;
-      if (frame.type !== 'change')
-        throw new Error('Normal producer unexpectedly required a snapshot');
-      expect(sequenceAction(current.sequence, frame)).toBe('apply');
-      current = applySessionChange(current, frame);
-      const raw = read(id);
-      const expected = sessions.displayView(id, raw.view);
-      expect(current.view).toEqual({
-        ...expected,
-        messages: expected.messages.slice(start),
-        tools: Object.fromEntries(
-          Object.entries(expected.tools).filter(([key]) => key !== 'archived'),
-        ),
-        tool_order: expected.tool_order.filter((key) => key !== 'archived'),
-      });
-      expect(current.history).toEqual({
-        start,
-        end: raw.view.messages.length,
-        total: raw.view.messages.length,
-      });
-    }
-    expect(reads).not.toHaveBeenCalled();
-  } finally {
-    socket.terminate();
-    for (const client of app.websocketServer.clients) client.terminate();
-  }
-});
 
 function reusedCallEvents(streamedCall: boolean): Array<PiEvent> {
   const call = { id: 'archived', name: 'bash', arguments: { command: 'pwd' } };
@@ -345,24 +267,27 @@ function reusedCallEvents(streamedCall: boolean): Array<PiEvent> {
   ];
 }
 
-function expectChange(
-  frame: SnapshotEvent,
-): asserts frame is Extract<SnapshotEvent, { type: 'change' }> {
-  expect(frame.type).toBe('change');
-  if (frame.type !== 'change') throw new Error('Expected incremental producer frame');
-}
-
-function expectReusedSnapshot(
-  frame: Extract<SnapshotEvent, { type: 'snapshot' }>,
-  { id, sessions }: Pick<Awaited<ReturnType<typeof runtimeFixture>>, 'id' | 'sessions'>,
-  limit: number,
+function expectTail(
+  current: Snapshot,
+  expected: Snapshot['view'],
+  toolIds = Object.keys(current.view.tools ?? {}),
 ): void {
-  const full = sessions.snapshot(id);
-  const page = sessionHistory(full.view, { history_limit: String(limit || 50) });
+  const included = new Set(toolIds);
+  const start = current.history!.start;
 
-  expect(frame.view).toEqual(sessions.displayView(id, page.view));
-  expect(frame.history).toEqual(page.history);
-  expect(frame.view.tool_order?.[0]).toBe('archived');
+  expect(current.view).toEqual({
+    ...expected,
+    messages: expected.messages.slice(start),
+    tools: Object.fromEntries(
+      Object.entries(expected.tools ?? {}).filter(([id]) => included.has(id)),
+    ),
+    tool_order: expected.tool_order?.filter((id) => included.has(id)),
+  });
+  expect(current.history).toEqual({
+    start,
+    end: expected.messages.length,
+    total: expected.messages.length,
+  });
 }
 
 test.each(
@@ -370,52 +295,53 @@ test.each(
 )(
   '929 completed ID reuse restores authoritative order (limit $limit, streamed $streamedCall)',
   async ({ limit, streamedCall }) => {
-    const { app, id, runtime, socket, initial, sessions } = await runtimeFixture(limit);
+    const { id, runtime, socket, initial, sessions } = await runtimeFixture(limit);
     let current: Snapshot = initial;
-    try {
-      // Complete another call first, so reactivation must restore the old ID before it.
-      for (const event of events) {
-        const pending = nextFrame(socket, id);
-        runtime.onEvent(event);
-        const frame = await pending;
-        expectChange(frame);
+    const read = sessions.snapshot;
+    const reads = vi.spyOn(sessions, 'snapshot');
+    // Complete another call first, so reactivation must restore the old ID before it.
+    for (const event of events) {
+      const pending = nextFrame(socket, id);
+      runtime.onEvent(event);
+      const frame = await pending;
+      if (frame.type !== 'change') throw new Error('Expected incremental producer frame');
+      expect(sequenceAction(current.sequence, frame)).toBe('apply');
+      current = applySessionChange(current, frame);
+      const expected = sessions.displayView(id, read(id).view);
+      expect(current.history?.start).toBe(initial.history!.start);
+      expectTail(
+        current,
+        expected,
+        Object.keys(expected.tools).filter((key) => !limit || key !== 'archived'),
+      );
+    }
+    expect(reads).not.toHaveBeenCalled();
+    reads.mockRestore();
+    if (limit) expect(current.view.tools?.archived).toBeUndefined();
+    let snapshots = 0;
+    for (const event of reusedCallEvents(streamedCall)) {
+      const pending = nextFrame(socket, id);
+      runtime.onEvent(event);
+      const frame = await pending;
+      expect(sequenceAction(current.sequence, frame)).toBe('apply');
+      if (frame.type === 'snapshot') {
+        snapshots++;
+        const full = sessions.snapshot(id);
+        const page = sessionHistory(full.view, { history_limit: String(limit || 50) });
+        expect(frame.view).toEqual(sessions.displayView(id, page.view));
+        expect(frame.history).toEqual(page.history);
+        expect(frame.view.tool_order?.[0]).toBe('archived');
+        current = frame;
+      } else {
+        if (frame.type !== 'change') throw new Error('Expected producer change');
         current = applySessionChange(current, frame);
       }
-      if (limit) expect(current.view.tools?.archived).toBeUndefined();
-      let snapshots = 0;
-      for (const event of reusedCallEvents(streamedCall)) {
-        const pending = nextFrame(socket, id);
-        runtime.onEvent(event);
-        const frame = await pending;
-        expect(sequenceAction(current.sequence, frame)).toBe('apply');
-        if (frame.type === 'snapshot') {
-          snapshots++;
-          expectReusedSnapshot(frame, { id, sessions }, limit);
-          current = frame;
-        } else {
-          if (frame.type !== 'change') throw new Error('Expected producer change');
-          current = applySessionChange(current, frame);
-        }
-        const full = sessions.snapshot(id);
-        const expected = sessions.displayView(id, full.view);
-        const included = new Set(Object.keys(current.view.tools ?? {}));
-        expect(current.view).toEqual({
-          ...expected,
-          messages: expected.messages.slice(current.history?.start ?? 0),
-          tools: Object.fromEntries(
-            Object.entries(expected.tools).filter(([key]) => included.has(key)),
-          ),
-          tool_order: expected.tool_order.filter((key) => included.has(key)),
-        });
-      }
-      expect(snapshots).toBe(1);
-      expect(current.view.tools?.archived).toMatchObject({
-        status: 'done',
-        result: { content: [{ type: 'text', text: 'new result' }] },
-      });
-    } finally {
-      socket.terminate();
-      for (const client of app.websocketServer.clients) client.terminate();
+      expectTail(current, sessions.displayView(id, sessions.snapshot(id).view));
     }
+    expect(snapshots).toBe(1);
+    expect(current.view.tools?.archived).toMatchObject({
+      status: 'done',
+      result: { content: [{ type: 'text', text: 'new result' }] },
+    });
   },
 );

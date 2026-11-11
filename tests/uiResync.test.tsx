@@ -61,26 +61,6 @@ test('a terminal oversized-value error does not start a resync or reconnect loop
   expect(socket.sent).toEqual([{ type: 'snapshot' }]);
 });
 
-test('a reconnect accepts restarted sequences and rejects old socket messages', () => {
-  vi.useFakeTimers();
-  const { result, unmount } = renderHook(() => useSession('chat'));
-  const old = TestSocket.instances[0]!;
-  act(() => old.emit({ type: 'snapshot', ...snapshot(100) }));
-  act(() => old.onclose?.());
-  act(() => old.emit({ type: 'snapshot', ...snapshot(101) }));
-  act(() => vi.advanceTimersByTime(1000));
-  const current = TestSocket.instances[1]!;
-  act(() => {
-    current.onopen?.();
-    current.emit({ type: 'snapshot', ...snapshot(0) });
-    old.emit({ type: 'snapshot', ...snapshot(102) });
-  });
-  expect(result.current.snapshot?.sequence).toBe(0);
-  expect(result.current.connection).toBe('live');
-  unmount();
-  expect(current.closed).toBe(true);
-});
-
 function writeLargeHistory(file: string, content: string) {
   const entries = Array.from({ length: 400 }, (_, index) =>
     JSON.stringify({

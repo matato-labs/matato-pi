@@ -1,4 +1,3 @@
-import type { RawData, WebSocket } from 'ws';
 import { expect, test, vi } from 'vitest';
 
 import { hydrate, newView } from '../src/domain/sessions/state.ts';
@@ -9,23 +8,20 @@ import { createSnapshots, sendSnapshot, type LiveSocket } from '../src/server/ap
 import type { Snapshot, SnapshotEvent } from '../src/shared/apiTypes.ts';
 import { applySessionChange, sequenceAction } from '../src/shared/sessionProtocol.ts';
 import { parseSessionEvent } from '../src/shared/sessionValidation.ts';
-import { apiFixture } from './apiFixture.ts';
+import {
+  historyFixture as sharedHistoryFixture,
+  nextFrame,
+  openEvents,
+} from './backendHistoryFixture.ts';
 
-async function historyFixture(count = 9) {
-  const fixture = await apiFixture();
-  const session = await fixture.sessions.createForAgent(
-    fixture.services.agents.create({ name: 'Adversarial backend 929' }).id,
-    { start: false },
-  );
-  const raw = fixture.sessions.snapshot(session.id);
-  raw.view = hydrate(
-    newView(),
-    Array.from({ length: count }, (_, index) => ({ role: 'user', content: `message-${index}` })),
-  );
-  const reads = vi.spyOn(fixture.sessions, 'snapshot').mockImplementation(() => raw);
+const historyFixture = (count = 9) => sharedHistoryFixture(count);
 
-  return { ...fixture, id: session.id, raw, reads, url: `/api/ui/sessions/${session.id}/snapshot` };
-}
+const upgradeHeaders = {
+  connection: 'Upgrade',
+  upgrade: 'websocket',
+  'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
+  'sec-websocket-version': '13',
+};
 
 const malformedLimits = [
   '0',
@@ -34,6 +30,9 @@ const malformedLimits = [
   '-1',
   '+1',
   '1.0',
+  '1.5',
+  '1e1',
+  'no',
   '1e0',
   '0x10',
   'Infinity',
@@ -54,28 +53,25 @@ const malformedLimits = [
 const malformedQueries = [
   ...malformedLimits.map((value) => `history_limit=${encodeURIComponent(value)}`),
   'history_limit=1&history_limit=1',
+  'history_limit=1&history_limit=2',
   'history_limit[]=1',
   'history_limit[x]=1',
   'history_limit=1&unexpected=1',
 ];
 
 test.each(malformedQueries)(
-  '929 rejects malformed HTTP and WS upgrade query: %s',
+  '929 rejects malformed history queries with and without a WS upgrade: %s',
   async (query) => {
     const { app, id, url } = await historyFixture();
     const http = await app.inject(`${url}?${query}`);
-    const upgrade = await app.inject({
-      url: `/api/ui/events?session_id=${id}&${query}`,
-      headers: {
-        connection: 'Upgrade',
-        upgrade: 'websocket',
-        'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
-        'sec-websocket-version': '13',
-      },
-    });
-
     expect(http.statusCode, http.body).toBe(422);
-    expect(upgrade.statusCode, upgrade.body).toBe(422);
+    for (const headers of [undefined, upgradeHeaders]) {
+      const response = await app.inject({
+        url: `/api/ui/events?session_id=${id}&${query}`,
+        headers,
+      });
+      expect(response.statusCode, response.body).toBe(422);
+    }
   },
 );
 
@@ -85,6 +81,10 @@ test.each([
   '1.0',
   '1e0',
   '0x1',
+  '0.5',
+  '1e1',
+  'no',
+  '126',
   'Infinity',
   'NaN',
   '',
@@ -102,6 +102,7 @@ test.each([
 
 test.each([
   'history_limit=1&before=1&before=1',
+  'history_limit=50&before=1&before=2',
   'history_limit=1&before[]=1',
   'history_limit=1&before[x]=1',
 ])('929 rejects structured and duplicate cursors: %s', async (query) => {
@@ -119,12 +120,7 @@ test.each([
   const { app, id } = await historyFixture();
   const response = await app.inject({
     url: `/api/ui/events?session_id=${id}&${query}`,
-    headers: {
-      connection: 'Upgrade',
-      upgrade: 'websocket',
-      'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
-      'sec-websocket-version': '13',
-    },
+    headers: upgradeHeaders,
   });
 
   expect(response.statusCode, response.body).toBe(422);
@@ -148,16 +144,7 @@ test.each([false, true])(
     const lookup = vi.spyOn(services.sessions, 'get');
     const response = await app.inject({
       url: `/api/ui/events?session_id=${id}&session_id=${id}&history_limit=1`,
-      ...(upgrade
-        ? {
-            headers: {
-              connection: 'Upgrade',
-              upgrade: 'websocket',
-              'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
-              'sec-websocket-version': '13',
-            },
-          }
-        : {}),
+      headers: upgrade ? upgradeHeaders : undefined,
     });
     const evidence = JSON.stringify({
       body: response.body,
@@ -243,40 +230,6 @@ function referencedTools(messages: Array<Message>): Array<string> {
   });
 }
 
-function nextFrame(socket: WebSocket, id: string): Promise<SnapshotEvent> {
-  return new Promise((resolve, reject) => {
-    const deadline = setTimeout(
-      () => reject(new Error('929 timed out waiting for WS frame')),
-      3000,
-    );
-    socket.once('message', (data: RawData) => {
-      clearTimeout(deadline);
-      try {
-        const event = parseSessionEvent(data.toString(), id);
-        if (!event) throw new Error('Cross-session frame');
-        resolve(event);
-      } catch (error) {
-        reject(error);
-      }
-    });
-  });
-}
-
-async function openEvents(fixture: Awaited<ReturnType<typeof historyFixture>>, limit = '2') {
-  let first!: Promise<SnapshotEvent>;
-  const socket = await fixture.app.injectWS(
-    `/api/ui/events?session_id=${fixture.id}&history_limit=${limit}`,
-    {},
-    {
-      onInit: (client) => {
-        first = nextFrame(client, fixture.id);
-      },
-    },
-  );
-
-  return { socket, first };
-}
-
 function snapshotFrame(
   event: SnapshotEvent,
 ): asserts event is Extract<SnapshotEvent, { type: 'snapshot' }> {
@@ -288,85 +241,75 @@ test.each(['resync', 'snapshot', 'gap', 'missingChange'] as const)(
   '929 %s recovery reads the current tail then applies the next real producer delta exactly once',
   async (mode) => {
     const fixture = await historyFixture();
-    const { app, sessions, id, raw, reads } = fixture;
+    const { sessions, id, raw, reads } = fixture;
     let listener: SessionListener = () => {};
     const dispose = vi.fn();
     vi.spyOn(sessions, 'subscribe').mockImplementation((_id, callback) => {
       listener = callback;
       return dispose;
     });
-    const { socket, first } = await openEvents(fixture);
-    try {
-      const initial = await first;
-      snapshotFrame(initial);
-      expect(initial.history).toEqual({ start: 7, end: 9, total: 9 });
-      const streaming = new SessionStreaming();
-      raw.sequence = 12;
-      raw.view = {
-        ...raw.view,
-        messages: [...raw.view.messages, { role: 'user', content: 'new' }],
-      };
-      streaming.capture(
-        id,
-        12,
-        { type: 'snapshot', snapshot: raw },
-        { view: raw.view, queued: [] },
-      );
-      reads.mockClear();
-      const recovered = nextFrame(socket, id);
-      await listener({
-        sessionId: id,
-        sequence: mode === 'missingChange' ? 1 : 4,
-        update:
-          mode === 'snapshot'
-            ? { type: 'snapshot', snapshot: raw }
-            : { type: mode === 'resync' ? 'resync' : 'view_changed' },
-        ...(mode === 'gap' ? { change: { fields: { title: 'stale gap payload' } } } : {}),
-      });
-      const recovery = await recovered;
-      snapshotFrame(recovery);
-      expect(recovery).toMatchObject({ sequence: 12, history: { start: 8, end: 10, total: 10 } });
-      expect(recovery.view.messages).toEqual(raw.view.messages.slice(-2));
-      for (const sequence of [1, 4, 11, 12])
-        await listener({ sessionId: id, sequence, update: { type: 'resync' } });
-      expect(reads).toHaveBeenCalledOnce();
-      const event = {
-        type: 'message_end' as const,
-        message: { role: 'assistant', content: 'next' },
-      };
-      raw.view = { ...raw.view, messages: [...raw.view.messages, event.message] };
-      raw.sequence = 13;
-      const change = streaming.capture(
-        id,
-        13,
-        { type: 'event', event },
-        { view: raw.view, queued: [] },
-      );
-      const pending = nextFrame(socket, id);
-      await listener({ sessionId: id, sequence: 13, update: { type: 'event', event }, change });
-      const frame = await pending;
-      expect(sequenceAction(recovery.sequence, frame)).toBe('apply');
-      if (frame.type !== 'change') throw new Error('Expected change');
-      const applied = applySessionChange(recovery, frame);
-      expect(applied.history).toEqual({ start: 8, end: 11, total: 11 });
-      expect(applied.view.messages).toEqual(raw.view.messages.slice(8));
-      expect(reads).toHaveBeenCalledOnce();
-    } finally {
-      socket.terminate();
-      for (const client of app.websocketServer.clients) client.terminate();
-    }
+    const { socket, first } = await openEvents(fixture, 2);
+    const initial = await first;
+    snapshotFrame(initial);
+    expect(initial.history).toEqual({ start: 7, end: 9, total: 9 });
+    const streaming = new SessionStreaming();
+    raw.sequence = 12;
+    raw.view = {
+      ...raw.view,
+      messages: [...raw.view.messages, { role: 'user', content: 'new' }],
+    };
+    streaming.capture(id, 12, { type: 'snapshot', snapshot: raw }, { view: raw.view, queued: [] });
+    reads.mockClear();
+    const recovered = nextFrame(socket, id);
+    await listener({
+      sessionId: id,
+      sequence: mode === 'missingChange' ? 1 : 4,
+      update:
+        mode === 'snapshot'
+          ? { type: 'snapshot', snapshot: raw }
+          : { type: mode === 'resync' ? 'resync' : 'view_changed' },
+      ...(mode === 'gap' ? { change: { fields: { title: 'stale gap payload' } } } : {}),
+    });
+    const recovery = await recovered;
+    snapshotFrame(recovery);
+    expect(recovery).toMatchObject({ sequence: 12, history: { start: 8, end: 10, total: 10 } });
+    expect(recovery.view.messages).toEqual(raw.view.messages.slice(-2));
+    for (const sequence of [1, 4, 11, 12])
+      await listener({ sessionId: id, sequence, update: { type: 'resync' } });
+    expect(reads).toHaveBeenCalledOnce();
+    const event = {
+      type: 'message_end' as const,
+      message: { role: 'assistant', content: 'next' },
+    };
+    raw.view = { ...raw.view, messages: [...raw.view.messages, event.message] };
+    raw.sequence = 13;
+    const change = streaming.capture(
+      id,
+      13,
+      { type: 'event', event },
+      { view: raw.view, queued: [] },
+    );
+    const pending = nextFrame(socket, id);
+    await listener({ sessionId: id, sequence: 13, update: { type: 'event', event }, change });
+    const frame = await pending;
+    expect(sequenceAction(recovery.sequence, frame)).toBe('apply');
+    if (frame.type !== 'change') throw new Error('Expected change');
+    const applied = applySessionChange(recovery, frame);
+    expect(applied.history).toEqual({ start: 8, end: 11, total: 11 });
+    expect(applied.view.messages).toEqual(raw.view.messages.slice(8));
+    expect(reads).toHaveBeenCalledOnce();
   },
 );
 
 test('929 real notification queue overflow recovers a bounded current tail', async () => {
   const fixture = await historyFixture();
-  const { app, sessions, id, raw } = fixture;
+  const { sessions, id, raw } = fixture;
   const report = vi.fn();
   const notifications = new SessionNotifications(report, () => ({
     change: { fields: { title: 'live' } },
   }));
   vi.spyOn(sessions, 'subscribe').mockImplementation(notifications.subscribe);
-  const { socket, first } = await openEvents(fixture);
+  const { socket, first } = await openEvents(fixture, 2);
   try {
     snapshotFrame(await first);
     raw.sequence = 150;
@@ -380,8 +323,6 @@ test('929 real notification queue overflow recovers a bounded current tail', asy
     expect(report).not.toHaveBeenCalled();
   } finally {
     notifications.close();
-    socket.terminate();
-    for (const client of app.websocketServer.clients) client.terminate();
   }
 });
 

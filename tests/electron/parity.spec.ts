@@ -198,8 +198,10 @@ test('packaged bot deletion requires confirmation and hides retained conversatio
   );
   await page.getByRole('button', { name: 'Delete bot', exact: true }).click();
   expect((await deletion).status()).toBe(204);
-  await expect(page).toHaveURL(/\/agents$/);
-  await expect(page.getByRole('heading', { name: 'Create a bot', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(
+    page.getByRole('heading', { name: 'Create your first bot', exact: true }),
+  ).toBeVisible();
   expect(
     (
       await page.request.get(

@@ -73,15 +73,41 @@ it.each([false, true])(
     expect(remove).toHaveBeenCalledExactlyOnceWith(1);
     vi.mocked(api.agents).mockResolvedValue({ agents: [{ ...agent, id: 2, name: 'Other Agent' }] });
     await act(async () => complete());
-    await screen.findByRole('heading', { name: 'Create a bot' });
-    expect(screen.getByLabelText('Current path').textContent).toBe('/agents');
-    expect(api.agents).toHaveBeenLastCalledWith(true);
+    await waitFor(() =>
+      expect(screen.getByLabelText('Current path').textContent).toBe('/sessions/other'),
+    );
+    expect(screen.queryByRole('heading', { name: 'Create a bot' })).toBeNull();
     expect(Object.values(localStorage).join('')).not.toContain('Discard deleted bot draft');
     expect(localStorage.getItem('unrelated-draft')).toBe('Keep other bot input');
-    fireEvent.click(screen.getByRole('link', { name: 'Conversations' }));
     await screen.findByRole('link', { name: 'Other Agent' });
     expect(screen.queryByRole('link', { name: 'Support Agent' })).toBeNull();
     await waitFor(() => expect(api.createSession).toHaveBeenLastCalledWith(2));
+  },
+);
+
+it.each(['/agents/1/edit', '/sessions/chat'])(
+  'returns home to the first-bot empty state after deleting the last bot from %s',
+  async (path) => {
+    vi.mocked(api.agents).mockResolvedValue({ agents: [agent] });
+    let complete!: () => void;
+    vi.spyOn(api, 'deleteAgent').mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          complete = resolve;
+        }),
+    );
+    mount(path);
+    if (path.startsWith('/sessions/'))
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit bot' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete bot' }));
+    vi.mocked(api.agents).mockResolvedValue({ agents: [] });
+    await act(async () => complete());
+    await screen.findByRole('heading', { name: 'Create your first bot' });
+    expect(screen.getByLabelText('Current path').textContent).toBe('/');
+    expect(screen.queryByRole('heading', { name: 'Create a bot' })).toBeNull();
+    expect(api.deleteAgent).toHaveBeenCalledExactlyOnceWith(1);
+    expect(api.createSession).not.toHaveBeenCalled();
   },
 );
 
@@ -139,6 +165,11 @@ it('leaves a deleted selected conversation, closes its socket, and clears only i
   });
   mount('/sessions/chat');
   const message = await screen.findByRole('textbox', { name: 'Message' });
+  const deletedSocket = TestSocket.instances.find(
+    (socket) => new URL(socket.url).searchParams.get('session_id') === 'chat',
+  );
+  expect(deletedSocket).toBeDefined();
+  expect(deletedSocket?.closed).toBe(false);
   vi.useFakeTimers();
   fireEvent.change(message, { target: { value: 'Deleted conversation draft' } });
   expect(localStorage.getItem('pi-draft:chat')).toBeNull();
@@ -147,12 +178,21 @@ it('leaves a deleted selected conversation, closes its socket, and clears only i
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
   fireEvent.click(screen.getByRole('button', { name: 'Delete bot' }));
   await act(async () => {});
-  expect(screen.getByRole('heading', { name: 'Create a bot' })).toBeTruthy();
-  expect(screen.getByLabelText('Current path').textContent).toBe('/agents');
+  vi.useRealTimers();
+  await waitFor(() =>
+    expect(screen.getByLabelText('Current path').textContent).toBe('/sessions/other'),
+  );
+  expect(screen.queryByRole('heading', { name: 'Create a bot' })).toBeNull();
   expect(api.deleteAgent).toHaveBeenCalledExactlyOnceWith(1);
-  expect(TestSocket.instances.every((socket) => socket.closed)).toBe(true);
-  expect(api.createSession).not.toHaveBeenCalled();
+  expect(deletedSocket?.closed).toBe(true);
+  expect(
+    TestSocket.instances.some(
+      (socket) => new URL(socket.url).searchParams.get('session_id') === 'other' && !socket.closed,
+    ),
+  ).toBe(true);
+  expect(api.createSession).toHaveBeenCalledExactlyOnceWith(2);
   expect(localStorage.getItem('pi-draft:chat')).toBeNull();
+  vi.useFakeTimers();
   act(() => window.dispatchEvent(new Event('pagehide')));
   act(() => vi.advanceTimersByTime(1000));
   expect(localStorage.getItem('pi-draft:chat')).toBeNull();

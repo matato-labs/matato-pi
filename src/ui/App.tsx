@@ -19,7 +19,7 @@ import { Workspace } from './screens/workspace.tsx';
 export function App() {
   return (
     <Routes>
-      <Route path="/" element={<Workspace />} />
+      <Route path="/" element={<Workspace key="home" />} />
       <Route path="/sessions/:id" element={<Workspace />} />
       <Route path="/agents" element={<AgentsScreen />} />
       <Route path="/agents/new" element={<AgentsScreen />} />

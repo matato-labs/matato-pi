@@ -2,6 +2,7 @@ import type { AppDatabase } from './database.ts';
 import { createAgentDeletionRepository } from './agentDeletionRepository.ts';
 import { createAgentsRepository } from './agentsRepository.ts';
 import { createAutomationsRepository } from './automationsRepository.ts';
+import { createWebhooksRepository } from './webhooksRepository.ts';
 import { createBotMessagesRepository } from './botMessagesRepository.ts';
 import { createChannelsRepository } from './channelsRepository.ts';
 import { createDesktopConnectionsRepository } from './desktopConnectionsRepository.ts';
@@ -18,6 +19,7 @@ export function createRepositories(database: AppDatabase) {
     agentDeletion: createAgentDeletionRepository(database),
     agents: createAgentsRepository(database),
     automations: createAutomationsRepository(database),
+    webhooks: createWebhooksRepository(database),
     botMessages: createBotMessagesRepository(database),
     channels: createChannelsRepository(database),
     desktopConnections: createDesktopConnectionsRepository(database),

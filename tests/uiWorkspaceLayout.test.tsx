@@ -240,7 +240,7 @@ it('collapses panels on narrow windows, contains focus, and restores focus witho
   fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
 
   expect(document.activeElement).toBe(
-    within(context).getByRole('button', { name: 'Actions for automation Daily review' }),
+    within(context).getByText('Webhooks', { selector: 'summary' }),
   );
 
   fireEvent.keyDown(document.activeElement!, { key: 'Tab' });

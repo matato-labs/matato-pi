@@ -15,6 +15,9 @@ import type {
   SessionRecord,
   Snapshot,
   ThinkingLevel,
+  Webhook,
+  WebhookInput,
+  WebhookSecret,
 } from './apiTypes.ts';
 import { request } from './apiRequest.ts';
 
@@ -31,6 +34,13 @@ const secretPath = (key: string) =>
       : `${base}/secrets/${part(key)}`;
 
 export const api = {
+  webhooks: () => request<{ webhooks: Array<Webhook> }>(`${base}/webhooks`),
+  createWebhook: (value: WebhookInput) => request<WebhookSecret>(`${base}/webhooks`, 'POST', value),
+  updateWebhook: (id: string, value: Partial<Omit<WebhookInput, 'agent_id'>>) =>
+    request<{ webhook: Webhook }>(`${base}/webhooks/${part(id)}`, 'PATCH', value),
+  rotateWebhook: (id: string) =>
+    request<WebhookSecret>(`${base}/webhooks/${part(id)}/rotate`, 'POST'),
+  deleteWebhook: (id: string) => request<void>(`${base}/webhooks/${part(id)}`, 'DELETE'),
   /**
    * List agent profiles, optionally including archived agents.
    * @param archived - Whether to include archived profiles.

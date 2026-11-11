@@ -397,7 +397,7 @@ it('routes channel actions and replies to their source threads, and rejects ambi
     fixture.turns.set(current.turn_id!, turn);
     await fixture.channels.completeTurn(turn);
   }
-  for (const kind of ['web', 'automation', 'bot_message']) {
+  for (const kind of ['web', 'automation', 'webhook', 'bot_message']) {
     fixture.activeTurns.set(context.session_id, { id: kind, source_kind: kind, source_key: kind });
 
     await expect(fixture.channels.performAction(context, { action: 'status' })).rejects.toThrow(
@@ -426,6 +426,47 @@ it('routes channel actions and replies to their source threads, and rejects ambi
   expect(replies).toHaveLength(2);
   expect(JSON.stringify(replies)).not.toContain('private');
 });
+
+it.each(['automation', 'webhook'])(
+  'pins a direct %s reply before another Discord thread becomes active',
+  async (kind) => {
+    const connection = await fixture.channels.saveIntegration('discord', 'token', ['7']);
+    const binding = await fixture.sourceRoute(connection, '20');
+    const turn = completed(binding.session_id!, kind);
+    const queued = { ...turn, status: 'queued', result: null };
+
+    fixture.turns.set(turn.id, queued);
+    await fixture.channels.completeTurn(queued);
+    expect(fixture.repository.listDeliveries()).toMatchObject([
+      {
+        source_key: `turn:${turn.id}`,
+        state: 'awaiting_result',
+        binding_id: binding.id,
+        destination: { channel_key: '20', thread_key: '' },
+      },
+    ]);
+
+    await fixture.channels.receiveEvent(
+      connection.id,
+      connection.epoch,
+      channelEvent('other-thread', { channel_key: '20', guild_key: '10', thread_key: '202' }),
+    );
+    await fixture.channels.flush();
+    fixture.turns.set(turn.id, turn);
+    await fixture.channels.completeTurn(turn);
+    await fixture.channels.completeTurn(turn);
+    await fixture.channels.flush();
+
+    expect(fixture.send.mock.calls.map(([request]) => request.delivery)).toMatchObject([
+      {
+        source_key: `turn:${turn.id}`,
+        binding_id: binding.id,
+        destination: { channel_key: '20', thread_key: '' },
+        parts: [{ text: kind }],
+      },
+    ]);
+  },
+);
 
 it('does not fall back to the default destination for stale or missing channel-turn sources', async () => {
   const connection = await fixture.channels.saveIntegration('discord', 'token', ['7'], '20');

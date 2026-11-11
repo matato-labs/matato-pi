@@ -108,6 +108,31 @@ export interface Automation extends AutomationInput {
   session_id: string;
 }
 
+/** Private management: /api/ui/webhooks. Tokens appear only on creation/rotation.
+ * POST /api/webhooks/:id/events uses Authorization: Bearer <token> and JSON
+ * {event_id?: string, payload: JSON}. A repeated event_id deduplicates the same payload;
+ * different payloads return 409. Without event_id, each request queues a new turn.
+ * Ingress is limited to 32 KB and returns 202 {turn_id, session_id}, not a model result.
+ */
+export interface WebhookInput {
+  agent_id: number;
+  name: string;
+  instructions: string;
+  enabled: boolean;
+}
+
+export interface Webhook extends WebhookInput {
+  id: string;
+  session_id: string;
+  inserted_at: string;
+  updated_at: string;
+}
+
+export interface WebhookSecret {
+  webhook: Webhook;
+  token: string;
+}
+
 export type MessageBlock =
   | { type: 'text'; text: string }
   | { type: 'thinking'; thinking: string }

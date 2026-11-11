@@ -155,6 +155,25 @@ export const automations = sqliteTable(
     index('automations_session_id_index').on(table.session_id),
   ],
 );
+export const webhooks = sqliteTable(
+  'webhooks',
+  {
+    id: text('id').primaryKey(),
+    agent_id: integer('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'restrict' }),
+    session_id: text('session_id')
+      .notNull()
+      .references(() => remoteSessions.id, { onDelete: 'restrict' }),
+    name: text('name').notNull(),
+    instructions: text('instructions').notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    token_hash: text('token_hash').notNull(),
+    ...timestamps(),
+  },
+  (table) => [index('webhooks_agent_id_index').on(table.agent_id)],
+);
+
 export const botMessages = sqliteTable(
   'bot_messages',
   {

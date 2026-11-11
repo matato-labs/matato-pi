@@ -385,7 +385,7 @@ test('929 real notification queue overflow recovers a bounded current tail', asy
   }
 });
 
-test('929 oversized tail sends a resync notice while HTTP still returns the same page', async () => {
+test('929 oversized individual value sends a read error while HTTP remains compatible', async () => {
   const fixture = await historyFixture(1);
   fixture.raw.view.messages[0] = {
     role: 'assistant',
@@ -405,9 +405,10 @@ test('929 oversized tail sends a resync notice while HTTP still returns the same
   };
   await sendSnapshot(socket, { ...snapshot, type: 'snapshot', session_id: fixture.id });
   expect(JSON.parse(sent[0]!)).toEqual({
-    type: 'resync',
+    type: 'error',
     sequence: snapshot.sequence,
     session_id: fixture.id,
+    error: 'A conversation value exceeds the 8 MiB WebSocket limit.',
   });
   const response = await fixture.app.inject(`${fixture.url}?history_limit=1`);
   expect(response.statusCode).toBe(200);

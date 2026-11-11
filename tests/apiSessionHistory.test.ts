@@ -167,8 +167,8 @@ function expectSnapshot(
   if (event.type !== 'snapshot') throw new Error('Expected snapshot');
 }
 
-function expectedHistory(limit: string | undefined, total: number): Snapshot['history'] {
-  return limit ? { start: total - 50, end: total, total } : undefined;
+function expectedHistory(_limit: string | undefined, total: number): Snapshot['history'] {
+  return { start: total - 50, end: total, total };
 }
 
 test.each([undefined, '50'])(
@@ -197,7 +197,7 @@ test.each([undefined, '50'])(
       const initial = await first;
       expectSnapshot(initial);
       expect(initial.history).toEqual(expectedHistory(limit, 125));
-      expect(initial.view.messages).toHaveLength(limit ? 50 : 125);
+      expect(initial.view.messages).toHaveLength(50);
       reads.mockClear();
 
       const change = { messages: [{ role: 'user', content: 'Appended' }] };
@@ -219,7 +219,7 @@ test.each([undefined, '50'])(
       expectSnapshot(recovery);
       expect(recovery.sequence).toBe(7);
       expect(recovery.history).toEqual(expectedHistory(limit, 126));
-      expect(recovery.view.messages).toEqual(raw.view.messages.slice(limit ? 76 : 0));
+      expect(recovery.view.messages).toEqual(raw.view.messages.slice(76));
     } finally {
       socket.terminate();
       for (const client of app.websocketServer.clients) client.terminate();

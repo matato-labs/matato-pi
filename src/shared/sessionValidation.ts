@@ -15,6 +15,8 @@ function requireValue(valid: boolean): void {
   if (!valid) throw new Error('Invalid live update');
 }
 
+const nonnegativeInteger: Validator = (value) =>
+  requireValue(typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
 const text: Validator = (value) => requireValue(typeof value === 'string');
 const boolean: Validator = (value) => requireValue(typeof value === 'boolean');
 const nullableText: Validator = (value) =>
@@ -262,22 +264,31 @@ function history(value: Json | undefined, view: Json | undefined): void {
   requireValue(start <= end && end <= total && end - start === messages.length);
 }
 
+function snapshotEvent(event: ObjectValue): void {
+  snapshot(event.view);
+  history(event.history, event.view);
+  if (event.type === 'history') {
+    requireValue(event.history !== undefined);
+    nonnegativeInteger(event.request_id);
+  }
+}
+
+function errorEvent(event: ObjectValue): void {
+  requireValue(typeof event.error === 'string');
+  if (event.request_id !== undefined) nonnegativeInteger(event.request_id);
+}
+
 /** Validate the live envelope and operation payload before applying typed changes. */
 export function parseSessionEvent(text: string, id: string): SnapshotEvent | null {
   const event = object(JSON.parse(text) as Json);
   if (event.session_id !== undefined && event.session_id !== id) return null;
 
-  requireValue(
-    typeof event.sequence === 'number' &&
-      Number.isSafeInteger(event.sequence) &&
-      event.sequence >= 0,
-  );
+  nonnegativeInteger(event.sequence);
   metadata(event.metadata);
 
-  if (event.type === 'snapshot') {
-    snapshot(event.view);
-    history(event.history, event.view);
-  } else if (event.type === 'change') change(event.change);
+  if (event.type === 'snapshot' || event.type === 'history') snapshotEvent(event);
+  else if (event.type === 'change') change(event.change);
+  else if (event.type === 'error') errorEvent(event);
   else requireValue(event.type === 'resync');
 
   return event as SnapshotEvent;

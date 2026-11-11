@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from '../src/ui/api.ts';
 import { clearConversationDraft } from '../src/ui/hooks/useConversation.ts';
 import { Conversation } from '../src/ui/screens/conversation.tsx';
-import { mockWorkspace, sessionView } from './uiFixtures.ts';
+import { socketReads, mockWorkspace, sessionView } from './uiFixtures.ts';
 
 const exactDraft = '  日本語 🧑🏽‍💻 e\u0301 العربية\n\nsecond\tline\n尾\n  ';
 const onMetadata = () => {};
@@ -62,7 +62,7 @@ it.each(['Original', exactDraft, ''])(
 it.each([false, true])(
   'restores aborted queues to the latest draft with editor mounted=%s',
   async (mounted) => {
-    vi.mocked(api.snapshot).mockResolvedValue({
+    vi.mocked(socketReads.snapshot).mockResolvedValue({
       sequence: 1,
       view: sessionView({ status: 'working', queue: { steering: ['Steer'], followUp: ['Next'] } }),
     });
@@ -94,7 +94,7 @@ it.each([false, true])(
 );
 
 it('does not resurrect a deleted draft when an abort completes after leaving the chat', async () => {
-  vi.mocked(api.snapshot).mockResolvedValue({
+  vi.mocked(socketReads.snapshot).mockResolvedValue({
     sequence: 1,
     view: sessionView({ status: 'working', queue: { steering: ['Steer'], followUp: ['Next'] } }),
   });

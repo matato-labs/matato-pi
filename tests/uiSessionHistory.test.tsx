@@ -2,11 +2,10 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { api } from '../src/ui/api.ts';
 import type { Snapshot } from '../src/shared/apiTypes.ts';
 import { useSession } from '../src/ui/hooks/useSession.ts';
 import { prependHistory } from '../src/ui/hooks/sessionHistory.ts';
-import { sessionView, TestSocket } from './uiFixtures.ts';
+import { socketReads, sessionView, TestSocket } from './uiFixtures.ts';
 
 function page(start: number, end: number, sequence = 10): Snapshot {
   return {
@@ -40,18 +39,19 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 test('loads the latest page first and prepends older pages with one request per boundary', async () => {
   const older = pendingPage();
   const latest = page(50, 100);
   const reads = vi
-    .spyOn(api, 'snapshot')
+    .spyOn(socketReads, 'snapshot')
     .mockResolvedValueOnce(latest)
     .mockReturnValueOnce(older.promise)
     .mockResolvedValue(page(0, 25));
   const { result } = renderHook(() => useSession('chat'));
-  await waitFor(() => expect(result.current.snapshot).toBe(latest));
+  await waitFor(() => expect(result.current.snapshot).toMatchObject(latest));
 
   expect(reads).toHaveBeenCalledExactlyOnceWith('chat', expect.any(AbortSignal));
   const url = new URL(TestSocket.instances[0]!.url);
@@ -80,7 +80,7 @@ test('loads the latest page first and prepends older pages with one request per 
 
 test('rejects a stale page after a live revision and lets the user retry without losing live state', async () => {
   const older = pendingPage();
-  vi.spyOn(api, 'snapshot')
+  vi.spyOn(socketReads, 'snapshot')
     .mockResolvedValueOnce(page(50, 100))
     .mockReturnValueOnce(older.promise)
     .mockResolvedValue(page(0, 50, 11));
@@ -122,7 +122,7 @@ test.each(['resolve', 'reject'] as const)(
   async (outcome) => {
     const older = pendingPage();
     const reads = vi
-      .spyOn(api, 'snapshot')
+      .spyOn(socketReads, 'snapshot')
       .mockResolvedValueOnce(page(50, 100))
       .mockReturnValueOnce(older.promise)
       .mockResolvedValue(page(0, 2, 1));
@@ -142,7 +142,7 @@ test.each(['resolve', 'reject'] as const)(
       if (outcome === 'resolve') older.resolve(page(0, 50));
       else older.reject(new Error('Old failure'));
     });
-    expect(result.current.snapshot).toEqual(page(0, 2, 1));
+    expect(result.current.snapshot).toMatchObject(page(0, 2, 1));
     expect(result.current.loadingOlder).toBe(false);
     expect(result.current.historyError).toBe('');
     unmount();
@@ -152,17 +152,24 @@ test.each(['resolve', 'reject'] as const)(
 
 test('ignores an older page from before reconnect even when the new revision has the same sequence', async () => {
   const older = pendingPage();
-  vi.spyOn(api, 'snapshot')
+  vi.spyOn(socketReads, 'snapshot')
     .mockResolvedValueOnce(page(50, 100))
     .mockReturnValueOnce(older.promise)
-    .mockResolvedValue({ ...page(50, 100), view: sessionView({ title: 'New connection' }) });
+    .mockResolvedValue({
+      ...page(50, 100),
+      view: { ...page(50, 100).view, title: 'New connection' },
+    });
   const { result } = renderHook(() => useSession('chat'));
   await waitFor(() => expect(result.current.snapshot?.sequence).toBe(10));
   act(() => {
     void result.current.loadOlder();
   });
-  act(() => TestSocket.instances[0]!.onopen?.());
-  await waitFor(() => expect(result.current.snapshot?.view.title).toBe('New connection'));
+  vi.useFakeTimers();
+  act(() => TestSocket.instances[0]!.onclose?.());
+  await act(async () => {
+    vi.advanceTimersByTime(1000);
+  });
+  expect(result.current.snapshot?.view.title).toBe('New connection');
   await act(async () => older.resolve(page(0, 50)));
   expect(result.current.snapshot?.history?.start).toBe(50);
   expect(result.current.snapshot?.view.title).toBe('New connection');
@@ -172,7 +179,7 @@ test('ignores an older page from before reconnect even when the new revision has
 
 test('reports a page failure and retries the same boundary', async () => {
   const reads = vi
-    .spyOn(api, 'snapshot')
+    .spyOn(socketReads, 'snapshot')
     .mockResolvedValueOnce(page(50, 100))
     .mockRejectedValueOnce(new Error('Page unavailable'))
     .mockResolvedValue(page(0, 50));

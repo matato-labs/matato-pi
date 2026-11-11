@@ -358,7 +358,7 @@ function expectReusedSnapshot(
   limit: number,
 ): void {
   const full = sessions.snapshot(id);
-  const page = sessionHistory(full.view, limit ? { history_limit: String(limit) } : {});
+  const page = sessionHistory(full.view, { history_limit: String(limit || 50) });
 
   expect(frame.view).toEqual(sessions.displayView(id, page.view));
   expect(frame.history).toEqual(page.history);

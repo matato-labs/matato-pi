@@ -167,6 +167,7 @@ test('snapshots and appended messages exclude tools, signatures and runtime meta
         { type: 'thinking', thinking: 'Reason' },
       ],
     },
+    { role: 'hidden' },
   ];
 
   expect(snapshot.messages).toEqual(displayed);

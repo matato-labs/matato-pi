@@ -139,7 +139,6 @@ test.each(replayCases)(
       history: page.history,
       view: streaming.view('929', page.view),
     };
-    const included = new Set(Object.keys(current.view.tools ?? {}));
     const start = page.history!.start;
     for (let index = join; index < events.length; index++) {
       const event = events[index]!;
@@ -156,10 +155,9 @@ test.each(replayCases)(
       );
       if (frame?.type !== 'change') throw new Error('Missing producer frame');
       expect(sequenceAction(current.sequence, frame)).toBe('apply');
-      Object.keys(change?.tools ?? {}).forEach((id) => included.add(id));
       current = applySessionChange(current, frame);
       const expected = streaming.view('929', view);
-      expectTail(current, expected, [...included]);
+      expectTail(current, expected);
       expect(current.history?.start).toBe(start);
       expect(
         parseSessionEvent(JSON.stringify({ ...current, type: 'snapshot' }), '929'),
@@ -267,21 +265,12 @@ function reusedCallEvents(streamedCall: boolean): Array<PiEvent> {
   ];
 }
 
-function expectTail(
-  current: Snapshot,
-  expected: Snapshot['view'],
-  toolIds = Object.keys(current.view.tools ?? {}),
-): void {
-  const included = new Set(toolIds);
+function expectTail(current: Snapshot, expected: Snapshot['view']): void {
   const start = current.history!.start;
 
   expect(current.view).toEqual({
     ...expected,
     messages: expected.messages.slice(start),
-    tools: Object.fromEntries(
-      Object.entries(expected.tools ?? {}).filter(([id]) => included.has(id)),
-    ),
-    tool_order: expected.tool_order?.filter((id) => included.has(id)),
   });
   expect(current.history).toEqual({
     start,
@@ -309,15 +298,11 @@ test.each(
       current = applySessionChange(current, frame);
       const expected = sessions.displayView(id, read(id).view);
       expect(current.history?.start).toBe(initial.history!.start);
-      expectTail(
-        current,
-        expected,
-        Object.keys(expected.tools).filter((key) => !limit || key !== 'archived'),
-      );
+      expectTail(current, expected);
     }
     expect(reads).not.toHaveBeenCalled();
     reads.mockRestore();
-    if (limit) expect(current.view.tools?.archived).toBeUndefined();
+    expect(current.view).not.toHaveProperty('tools');
     let snapshots = 0;
     for (const event of reusedCallEvents(streamedCall)) {
       const pending = nextFrame(socket, id);
@@ -330,7 +315,7 @@ test.each(
         const page = sessionHistory(full.view, { history_limit: String(limit || 50) });
         expect(frame.view).toEqual(sessions.displayView(id, page.view));
         expect(frame.history).toEqual(page.history);
-        expect(frame.view.tool_order?.[0]).toBe('archived');
+        expect(frame.view).not.toHaveProperty('tool_order');
         current = frame;
       } else {
         if (frame.type !== 'change') throw new Error('Expected producer change');
@@ -339,7 +324,8 @@ test.each(
       expectTail(current, sessions.displayView(id, sessions.snapshot(id).view));
     }
     expect(snapshots).toBe(1);
-    expect(current.view.tools?.archived).toMatchObject({
+    expect(current.view).not.toHaveProperty('tools');
+    expect(sessions.snapshot(id).view.tools.archived).toMatchObject({
       status: 'done',
       result: { content: [{ type: 'text', text: 'new result' }] },
     });

@@ -72,11 +72,12 @@ export function noticeSnapshot(notices: SessionView['notices'], hints: Hints) {
 export function viewSnapshot(view: SessionView, hints: Hints): UiSessionView {
   return {
     status: status(view.status),
-    messages: view.messages
-      .filter((value) =>
-        ['user', 'assistant', 'custom', 'branchSummary', 'compactionSummary'].includes(value.role),
-      )
-      .map(message),
+    // Empty markers preserve source positions for history cursors and message IDs.
+    messages: view.messages.map((value) =>
+      ['user', 'assistant', 'custom', 'branchSummary', 'compactionSummary'].includes(value.role)
+        ? message(value)
+        : { role: 'hidden' },
+    ),
     partial: {
       blocks: Object.fromEntries(
         Object.entries(view.partial.blocks).filter(([, value]) => value.type !== 'tool_call'),

@@ -204,16 +204,11 @@ test('929 every small page boundary keeps exact messages, tool references and li
     expect(response.statusCode).toBe(200);
     const page = response.json<Snapshot>();
     const start = Math.max(0, before - limit);
-    const included = new Set([
-      'running',
-      'preparing',
-      'partial',
-      ...referencedTools(messages.slice(start, before)),
-    ]);
     expect(page.history).toEqual({ start, end: before, total: messages.length });
     expect(page.view.messages).toEqual(full.view.messages.slice(start, before));
-    expect(Object.keys(page.view.tools ?? {}).sort()).toEqual([...included].sort());
-    expect(page.view.tool_order).toEqual(raw.view.tool_order.filter((id) => included.has(id)));
+    expect(page.view).not.toHaveProperty('tools');
+    expect(page.view).not.toHaveProperty('tool_order');
+    expect(page.view.partial?.blocks).toEqual({});
     expect(parseSessionEvent(JSON.stringify({ ...page, type: 'snapshot' }), 'unused')).toEqual({
       ...page,
       type: 'snapshot',
@@ -221,14 +216,6 @@ test('929 every small page boundary keeps exact messages, tool references and li
   }
   expect(JSON.stringify(raw)).toBe(encoded);
 });
-
-function referencedTools(messages: Array<Message>): Array<string> {
-  return messages.flatMap((message) => {
-    if (!Array.isArray(message.content)) return [];
-
-    return message.content.flatMap((block) => (block.type === 'toolCall' ? [block.id] : []));
-  });
-}
 
 function snapshotFrame(
   event: SnapshotEvent,

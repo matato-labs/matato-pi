@@ -4,13 +4,13 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { Snapshot } from '../src/shared/apiTypes.ts';
 import { useSession } from '../src/ui/hooks/useSession.ts';
-import { sessionView, TestSocket } from './uiFixtures.ts';
+import { TestSocket } from './socketFixtures.ts';
 
 function snapshot(sequence = 10): Snapshot {
   return {
     sequence,
     history: { start: 1, end: 2, total: 2 },
-    view: sessionView({ messages: [{ role: 'user', content: 'Latest' }] }),
+    view: { status: 'stopped', messages: [{ role: 'user', content: 'Latest' }] },
   };
 }
 

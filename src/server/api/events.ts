@@ -163,7 +163,7 @@ function subscribe(
         session_id: id,
         sequence,
         change: notification.change,
-        metadata: notification.metadata ? sessionMetadata(notification.metadata) : undefined,
+        metadata: sessionMetadata(notification.metadata),
       };
       const payload =
         Buffer.byteLength(JSON.stringify(change)) > wireLimit

@@ -50,6 +50,9 @@ it('types 20 edits without rerendering Markdown or writing storage, then persist
     connection: 'live',
     error: '',
     refresh: vi.fn(async () => {}),
+    loadOlder: vi.fn(async () => {}),
+    loadingOlder: false,
+    historyError: '',
   });
   const chat = render(<Conversation id="chat" onMetadata={() => {}} />);
   const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });

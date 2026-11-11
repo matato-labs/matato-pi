@@ -7,6 +7,7 @@ import type { ApiServices } from './index.ts';
 import { ApiError } from './errors.ts';
 import { commandBody, idParams, nullableText, object, responseBody, text } from './schema.ts';
 import type { Snapshots } from './events.ts';
+import type { HistoryQuery } from './sessionHistory.ts';
 
 type Id = { id: string };
 
@@ -119,10 +120,10 @@ export function registerSessions(
   registerMetadata(app, services);
   registerCommands(app, services);
 
-  app.get<{ Params: Id }>(
+  app.get<{ Params: Id; Querystring: HistoryQuery }>(
     '/api/ui/sessions/:id/snapshot',
-    { schema: { params: idParams } },
-    async (request) => snapshots.get(request.params.id),
+    { schema: { params: idParams, querystring: object({ history_limit: text, before: text }) } },
+    async (request) => snapshots.get(request.params.id, request.query),
   );
 
   registerModels(app, services);

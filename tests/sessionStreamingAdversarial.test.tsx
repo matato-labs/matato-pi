@@ -14,9 +14,8 @@ import type {
 import type { Snapshot } from '../src/shared/apiTypes.ts';
 import { applySessionChange, sequenceAction } from '../src/shared/sessionProtocol.ts';
 import { parseSessionEvent } from '../src/shared/sessionValidation.ts';
-import { api } from '../src/ui/api.ts';
 import { useSession } from '../src/ui/hooks/useSession.ts';
-import { session, sessionView, TestSocket } from './uiFixtures.ts';
+import { socketReads, session, sessionView, TestSocket } from './uiFixtures.ts';
 
 function deferred<Value>() {
   let resolve!: (value: Value) => void;
@@ -325,7 +324,7 @@ test('a blocked subscriber gets bounded resync without delaying a fast subscribe
 
 test('one incremental frame preserves dialogs, hints, queues, commands, metadata and errors atomically', async () => {
   const initial = baseline();
-  const reads = vi.spyOn(api, 'snapshot').mockResolvedValue(initial);
+  const reads = vi.spyOn(socketReads, 'snapshot').mockResolvedValue(initial);
   const { result } = renderHook(() => useSession('chat'));
   await waitFor(() => expect(result.current.snapshot?.sequence).toBe(0));
   const fields = {
@@ -361,7 +360,7 @@ test('one incremental frame preserves dialogs, hints, queues, commands, metadata
     name: 'Renamed',
     unread_turn_ids: ['turn'],
   });
-  expect(result.current.snapshot?.view.messages).toBe(initial.view.messages);
+  expect(result.current.snapshot?.view.messages).toEqual(initial.view.messages);
   act(() =>
     TestSocket.instances[0]!.emit({
       type: 'change',
@@ -381,11 +380,11 @@ test('one incremental frame preserves dialogs, hints, queues, commands, metadata
   expect(reads).toHaveBeenCalledOnce();
 });
 
-test('reconnect rejects old HTTP state and old socket callbacks while replaying new changes', async () => {
+test('reconnect rejects old socket snapshots and accepts a current baseline', async () => {
   const oldRead = deferred<Snapshot>();
   const newRead = deferred<Snapshot>();
   const reads = vi
-    .spyOn(api, 'snapshot')
+    .spyOn(socketReads, 'snapshot')
     .mockResolvedValueOnce(baseline())
     .mockReturnValueOnce(oldRead.promise)
     .mockReturnValue(newRead.promise);
@@ -401,11 +400,6 @@ test('reconnect rejects old HTTP state and old socket callbacks while replaying 
   const newSocket = TestSocket.instances[1]!;
   act(() => {
     newSocket.onopen?.();
-    newSocket.emit({
-      type: 'change',
-      sequence: 11,
-      change: { partial: { blocks: { 0: { type: 'text', delta: ' new' } } } },
-    });
     oldSocket.emit({
       type: 'snapshot',
       sequence: 99,
@@ -417,8 +411,8 @@ test('reconnect rejects old HTTP state and old socket callbacks while replaying 
   );
   await act(async () =>
     newRead.resolve({
-      sequence: 10,
-      view: sessionView({ partial: { blocks: { 0: { type: 'text', content: 'Baseline' } } } }),
+      sequence: 11,
+      view: sessionView({ partial: { blocks: { 0: { type: 'text', content: 'Baseline new' } } } }),
     }),
   );
 
@@ -428,10 +422,10 @@ test('reconnect rejects old HTTP state and old socket callbacks while replaying 
   expect(reads).toHaveBeenCalledTimes(3);
 });
 
-test('out-of-order and duplicate frames during recovery replay once without rolling back newer HTTP state', async () => {
+test('out-of-order and duplicate frames require a current socket baseline without rolling back state', async () => {
   const recovery = deferred<Snapshot>();
   const reads = vi
-    .spyOn(api, 'snapshot')
+    .spyOn(socketReads, 'snapshot')
     .mockResolvedValueOnce(baseline())
     .mockReturnValue(recovery.promise);
   const { result } = renderHook(() => useSession('chat'));
@@ -454,7 +448,17 @@ test('out-of-order and duplicate frames during recovery replay once without roll
       change: { messages: [{ role: 'assistant', content: 'Duplicate' }] },
     });
   });
-  await act(async () => recovery.resolve(baseline(1)));
+  await act(async () =>
+    recovery.resolve({
+      ...baseline(3),
+      view: sessionView({
+        messages: [
+          { role: 'assistant', content: 'Second' },
+          { role: 'assistant', content: 'Third' },
+        ],
+      }),
+    }),
+  );
 
   expect(result.current.snapshot?.sequence).toBe(3);
   expect(
@@ -465,10 +469,10 @@ test('out-of-order and duplicate frames during recovery replay once without roll
   expect(result.current.snapshot?.sequence).toBe(3);
 });
 
-test('malformed live frames do not mutate state and recover over HTTP', async () => {
+test('malformed live frames do not mutate state and recover on the socket', async () => {
   const recovery = deferred<Snapshot>();
   const reads = vi
-    .spyOn(api, 'snapshot')
+    .spyOn(socketReads, 'snapshot')
     .mockResolvedValueOnce(baseline())
     .mockReturnValue(recovery.promise);
   const { result } = renderHook(() => useSession('chat'));

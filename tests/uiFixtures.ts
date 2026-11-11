@@ -6,6 +6,8 @@ import {
   type SessionRecord,
   type SessionView,
   type SnapshotEvent,
+  type Snapshot,
+  type SessionReadRequest,
 } from '../src/ui/apiTypes.ts';
 
 export const agent: Agent = {
@@ -43,6 +45,15 @@ export const sessionView = (value: Partial<SessionView> = {}): SessionView => ({
   ...value,
 });
 
+/** In-memory server reads for TestSocket. Never calls the HTTP client. */
+export const socketReads = {
+  snapshot: async (_id: string, _signal?: AbortSignal, _before?: number): Promise<Snapshot> => ({
+    sequence: 1,
+    view: sessionView(),
+    metadata: session,
+  }),
+};
+
 /** Records UI socket instances and delivers explicit snapshot events. */
 export class TestSocket {
   static instances: Array<TestSocket> = [];
@@ -51,6 +62,9 @@ export class TestSocket {
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
   closed = false;
+  readyState = 1;
+  sent: Array<SessionReadRequest> = [];
+  controller = new AbortController();
 
   /**
    * Registers a socket without opening a network connection.
@@ -58,6 +72,46 @@ export class TestSocket {
    */
   constructor(public url: string) {
     TestSocket.instances.push(this);
+    void Promise.resolve().then(() => {
+      if (!this.closed && vi.isMockFunction(socketReads.snapshot)) {
+        this.onopen?.();
+        this.read({ type: 'snapshot' });
+      }
+    });
+  }
+
+  send(data: string) {
+    const request = JSON.parse(data) as SessionReadRequest;
+    this.sent.push(request);
+    this.read(request);
+  }
+
+  read(request: SessionReadRequest) {
+    if (!vi.isMockFunction(socketReads.snapshot)) return;
+
+    const id = new URL(this.url).searchParams.get('session_id')!;
+    const before = request.type === 'history' ? request.before : undefined;
+    const result =
+      before === undefined
+        ? socketReads.snapshot(id, this.controller.signal)
+        : socketReads.snapshot(id, this.controller.signal, before);
+
+    void result
+      .then((snapshot) =>
+        this.emit({
+          ...snapshot,
+          type: request.type,
+          ...(request.type === 'history' ? { request_id: request.request_id } : {}),
+        } as SnapshotEvent),
+      )
+      .catch((reason: Error) =>
+        this.emit({
+          type: 'error',
+          sequence: 0,
+          error: reason.message,
+          ...(request.type === 'history' ? { request_id: request.request_id } : {}),
+        }),
+      );
   }
 
   /**
@@ -66,6 +120,8 @@ export class TestSocket {
    */
   close() {
     this.closed = true;
+    this.readyState = 3;
+    this.controller.abort();
   }
 
   /**
@@ -122,7 +178,8 @@ export function mockWorkspace() {
     page: 1,
     page_size: 50,
   }));
-  vi.spyOn(api, 'snapshot').mockImplementation(async (id) => ({
+  vi.spyOn(api, 'snapshot').mockRejectedValue(new Error('UI must not read HTTP snapshots'));
+  vi.spyOn(socketReads, 'snapshot').mockImplementation(async (id) => ({
     sequence: 1,
     view: sessionView(),
     metadata: id === 'other' ? otherSession : session,

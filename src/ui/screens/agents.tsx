@@ -291,7 +291,7 @@ function DeleteAgent({
               await api.deleteAgent(profile.id);
               onDeleted();
               reload();
-              navigate('/', { replace: true });
+              navigate('/', { replace: true, state: { resetWorkspace: true } });
             })
           }
         />

@@ -268,6 +268,13 @@ export class SessionLifecycle {
       sessionFile: metadata.session_file,
       sessionId: metadata.pi_session_id ?? discovered.sessionId,
     });
+
+    if (saved?.token_usage)
+      runtime.view.token_usage = {
+        ...saved.token_usage,
+        context_limit: runtime.view.token_usage?.context_limit ?? null,
+        rotation_limit: runtime.view.token_usage?.rotation_limit ?? null,
+      };
   }
 
   private validateDiscovery(metadata: Session, discovered: RpcData): void {

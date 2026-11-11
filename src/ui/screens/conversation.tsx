@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect } from 'react';
 
 import { RotateCw, Square } from 'lucide-react';
 
@@ -147,12 +147,14 @@ export function Conversation({
   visible = true,
   onRead,
   onMetadata,
+  onTokenUsage,
 }: {
   id: string;
   name?: string;
   readOnly?: boolean;
   visible?: boolean;
   onRead?: () => void;
+  onTokenUsage?: (id: string, usage: SessionView['token_usage']) => void;
   onMetadata: (metadata: SessionRecord) => void;
 }) {
   const state = useConversation(id, onMetadata, readOnly);
@@ -163,6 +165,10 @@ export function Conversation({
     visible && !!view,
     onRead,
   );
+
+  useEffect(() => {
+    onTokenUsage?.(id, view?.token_usage);
+  }, [id, view?.token_usage, onTokenUsage]);
 
   if (!view) return <ConversationLoading session={session} />;
 

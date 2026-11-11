@@ -50,6 +50,13 @@
       "when": 1794249210610,
       "tag": "0006_resetSecretMetadata",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1794423317347,
+      "tag": "0007_sessionIsolation",
+      "breakpoints": true
     }
   ]
 }

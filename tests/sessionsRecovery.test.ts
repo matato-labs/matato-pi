@@ -90,7 +90,7 @@ test('archived agents retain history and running session but cannot restart; aut
     thinking_level: 'off',
     archived_at: null,
   };
-  const { sessions, agents } = fixture({ getAgent: () => profile });
+  const { sessions, agents, repository } = fixture({ getAgent: () => profile });
 
   agents.create({ name: 'Agent' });
 
@@ -108,6 +108,9 @@ test('archived agents retain history and running session but cannot restart; aut
     'different agent',
   );
 
+  const delivery = repository.bySource(`automation-result:${first.turn_id}`)!;
+
+  expect((await sessions.waitTurn(delivery.id)).status).toBe('completed');
   profile.archived_at = new Date().toISOString();
   await sessions.open(session.id);
   await sessions.stop(session.id);

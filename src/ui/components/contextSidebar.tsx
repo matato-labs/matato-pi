@@ -3,6 +3,7 @@ import { MessageSquare, Pencil, RotateCw, X } from 'lucide-react';
 import { useRef, useState, type RefObject, type Dispatch, type SetStateAction } from 'react';
 
 import { api } from '../api.ts';
+import type { SessionView } from '../apiTypes.ts';
 import { AgentForm } from '../screens/agents.tsx';
 
 import type { WorkspaceState } from '../hooks/useWorkspace.ts';
@@ -56,10 +57,35 @@ function BotInstructions({ agent }: { agent: NonNullable<WorkspaceState['selecte
   );
 }
 
+function TokenUsage({ usage }: { usage: SessionView['token_usage'] }) {
+  if (!usage) return null;
+
+  return (
+    <section className="px-2 pt-4 pb-2" aria-label="Token usage">
+      <h3 className="text-sm font-semibold">Token usage</h3>
+      <p className="mt-1 text-xs text-muted">Current Pi session</p>
+      <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 text-xs">
+        <dt className="text-muted">Total reported</dt>
+        <dd className="text-right tabular-nums">{usage.total_tokens.toLocaleString()}</dd>
+        <dt className="text-muted">Context estimate</dt>
+        <dd className="text-right tabular-nums">
+          {usage.context_tokens.toLocaleString()}
+          {usage.context_limit !== null && ` / ${usage.context_limit.toLocaleString()}`}
+        </dd>
+        <dt className="text-muted">Rotation limit</dt>
+        <dd className="text-right tabular-nums">
+          {usage.rotation_limit?.toLocaleString() ?? 'Unknown'}
+        </dd>
+      </dl>
+    </section>
+  );
+}
+
 type ContextSidebarProps = {
   state: WorkspaceState;
   width: number;
   onResize: Dispatch<SetStateAction<number>>;
+  tokenUsage?: SessionView['token_usage'];
 };
 
 /**
@@ -67,17 +93,23 @@ type ContextSidebarProps = {
  * @param props - Workspace selection, details panel state, and resize controls.
  * @returns The agent-details sidebar.
  */
-export function ContextSidebar({ state, width, onResize }: ContextSidebarProps) {
+export function ContextSidebar({ state, width, onResize, tokenUsage }: ContextSidebarProps) {
   const agent = state.selected;
 
   return (
     <SidebarActionsContext value={true}>
-      <BotDetails key={agent?.id ?? 'none'} state={state} width={width} onResize={onResize} />
+      <BotDetails
+        key={agent?.id ?? 'none'}
+        state={state}
+        width={width}
+        onResize={onResize}
+        tokenUsage={tokenUsage}
+      />
     </SidebarActionsContext>
   );
 }
 
-function BotDetails({ state, width, onResize }: ContextSidebarProps) {
+function BotDetails({ state, width, onResize, tokenUsage }: ContextSidebarProps) {
   const agent = state.selected;
   const [editing, setEditing] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -124,6 +156,7 @@ function BotDetails({ state, width, onResize }: ContextSidebarProps) {
         )}
         {agent && (
           <>
+            <TokenUsage usage={tokenUsage} />
             {!editing && <BotInstructions agent={agent} />}
             <Automations state={state} />
           </>

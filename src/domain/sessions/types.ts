@@ -309,7 +309,15 @@ export type ToolView = {
   error: boolean;
 };
 
+export type TokenUsage = {
+  total_tokens: number;
+  context_tokens: number;
+  context_limit: number | null;
+  rotation_limit: number | null;
+};
+
 export type SessionView = {
+  token_usage?: TokenUsage;
   status: SessionStatus;
   interrupted: boolean;
   messages: Array<Message>;

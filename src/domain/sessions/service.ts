@@ -2,6 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 import { SessionCatalog } from './catalog.ts';
 
+import { rotateSession } from './rotation.ts';
+
+import { runAutomationResult } from './automationRuns.ts';
+
 import { deleteSession } from './deletion.ts';
 
 import { SessionRuntimeController } from './runtime.ts';
@@ -37,6 +41,9 @@ import type {
 /** All metadata methods are synchronous; process/turn waiting methods return promises. */
 export class SessionsService {
   readonly repo: SessionsRepository;
+
+  prepareTurn = (id: string, input: TurnInput) =>
+    rotateSession(this, this.dependencies.transcripts, id, input);
 
   private timer?: ReturnType<typeof setInterval>;
 
@@ -639,26 +646,8 @@ export class SessionsService {
    * @returns The completed turn ID, session ID, and assistant result.
    * @throws An error for invalid ownership, unavailable agents, or noncompleted execution.
    */
-  runAutomationResult = async (
-    agentId: number,
-    sessionId: string,
-    prompt: string,
-    sourceKey = `automation:${randomUUID()}`,
-  ) => {
-    const session = this.required(sessionId);
-
-    if (session.agent_id !== agentId)
-      throw new Error('Automation session is missing or belongs to a different agent');
-
-    this.profileFor(session);
-
-    const receipt = this.submitTurn(sessionId, sourceKey, 'automation', { message: prompt });
-    const turn = await this.waitTurn(receipt.id);
-
-    if (turn.status !== 'completed') throw new Error(turn.error ?? `Turn ${turn.status}`);
-
-    return { turn_id: turn.id, session_id: turn.session_id, result: turn.result! };
-  };
+  runAutomationResult = (agentId: number, sessionId: string, prompt: string, sourceKey?: string) =>
+    runAutomationResult(this, { agentId, sessionId, prompt, sourceKey });
 
   private closePromise: Promise<void> | null = null;
 

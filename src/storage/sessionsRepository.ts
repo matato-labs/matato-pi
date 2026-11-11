@@ -132,7 +132,7 @@ function sessionQueries(sqlite: Database.Database) {
     forAgent(agentId: number) {
       const row = sqlite
         .prepare<[number], SessionRow>(
-          `SELECT * FROM remote_sessions WHERE agent_id = ? AND ${liveAgent('remote_sessions.agent_id')}`,
+          `SELECT * FROM remote_sessions WHERE agent_id = ? AND source NOT IN ('automation','history') AND ${liveAgent('remote_sessions.agent_id')}`,
         )
         .get(agentId);
 

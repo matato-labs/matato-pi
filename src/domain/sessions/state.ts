@@ -1,3 +1,5 @@
+import { addTokenUsage, tokenUsage } from './tokenUsage.ts';
+
 import type {
   ContentBlock,
   JsonValue,
@@ -22,6 +24,7 @@ export const activeStatuses = ['working', 'waiting_for_input', 'retrying', 'comp
 export function newView(interrupted = false): SessionView {
   return {
     status: 'starting',
+    token_usage: tokenUsage([], null),
     interrupted,
     messages: [],
     partial: { blocks: {} },
@@ -177,6 +180,7 @@ export function hydrate(
   const result: SessionView = {
     ...view,
     messages: messages.map(capMessage),
+    token_usage: tokenUsage(messages, data.model ?? view.model),
     tools: {},
     tool_order: [],
   };
@@ -250,6 +254,10 @@ function messageEvent(view: SessionView, event: PiEvent): SessionView {
       return {
         ...view,
         messages: [...view.messages, capMessage(event.message)],
+        token_usage: addTokenUsage(
+          view.token_usage ?? tokenUsage(view.messages, view.model),
+          event.message,
+        ),
         partial: { blocks: {} },
       };
     case 'message_update':

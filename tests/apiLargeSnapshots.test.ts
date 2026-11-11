@@ -5,7 +5,7 @@ import { apiFixture } from './apiFixture.ts';
 
 const wireLimit = 8 * 1024 * 1024;
 
-test('oversized views use bounded invalidations, but a full wire queue still closes the consumer', async () => {
+test('oversized individual values send terminal read errors, but a full wire queue still closes the consumer', async () => {
   const { sessions, services } = await apiFixture();
   const session = await sessions.createForAgent(
     services.agents.create({ name: 'Snapshot fixture' }).id,
@@ -31,8 +31,13 @@ test('oversized views use bounded invalidations, but a full wire queue still clo
 
   await sendSnapshot(socket, { ...snapshot, type: 'snapshot', session_id: session.id });
 
-  expect(JSON.parse(frames[0]!)).toEqual({ type: 'resync', sequence: 0, session_id: session.id });
-  expect(Buffer.byteLength(frames[0]!)).toBeLessThan(128);
+  expect(JSON.parse(frames[0]!)).toEqual({
+    type: 'error',
+    sequence: 0,
+    session_id: session.id,
+    error: 'A conversation value exceeds the 8 MiB WebSocket limit.',
+  });
+  expect(Buffer.byteLength(frames[0]!)).toBeLessThan(256);
   expect(socket.close).not.toHaveBeenCalled();
   expect(socket.terminate).not.toHaveBeenCalled();
 

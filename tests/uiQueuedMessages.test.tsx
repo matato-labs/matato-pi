@@ -5,14 +5,14 @@ import { MemoryRouter } from 'react-router-dom';
 
 import { App } from '../src/ui/App.tsx';
 import { api } from '../src/ui/api.ts';
-import { mockWorkspace, session, sessionView } from './uiFixtures.ts';
+import { socketReads, mockWorkspace, session, sessionView } from './uiFixtures.ts';
 
 const queued = { id: 'queued-turn', message: 'Check all repositories' };
 
 beforeEach(() => {
   localStorage.clear();
   mockWorkspace();
-  vi.mocked(api.snapshot).mockResolvedValue({
+  vi.mocked(socketReads.snapshot).mockResolvedValue({
     sequence: 1,
     metadata: session,
     view: sessionView({
@@ -39,7 +39,7 @@ async function mount() {
 }
 
 function nextSnapshot() {
-  vi.mocked(api.snapshot).mockResolvedValue({
+  vi.mocked(socketReads.snapshot).mockResolvedValue({
     sequence: 2,
     metadata: session,
     view: sessionView({ status: 'working', queued_turns: [] }),

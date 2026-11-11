@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 
 import { api } from '../src/ui/api.js';
 import { Conversation } from '../src/ui/screens/conversation.js';
-import { mockWorkspace, sessionView, TestSocket } from './uiFixtures.js';
+import { socketReads, mockWorkspace, sessionView, TestSocket } from './uiFixtures.js';
 
 const commands = [
   { name: 'skill:omarchy', source: 'skill' },
@@ -31,7 +31,10 @@ function mount(readOnly = false) {
 test.each(['stopped', 'interrupted', 'failed'] as const)(
   'typing / in a %s conversation discovers skills without sending a prompt',
   async (status) => {
-    vi.mocked(api.snapshot).mockResolvedValue({ sequence: 1, view: sessionView({ status }) });
+    vi.mocked(socketReads.snapshot).mockResolvedValue({
+      sequence: 1,
+      view: sessionView({ status }),
+    });
     let finishOpen: () => void = () => {};
 
     vi.mocked(api.openSession).mockImplementationOnce(
@@ -51,7 +54,7 @@ test.each(['stopped', 'interrupted', 'failed'] as const)(
     expect(api.openSession).toHaveBeenCalledExactlyOnceWith('chat');
 
     fireEvent.change(input, { target: { value: '/skill' } });
-    vi.mocked(api.snapshot).mockResolvedValue({
+    vi.mocked(socketReads.snapshot).mockResolvedValue({
       sequence: 2,
       view: sessionView({ status: 'settled', commands }),
     });
@@ -78,7 +81,7 @@ test('accepts commands discovered after startup through live updates', async () 
   const input = await screen.findByRole('textbox', { name: 'Message' });
 
   fireEvent.change(input, { target: { value: '/' } });
-  await waitFor(() => expect(api.snapshot).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(socketReads.snapshot).toHaveBeenCalledTimes(2));
   act(() =>
     TestSocket.instances[0]!.emit({
       type: 'change',
@@ -106,7 +109,7 @@ test('reports startup failure and retries only after the user enters / again', a
   expect((input as HTMLTextAreaElement).value).toBe('/skill');
 
   fireEvent.change(input, { target: { value: '' } });
-  vi.mocked(api.snapshot).mockResolvedValue({
+  vi.mocked(socketReads.snapshot).mockResolvedValue({
     sequence: 2,
     view: sessionView({ status: 'settled', commands }),
   });

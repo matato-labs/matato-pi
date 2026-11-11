@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { api } from '../src/ui/api.ts';
 import { Conversation } from '../src/ui/screens/conversation.tsx';
-import { mockWorkspace, session, sessionView } from './uiFixtures.ts';
+import { socketReads, mockWorkspace, session, sessionView } from './uiFixtures.ts';
 
 beforeEach(mockWorkspace);
 
@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 test('archived history retains dialog and stop controls for already admitted work', async () => {
-  vi.mocked(api.snapshot).mockResolvedValue({
+  vi.mocked(socketReads.snapshot).mockResolvedValue({
     sequence: 1,
     metadata: session,
     view: sessionView({

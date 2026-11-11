@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 import { App } from '../src/ui/App.tsx';
 import { api } from '../src/ui/api.ts';
-import { mockWorkspace, session, sessionView, TestSocket } from './uiFixtures.ts';
+import { socketReads, mockWorkspace, session, sessionView, TestSocket } from './uiFixtures.ts';
 
 beforeEach(() => {
   localStorage.clear();
@@ -29,7 +29,7 @@ function mount(path = '/sessions/chat') {
 const messageInput = () => screen.getByRole('textbox', { name: 'Message' });
 
 it('hides informational extension notices but keeps warnings, errors and chat history', async () => {
-  vi.mocked(api.snapshot).mockResolvedValue({
+  vi.mocked(socketReads.snapshot).mockResolvedValue({
     sequence: 1,
     metadata: session,
     view: sessionView({
@@ -66,7 +66,7 @@ it('hides informational extension notices but keeps warnings, errors and chat hi
 it.each(['stopped', 'interrupted', 'failed'] as const)(
   'allows sending from %s without an offline banner or Resume button',
   async (status) => {
-    vi.mocked(api.snapshot).mockResolvedValue({
+    vi.mocked(socketReads.snapshot).mockResolvedValue({
       sequence: 1,
       view: sessionView({ status, notices: [{ type: 'error', message: 'Retained error detail' }] }),
     });
@@ -115,7 +115,7 @@ it('reads offline history without starting Pi, preserves drafts and keeps reject
 });
 
 it('queues with Enter and Alt+Enter and restores both queues on Escape', async () => {
-  vi.mocked(api.snapshot).mockResolvedValue({
+  vi.mocked(socketReads.snapshot).mockResolvedValue({
     sequence: 1,
     metadata: session,
     view: sessionView({ status: 'working', queue: { steering: ['Steer'], followUp: ['Next'] } }),
@@ -147,7 +147,7 @@ it('queues with Enter and Alt+Enter and restores both queues on Escape', async (
 });
 
 it('selects slash commands without sending, preserves arguments and allows IME/newlines', async () => {
-  vi.mocked(api.snapshot).mockResolvedValue({
+  vi.mocked(socketReads.snapshot).mockResolvedValue({
     sequence: 1,
     view: sessionView({
       commands: [
@@ -203,21 +203,21 @@ it('resynchronizes gaps, ignores duplicate changes and applies editor/title hint
 
   expect((messageInput() as HTMLTextAreaElement).value).toBe('Edited suggestion');
 
-  vi.mocked(api.snapshot).mockResolvedValue({
+  vi.mocked(socketReads.snapshot).mockResolvedValue({
     sequence: 4,
     view: sessionView({ editor_text: { id: 'hint', text: 'Suggested text' } }),
   });
   act(() =>
     socket.emit({ type: 'change', sequence: 4, change: { fields: { error: 'Do not apply gap' } } }),
   );
-  await waitFor(() => expect(api.snapshot).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(socketReads.snapshot).toHaveBeenCalledTimes(2));
 
   expect(screen.queryByText('Do not apply gap')).toBeNull();
   expect((messageInput() as HTMLTextAreaElement).value).toBe('Edited suggestion');
 });
 
 it('submits extension editor responses without composer model or thinking overrides', async () => {
-  vi.mocked(api.snapshot).mockResolvedValue({
+  vi.mocked(socketReads.snapshot).mockResolvedValue({
     sequence: 1,
     view: sessionView({
       status: 'waiting_for_input',
@@ -335,7 +335,7 @@ it('scopes automations to the selected agent and links them to the same canonica
   fireEvent.click(link);
   await screen.findByRole('textbox', { name: 'Message' });
 
-  expect(api.snapshot).toHaveBeenCalledWith('chat', expect.any(AbortSignal));
+  expect(socketReads.snapshot).toHaveBeenCalledWith('chat', expect.any(AbortSignal));
 
   expect(screen.queryByRole('searchbox')).toBeNull();
   expect(api.sessions).not.toHaveBeenCalled();

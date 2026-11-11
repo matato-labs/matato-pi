@@ -11,6 +11,21 @@ import {
 import type { ChannelSecrets, ChannelSessions, ChannelTurn } from '../channel/types.ts';
 
 import type { Provider } from '../channel/connectionTypes.ts';
+import type { SubscriptionsOptions } from '../domain/subscriptions/index.ts';
+
+/** Submit durable subscription events directly to the owner's standing conversation. */
+export function subscriptionSessions(sessions: Sessions): SubscriptionsOptions['sessions'] {
+  return {
+    submit: (ownerId, sourceKey, input) => {
+      const session = sessions.forAgent(ownerId);
+
+      if (!session) throw new Error('Subscription owner session is missing');
+
+      return sessions.submitTurn(session.id, sourceKey, 'subscription', input);
+    },
+    getTurn: sessions.getTurn,
+  };
+}
 
 /**
  * Create a bot agent with a provider name that does not collide with existing agents.

@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { ThinkingLevel } from '../domain/settings/index.ts';
+import type { JsonValue, SubscriptionStatus } from '../domain/subscriptions/index.ts';
+import type { TurnInput } from '../domain/sessions/index.ts';
 import {
   check,
   customType,
@@ -51,6 +53,47 @@ export const configuration = sqliteTable('configuration', {
   value: text('value').notNull(),
   ...timestamps(),
 });
+
+export const subscriptions = sqliteTable(
+  'subscriptions',
+  {
+    id: text('id').primaryKey(),
+    agent_id: integer('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'restrict' }),
+    script_path: text('script_path').notNull(),
+    artifact: text('artifact').notNull(),
+    config: text('config', { mode: 'json' }).$type<JsonValue>(),
+    generation: integer('generation').notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+    status: text('status').$type<SubscriptionStatus>().notNull(),
+    error: text('error'),
+    checkpoint: text('checkpoint', { mode: 'json' }).$type<JsonValue>(),
+    ...timestamps(),
+  },
+  (table) => [index('subscriptions_agent_id_index').on(table.agent_id)],
+);
+
+export const subscriptionEvents = sqliteTable(
+  'subscription_events',
+  {
+    sequence: integer('sequence').primaryKey({ autoIncrement: true }),
+    subscription_id: text('subscription_id')
+      .notNull()
+      .references(() => subscriptions.id, { onDelete: 'cascade' }),
+    event_id: text('event_id').notNull(),
+    content: text('content').notNull(),
+    input: text('input', { mode: 'json' }).$type<TurnInput>().notNull(),
+    source_key: text('source_key').notNull(),
+    turn_id: text('turn_id'),
+    turn_status: text('turn_status'),
+    resolved: integer('resolved', { mode: 'boolean' }).notNull().default(false),
+  },
+  (table) => [
+    uniqueIndex('subscription_events_identity_index').on(table.subscription_id, table.event_id),
+    uniqueIndex('subscription_events_source_key_index').on(table.source_key),
+  ],
+);
 
 // SQLite TEXT binding replaces lone surrogates; BLOB keys preserve exact UTF-16 identities.
 const secretKey = customType<{ data: string; driverData: string | Buffer }>({

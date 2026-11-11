@@ -16,7 +16,7 @@ export function architectureRules(tsconfigPath: string) {
         .matchingPattern('^src/ui/')
         .shouldNot()
         .dependOnFiles()
-        .matchingPattern('^src/(domain|storage|pi|channel|server|desktop|cli)/'),
+        .matchingPattern('^src/(domain|storage|pi|channel|subscriptions|server|desktop|cli)/'),
     },
     {
       name: 'Domain must not depend on adapters, entrypoints, or UI',
@@ -24,12 +24,12 @@ export function architectureRules(tsconfigPath: string) {
         .matchingPattern('^src/domain/')
         .shouldNot()
         .dependOnFiles()
-        .matchingPattern('^src/(storage|pi|channel|server|desktop|cli|ui)/'),
+        .matchingPattern('^src/(storage|pi|channel|subscriptions|server|desktop|cli|ui)/'),
     },
     {
       name: 'Adapters must not depend on entrypoints or UI',
       rule: files
-        .matchingPattern('^src/(storage|pi|channel)/')
+        .matchingPattern('^src/(storage|pi|channel|subscriptions)/')
         .shouldNot()
         .dependOnFiles()
         .matchingPattern('^src/(server|desktop|cli|ui)/'),
@@ -40,7 +40,7 @@ export function architectureRules(tsconfigPath: string) {
         .matchingPattern('^src/server/(api|webhooks)/')
         .shouldNot()
         .dependOnFiles()
-        .matchingPattern('^src/(storage|pi)/'),
+        .matchingPattern('^src/(storage|pi|subscriptions)/'),
     },
     ...domains.map((domain) => {
       const pattern = domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

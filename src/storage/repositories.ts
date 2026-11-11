@@ -7,6 +7,7 @@ import { createChannelsRepository } from './channelsRepository.ts';
 import { createDesktopConnectionsRepository } from './desktopConnectionsRepository.ts';
 import { createSessionsRepository } from './sessionsRepository.ts';
 import { createSettingsRepository } from './settingsRepository.ts';
+import { createSubscriptionsRepository } from './subscriptionsRepository.ts';
 
 /**
  * Constructs repositories sharing one caller-owned database connection.
@@ -23,5 +24,6 @@ export function createRepositories(database: AppDatabase) {
     desktopConnections: createDesktopConnectionsRepository(database),
     sessions: createSessionsRepository(database.sqlite),
     settings: createSettingsRepository(database),
+    subscriptions: createSubscriptionsRepository(database),
   };
 }

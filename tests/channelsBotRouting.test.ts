@@ -397,7 +397,7 @@ it('routes channel actions and replies to their source threads, and rejects ambi
     fixture.turns.set(current.turn_id!, turn);
     await fixture.channels.completeTurn(turn);
   }
-  for (const kind of ['web', 'automation', 'bot_message']) {
+  for (const kind of ['web', 'automation', 'bot_message', 'subscription']) {
     fixture.activeTurns.set(context.session_id, { id: kind, source_kind: kind, source_key: kind });
 
     await expect(fixture.channels.performAction(context, { action: 'status' })).rejects.toThrow(

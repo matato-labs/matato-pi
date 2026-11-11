@@ -1,4 +1,11 @@
+import { join } from 'node:path';
+
 import { createAgentDeletion } from './agentDeletion.ts';
+import {
+  createSubscriptionsService,
+  type SubscriptionsService,
+} from '../domain/subscriptions/index.ts';
+import { createScriptArtifacts, createSubscriptionRunner } from '../subscriptions/index.ts';
 
 import { createAgentsService } from '../domain/agents/index.ts';
 import { RemoteConnections } from '../domain/desktopConnections/index.ts';
@@ -38,6 +45,7 @@ import {
   channelSessions,
   provisionChannelBot,
   sessionAgent,
+  subscriptionSessions,
 } from './adapters.ts';
 import type { Bridge } from './security.ts';
 import type { applicationPaths } from './paths.ts';
@@ -128,18 +136,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
   const { paths, bridge, onError } = options;
   const repositories = createRepositories(database);
   const settings = createSettingsService({ repository: repositories.settings, secretStore });
-  const pi =
-    options.pi ??
-    createPi({
-      workingDirectory: paths.workspace,
-      packageRoot: paths.tools,
-      memoryDirectory: paths.memory,
-      customPackageRoot: paths.customPackage,
-      databasePath: paths.database,
-      bridge,
-      baseUrl: options.baseUrl,
-      timezone: () => settings.get().timezone,
-    });
+  const pi = runtimePi(options, settings);
   const agents = createAgentsService({ repository: repositories.agents });
   let botMessages: BotMessages | undefined;
   let channels: Channels | undefined;
@@ -199,7 +196,16 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
   });
   channels = channelService;
 
+  const subscriptions = createSubscriptionsService({
+    repository: repositories.subscriptions,
+    agents,
+    sessions: subscriptionSessions(sessions),
+    artifacts: createScriptArtifacts(paths.workspace, join(paths.data, 'subscriptionArtifacts')),
+    runner: createSubscriptionRunner(),
+    onError,
+  });
   const services = {
+    subscriptions,
     agents,
     settings,
     automations,
@@ -208,6 +214,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     channels: channelService,
     bridge,
     deleteAgent: createAgentDeletion({
+      subscriptions,
       agents,
       sessions,
       botMessages,
@@ -223,6 +230,24 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     scheduler,
     ...runtimeLifecycle(services, { database, scheduler, pi, channelOutputs }),
   };
+}
+
+function runtimePi(options: RuntimeOptions, settings: ReturnType<typeof createSettingsService>) {
+  const { paths, bridge } = options;
+
+  return (
+    options.pi ??
+    createPi({
+      workingDirectory: paths.workspace,
+      packageRoot: paths.tools,
+      memoryDirectory: paths.memory,
+      customPackageRoot: paths.customPackage,
+      databasePath: paths.database,
+      bridge,
+      baseUrl: options.baseUrl,
+      timezone: () => settings.get().timezone,
+    })
+  );
 }
 
 function runtimeProviders(
@@ -249,7 +274,13 @@ function runtimeProviders(
 }
 
 function runtimeLifecycle(
-  services: { sessions: Sessions; botMessages: BotMessages; channels: Channels; bridge: Bridge },
+  services: {
+    subscriptions: SubscriptionsService;
+    sessions: Sessions;
+    botMessages: BotMessages;
+    channels: Channels;
+    bridge: Bridge;
+  },
   resources: {
     database: AppDatabase;
     scheduler: ReturnType<typeof createAutomationRuntime>;
@@ -257,7 +288,7 @@ function runtimeLifecycle(
     channelOutputs: Set<Promise<void>>;
   },
 ) {
-  const { sessions, botMessages, channels, bridge } = services;
+  const { subscriptions, sessions, botMessages, channels, bridge } = services;
   const { database, scheduler, pi, channelOutputs } = resources;
   let closed = false;
 
@@ -276,6 +307,8 @@ function runtimeLifecycle(
       await channels.start();
       signal.throwIfAborted();
       await scheduler.start();
+      signal.throwIfAborted();
+      await subscriptions.start();
     },
 
     /**
@@ -287,8 +320,10 @@ function runtimeLifecycle(
     async close(ingressClosed: Promise<void>) {
       if (closed) return;
       scheduler.stop();
+      const subscriptionsClosed = subscriptions.close();
       const sessionsClosed = sessions.close();
       const workers = await Promise.allSettled([
+        subscriptionsClosed,
         sessionsClosed,
         pi.close(),
         channels.stop(),

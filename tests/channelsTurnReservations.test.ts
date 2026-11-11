@@ -65,40 +65,43 @@ async function restartChannels() {
   return restarted;
 }
 
-it('reserves the route synchronously and sends only after the durable turn completes', async () => {
-  const turn = await queued();
-  const another = { ...turn, id: 'second' };
-  const notifying = fixture.channels.completeTurn(another);
+it.each(['web', 'subscription'])(
+  'reserves the %s route synchronously and sends only after the durable turn completes',
+  async (kind) => {
+    const turn = await queued('web', kind);
+    const another = { ...turn, id: 'second' };
+    const notifying = fixture.channels.completeTurn(another);
 
-  expect(fixture.repository.listDeliveries().map((delivery) => delivery.state)).toEqual([
-    'awaiting_result',
-    'awaiting_result',
-  ]);
-  expect(fixture.repository.listDeliveries()[0]).toMatchObject({
-    source_key: 'turn:web',
-    destination: { channel_key: '9' },
-    parts: [],
-  });
+    expect(fixture.repository.listDeliveries().map((delivery) => delivery.state)).toEqual([
+      'awaiting_result',
+      'awaiting_result',
+    ]);
+    expect(fixture.repository.listDeliveries()[0]).toMatchObject({
+      source_key: 'turn:web',
+      destination: { channel_key: '9' },
+      parts: [],
+    });
 
-  fixture.turns.set(another.id, another);
-  await notifying;
-  await fixture.channels.tick();
-  await fixture.channels.completeTurn({ ...turn, status: 'running', result: 'Not complete' });
+    fixture.turns.set(another.id, another);
+    await notifying;
+    await fixture.channels.tick();
+    await fixture.channels.completeTurn({ ...turn, status: 'running', result: 'Not complete' });
 
-  expect(fixture.send).not.toHaveBeenCalled();
+    expect(fixture.send).not.toHaveBeenCalled();
 
-  fixture.turns.set(turn.id, completed(turn));
-  await fixture.channels.tick();
+    fixture.turns.set(turn.id, completed(turn));
+    await fixture.channels.tick();
 
-  expect(fixture.send).toHaveBeenCalledTimes(1);
-  expect(fixture.send.mock.calls[0][0].part.text).toBe('Public answer');
+    expect(fixture.send).toHaveBeenCalledTimes(1);
+    expect(fixture.send.mock.calls[0][0].part.text).toBe('Public answer');
 
-  await fixture.channels.completeTurn(completed(turn));
-  await fixture.channels.completeTurn(turn);
-  await fixture.channels.tick();
+    await fixture.channels.completeTurn(completed(turn));
+    await fixture.channels.completeTurn(turn);
+    await fixture.channels.tick();
 
-  expect(fixture.send).toHaveBeenCalledTimes(1);
-});
+    expect(fixture.send).toHaveBeenCalledTimes(1);
+  },
+);
 
 it('holds newer replies behind an awaiting result and releases them after cancellation', async () => {
   const turn = await queued();

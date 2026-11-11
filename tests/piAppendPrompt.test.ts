@@ -227,6 +227,7 @@ function optionsFor(fixture: Fixture, realPi: boolean, scenario: Scenario): PiOp
     workingDirectory: relative(process.cwd(), cwd),
     environment: {
       PATH: process.env.PATH,
+      TMPDIR: root,
       HOME: home,
       USERPROFILE: home,
       PI_OFFLINE: '1',

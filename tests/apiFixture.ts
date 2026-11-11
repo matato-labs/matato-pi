@@ -1,5 +1,10 @@
+import { join } from 'node:path';
+import { mkdirSync } from 'node:fs';
+
 import { createAgentDeletion } from '../src/server/agentDeletion.ts';
-import { createAgentDeletionRepository } from '../src/storage/agentDeletionRepository.ts';
+import { createSubscriptionsService } from '../src/domain/subscriptions/index.ts';
+import { createRepositories } from '../src/storage/repositories.ts';
+import { createScriptArtifacts, createSubscriptionRunner } from '../src/subscriptions/index.ts';
 
 import Fastify from 'fastify';
 import { onTestFinished } from 'vitest';
@@ -10,11 +15,6 @@ import type { PiPort } from '../src/domain/sessions/types.ts';
 import { createAutomationsService } from '../src/domain/automations/index.ts';
 import { createBotMessages } from '../src/domain/botMessages/index.ts';
 import { createChannels } from '../src/channel/index.ts';
-import { createAgentsRepository } from '../src/storage/agentsRepository.ts';
-import { createSettingsRepository } from '../src/storage/settingsRepository.ts';
-import { createAutomationsRepository } from '../src/storage/automationsRepository.ts';
-import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.ts';
-import { createChannelsRepository } from '../src/storage/channelsRepository.ts';
 import { createSecretStoreFixture } from './secretStoreFixture.ts';
 import {
   botAgents,
@@ -22,6 +22,7 @@ import {
   channelSecrets,
   channelSessions,
   sessionAgent,
+  subscriptionSessions,
 } from '../src/server/adapters.ts';
 import { createBridge } from '../src/server/security.ts';
 import { registerApi, type ApiServices } from '../src/server/api/index.ts';
@@ -51,23 +52,25 @@ export async function apiFixture(options: { autoStart?: boolean } = {}) {
   const fixture = sessionFixture({ getAgent: (id) => sessionAgent(agents, id), pi, ...options });
   const { database, sessions } = fixture;
 
-  agents = createAgentsService({ repository: createAgentsRepository(database) });
+  const repositories = createRepositories(database);
+
+  agents = createAgentsService({ repository: repositories.agents });
 
   const settings = createSettingsService({
-    repository: createSettingsRepository(database),
+    repository: repositories.settings,
     secretStore: createSecretStoreFixture(),
   });
   const automations = createAutomationsService({
-    repository: createAutomationsRepository(database),
+    repository: repositories.automations,
     agents,
     sessions,
   });
   const botMessages = createBotMessages({
-    repository: createBotMessagesRepository(database),
+    repository: repositories.botMessages,
     agents: botAgents(agents),
     sessions: botSessions(sessions),
   });
-  const channelRepository = createChannelsRepository(database);
+  const channelRepository = repositories.channels;
   const channels = createChannels({
     repository: channelRepository,
     sessions: channelSessions(sessions),
@@ -78,17 +81,30 @@ export async function apiFixture(options: { autoStart?: boolean } = {}) {
       discord: { verify: async () => ({ id: 'discordBot' }) },
     },
   });
-  const deletionRepository = createAgentDeletionRepository(database);
+  const deletionRepository = repositories.agentDeletion;
 
+  mkdirSync(join(fixture.root, 'workspace'), { recursive: true });
+  const subscriptions = createSubscriptionsService({
+    repository: repositories.subscriptions,
+    agents,
+    sessions: subscriptionSessions(sessions),
+    artifacts: createScriptArtifacts(
+      join(fixture.root, 'workspace'),
+      join(fixture.root, 'subscriptionArtifacts'),
+    ),
+    runner: createSubscriptionRunner(),
+  });
   const operations = createOperations(fixture.root, '');
   const services: ApiServices = {
     agents,
     settings,
     automations,
+    subscriptions,
     sessions,
     botMessages,
     channels,
     deleteAgent: createAgentDeletion({
+      subscriptions,
       agents,
       sessions,
       botMessages,
@@ -112,6 +128,7 @@ export async function apiFixture(options: { autoStart?: boolean } = {}) {
   await app.ready();
   onTestFinished(async () => {
     await app.close();
+    await subscriptions.close();
     await channels.stop();
     await botMessages.stop();
     await operations.close();

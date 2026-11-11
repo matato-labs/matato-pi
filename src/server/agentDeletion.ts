@@ -13,6 +13,7 @@ export function createAgentDeletion(services: {
   botMessages: BotMessages;
   channels: Channels;
   repository: ReturnType<typeof createAgentDeletionRepository>;
+  subscriptions?: { stopOwner(id: number): Promise<void> };
 }) {
   const deleting = new Set<number>();
   const { agents, sessions, botMessages, channels, repository } = services;
@@ -24,6 +25,7 @@ export function createAgentDeletion(services: {
     deleting.add(id);
 
     try {
+      await services.subscriptions?.stopOwner(id);
       const scope = repository.cancelChannelWork(id);
 
       await sessions.withAgentDeletion(id, async () => {

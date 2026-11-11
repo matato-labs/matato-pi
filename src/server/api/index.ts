@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { AgentsService } from '../../domain/agents/index.ts';
 import type { AutomationsService } from '../../domain/automations/index.ts';
+import type { SubscriptionsService } from '../../domain/subscriptions/index.ts';
 import type { BotMessages } from '../../domain/botMessages/index.ts';
 import type { Sessions } from '../../domain/sessions/index.ts';
 import type { SettingsService } from '../../domain/settings/index.ts';
@@ -35,6 +36,7 @@ export interface ApiServices {
   /** Mark a bot deleted after shutdown, retaining its records and files. */
   deleteAgent(id: number): Promise<void>;
   automations: AutomationsService;
+  subscriptions: SubscriptionsService;
   settings: SettingsService;
   sessions: Sessions;
   botMessages: BotMessages;

@@ -20,6 +20,14 @@ await build({
   external: ['../../package.json'],
   sourcemap: true,
 });
+await build({
+  entryPoints: ['src/subscriptions/worker.mjs'],
+  outfile: 'dist/piPackage/subscriptionWorker.js',
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node22',
+});
 await cp('src/storage/migrations', 'dist/storage/migrations', { recursive: true });
 await mkdir('dist/piPackage', { recursive: true });
 await build({
@@ -30,6 +38,7 @@ await build({
     'pi-package/extensions/browser.ts',
     'pi-package/extensions/memory.ts',
     'pi-package/extensions/secrets.ts',
+    'pi-package/extensions/subscriptions.ts',
   ],
   outdir: 'dist/piPackage/extensions',
   // Pi supplies its runtime imports when it loads extensions.
@@ -65,6 +74,7 @@ await writeFile(
         './extensions/browser.js',
         './extensions/memory.js',
         './extensions/secrets.js',
+        './extensions/subscriptions.js',
       ],
       skills: ['./skills'],
     },

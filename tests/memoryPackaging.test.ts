@@ -6,10 +6,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-test('packaged memory and secret tools load with the Pi runtime', () => {
+test('packaged memory, secret and subscription tools load with the Pi runtime', () => {
   const root = mkdtempSync(join(tmpdir(), 'memory-packaging-'));
   const env = {
     PATH: process.env.PATH,
+    TMPDIR: root,
+    JITI_RESPECT_TMPDIR_ENV: '1',
     HOME: root,
     PI_CODING_AGENT_DIR: root,
     MATATO_PI_MEMORY_DIR: root,
@@ -34,6 +36,7 @@ test('packaged memory and secret tools load with the Pi runtime', () => {
     const entry = './extensions/memory.js';
     expect(manifest.pi.extensions).toContain(entry);
     expect(manifest.pi.extensions).toContain('./extensions/secrets.js');
+    expect(manifest.pi.extensions).toContain('./extensions/subscriptions.js');
 
     const extension = join(root, 'dist/piPackage', entry);
     expect(readFileSync(extension, 'utf8')).toContain('from "@earendil-works/pi-coding-agent"');
@@ -54,9 +57,12 @@ test('packaged memory and secret tools load with the Pi runtime', () => {
         const result = await loadExtensions([
           ${JSON.stringify(extension)},
           ${JSON.stringify(join(root, 'dist/piPackage/extensions/secrets.js'))},
+          ${JSON.stringify(join(root, 'dist/piPackage/extensions/subscriptions.js'))},
         ], process.cwd());
         assert.deepEqual(result.errors, []);
-        assert.equal(result.extensions.length, 2);
+        assert.equal(result.extensions.length, 3);
+        assert.equal(result.extensions[2].tools.size, 5);
+        assert.equal(result.extensions[2].tools.get('subscriptionCreate').definition.name, 'subscriptionCreate');
         const secretTool = result.extensions[1].tools.get('getSecret').definition;
         assert.equal(secretTool.name, 'getSecret');
         assert.equal(typeof secretTool.execute, 'function');

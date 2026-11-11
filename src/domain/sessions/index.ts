@@ -94,6 +94,9 @@ function catalogApi(service: SessionsService) {
      */
     list: (filters?: SessionFilters) => service.repo.list(filters),
 
+    /** Resolve the single standing session owned by an agent, including archived sessions. */
+    forAgent: (agentId: number) => service.repo.forAgent(agentId),
+
     /** List agents with unread answers across every conversation. */
     unreadAgentIds: () => service.repo.unreadAgentIds(),
 

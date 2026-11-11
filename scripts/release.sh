@@ -61,9 +61,14 @@ build() {
   local bundles=()
   while IFS= read -r -d '' bundle; do bundles+=("$bundle"); done < <(find "$stage/source/out" -mindepth 1 -maxdepth 1 -type d -name '*-linux-*' -print0)
   [[ ${#bundles[@]} == 1 ]] || fail 'Expected one Linux application bundle'
+  case "${bundles[0]}:$arch" in
+    *-linux-x64:x86_64|*-linux-arm64:aarch64) ;;
+    *) fail 'Application bundle architecture does not match the host' ;;
+  esac
   [[ -x ${bundles[0]}/matatoPi.bin && -x ${bundles[0]}/resources/launcher.sh ]] || fail 'Missing desktop runtime or launcher'
   app_dir="$stage/MatatoPi.AppDir"
   mv "${bundles[0]}" "$app_dir"
+  chmod 755 "$app_dir"
   ln -s matatoPi "$app_dir/AppRun"
   ln -s matatoPi "$app_dir/matato-pi"
   cp scripts/matatoPi.desktop "$app_dir/"

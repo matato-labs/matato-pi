@@ -8,7 +8,9 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -70,14 +72,18 @@ case "$name $*" in
   "git "*) exec "$REAL_GIT" "$@" ;;
   'node scripts/semanticRelease.mjs') echo "\${NEXT_VERSION-1.2.3}" ;;
   'npm run package')
-    app=out/matato-pi-linux-x64
+    arch=x64
+    [[ "$HOST_ARCH" == x86_64 ]] || arch=arm64
+    app=out/matato-pi-linux-\${BUNDLE_ARCH:-$arch}
     mkdir -p "$app/resources"
+    chmod 700 "$app"
     printf '#!/bin/sh\\nprintf "%%s\\\\n" "\${ELECTRON_RUN_AS_NODE:-desktop}" "$@"\\n' > "$app/matatoPi.bin"
     cp "$ROOT/launcher.sh" "$app/resources/launcher.sh"
     chmod +x "$app/matatoPi.bin" "$app/resources/launcher.sh"
     cp "$app/matatoPi.bin" "$app/chrome-sandbox"
     ln -s resources/launcher.sh "$app/matatoPi" ;;
   'appimagetool '*)
+    [[ $(stat -c %a "$1") == 755 ]] || exit 43
     printf '%s\\n' "$ARCH" "$VERSION" > "$ROOT/image-environment"
     [[ "\${BAD_IMAGE:-}" != missing ]] || exit 0
     tar -czf "$2" -C "$1" .
@@ -134,6 +140,7 @@ test.each(['x86_64', 'aarch64', 'arm64'])(
     const app = join(root, 'extracted app with spaces');
     mkdirSync(app);
     expect(spawnSync('tar', ['-xzf', archive, '-C', app]).status).toBe(0);
+    expect(statSync(app).mode & 0o777).toBe(0o755);
     expect(readFileSync(join(app, 'matatoPi.desktop'), 'utf8')).toContain(
       'Exec=matato-pi\nIcon=matatoPi\n',
     );
@@ -163,6 +170,19 @@ test.each(['x86_64', 'aarch64', 'arm64'])(
     ]);
   },
 );
+
+test.each([
+  ['x86_64', 'arm64'],
+  ['aarch64', 'x64'],
+  ['arm64', 'x64'],
+])('build rejects a %s host with a %s bundle', (hostArch, bundleArch) => {
+  const result = run(['build', '1.2.3'], { HOST_ARCH: hostArch, BUNDLE_ARCH: bundleArch });
+
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('Application bundle architecture does not match the host');
+  expect(commands().at(-1)).toBe('npm run package');
+  expect(readdirSync(join(root, 'artifacts'))).toEqual([]);
+});
 
 test.each(['npm ci', 'npm run package', 'appimagetool'])('build stops when %s fails', (command) => {
   expect(run(['build', '1.2.3'], { FAIL_COMMAND: command }).status).toBe(42);

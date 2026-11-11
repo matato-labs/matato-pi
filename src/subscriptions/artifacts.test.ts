@@ -1,8 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { ValidationError } from '../domain/settings/index.ts';
 
 import { createScriptArtifacts } from './index.ts';
 
@@ -50,8 +53,43 @@ describe('script snapshots', () => {
       'large.mjs',
       'script.js',
       'directory.mjs',
+      'missing.mjs',
     ])
-      await expect(artifacts.snapshot(path)).rejects.toThrow();
+      await expect(artifacts.snapshot(path)).rejects.toMatchObject({
+        errors: { scriptPath: [expect.any(String)] },
+      });
+  });
+
+  it('rejects a FIFO without waiting for a writer', async () => {
+    execFileSync('mkfifo', [join(workspace, 'fifo.mjs')]);
+    // Kill the whole probe on regression, including a thread blocked in open().
+    const result = execFileSync(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        '--input-type=module',
+        '-e',
+        `
+      import assert from 'node:assert/strict';
+      import { createScriptArtifacts } from ${JSON.stringify(new URL('./artifacts.ts', import.meta.url).href)};
+      await assert.rejects(
+        createScriptArtifacts(${JSON.stringify(workspace)}, ${JSON.stringify(join(directory, 'artifacts'))}).snapshot('fifo.mjs'),
+        { errors: { scriptPath: ['Choose a regular .mjs file'] } },
+      );
+      console.log('FIFO rejected');
+    `,
+      ],
+      { timeout: 5000, killSignal: 'SIGKILL', encoding: 'utf8' },
+    );
+
+    expect(result.trim()).toBe('FIFO rejected');
+  });
+
+  it('does not classify managed storage failures as script validation', async () => {
+    await writeFile(join(workspace, 'script.mjs'), 'export const run = () => {};');
+    await writeFile(join(directory, 'artifacts'), 'not a directory');
+    await expect(artifacts.snapshot('script.mjs')).rejects.not.toBeInstanceOf(ValidationError);
   });
 
   it('accepts a contained symlink but rejects artifact storage inside the workspace', async () => {
@@ -74,7 +112,9 @@ describe('script snapshots', () => {
     'import source wasm from "./helper.wasm";',
   ])('rejects non-built-in or computed imports: %s', async (source) => {
     await writeFile(join(workspace, 'script.mjs'), source);
-    await expect(artifacts.snapshot('script.mjs')).rejects.toThrow();
+    await expect(artifacts.snapshot('script.mjs')).rejects.toMatchObject({
+      errors: { scriptPath: ['Use valid module syntax and only literal Node built-in imports'] },
+    });
   });
 
   it('allows static, re-exported, and literal dynamic Node imports without matching comments', async () => {

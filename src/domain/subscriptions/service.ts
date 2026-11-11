@@ -280,10 +280,8 @@ export class SubscriptionsController {
     if (errors.length) throw new AggregateError(errors, 'Subscription workers did not stop');
   }
 
-  private async stopChild(id: string): Promise<void> {
-    const child = this.children.get(id);
-
-    if (!child) return;
+  private async stopChild(id: string, child = this.children.get(id)): Promise<void> {
+    if (!child || this.children.get(id) !== child) return;
     child.stopping = true;
     try {
       await child.worker?.stop();
@@ -304,13 +302,13 @@ export class SubscriptionsController {
   }
 
   private failed(id: string, child: Child, message: string): void {
-    if (this.closing || child.stopping) return;
+    if (this.closing || child.stopping || this.children.get(id) !== child) return;
     const record = this.options.repository.get(id);
 
     if (!record || record.generation !== child.generation) return;
     this.options.repository.fence(id, 'failed', message.slice(0, 1024));
     this.report(new Error(message));
-    void this.enqueue(() => this.stopChild(id)).catch((error: Error) => this.report(error));
+    void this.enqueue(() => this.stopChild(id, child)).catch((error: Error) => this.report(error));
   }
 
   private async launch(record: SubscriptionRecord): Promise<void> {
@@ -344,7 +342,6 @@ export class SubscriptionsController {
       });
       repository.state(record.id, record.generation, 'running');
     } catch (error) {
-      this.children.delete(record.id);
       this.failed(record.id, child, String(error));
     }
   }

@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { expect, test, vi } from 'vitest';
@@ -201,6 +201,78 @@ test.each([
     expect(services.subscriptions.get(agent.id, record.id)?.config).toBeNull();
   },
 );
+
+test.each(['POST', 'PATCH'] as const)(
+  '%s script author mistakes return sanitized 422 errors without replacing the saved subscription',
+  async (method) => {
+    const { app, services, root } = await apiFixture();
+    const agent = services.agents.create({ name: 'Script validation' });
+    const session = await services.sessions.createForAgent(agent.id);
+    const context = services.sessions.peerContext(session.id);
+    const token = services.bridge.issue(session.id, agent.id, context.generation);
+    const headers = { authorization: `Bearer ${token}`, 'x-matato-pi-session': session.id };
+    const workspace = join(root, 'workspace');
+    const scriptPath = join(workspace, 'valid.mjs');
+    writeFileSync(scriptPath, 'export async function run() {}');
+    writeFileSync(join(workspace, 'wrong.js'), '');
+    writeFileSync(join(root, 'private.mjs'), 'export async function run() {}');
+    writeFileSync(join(workspace, 'imports.mjs'), 'import "./private.mjs";');
+    symlinkSync(join(root, 'private.mjs'), join(workspace, 'escape.mjs'));
+    const record = await services.subscriptions.create(agent.id, { scriptPath, config: null });
+
+    for (const invalidPath of [
+      'missing.mjs',
+      'wrong.js',
+      '../private.mjs',
+      'escape.mjs',
+      'imports.mjs',
+    ]) {
+      const response = await app.inject({
+        method,
+        url: method === 'POST' ? url : `${url}/${record.id}`,
+        headers,
+        payload: { scriptPath: invalidPath, config: null },
+      });
+      expect(response.statusCode).toBe(422);
+      expect(response.json()).toEqual({ errors: { scriptPath: [expect.any(String)] } });
+      expect(response.body).not.toContain(root);
+      expect(response.body).not.toContain('private.mjs');
+    }
+    rmSync(scriptPath);
+    const reload = await app.inject({
+      method: 'PATCH',
+      url: `${url}/${record.id}`,
+      headers,
+      payload: {},
+    });
+    expect(reload.statusCode).toBe(422);
+    expect(reload.json()).toEqual({ errors: { scriptPath: [expect.any(String)] } });
+    expect(services.subscriptions.get(agent.id, record.id)).toEqual(record);
+    expect(services.subscriptions.list(agent.id)).toHaveLength(1);
+  },
+);
+
+test('managed artifact storage failures stay sanitized API 500 errors', async () => {
+  const { app, services, root } = await apiFixture();
+  const agent = services.agents.create({ name: 'Storage failure' });
+  const session = await services.sessions.createForAgent(agent.id);
+  const context = services.sessions.peerContext(session.id);
+  const token = services.bridge.issue(session.id, agent.id, context.generation);
+  const headers = { authorization: `Bearer ${token}`, 'x-matato-pi-session': session.id };
+  const scriptPath = join(root, 'workspace', 'valid.mjs');
+  writeFileSync(scriptPath, 'export async function run() {}');
+  writeFileSync(join(root, 'subscriptionArtifacts'), 'not a directory');
+
+  const response = await app.inject({
+    method: 'POST',
+    url,
+    headers,
+    payload: { scriptPath, config: null },
+  });
+  expect(response.statusCode).toBe(500);
+  expect(response.json()).toEqual({ error: 'Operation failed' });
+  expect(services.subscriptions.list(agent.id)).toEqual([]);
+});
 
 test('strict subscription schemas reject forged fields, coercions, malformed IDs and queries', async () => {
   const { app, headers, subscriptions } = await fixture();

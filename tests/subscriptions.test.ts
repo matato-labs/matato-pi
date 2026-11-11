@@ -188,6 +188,66 @@ test('unexpected exits and startup failures are truthful and recover only throug
   });
 });
 
+test('queued crash cleanup does not stop the replacement after a pending snapshot', async () => {
+  const f = subscriptionsFixture();
+  const record = await f.service.create(f.agent.id, f.input);
+
+  await f.service.start();
+  let enter = () => {};
+  let release: (artifact: string) => void = () => {};
+  const entered = new Promise<void>((resolve) => {
+    enter = resolve;
+  });
+  const snapshot = new Promise<string>((resolve) => {
+    release = resolve;
+  });
+
+  f.artifacts.snapshot.mockImplementationOnce(() => {
+    enter();
+
+    return snapshot;
+  });
+  const updating = f.service.update(f.agent.id, record.id, {});
+
+  await entered;
+  f.starts[0]!.onExit('worker crashed during snapshot');
+  expect(f.repository.get(record.id)?.status).toBe('failed');
+  release('snapshot:replacement');
+  await updating;
+  // A queued operation is a barrier for the crash cleanup queued behind the update.
+  await f.service.start();
+
+  expect(f.workers[0]!.stop).toHaveBeenCalledOnce();
+  expect(f.workers[1]!.stop).not.toHaveBeenCalled();
+  expect(f.repository.get(record.id)?.status).toBe('running');
+  await f.starts[1]!.onEvent({ id: 'replacement', text: 'accepted', checkpoint: 'new' });
+  await expect(f.starts[0]!.onEvent({ id: 'old', text: 'rejected' })).rejects.toThrow();
+  expect(f.repository.get(record.id)?.checkpoint).toBe('new');
+  expect(f.repository.events(record.id).map((event) => event.event_id)).toEqual(['replacement']);
+});
+
+test('late callbacks from failed startup cannot affect the replacement', async () => {
+  const f = subscriptionsFixture();
+  const record = await f.service.create(f.agent.id, f.input);
+
+  f.runner.start.mockImplementationOnce(async (input) => {
+    f.starts.push(input);
+    throw new Error('startup failed');
+  });
+  await f.service.start();
+  expect(f.repository.get(record.id)?.status).toBe('failed');
+  await f.service.update(f.agent.id, record.id, {});
+  const old = f.starts[0]!;
+
+  old.onExit('late startup exit');
+  await expect(old.onEvent({ id: 'old', text: 'rejected' })).rejects.toThrow();
+  await f.service.start();
+  expect(f.workers[0]!.stop).not.toHaveBeenCalled();
+  await f.starts[1]!.onEvent({ id: 'replacement', text: 'accepted' });
+  expect(f.repository.get(record.id)?.status).toBe('running');
+  expect(f.repository.events(record.id).map((event) => event.event_id)).toEqual(['replacement']);
+});
+
 test('periodically fences archived owners and stopOwner blocks later delivery', async () => {
   vi.useFakeTimers();
   const f = subscriptionsFixture();

@@ -273,7 +273,8 @@ it('does not inherit application credentials, runtime injection, or proxy enviro
 });
 
 it('bounds raw protocol frames independently of script stdout', async () => {
-  const { exit } = await start(`
+  // A fast protocol failure can happen before the ready frame reaches the parent.
+  const failure = await start(`
     import { writeSync } from 'node:fs';
     export async function run() {
       console.log('x'.repeat(100000));
@@ -281,8 +282,11 @@ it('bounds raw protocol frames independently of script stdout', async () => {
       writeSync(3, 'x'.repeat(40000));
       await new Promise(() => {});
     }
-  `);
-  expect(await exit).toBe('Subscription worker failed');
+  `).then(
+    ({ exit }) => exit,
+    (error: Error) => error.message,
+  );
+  expect(failure).toBe('Subscription worker failed');
 });
 
 it('round-trips the maximum checkpoint and text sizes', async () => {

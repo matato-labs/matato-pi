@@ -9,6 +9,7 @@ import {
 } from '../src/domain/automations/index.ts';
 import { ValidationError } from '../src/domain/settings/index.ts';
 import { createAutomationsRepository } from '../src/storage/automationsRepository.ts';
+import { createSessionsRepository } from '../src/storage/sessionsRepository.ts';
 import { storageFixture } from './storageFixtures.ts';
 
 function fixture() {
@@ -119,6 +120,17 @@ test('jobs reuse the bot idle session, keep ownership immutable and retain histo
     id: job.session_id,
   });
   expect(onChanged).toHaveBeenCalledTimes(3);
+});
+
+test('new jobs select the standing session rather than automation runs or transcript history', () => {
+  const { service, input, sqlite, agent } = fixture();
+  const repository = createSessionsRepository(sqlite);
+  const standing = repository.forAgent(agent.id)!;
+
+  for (const [index, source] of ['automation', 'history'].entries())
+    repository.insert({ ...standing, id: `isolatedRun${index}`, source });
+
+  expect(service.create(input).session_id).toBe(standing.id);
 });
 
 test('duplicate names and invalid inputs roll back all session creation and partial edits', () => {

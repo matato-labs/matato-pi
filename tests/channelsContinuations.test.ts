@@ -253,7 +253,7 @@ it.each(['running', 'sent'])(
   },
 );
 
-it.each(['web', 'automation', 'webhook', 'bot_message'])(
+it.each(['web', 'automation', 'automation_result', 'webhook', 'bot_message'])(
   'inherits the original %s reservation rather than an active Discord thread',
   async (kind) => {
     const { connection, turn: channelTurn } = await discordSource();

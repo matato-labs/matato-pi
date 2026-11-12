@@ -30,7 +30,7 @@ type ReplyRoute = Pick<
   'connection_id' | 'binding_id' | 'connection_epoch' | 'binding_epoch' | 'destination'
 >;
 
-const defaultReplyKinds = ['web', 'automation', 'webhook', 'bot_message'];
+const defaultReplyKinds = ['web', 'automation', 'automation_result', 'webhook', 'bot_message'];
 
 function turnKey(turn: CompletedChannelTurn) {
   return turn.source_kind === 'bot_result' ? turn.source_key : `turn:${turn.id}`;

@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect } from 'react';
 
 import { RotateCw, Square } from 'lucide-react';
 
@@ -11,7 +11,7 @@ import { AgentDialog, Composer } from '../components/composer.tsx';
 
 import { Feedback, Loading } from '../components/common.tsx';
 
-import { activeStatus, Transcript } from '../components/transcript.tsx';
+import { activeStatus, Transcript, type TranscriptHistory } from '../components/transcript.tsx';
 
 import { useConversation } from '../hooks/useConversation.ts';
 
@@ -61,11 +61,16 @@ function SessionNotices({ view }: { view: SessionView }) {
 const ConversationTranscript = memo(function ConversationTranscript({
   view,
   readOnly,
+  ...history
 }: {
   view: SessionView;
   readOnly: boolean;
-}) {
-  return <Transcript view={view}>{!readOnly && <SessionNotices view={view} />}</Transcript>;
+} & TranscriptHistory) {
+  return (
+    <Transcript view={view} {...history}>
+      {!readOnly && <SessionNotices view={view} />}
+    </Transcript>
+  );
 });
 
 function ConversationFeedback({ state }: { state: ReturnType<typeof useConversation> }) {
@@ -147,12 +152,14 @@ export function Conversation({
   visible = true,
   onRead,
   onMetadata,
+  onTokenUsage,
 }: {
   id: string;
   name?: string;
   readOnly?: boolean;
   visible?: boolean;
   onRead?: () => void;
+  onTokenUsage?: (id: string, usage: SessionView['token_usage']) => void;
   onMetadata: (metadata: SessionRecord) => void;
 }) {
   const state = useConversation(id, onMetadata, readOnly);
@@ -163,6 +170,10 @@ export function Conversation({
     visible && !!view,
     onRead,
   );
+
+  useEffect(() => {
+    onTokenUsage?.(id, view?.token_usage);
+  }, [id, view?.token_usage, onTokenUsage]);
 
   if (!view) return <ConversationLoading session={session} />;
 
@@ -179,7 +190,14 @@ export function Conversation({
             : 'Connection lost. Attempting to reconnect…'}
         </p>
       )}
-      <ConversationTranscript view={view} readOnly={readOnly} />
+      <ConversationTranscript
+        view={view}
+        readOnly={readOnly}
+        start={session.snapshot?.history?.start ?? 0}
+        loadOlder={session.loadOlder}
+        loadingOlder={session.loadingOlder}
+        historyError={session.historyError}
+      />
       <ConversationFeedback state={state} />
       <Feedback error={readError} />
       {view.dialog && (

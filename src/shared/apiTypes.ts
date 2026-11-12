@@ -21,8 +21,9 @@
  * Retained revoked connections return credentials_configured:false (never secret values).
  * GET diagnostics -> Diagnostics. Secrets/tokens must NEVER be echoed in these responses.
  * WS /api/ui/events?session_id=... -> SnapshotEvent, sequenced semantic changes.
- * Snapshot on subscription/reconnect; incremental change on updates. Gaps refetch.
- * Oversized views send a bounded resync invalidation instead; fetch the full HTTP snapshot.
+ * Bounded snapshot on subscription/reconnect; then incremental changes.
+ * Send SessionReadRequest on the same socket for recovery and older history.
+ * Oversized individual values report an error instead of an endless resync loop.
  * Optional editor_text carries a unique id to apply a hint once; title is the latest title hint.
  * /api/automations uses the EXISTING exact snake_case payload/envelopes, never /api/ui.
  */
@@ -186,6 +187,12 @@ export type SessionStatus =
   | 'failed';
 
 export interface SessionView {
+  token_usage?: {
+    total_tokens: number;
+    context_tokens: number;
+    context_limit: number | null;
+    rotation_limit: number | null;
+  };
   status: SessionStatus;
   interrupted?: boolean;
   run_started_at?: number | null;
@@ -214,13 +221,21 @@ export interface SessionView {
 }
 
 export interface Snapshot {
+  /** Absolute semantic message offsets for opt-in history pages: [start, end). */
+  history?: { start: number; end: number; total: number };
   sequence: number;
   view: SessionView;
   metadata?: SessionRecord;
 }
 
+export type SessionReadRequest =
+  | { type: 'snapshot' }
+  | { type: 'history'; request_id: number; before: number; limit: number };
+
 export type SnapshotEvent =
   | (Snapshot & { type: 'snapshot'; session_id?: string })
+  | (Snapshot & { type: 'history'; request_id: number; session_id?: string })
+  | { type: 'error'; sequence: number; error: string; request_id?: number; session_id?: string }
   | {
       type: 'change';
       sequence: number;

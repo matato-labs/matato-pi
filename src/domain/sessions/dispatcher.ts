@@ -63,6 +63,7 @@ export class SessionTurnDispatcher {
 
     try {
       await this.service.open(id);
+      await this.service.prepareTurn(id, next.input);
       this.service.profileFor(this.service.required(id));
     } catch (error) {
       this.admissionFailed(next, error instanceof Error ? error.message : 'Pi failed to start');

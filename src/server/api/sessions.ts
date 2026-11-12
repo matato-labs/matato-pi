@@ -5,8 +5,10 @@ import { thinkingLevels } from '../../domain/settings/index.ts';
 
 import type { ApiServices } from './index.ts';
 import { ApiError } from './errors.ts';
+import { sessionMetadata } from './sessionMetadata.ts';
 import { commandBody, idParams, nullableText, object, responseBody, text } from './schema.ts';
 import type { Snapshots } from './events.ts';
+import type { HistoryQuery } from './sessionHistory.ts';
 
 type Id = { id: string };
 
@@ -96,7 +98,9 @@ export function registerSessions(
       const total = sessionCount(services, selection);
 
       return {
-        sessions: services.sessions.list({ ...selection, limit: 50, offset: (page - 1) * 50 }),
+        sessions: services.sessions
+          .list({ ...selection, limit: 50, offset: (page - 1) * 50 })
+          .map(sessionMetadata),
         total,
         page,
         page_size: 50,
@@ -112,17 +116,17 @@ export function registerSessions(
         start: false,
       });
 
-      return reply.code(200).send({ session });
+      return reply.code(200).send({ session: sessionMetadata(session) });
     },
   );
 
   registerMetadata(app, services);
   registerCommands(app, services);
 
-  app.get<{ Params: Id }>(
+  app.get<{ Params: Id; Querystring: HistoryQuery }>(
     '/api/ui/sessions/:id/snapshot',
-    { schema: { params: idParams } },
-    async (request) => snapshots.get(request.params.id),
+    { schema: { params: idParams, querystring: object({ history_limit: text, before: text }) } },
+    async (request) => snapshots.get(request.params.id, request.query),
   );
 
   registerModels(app, services);
@@ -142,7 +146,11 @@ function registerMetadata(app: FastifyInstance, services: ApiServices): void {
     async (request) => {
       required(services, request.params.id);
 
-      return { session: services.sessions.markRead(request.params.id, request.body.turn_ids) };
+      return {
+        session: sessionMetadata(
+          services.sessions.markRead(request.params.id, request.body.turn_ids),
+        ),
+      };
     },
   );
 
@@ -160,10 +168,12 @@ function registerMetadata(app: FastifyInstance, services: ApiServices): void {
       if (request.body.name === null) throw new ApiError(422, 'Name is required');
 
       return {
-        session: services.sessions.updateMetadata(request.params.id, {
-          ...request.body,
-          name: request.body.name,
-        }),
+        session: sessionMetadata(
+          services.sessions.updateMetadata(request.params.id, {
+            ...request.body,
+            name: request.body.name,
+          }),
+        ),
       };
     },
   );

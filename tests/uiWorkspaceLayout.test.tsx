@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 import { App } from '../src/ui/App.tsx';
 import { api } from '../src/ui/api.ts';
-import { agent, mockWorkspace, session } from './uiFixtures.ts';
+import { socketReads, agent, mockWorkspace, session } from './uiFixtures.ts';
 
 beforeEach(() => {
   mockWorkspace();
@@ -60,7 +60,7 @@ it.each([
   ['retrying', 'Reconnecting'],
   ['compacting', 'Preparing conversation'],
 ])('omits visible header identity and %s status (%s)', async (status, label) => {
-  vi.mocked(api.snapshot).mockResolvedValue({
+  vi.mocked(socketReads.snapshot).mockResolvedValue({
     sequence: 1,
     view: { status: 'stopped', messages: [] },
     metadata: { ...session, status },
@@ -261,5 +261,5 @@ it('collapses panels on narrow windows, contains focus, and restores focus witho
 
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open menu' }));
   expect(api.command).not.toHaveBeenCalled();
-  expect(api.snapshot).toHaveBeenCalledExactlyOnceWith(session.id, expect.any(AbortSignal));
+  expect(socketReads.snapshot).toHaveBeenCalledExactlyOnceWith(session.id, expect.any(AbortSignal));
 });

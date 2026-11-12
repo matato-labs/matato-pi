@@ -99,7 +99,7 @@ test('bot creation owns a session before the sessions service starts and restart
   }
 });
 
-test('an old failed automation does not overwrite a shared session running a web turn', async () => {
+test('an old failed automation does not overwrite the standing session running a web turn', async () => {
   const fixture = sessionFixture();
 
   try {
@@ -120,13 +120,17 @@ test('an old failed automation does not overwrite a shared session running a web
     await expect(run()).rejects.toThrow('rejected');
     expect(fixture.sessions.get(session.id)?.status).toBe('working');
     expect(fixture.sessions.getTurn(web.id)?.status).toBe('running');
-    expect(fixture.repository.turns(session.id)).toHaveLength(2);
+    expect(fixture.repository.turns(session.id)).toHaveLength(1);
+    const failed = fixture.repository.bySource('automation:rejected')!;
+
+    expect(failed.session_id).not.toBe(session.id);
+    expect(fixture.repository.turns(failed.session_id)).toHaveLength(1);
   } finally {
     await fixture.close();
   }
 });
 
-test('UI and automation turns use the same conversation, preserving source-key deduplication', async () => {
+test('UI turns and delivered automation results use the standing conversation without sharing run context', async () => {
   const fixture = sessionFixture();
 
   try {
@@ -145,7 +149,11 @@ test('UI and automation turns use the same conversation, preserving source-key d
 
     const result = await automation;
 
-    expect(result.session_id).toBe(session.id);
+    expect(result.session_id).not.toBe(session.id);
+
+    const delivery = fixture.repository.bySource(`automation-result:${result.turn_id}`)!;
+
+    expect((await fixture.sessions.waitTurn(delivery.id)).status).toBe('completed');
     expect(
       await fixture.sessions.runAutomationResult(
         session.agent_id,
@@ -159,9 +167,9 @@ test('UI and automation turns use the same conversation, preserving source-key d
         .turns(session.id)
         .map((turn) => turn.source_kind)
         .sort(),
-    ).toEqual(['automation', 'web']);
+    ).toEqual(['automation_result', 'web']);
     expect(fixture.sessions.snapshot(session.id).view.messages).toHaveLength(4);
-    expect(fixture.sessions.list()).toHaveLength(1);
+    expect(fixture.sessions.list()).toHaveLength(2);
   } finally {
     await fixture.close();
   }

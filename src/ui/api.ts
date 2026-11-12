@@ -113,8 +113,13 @@ export const api = {
    * @param signal - Optional cancellation signal.
    * @returns The semantic view, sequence, and optional metadata.
    */
-  snapshot: (id: string, signal?: AbortSignal) =>
-    request<Snapshot>(`${base}/sessions/${part(id)}/snapshot`, 'GET', undefined, { signal }),
+  snapshot: (id: string, signal?: AbortSignal, before?: number) =>
+    request<Snapshot>(
+      `${base}/sessions/${part(id)}/snapshot?history_limit=50${before === undefined ? '' : `&before=${before}`}`,
+      'GET',
+      undefined,
+      { signal },
+    ),
 
   /**
    * Open or resume Pi for a conversation.
@@ -296,7 +301,10 @@ export function eventsUrl(sessionId?: string): string {
   const url = new URL('/api/ui/events', window.location.href);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
 
-  if (sessionId) url.searchParams.set('session_id', sessionId);
+  if (sessionId) {
+    url.searchParams.set('session_id', sessionId);
+    url.searchParams.set('history_limit', '50');
+  }
 
   return url.href;
 }

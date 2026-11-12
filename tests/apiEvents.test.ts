@@ -9,6 +9,7 @@ import type { PiEvent, RuntimeStart, SessionListener } from '../src/domain/sessi
 import type { Snapshot, SnapshotEvent } from '../src/ui/apiTypes.ts';
 import { createSnapshots, sendSnapshot, type LiveSocket } from '../src/server/api/events.ts';
 import { apiFixture } from './apiFixture.ts';
+import { sessionMetadata } from '../src/server/api/sessionMetadata.ts';
 
 function nextFrame(socket: WebSocket): Promise<SnapshotEvent> {
   return new Promise((resolve) =>
@@ -87,7 +88,8 @@ async function streamTools(emit: EmitEvent): Promise<void> {
     assistantMessageEvent: { type: 'toolcall_delta', contentIndex: 2, delta: '{"command":' },
   });
 
-  expect(args.change.tools?.tool).toEqual({ argsDelta: '{"command":' });
+  expect(args.change).not.toHaveProperty('tools');
+  expect(args.change.partial?.blocks).toEqual({});
 
   await emit({
     type: 'message_update',
@@ -119,7 +121,7 @@ async function streamTools(emit: EmitEvent): Promise<void> {
     partialResult: { content: [{ type: 'text', text: '/tmp/work' }] },
   });
 
-  expect(result.change.tools?.tool).toEqual({ resultDelta: '/work' });
+  expect(result.change).not.toHaveProperty('tools');
 
   await emit({
     type: 'tool_execution_end',
@@ -215,7 +217,7 @@ test('normal streaming sends semantic deltas and reproduces the authoritative vi
     const authoritative = readSnapshot(session.id);
 
     expect(current.view).toEqual(services.sessions.displayView(session.id, authoritative.view));
-    expect(current.metadata).toEqual(services.sessions.get(session.id));
+    expect(current.metadata).toEqual(sessionMetadata(services.sessions.get(session.id)!));
     expect(current.sequence).toBe(authoritative.sequence);
 
     return frame;

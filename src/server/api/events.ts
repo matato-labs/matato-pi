@@ -1,27 +1,32 @@
 import type { FastifyInstance } from 'fastify';
+import type { WebSocket } from 'ws';
 
-import type { SnapshotEvent } from '../../shared/apiTypes.ts';
+import type { SessionReadRequest, SnapshotEvent } from '../../shared/apiTypes.ts';
 
 import type { Sessions } from '../../domain/sessions/index.ts';
 
 import type { ApiServices } from './index.ts';
 import { ApiError } from './errors.ts';
+import { sessionMetadata } from './sessionMetadata.ts';
 import { object, text } from './schema.ts';
+import { historyOptions, sessionHistory, type HistoryQuery } from './sessionHistory.ts';
 
 /** Read full views only for initial subscription and recovery. */
 export function createSnapshots(sessions: Sessions) {
   return {
-    get(id: string) {
+    get(id: string, query: HistoryQuery = {}) {
       const metadata = sessions.get(id);
 
       if (!metadata) throw new ApiError(404, 'Session not found');
 
       const snapshot = sessions.snapshot(id);
+      const { view, history } = sessionHistory(snapshot.view, query);
 
       return {
+        ...(history ? { history } : {}),
         sequence: snapshot.sequence,
-        view: sessions.displayView(id, snapshot.view),
-        metadata,
+        view: sessions.displayView(id, view),
+        metadata: sessionMetadata(metadata),
       };
     },
   };
@@ -55,8 +60,22 @@ export interface LiveSocket {
   terminate(): void;
 }
 
+const wireLimit = 8 * 1024 * 1024;
+
+function boundedSnapshot(snapshots: Snapshots, id: string, query: HistoryQuery) {
+  let limit = historyOptions(query).limit ?? 50;
+  let snapshot = snapshots.get(id, { ...query, history_limit: String(limit) });
+
+  while (Buffer.byteLength(JSON.stringify(snapshot)) > wireLimit - 256 && limit > 1) {
+    limit = Math.max(1, Math.floor(limit / 2));
+    snapshot = snapshots.get(id, { ...query, history_limit: String(limit) });
+  }
+
+  return snapshot;
+}
+
 /**
- * Send a snapshot, replacing oversized views with resync notices and limiting queued bytes.
+ * Send a bounded frame. An oversized individual value produces a terminal read error.
  * @param socket - Outbound socket; slow or failed connections are terminated.
  * @param payload - Complete snapshot or change with its session identifier.
  * @returns A promise settled after sending, timeout, or an early connection check.
@@ -68,18 +87,18 @@ export async function sendSnapshot(
 ): Promise<void> {
   if (socket.readyState !== 1) return;
 
-  const limit = 8 * 1024 * 1024;
   let data = JSON.stringify(payload);
 
-  // Large histories travel over HTTP; only queued wire bytes indicate a slow client.
-  if (Buffer.byteLength(data) > limit)
+  if (Buffer.byteLength(data) > wireLimit)
     data = JSON.stringify({
-      type: 'resync',
+      type: 'error',
       sequence: payload.sequence,
       session_id: payload.session_id,
+      ...('request_id' in payload ? { request_id: payload.request_id } : {}),
+      error: 'A conversation value exceeds the 8 MiB WebSocket limit.',
     });
 
-  if (socket.bufferedAmount + Buffer.byteLength(data) > limit) {
+  if (socket.bufferedAmount + Buffer.byteLength(data) > wireLimit) {
     socket.close(1013, 'Reconnect to resynchronize');
     socket.terminate();
 
@@ -103,8 +122,16 @@ export async function sendSnapshot(
   });
 }
 
-function subscribe(socket: LiveSocket, id: string, services: ApiServices, snapshots: Snapshots) {
-  const initial = snapshots.get(id);
+function subscribe(
+  socket: LiveSocket,
+  id: string,
+  {
+    services,
+    snapshots,
+    query,
+  }: { services: ApiServices; snapshots: Snapshots; query: HistoryQuery },
+) {
+  const initial = boundedSnapshot(snapshots, id, query);
   let sequence = initial.sequence;
   const initialized = sendSnapshot(socket, { ...initial, type: 'snapshot', session_id: id });
 
@@ -117,12 +144,11 @@ function subscribe(socket: LiveSocket, id: string, services: ApiServices, snapsh
       if (notification.sequence <= sequence) return;
 
       if (
-        notification.update.type === 'resync' ||
-        notification.update.type === 'snapshot' ||
+        ['resync', 'snapshot'].includes(notification.update.type) ||
         notification.sequence !== sequence + 1 ||
         !notification.change
       ) {
-        const snapshot = snapshots.get(id);
+        const snapshot = boundedSnapshot(snapshots, id, query);
 
         // Recovery reads are current state, never state at the delayed notification's sequence.
         sequence = snapshot.sequence;
@@ -132,13 +158,19 @@ function subscribe(socket: LiveSocket, id: string, services: ApiServices, snapsh
       }
 
       sequence = notification.sequence;
-      await sendSnapshot(socket, {
+      const change: SnapshotEvent & { session_id: string } = {
         type: 'change',
         session_id: id,
         sequence,
         change: notification.change,
-        metadata: notification.metadata,
-      });
+        metadata: sessionMetadata(notification.metadata),
+      };
+      const payload =
+        Buffer.byteLength(JSON.stringify(change)) > wireLimit
+          ? { ...boundedSnapshot(snapshots, id, query), type: 'snapshot' as const, session_id: id }
+          : change;
+
+      await sendSnapshot(socket, payload);
     } catch {
       socket.terminate();
     }
@@ -147,8 +179,91 @@ function subscribe(socket: LiveSocket, id: string, services: ApiServices, snapsh
   return unsubscribe;
 }
 
+function readInteger(value: number, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) {
+  return Number.isSafeInteger(value) && value >= minimum && value <= maximum;
+}
+
+function validHistoryRead(value: Extract<SessionReadRequest, { type: 'history' }>) {
+  return (
+    Object.keys(value).length === 4 &&
+    readInteger(value.request_id) &&
+    readInteger(value.before) &&
+    readInteger(value.limit, 1, 100)
+  );
+}
+
+function readRequest(data: string): SessionReadRequest {
+  const value = JSON.parse(data) as SessionReadRequest;
+
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new ApiError(422, 'Invalid read request');
+  if (value.type === 'snapshot' && Object.keys(value).length === 1) return value;
+  if (value.type !== 'history' || !validHistoryRead(value))
+    throw new ApiError(422, 'Invalid read request');
+
+  return value;
+}
+
+async function serveRead(
+  socket: LiveSocket,
+  read: SessionReadRequest,
+  { snapshots, id, query }: { snapshots: Snapshots; id: string; query: HistoryQuery },
+): Promise<void> {
+  try {
+    const snapshot = boundedSnapshot(
+      snapshots,
+      id,
+      read.type === 'history'
+        ? { before: String(read.before), history_limit: String(read.limit) }
+        : query,
+    );
+    const payload: SnapshotEvent =
+      read.type === 'history'
+        ? { ...snapshot, type: 'history', request_id: read.request_id }
+        : { ...snapshot, type: 'snapshot' };
+
+    await sendSnapshot(socket, { ...payload, session_id: id });
+  } catch {
+    await sendSnapshot(socket, {
+      type: 'error',
+      sequence: 0,
+      session_id: id,
+      ...(read.type === 'history' ? { request_id: read.request_id } : {}),
+      error: 'Could not read conversation history.',
+    });
+  }
+}
+
+function registerReads(socket: WebSocket, snapshots: Snapshots, id: string, query: HistoryQuery) {
+  let reading = 0;
+
+  socket.on('message', (data, binary) => {
+    let read: SessionReadRequest;
+
+    try {
+      if (binary) throw new Error('Binary reads are unsupported');
+      read = readRequest(data.toString());
+    } catch {
+      socket.close(1008, 'Invalid read request; use HTTP commands');
+      return;
+    }
+
+    if (reading >= 4) {
+      socket.close(1008, 'Too many pending reads');
+      return;
+    }
+
+    reading++;
+    void serveRead(socket, read, { snapshots, id, query })
+      .catch(() => socket.terminate())
+      .finally(() => {
+        reading--;
+      });
+  });
+}
+
 /**
- * Register outbound-only WebSocket session events with session validation.
+ * Register WebSocket session reads with session validation. Commands remain HTTP.
  * @param app - Fastify scope with the WebSocket plugin installed.
  * @param services - Session services used to validate and subscribe to sessions.
  * @param snapshots - Shared snapshot lookup and display hint cache.
@@ -159,24 +274,38 @@ export function registerEvents(
   services: ApiServices,
   snapshots: Snapshots,
 ): void {
-  app.get<{ Querystring: { session_id: string } }>(
+  app.get<{ Querystring: { session_id: string; history_limit?: string } }>(
     '/api/ui/events',
     {
       websocket: true,
-      schema: { querystring: object({ session_id: { ...text, minLength: 1 } }, ['session_id']) },
+      schema: {
+        querystring: object({ session_id: { ...text, minLength: 1 }, history_limit: text }, [
+          'session_id',
+        ]),
+      },
       preValidation: async (request) => {
+        historyOptions(request.query);
+
+        if (typeof request.query.session_id !== 'string' || !request.query.session_id)
+          throw new ApiError(422, 'Invalid session_id');
+
         if (!services.sessions.get(request.query.session_id))
           throw new ApiError(404, 'Session not found');
       },
     },
     (socket, request) => {
-      const unsubscribe = subscribe(socket, request.query.session_id, services, snapshots);
+      const unsubscribe = subscribe(socket, request.query.session_id, {
+        services,
+        snapshots,
+        query: { history_limit: request.query.history_limit },
+      });
 
       socket.on('close', unsubscribe);
       socket.on('error', unsubscribe);
 
-      // This socket is outbound-only; commands retain HTTP schema validation.
-      socket.on('message', () => socket.close(1008, 'Use HTTP commands'));
+      registerReads(socket, snapshots, request.query.session_id, {
+        history_limit: request.query.history_limit,
+      });
     },
   );
 }

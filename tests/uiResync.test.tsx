@@ -15,15 +15,6 @@ import { sessionView, TestSocket } from './uiFixtures.ts';
 
 const snapshot = (sequence: number): Snapshot => ({ sequence, view: sessionView() });
 
-function pendingSnapshot() {
-  let resolve!: (value: Snapshot) => void;
-  const promise = new Promise<Snapshot>((done) => {
-    resolve = done;
-  });
-
-  return { promise, resolve };
-}
-
 beforeEach(() => {
   TestSocket.instances = [];
   vi.stubGlobal('WebSocket', TestSocket);
@@ -36,134 +27,38 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test('coalesces invalidations into serialized HTTP reads without losing updates received during a read', async () => {
-  const first = pendingSnapshot();
-  const second = pendingSnapshot();
-  const latest = {
-    ...snapshot(32),
-    view: sessionView({
-      editor_text: { id: '31:editor', text: 'Latest draft' },
-      title: 'Latest title',
-    }),
-  };
-  const reads = vi
-    .spyOn(api, 'snapshot')
-    .mockResolvedValueOnce(snapshot(0))
-    .mockReturnValueOnce(first.promise)
-    .mockReturnValueOnce(second.promise)
-    .mockResolvedValue(latest);
+test('coalesces gaps on the socket and never reads an HTTP snapshot', async () => {
+  const reads = vi.spyOn(api, 'snapshot').mockRejectedValue(new Error('HTTP forbidden'));
   const { result } = renderHook(() => useSession('chat'));
-
-  await waitFor(() => expect(result.current.snapshot?.sequence).toBe(0));
-
   const socket = TestSocket.instances[0]!;
-
+  act(() => socket.emit({ type: 'snapshot', ...snapshot(0) }));
   act(() => {
-    socket.onopen?.();
-
-    for (let sequence = 1; sequence <= 30; sequence++)
-      socket.emit({ type: 'resync', session_id: 'chat', sequence });
+    for (let sequence = 1; sequence <= 30; sequence++) socket.emit({ type: 'resync', sequence });
   });
-
-  expect(reads).toHaveBeenCalledTimes(2);
-
-  await act(async () => {
-    first.resolve(snapshot(1));
-  });
-
-  expect(reads).toHaveBeenCalledTimes(3);
-
-  act(() => {
-    socket.emit({ type: 'resync', sequence: 31 });
-    socket.emit({ type: 'resync', sequence: 32 });
-  });
-
-  expect(reads).toHaveBeenCalledTimes(3);
-
-  await act(async () => {
-    second.resolve(snapshot(30));
-  });
-  await waitFor(() => expect(result.current.snapshot).toEqual(latest));
-
-  expect(reads).toHaveBeenCalledTimes(4);
-
-  act(() => socket.emit({ type: 'resync', sequence: 32 }));
-
-  expect(reads).toHaveBeenCalledTimes(4);
-  expect(result.current.connection).toBe('live');
-  expect(result.current.error).toBe('');
-  expect(TestSocket.instances).toHaveLength(1);
+  expect(socket.sent).toEqual([{ type: 'snapshot' }]);
+  act(() => socket.emit({ type: 'snapshot', ...snapshot(30) }));
+  act(() => socket.emit({ type: 'change', sequence: 31, change: { fields: { title: 'Live' } } }));
+  expect(result.current.snapshot?.view.title).toBe('Live');
+  expect(result.current.snapshot?.sequence).toBe(31);
+  expect(reads).not.toHaveBeenCalled();
 });
 
-test('ignores stale HTTP responses after a newer full snapshot and aborts reads on unmount', async () => {
-  const pending = pendingSnapshot();
-  const reads = vi
-    .spyOn(api, 'snapshot')
-    .mockResolvedValueOnce(snapshot(0))
-    .mockReturnValue(pending.promise);
-  const { result, unmount } = renderHook(() => useSession('chat'));
-
-  await waitFor(() => expect(result.current.snapshot?.sequence).toBe(0));
-
-  const socket = TestSocket.instances[0]!;
-
-  act(() => {
-    socket.emit({ type: 'resync', sequence: 1 });
-    socket.emit({ type: 'snapshot', ...snapshot(2) });
-  });
-  await act(async () => {
-    pending.resolve(snapshot(1));
-  });
-
-  expect(result.current.snapshot?.sequence).toBe(2);
-
-  act(() => socket.emit({ type: 'resync', sequence: 3, session_id: 'anotherChat' }));
-
-  expect(reads).toHaveBeenCalledTimes(2);
-
-  unmount();
-
-  expect(reads.mock.calls[1]![1]?.aborted).toBe(true);
-  expect(socket.closed).toBe(true);
-});
-
-test('a reconnect accepts restarted sequences and discards a response from the old connection', async () => {
-  vi.useFakeTimers();
-
-  const old = pendingSnapshot();
-  const reads = vi
-    .spyOn(api, 'snapshot')
-    .mockResolvedValueOnce(snapshot(100))
-    .mockReturnValueOnce(old.promise)
-    .mockResolvedValue(snapshot(0));
+test('a terminal oversized-value error does not start a resync or reconnect loop', () => {
   const { result } = renderHook(() => useSession('chat'));
-
-  await act(async () => {});
-
-  expect(result.current.snapshot?.sequence).toBe(100);
-
-  act(() => TestSocket.instances[0]!.onopen?.());
-  act(() => TestSocket.instances[0]!.onclose?.());
+  const socket = TestSocket.instances[0]!;
+  act(() => socket.emit({ type: 'error', sequence: 0, error: 'Value exceeds limit' }));
   act(() => {
-    vi.advanceTimersByTime(1000);
+    for (let sequence = 1; sequence <= 100; sequence++)
+      socket.emit({ type: 'change', sequence, change: { fields: { title: 'Blocked' } } });
   });
-
-  const current = TestSocket.instances[1]!;
-
+  expect(result.current.error).toBe('Value exceeds limit');
+  expect(result.current.snapshot).toBeNull();
+  expect(socket.sent).toEqual([]);
+  expect(socket.closed).toBe(false);
   act(() => {
-    current.onopen?.();
-    current.emit({ type: 'resync', sequence: 0 });
+    void result.current.refresh();
   });
-
-  expect(reads).toHaveBeenCalledTimes(2);
-
-  await act(async () => {
-    old.resolve(snapshot(101));
-  });
-
-  expect(result.current.snapshot?.sequence).toBe(0);
-  expect(result.current.connection).toBe('live');
-  expect(reads).toHaveBeenCalledTimes(3);
+  expect(socket.sent).toEqual([{ type: 'snapshot' }]);
 });
 
 function writeLargeHistory(file: string, content: string) {
@@ -184,7 +79,7 @@ function writeLargeHistory(file: string, content: string) {
   );
 }
 
-test('valid large history stays live on a real WebSocket and subsequent changes reach the UI through HTTP', async () => {
+test('large history and recovery use bounded snapshots on a real WebSocket without HTTP', async () => {
   const { app, sessions, services, repository, root } = await apiFixture();
   const file = join(root, 'history', 'large.jsonl');
   const content = 'x'.repeat(24_000);
@@ -216,13 +111,7 @@ test('valid large history stays live on a real WebSocket and subsequent changes 
     `${address.replace('http:', 'ws:')}/api/ui/events?session_id=${session.id}`,
   );
 
-  const reads = vi.spyOn(api, 'snapshot').mockImplementation(async (id, signal) => {
-    const response = await fetch(`${address}/api/ui/sessions/${id}/snapshot`, { signal });
-
-    expect(response.status).toBe(200);
-
-    return response.json() as Promise<Snapshot>;
-  });
+  const reads = vi.spyOn(api, 'snapshot').mockRejectedValue(new Error('HTTP forbidden'));
   const listen = sessions.subscribe;
   const unsubscribed = vi.fn();
   const subscribe = vi.spyOn(sessions, 'subscribe').mockImplementation((id, listener) => {
@@ -236,12 +125,12 @@ test('valid large history stays live on a real WebSocket and subsequent changes 
   const { result, unmount } = renderHook(() => useSession(session.id));
 
   // This reads and transfers >8 MiB; the default 1 s wait includes cold CI I/O.
-  await waitFor(() => expect(result.current.snapshot?.view.messages).toHaveLength(400), {
+  await waitFor(() => expect(result.current.snapshot?.view.messages).toHaveLength(50), {
     timeout: 10_000,
   });
   await waitFor(() => expect(result.current.connection).toBe('live'));
 
-  expect(result.current.snapshot?.view.messages[399]?.content).toBe(content);
+  expect(result.current.snapshot?.view.messages[49]?.content).toBe(content);
 
   const socket = [...app.websocketServer.clients][0]!;
 
@@ -257,18 +146,15 @@ test('valid large history stays live on a real WebSocket and subsequent changes 
   await act(async () => {
     await sessions.stop(session.id);
   });
-  await waitFor(() => expect(result.current.snapshot?.view.messages).toHaveLength(401), {
+  await waitFor(() => expect(result.current.snapshot?.view.messages).toHaveLength(50), {
     timeout: 10_000,
   });
 
-  expect(result.current.snapshot?.view.messages[400]?.content).toBe('Arrived after subscription');
-  expect(frames.map((frame) => JSON.parse(frame))).toContainEqual({
-    type: 'resync',
-    sequence: result.current.snapshot?.sequence,
-    session_id: session.id,
-  });
-  expect(frames.every((frame) => Buffer.byteLength(frame) < 128)).toBe(true);
-  expect(reads.mock.calls.length).toBeGreaterThanOrEqual(2);
+  expect(result.current.snapshot?.view.messages[49]?.content).toBe('Arrived after subscription');
+  expect(result.current.snapshot?.history).toEqual({ start: 351, end: 401, total: 401 });
+  expect(frames.map((frame) => JSON.parse(frame).type)).toEqual(['snapshot', 'snapshot']);
+  expect(frames.every((frame) => Buffer.byteLength(frame) < 8 * 1024 * 1024)).toBe(true);
+  expect(reads).not.toHaveBeenCalled();
   expect(subscribe).toHaveBeenCalledOnce();
   expect(socket.readyState).toBe(WebSocket.OPEN);
   expect(result.current.error).toBe('');

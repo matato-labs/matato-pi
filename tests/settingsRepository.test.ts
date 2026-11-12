@@ -198,7 +198,9 @@ test('0006 replaces old secret rows with an empty metadata index once without na
     expect(upgraded.sqlite.prepare('SELECT * FROM configuration').all()).toEqual([
       { key: 'keep', value: 'application data', inserted_at: timestamp, updated_at: timestamp },
     ]);
-    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(8);
+    expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(
+      migrations.length,
+    );
     expect(upgraded.sqlite.pragma('foreign_keys', { simple: true })).toBe(1);
     repository.upsertSecret('new-metadata');
   } finally {
@@ -211,7 +213,9 @@ test('0006 replaces old secret rows with an empty metadata index once without na
     expect(createSettingsRepository(reopened).listSecrets()).toEqual([
       { key: 'new-metadata', updated_at: expect.any(String) },
     ]);
-    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(8);
+    expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(
+      migrations.length,
+    );
     expect(entryFactory).not.toHaveBeenCalled();
     expect(nativeEntry.getPassword).not.toHaveBeenCalled();
     expect(nativeEntry.setPassword).not.toHaveBeenCalled();

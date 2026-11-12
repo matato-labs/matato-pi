@@ -13,7 +13,7 @@ const fields = {
   user_prompt: Type.String({
     minLength: 1,
     description:
-      "Instructions for each queued run in the current bot's permanent conversation, shared with UI messages and other jobs. Channel bots automatically send assistant output to their configured target; do not add messageSend for the same output.",
+      "Instructions for each fresh independent run. Runs do not inherit UI messages or previous run history. Successful results enter the bot's standing conversation through a durable turn. Channel bots automatically send the standing conversation's assistant response to their configured target; do not add messageSend for the same output.",
   }),
   enabled: Type.Boolean({ description: "New jobs default to true; disable only when requested." }),
   can_overlap: Type.Boolean(),
@@ -111,7 +111,7 @@ export const createTool = {
   name: "automationCreate",
   label: "Create automation",
   description:
-    "Create a scheduled matato-pi job for the current agent, ENABLED by default. Requires agent context. Runs queue in this bot's permanent conversation with shared history. Channel bots automatically deliver assistant output to their configured target; agent configuration controls execution.",
+    "Create a scheduled matato-pi job for the current agent, ENABLED by default. Requires agent context. Each run uses a fresh independent session. Successful results enter this bot's standing conversation through a durable turn. Channel bots automatically deliver the standing conversation's assistant response to their configured target; agent configuration controls execution.",
   parameters: createSchema,
   async execute(_toolCallId, params, signal?: AbortSignal) {
     return request(

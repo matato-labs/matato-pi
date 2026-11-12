@@ -59,7 +59,7 @@ function seedLegacyDatabase(directory: string): void {
       'CREATE TABLE __drizzle_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT NOT NULL, created_at NUMERIC)',
     );
     const migrations = readMigrationFiles({ migrationsFolder: 'src/storage/migrations' });
-    // Seed through 0005, before 0006 removes the legacy secrets table.
+    // Seed the schema before 0006_resetSecretMetadata drops the secrets table.
     for (const migration of migrations.slice(0, 6)) {
       migration.sql.forEach((statement) => database.exec(statement));
       database

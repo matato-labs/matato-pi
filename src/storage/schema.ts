@@ -122,7 +122,9 @@ export const remoteSessions = sqliteTable(
     index('remote_sessions_updated_at_index').on(table.updated_at),
     index('remote_sessions_status_index').on(table.status),
     uniqueIndex('remote_sessions_session_file_index').on(table.session_file),
-    uniqueIndex('remote_sessions_agent_id_index').on(table.agent_id),
+    uniqueIndex('remote_sessions_agent_id_index')
+      .on(table.agent_id)
+      .where(sql`${table.source} NOT IN ('automation', 'history')`),
     index('remote_sessions_agent_id_archived_at_pinned_at_last_activity_at_id_index').on(
       table.agent_id,
       table.archived_at,

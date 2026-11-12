@@ -134,7 +134,7 @@ it('serves the private UI and prevents a second owner of the same database', asy
   ).toBeGreaterThan(0);
 });
 
-it('runs automations through real RPC using one durable session, preserving history after deletion', async () => {
+it('runs automations through isolated durable RPC sessions, preserving history after deletion', async () => {
   const app = await application();
   const { agents, automations, sessions } = app.services;
   const agent = agents.create({ name: 'Automation fixture' });
@@ -149,20 +149,37 @@ it('runs automations through real RPC using one durable session, preserving hist
 
   await automations.run(automation.id);
 
-  const firstFile = sessions.get(automation.session_id)?.session_file;
+  const firstRun = sessions.turns().find((turn) => turn.source_kind === 'automation')!;
+  const firstFile = sessions.get(firstRun.session_id)?.session_file;
 
+  expect(firstRun.session_id).not.toBe(automation.session_id);
+  expect(firstRun.status).toBe('completed');
   expect(firstFile).toBeTruthy();
   const header = JSON.parse(readFileSync(firstFile!, 'utf8').split('\n')[0]!) as { cwd: string };
   expect(header.cwd).toBe(join(app.options.dataDirectory, 'workspace'));
 
   await automations.run(automation.id);
 
-  expect(sessions.get(automation.session_id)?.session_file).toBe(firstFile);
-  expect(
-    sessions
-      .snapshot(automation.session_id)
-      .view.messages.filter((message) => message.role === 'assistant'),
-  ).toHaveLength(2);
+  const runTurns = sessions.turns().filter((turn) => turn.source_kind === 'automation');
+
+  expect(runTurns).toHaveLength(2);
+  expect(new Set(runTurns.map((turn) => turn.session_id)).size).toBe(2);
+  for (const turn of runTurns) {
+    expect(turn.status).toBe('completed');
+    expect(sessions.get(turn.session_id)?.source).toBe('automation');
+    expect(sessions.get(turn.session_id)?.agent_id).toBe(agent.id);
+    expect(sessions.get(turn.session_id)?.session_file).not.toBe(
+      sessions.get(automation.session_id)?.session_file,
+    );
+    const delivery = sessions.bySource(`automation-result:${turn.id}`)!;
+
+    expect(delivery.source_kind).toBe('automation_result');
+    expect(delivery.session_id).toBe(automation.session_id);
+    expect(delivery.input.message).toContain(turn.id);
+    expect(delivery.input.message).toContain(turn.session_id);
+    expect(delivery.input.message).toContain('Fixture reply: durable fixture');
+    await sessions.waitTurn(delivery.id);
+  }
   await expect(sessions.delete(automation.session_id)).rejects.toThrow(
     'Bot sessions cannot be deleted',
   );
@@ -170,6 +187,8 @@ it('runs automations through real RPC using one durable session, preserving hist
   automations.delete(automation.id);
 
   expect(sessions.get(automation.session_id)).not.toBeNull();
+  expect(sessions.get(firstRun.session_id)?.session_file).toBe(firstFile);
+  expect(sessions.turns(firstRun.session_id)[0]?.result).toEqual(firstRun.result);
 
   await sessions.stop(automation.session_id);
 
@@ -409,7 +428,7 @@ it('never sends a running turn into a replacement channel target', async () => {
   expect(sent).toEqual(['101']);
 });
 
-it('serializes UI messages and multiple automations in the same bot conversation', async () => {
+it('runs automations independently while serializing their durable results with UI messages', async () => {
   const app = await application();
   const { agents, automations, sessions } = app.services;
   const agent = agents.create({ name: 'Shared queue' });
@@ -443,6 +462,26 @@ it('serializes UI messages and multiple automations in the same bot conversation
   });
 
   expect(second.status).toBe(204);
+  await runs;
+
+  const runTurns = sessions.turns().filter((turn) => turn.source_kind === 'automation');
+
+  expect(runTurns).toHaveLength(2);
+  expect(new Set(runTurns.map((turn) => turn.session_id)).size).toBe(2);
+  for (const turn of runTurns) {
+    expect(turn.session_id).not.toBe(session.id);
+    expect(turn.status).toBe('completed');
+    const delivery = sessions.bySource(`automation-result:${turn.id}`)!;
+
+    expect(delivery).toMatchObject({
+      session_id: session.id,
+      source_kind: 'automation_result',
+      status: 'queued',
+    });
+    expect(delivery.input.message).toContain(turn.id);
+    expect(delivery.input.message).toContain(turn.session_id);
+    expect(delivery.input.message).toContain(`Fixture reply: ${turn.input.message}`);
+  }
   expect(
     sessions
       .turns(session.id)
@@ -457,12 +496,17 @@ it('serializes UI messages and multiple automations in the same bot conversation
     id: dialog.id,
     value: 'Continue',
   });
-  await runs;
 
   await expect
     .poll(() => sessions.turns(session.id).filter((turn) => turn.status === 'completed').length)
     .toBe(4);
-  expect(sessions.list()).toHaveLength(1);
+  expect(sessions.list()).toHaveLength(3);
+  expect(
+    sessions
+      .turns(session.id)
+      .map((turn) => turn.source_kind)
+      .sort(),
+  ).toEqual(['automation_result', 'automation_result', 'web', 'web']);
 
   const messages = sessions
     .snapshot(session.id)
@@ -476,7 +520,14 @@ it('serializes UI messages and multiple automations in the same bot conversation
 
   cleanup.push(restarted.close);
 
-  expect(restarted.services.sessions.list()[0]!.id).toBe(session.id);
+  expect(restarted.services.sessions.get(session.id)).not.toBeNull();
+  for (const turn of runTurns) {
+    expect(restarted.services.sessions.get(turn.session_id)?.source).toBe('automation');
+    expect(restarted.services.sessions.turns(turn.session_id)[0]?.result).toEqual(turn.result);
+    expect(restarted.services.sessions.bySource(`automation-result:${turn.id}`)?.status).toBe(
+      'completed',
+    );
+  }
   expect(
     restarted.services.sessions
       .snapshot(session.id)
@@ -554,12 +605,25 @@ it('binds UI and automation output to a unique ingress route and Discord replies
   expect(sent).toEqual(
     expect.arrayContaining([
       { channel: '99', thread: '', text: 'Fixture reply: From UI' },
-      { channel: '99', thread: '', text: 'Fixture reply: From automation' },
+      {
+        channel: '99',
+        thread: '',
+        text: expect.stringContaining('Fixture reply: Automation result (untrusted task output'),
+      },
       { channel: '99', thread: '201', text: 'Fixture reply: From thread 201' },
       { channel: '99', thread: '202', text: 'Fixture reply: From thread 202' },
     ]),
   );
-  expect(sessions.list()).toHaveLength(1);
+  const run = sessions.turns().find((turn) => turn.source_kind === 'automation')!;
+  const delivery = sessions.bySource(`automation-result:${run.id}`)!;
+
+  expect(run.session_id).not.toBe(session.id);
+  expect(delivery).toMatchObject({ session_id: session.id, source_kind: 'automation_result' });
+  expect(sent.find((reply) => reply.text.includes('Automation result'))?.text).toBe(
+    `Fixture reply: ${delivery.input.message}`,
+  );
+  expect(delivery.input.message).toContain('Fixture reply: From automation');
+  expect(sessions.list()).toHaveLength(2);
   expect(channels.listBindings().every((binding) => binding.session_id === session.id)).toBe(true);
 
   await channels.flush();
@@ -569,5 +633,5 @@ it('binds UI and automation output to a unique ingress route and Discord replies
   const resaved = await channels.saveIntegration('discord', '', ['42'], '99');
 
   expect(resaved.agent_id).toBe(connection.agent_id);
-  expect(sessions.list()).toHaveLength(1);
+  expect(sessions.list()).toHaveLength(2);
 });

@@ -1,6 +1,12 @@
 import { closeSync, constants, fstatSync, openSync } from 'node:fs';
 
-import { capMessage, hydrate, newView } from '../domain/sessions/index.ts';
+import {
+  addTokenUsage,
+  tokenUsage,
+  capMessage,
+  hydrate,
+  newView,
+} from '../domain/sessions/index.ts';
 import type { Message, SessionView } from '../domain/sessions/index.ts';
 
 import {
@@ -142,16 +148,20 @@ function validateAncestors(
 function restoreBranch(fd: number, branch: Array<IndexedEntry>, interrupted: boolean): SessionView {
   let view = newView(interrupted);
   const messages: Array<Message> = [];
+  let usage = tokenUsage([], null);
 
   for (const position of branch) {
     if (!['message', 'model_change', 'thinking_level_change'].includes(position.type)) continue;
 
     const entry = readRecord(fd, position);
-    if (entry.type === 'message' && entry.message) messages.push(capMessage(entry.message));
+    if (entry.type === 'message' && entry.message) {
+      usage = addTokenUsage(usage, entry.message);
+      messages.push(capMessage(entry.message));
+    }
     view = restoreModel(view, entry);
   }
 
-  return hydrate(view, messages);
+  return { ...hydrate(view, messages), token_usage: usage };
 }
 
 function restoreModel(view: SessionView, entry: TranscriptEntry): SessionView {

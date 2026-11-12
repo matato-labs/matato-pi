@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import { addTokenUsage, tokenUsage } from './tokenUsage.ts';
+
 import { activeStatuses, applyEvent, capEvent, commandView } from './state.ts';
 
 import { turnOutcome, validateTurn } from './turns.ts';
@@ -92,7 +94,15 @@ export class SessionRuntimeController {
       return;
     }
 
-    runtime.view = applyEvent(runtime.view, capped);
+    const usage =
+      event.type === 'message_end'
+        ? addTokenUsage(
+            runtime.view.token_usage ?? tokenUsage(runtime.view.messages, runtime.view.model),
+            event.message,
+          )
+        : runtime.view.token_usage;
+
+    runtime.view = { ...applyEvent(runtime.view, capped), token_usage: usage };
     this.trackEvent(id, runtime, capped);
     this.status(id, runtime);
     this.service.publish(id, { type: 'event', event: capped });
@@ -292,6 +302,13 @@ export class SessionRuntimeController {
     }
 
     runtime.view = commandView(runtime.view, cmd, response.data ?? {});
+    const limits = tokenUsage([], runtime.view.model);
+
+    runtime.view.token_usage = {
+      ...(runtime.view.token_usage ?? limits),
+      context_limit: limits.context_limit,
+      rotation_limit: limits.rotation_limit,
+    };
     if (cmd.type === 'set_session_name') this.service.updateMetadata(id, { name: cmd.name });
 
     if (

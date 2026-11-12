@@ -87,6 +87,34 @@ it('preserves the bot and shared session across setup and deduplicates completio
   expect(replies[1]).toMatchObject({ state: 'sent', destination: { channel_key: '10' } });
 });
 
+it('forwards standing-session automation results but never isolated run output', async () => {
+  const connection = await fixture.channels.saveIntegration('telegram', 'token', ['7'], '9');
+
+  await fixture.sourceRoute(connection, '9');
+
+  const binding = fixture.channels.listBindings(connection.id)[0]!;
+  const isolated = completed('isolatedRun0', 'automation', 'isolated');
+  const delivered = completed(binding.session_id!, 'automation_result', 'result');
+
+  for (const turn of [isolated, delivered]) {
+    await fixture.channels.completeTurn({ ...turn, status: 'queued', result: null });
+    await fixture.channels.completeTurn(turn);
+    await fixture.channels.completeTurn(turn);
+  }
+
+  await fixture.channels.flush();
+
+  expect(fixture.repository.listDeliveries()).toMatchObject([
+    {
+      source_key: 'turn:result',
+      state: 'sent',
+      destination: { channel_key: '9' },
+      parts: [{ text: 'automation_result' }],
+    },
+  ]);
+  expect(fixture.send).toHaveBeenCalledTimes(1);
+});
+
 it('does not recreate retired routes on startup', async () => {
   const connection = await fixture.channels.saveIntegration('discord', 'token', ['7'], '9');
 

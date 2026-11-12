@@ -14,7 +14,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { App } from '../src/ui/App.tsx';
 import { api } from '../src/ui/api.ts';
 import { useReadAnswers } from '../src/ui/hooks/useReadAnswers.ts';
-import { agent, mockWorkspace, session } from './uiFixtures.ts';
+import { socketReads, agent, mockWorkspace, session } from './uiFixtures.ts';
 
 beforeEach(() => {
   mockWorkspace();
@@ -30,7 +30,7 @@ afterEach(() => {
 
 it('shows an accessible new-answer label on the agent card and clears it after opening', async () => {
   vi.mocked(api.agents).mockResolvedValue({ agents: [{ ...agent, has_unread: true }] });
-  vi.mocked(api.snapshot).mockResolvedValue({
+  vi.mocked(socketReads.snapshot).mockResolvedValue({
     sequence: 1,
     metadata: { ...session, unread_turn_ids: ['answer'] },
     view: { status: 'settled', messages: [{ role: 'assistant', content: 'Ready for review' }] },

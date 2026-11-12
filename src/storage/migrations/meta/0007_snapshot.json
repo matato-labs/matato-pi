@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "faef9703-1234-4001-bfb5-aa16288862e8",
+  "id": "fa8a239b-f2e7-40e1-8f6e-07c328e1d37a",
   "prevId": "675939d3-2506-4d0e-9cc1-6c05b832626d",
   "tables": {
     "agents": {
@@ -1210,7 +1210,8 @@
         "remote_sessions_agent_id_index": {
           "name": "remote_sessions_agent_id_index",
           "columns": ["agent_id"],
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"remote_sessions\".\"source\" NOT IN ('automation', 'history')"
         },
         "remote_sessions_agent_id_archived_at_pinned_at_last_activity_at_id_index": {
           "name": "remote_sessions_agent_id_archived_at_pinned_at_last_activity_at_id_index",
@@ -1450,105 +1451,6 @@
           "value": "\"settings\".\"id\" = 1"
         }
       }
-    },
-    "webhooks": {
-      "name": "webhooks",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "session_id": {
-          "name": "session_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "instructions": {
-          "name": "instructions",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "inserted_at": {
-          "name": "inserted_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "webhooks_agent_id_index": {
-          "name": "webhooks_agent_id_index",
-          "columns": ["agent_id"],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "webhooks_agent_id_agents_id_fk": {
-          "name": "webhooks_agent_id_agents_id_fk",
-          "tableFrom": "webhooks",
-          "tableTo": "agents",
-          "columnsFrom": ["agent_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "webhooks_session_id_remote_sessions_id_fk": {
-          "name": "webhooks_session_id_remote_sessions_id_fk",
-          "tableFrom": "webhooks",
-          "tableTo": "remote_sessions",
-          "columnsFrom": ["session_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
     }
   },
   "views": {},

@@ -1,8 +1,30 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { api } from '../src/ui/api.ts';
+import { api, eventsUrl } from '../src/ui/api.ts';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('requests bounded latest and older history and uses the same limit for live snapshots', async () => {
+  const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => new Response('{}'));
+  vi.stubGlobal('fetch', fetcher);
+  vi.stubGlobal('window', { location: { href: 'https://example.test/sessions/chat' } });
+  const signal = new AbortController().signal;
+
+  await api.snapshot('a/b', signal);
+  expect(fetcher).toHaveBeenLastCalledWith(
+    '/api/ui/sessions/a%2Fb/snapshot?history_limit=50',
+    expect.objectContaining({ signal }),
+  );
+  await api.snapshot('a/b', signal, 100);
+  expect(fetcher).toHaveBeenLastCalledWith(
+    '/api/ui/sessions/a%2Fb/snapshot?history_limit=50&before=100',
+    expect.objectContaining({ signal }),
+  );
+  expect(eventsUrl('a/b')).toBe(
+    'wss://example.test/api/ui/events?session_id=a%2Fb&history_limit=50',
+  );
+  expect(eventsUrl()).toBe('wss://example.test/api/ui/events');
+});
 
 it('encodes filters and session/secret paths rather than interpolating unsafe characters', async () => {
   const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'));

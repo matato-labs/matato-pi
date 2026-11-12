@@ -7,7 +7,7 @@ import { App } from '../src/ui/App.tsx';
 import { ApiError } from '../src/ui/apiRequest.ts';
 import { api } from '../src/ui/api.ts';
 import { type Connection } from '../src/ui/apiTypes.ts';
-import { agent, mockWorkspace } from './uiFixtures.ts';
+import { socketReads, agent, mockWorkspace } from './uiFixtures.ts';
 
 beforeEach(() => {
   localStorage.clear();
@@ -222,7 +222,7 @@ it('opens the agent’s canonical conversation immediately after saving', async 
   await screen.findByRole('textbox', { name: 'Message' });
 
   expect(api.createSession).toHaveBeenCalledExactlyOnceWith(agent.id);
-  expect(api.snapshot).toHaveBeenCalledWith('chat', expect.any(AbortSignal));
+  expect(socketReads.snapshot).toHaveBeenCalledWith('chat', expect.any(AbortSignal));
   expect(screen.queryByRole('button', { name: 'New conversation' })).toBeNull();
 });
 

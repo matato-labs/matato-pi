@@ -25,11 +25,11 @@ export function createAnswerReadState(sqlite: Database.Database) {
         .map((turn) => turn.id);
     },
 
-    /** Aggregate all conversations, including archived conversations. */
+    /** Aggregate user-facing conversations; isolated automation results are delivered there. */
     unreadAgentIds(): Array<number> {
       return sqlite
         .prepare<[], { agent_id: number }>(
-          `SELECT DISTINCT agent_id FROM remote_sessions WHERE ${liveAgent('remote_sessions.agent_id')} AND id IN (SELECT session_id FROM session_turns WHERE ${liveTurn('session_turns')} AND ${unreadAnswer}) ORDER BY agent_id`,
+          `SELECT DISTINCT agent_id FROM remote_sessions WHERE source <> 'automation' AND ${liveAgent('remote_sessions.agent_id')} AND id IN (SELECT session_id FROM session_turns WHERE ${liveTurn('session_turns')} AND ${unreadAnswer}) ORDER BY agent_id`,
         )
         .all()
         .map((session) => session.agent_id);

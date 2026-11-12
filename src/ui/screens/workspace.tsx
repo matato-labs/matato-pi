@@ -1,6 +1,8 @@
 import { Menu, PanelRight, Plus, RotateCw } from 'lucide-react';
 
-import { useState, type CSSProperties } from 'react';
+import { useCallback, useState, type CSSProperties } from 'react';
+
+import type { SessionView } from '../apiTypes.ts';
 
 import { Action, ActionLink } from '../components/actions.tsx';
 
@@ -119,6 +121,15 @@ function SidebarBackdrops({ state }: { state: WorkspaceState }) {
   );
 }
 
+function useTokenUsage(sessionId: string | undefined) {
+  const [usage, setUsage] = useState<{ id: string; value: SessionView['token_usage'] }>();
+  const onTokenUsage = useCallback((id: string, value: SessionView['token_usage']) => {
+    setUsage({ id, value });
+  }, []);
+
+  return { tokenUsage: usage?.id === sessionId ? usage?.value : undefined, onTokenUsage };
+}
+
 /**
  * Compose conversation navigation, the active session, and responsive agent details.
  * @returns The workspace shell with focus handling for narrow-screen panels.
@@ -126,6 +137,7 @@ function SidebarBackdrops({ state }: { state: WorkspaceState }) {
 export function Workspace() {
   const state = useWorkspace();
   const [detailsWidth, setDetailsWidth] = useState(320);
+  const { tokenUsage, onTokenUsage } = useTokenUsage(state.id);
   const panel = state.drawer.open
     ? 'session-sidebar'
     : state.details.open
@@ -164,12 +176,18 @@ export function Workspace() {
             visible={!covered}
             onRead={state.refresh}
             onMetadata={state.onMetadata}
+            onTokenUsage={onTokenUsage}
           />
         ) : (
           <EmptyWorkspace state={state} />
         )}
       </main>
-      <ContextSidebar state={state} width={detailsWidth} onResize={setDetailsWidth} />
+      <ContextSidebar
+        state={state}
+        width={detailsWidth}
+        onResize={setDetailsWidth}
+        tokenUsage={tokenUsage}
+      />
     </div>
   );
 }

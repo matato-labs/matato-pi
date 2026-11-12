@@ -161,6 +161,12 @@ export type SessionStatus =
   | 'failed';
 
 export interface SessionView {
+  token_usage?: {
+    total_tokens: number;
+    context_tokens: number;
+    context_limit: number | null;
+    rotation_limit: number | null;
+  };
   status: SessionStatus;
   interrupted?: boolean;
   run_started_at?: number | null;

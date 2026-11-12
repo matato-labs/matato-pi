@@ -35,6 +35,7 @@ export type {
   TurnPatch,
   ToolView,
   SessionView,
+  TokenUsage,
   Snapshot,
   SessionUpdate,
   SessionNotification,
@@ -61,6 +62,8 @@ export {
 } from './state.ts';
 
 export { validateTurn } from './turns.ts';
+
+export { addTokenUsage, tokenUsage } from './tokenUsage.ts';
 
 /**
  * Create the session catalog, runtime, turn, and automation API.

@@ -1,0 +1,2 @@
+DROP INDEX `remote_sessions_agent_id_index`;--> statement-breakpoint
+CREATE UNIQUE INDEX `remote_sessions_agent_id_index` ON `remote_sessions` (`agent_id`) WHERE "remote_sessions"."source" NOT IN ('automation', 'history');

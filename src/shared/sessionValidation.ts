@@ -73,6 +73,18 @@ function notice(value: Json | undefined): void {
   optionalText(item, ['type']);
 }
 
+const tokenCount: Validator = (value) =>
+  requireValue(typeof value === 'number' && Number.isFinite(value) && value >= 0);
+
+function tokenUsage(value: Json | undefined): void {
+  const item = object(value);
+
+  for (const key of ['total_tokens', 'context_tokens']) tokenCount(item[key]);
+
+  for (const key of ['context_limit', 'rotation_limit'])
+    if (item[key] !== null) tokenCount(item[key]);
+}
+
 function queue(value: Json | undefined): void {
   const item = object(value);
   strings(item.steering);
@@ -97,6 +109,7 @@ const fieldValidators: Record<string, Validator> = {
       nullableText,
     ]),
   ),
+  token_usage: tokenUsage,
   status: (value) => requireValue(statuses.includes(value as string)),
   interrupted: boolean,
   thinking_level: (value) => {

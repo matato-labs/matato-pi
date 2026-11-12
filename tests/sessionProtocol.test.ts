@@ -41,6 +41,41 @@ function replay(events: Array<PiEvent>) {
   return snapshot;
 }
 
+test('token usage updates survive live validation and reject invalid counts', () => {
+  const snapshot = replay([
+    {
+      type: 'message_end',
+      message: {
+        role: 'assistant',
+        usage: { input: 100, output: 20, cacheRead: 50 },
+      },
+    },
+  ]);
+
+  expect(snapshot.view.token_usage).toEqual({
+    total_tokens: 170,
+    context_tokens: 170,
+    context_limit: null,
+    rotation_limit: null,
+  });
+
+  for (const invalid of [-1, '100', null]) {
+    const update = {
+      type: 'change',
+      sequence: 1,
+      change: {
+        fields: {
+          token_usage: { ...snapshot.view.token_usage, total_tokens: invalid },
+        },
+      },
+    };
+
+    expect(() => parseSessionEvent(JSON.stringify(update), 'session')).toThrow(
+      'Invalid live update',
+    );
+  }
+});
+
 test('deltas and replacements retain exact capped text, thinking, tool arguments, final messages and server run timing', () => {
   const snapshot = replay([
     { type: 'agent_start' },

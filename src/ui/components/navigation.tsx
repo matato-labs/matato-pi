@@ -260,22 +260,24 @@ export function Automations({ state }: { state: WorkspaceState }) {
 
   return (
     <section className="mt-5 pt-4">
-      <h2 className="m-0 px-2 pb-2 text-sm font-semibold">Automations</h2>
+      <div className="flex min-h-11 items-center justify-between gap-2 pb-2">
+        <h2 className="m-0 px-2 text-sm font-semibold">Automations</h2>
+        {!state.selected?.archived_at && !creating && (
+          <Action
+            id="new-automation"
+            label="New automation"
+            icon={Plus}
+            onClick={() => {
+              setNotice('');
+              setEditingId(null);
+              setCreating(true);
+            }}
+          />
+        )}
+      </div>
       <p role="status" className="px-2 text-sm text-muted">
         {notice}
       </p>
-      {!state.selected?.archived_at && !creating && (
-        <Action
-          id="new-automation"
-          label="New automation"
-          icon={Plus}
-          onClick={() => {
-            setNotice('');
-            setEditingId(null);
-            setCreating(true);
-          }}
-        />
-      )}
       {creating && !state.selected?.archived_at && (
         <AutomationEditor
           agentId={state.selectedId}

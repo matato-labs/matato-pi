@@ -48,6 +48,41 @@ test('long conversations cannot scroll the document past the workspace', async (
   }
 });
 
+test('keeps the automation add button beside its title on desktop and mobile', async ({
+  desktop,
+}) => {
+  const { page } = desktop;
+
+  await openConversation(page);
+
+  for (const viewport of [
+    { width: 1280, height: 860 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+
+    const details = page.getByRole('complementary', { name: 'Bot details', exact: true });
+
+    if (viewport.width < 900) {
+      await expect(details).toBeHidden();
+      await page.getByRole('button', { name: 'Bot details and automations', exact: true }).click();
+    }
+
+    await expect(details).toBeVisible();
+
+    const title = await details
+      .getByRole('heading', { name: 'Automations', exact: true })
+      .boundingBox();
+    const add = await details
+      .getByRole('button', { name: 'New automation', exact: true })
+      .boundingBox();
+
+    expect(add!.x).toBeGreaterThanOrEqual(title!.x + title!.width);
+    expect(Math.abs(add!.y + add!.height / 2 - title!.y - title!.height / 2)).toBeLessThan(1);
+    await expect(details.getByRole('region', { name: 'Token usage', exact: true })).toHaveCount(0);
+  }
+});
+
 test('desktop places sessions, chat and details in order and keeps narrow drawers keyboard accessible', async ({
   desktop,
 }) => {

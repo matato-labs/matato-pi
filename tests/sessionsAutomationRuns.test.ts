@@ -59,6 +59,21 @@ test('each automation run starts an independent conversation and durably deliver
   expect(repository.turns(standing.id)).toHaveLength(2);
   expect(service.snapshot(standing.id).view.messages).toHaveLength(4);
   expect(repository.forAgent(agent.id)?.id).toBe(standing.id);
+  expect(repository.unreadAgentIds()).toEqual([agent.id]);
+
+  service.markRead(standing.id, repository.get(standing.id)!.unread_turn_ids);
+
+  expect(repository.get(standing.id)?.unread_turn_ids).toEqual([]);
+  expect(repository.get(first.session_id)?.unread_turn_ids).toEqual([first.turn_id]);
+  expect(repository.get(second.session_id)?.unread_turn_ids).toEqual([second.turn_id]);
+  expect(repository.unreadAgentIds()).toEqual([]);
+
+  const later = service.submitTurn(standing.id, 'web:later', 'web', { message: 'done' });
+
+  expect((await service.waitTurn(later.id)).status).toBe('completed');
+  expect(repository.unreadAgentIds()).toEqual([agent.id]);
+  service.markRead(standing.id, [later.id]);
+  expect(repository.unreadAgentIds()).toEqual([]);
 });
 
 test.each(['string', 'blocks'] as const)(

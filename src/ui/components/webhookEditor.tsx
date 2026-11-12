@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Save, X } from 'lucide-react';
 
 import { api } from '../api.ts';
-import type { Webhook, WebhookInput, WebhookSecret } from '../apiTypes.ts';
+import type { Webhook, WebhookInput, WebhookSecret } from '../../shared/apiTypes.ts';
 import { useInvalidFocus } from '../hooks/useInvalidFocus.ts';
 
 import { Action } from './actions.tsx';

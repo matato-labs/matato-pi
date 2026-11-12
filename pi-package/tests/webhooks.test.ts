@@ -135,13 +135,13 @@ test("all five tools and the extension are registered", () => {
   assert(manifest.pi.skills.includes("./skills"));
 });
 
-test("missing or malformed credentials, context and port fail before transport", async () => {
-  const count = attempts;
-  for (const [key, invalid] of [
-    ["MATATO_PI_BRIDGE_TOKEN", [undefined, "", " ", "bad\nsecret"]],
-    ["MATATO_PI_SESSION_ID", [undefined, "", " ", "bad\rcontext"]],
-    ["PORT", ["", "0", "65536", "1x", "4000\n"]],
-  ] as const) {
+for (const [key, invalid] of [
+  ["MATATO_PI_BRIDGE_TOKEN", [undefined, "", " ", "bad\nsecret"]],
+  ["MATATO_PI_SESSION_ID", [undefined, "", " ", "bad\rcontext"]],
+  ["PORT", ["", "0", "65536", "1x", "4000\n"]],
+] as const) {
+  test(`missing or malformed ${key} fails before transport`, async () => {
+    const count = attempts;
     const saved = process.env[key];
     try {
       for (const value of invalid) {
@@ -153,9 +153,9 @@ test("missing or malformed credentials, context and port fail before transport",
     } finally {
       process.env[key] = saved;
     }
-  }
-  assert.equal(attempts, count);
-});
+    assert.equal(attempts, count);
+  });
+}
 
 test("default port is 4000", async () => {
   const saved = process.env.PORT;

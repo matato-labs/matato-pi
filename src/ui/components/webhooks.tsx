@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Check, KeyRound, Pencil, Plus, RotateCw, Trash2, X } from 'lucide-react';
 
 import { api } from '../api.ts';
-import type { Webhook, WebhookSecret } from '../apiTypes.ts';
+import type { Webhook, WebhookSecret } from '../../shared/apiTypes.ts';
 
 import { Action } from './actions.tsx';
 import { CopyButton, Feedback, Loading, useAction, useResource } from './common.tsx';

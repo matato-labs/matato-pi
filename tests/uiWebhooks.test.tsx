@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 
 import { api } from '../src/ui/api.ts';
 import { ApiError } from '../src/ui/apiRequest.ts';
-import type { Webhook, WebhookSecret } from '../src/ui/apiTypes.ts';
+import type { Webhook, WebhookSecret } from '../src/shared/apiTypes.ts';
 import { Webhooks } from '../src/ui/components/webhooks.tsx';
 
 const webhook: Webhook = {

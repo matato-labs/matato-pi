@@ -93,31 +93,33 @@ test('live Pi tools create an owned hashed capability, accept events and revoke 
   expect((await event(rotated.token, 'after')).statusCode).toBe(202);
 });
 
-test('list isolates bots; foreign and missing IDs cannot be updated, rotated or deleted', async () => {
-  const { app, services, bot, headers } = await fixture();
-  const own = services.webhooks.create(bot.id, input);
-  const other = services.agents.create({ name: 'Other' });
-  const foreign = services.webhooks.create(other.id, { ...input, name: 'Private other hook' });
-  const before = services.webhooks.list();
-  const list = await app.inject({ url, headers });
-  expect(list.statusCode).toBe(200);
-  expect(list.headers['cache-control']).toBe('no-store');
-  expect(list.json()).toEqual({
-    webhooks: [{ ...own.webhook, event_path: `/api/webhooks/${own.webhook.id}/events` }],
-  });
-  expect(list.body).not.toContain(foreign.webhook.id);
-  expect(list.body).not.toContain(own.token);
+test.each(['foreign', 'missing'])(
+  'list isolates bots; %s IDs cannot be updated, rotated or deleted',
+  async (kind) => {
+    const { app, services, bot, headers } = await fixture();
+    const own = services.webhooks.create(bot.id, input);
+    const other = services.agents.create({ name: 'Other' });
+    const foreign = services.webhooks.create(other.id, { ...input, name: 'Private other hook' });
+    const before = services.webhooks.list();
+    const list = await app.inject({ url, headers });
+    expect(list.statusCode).toBe(200);
+    expect(list.headers['cache-control']).toBe('no-store');
+    expect(list.json()).toEqual({
+      webhooks: [{ ...own.webhook, event_path: `/api/webhooks/${own.webhook.id}/events` }],
+    });
+    expect(list.body).not.toContain(foreign.webhook.id);
+    expect(list.body).not.toContain(own.token);
 
-  for (const id of [foreign.webhook.id, 'missing']) {
+    const id = kind === 'foreign' ? foreign.webhook.id : 'missing';
     for (const operation of operations(id).slice(2)) {
       const response = await app.inject({ ...operation, headers });
       expect(response.statusCode).toBe(404);
       expect(response.body).not.toContain(foreign.webhook.name);
     }
-  }
-  expect(services.webhooks.list()).toEqual(before);
-  expect(() => services.webhooks.authenticate(foreign.webhook.id, foreign.token)).not.toThrow();
-});
+    expect(services.webhooks.list()).toEqual(before);
+    expect(() => services.webhooks.authenticate(foreign.webhook.id, foreign.token)).not.toThrow();
+  },
+);
 
 test('owned update preserves omitted fields, rotate is no-store, delete revokes ingress', async () => {
   const { app, services, bot, headers } = await fixture();
@@ -158,16 +160,13 @@ test('owned update preserves omitted fields, rotate is no-store, delete revokes 
   );
 });
 
-test('forged ownership and unknown fields are rejected without a mutation', async () => {
-  const { app, services, bot, headers } = await fixture();
-  const { webhook } = services.webhooks.create(bot.id, input);
-  const before = services.webhooks.list();
-  for (const forged of [
-    { agent_id: bot.id + 1 },
-    { session_id: 'forged' },
-    { token_hash: 'forged' },
-    { token: 'forged' },
-  ]) {
+test.each(['agent_id', 'session_id', 'token_hash', 'token'] as const)(
+  'forged %s is rejected without a mutation',
+  async (field) => {
+    const { app, services, bot, headers } = await fixture();
+    const { webhook } = services.webhooks.create(bot.id, input);
+    const before = services.webhooks.list();
+    const forged = { [field]: field === 'agent_id' ? bot.id + 1 : 'forged' };
     for (const operation of [
       { method: 'POST' as const, url, payload: { ...input, ...forged } },
       { method: 'PATCH' as const, url: `${url}/${webhook.id}`, payload: forged },
@@ -179,9 +178,9 @@ test('forged ownership and unknown fields are rejected without a mutation', asyn
     ]) {
       expect((await app.inject({ ...operation, headers })).statusCode).toBe(422);
     }
-  }
-  expect(services.webhooks.list()).toEqual(before);
-});
+    expect(services.webhooks.list()).toEqual(before);
+  },
+);
 
 test.each([
   ['missing', 401],
@@ -202,22 +201,36 @@ test.each([
     const { app, services, bot, session, context, headers } = await fixture();
     const { webhook, token } = services.webhooks.create(bot.id, input);
     const auth = { ...headers };
-    if (state === 'missing') auth.authorization = '';
-    else if (state === 'forged') auth.authorization = 'Bearer forged';
-    else if (state === 'session') auth['x-matato-pi-session'] = 'forged';
-    else if (state === 'missingSession') auth['x-matato-pi-session'] = '';
-    else if (state === 'stale') services.bridge.updateGeneration(session.id, 'stale');
-    else if (state === 'wrongOwner')
-      auth.authorization = `Bearer ${services.bridge.issue(session.id, bot.id + 1, context.generation)}`;
-    else if (state === 'standalone')
-      auth.authorization = `Bearer ${services.bridge.issue('', null, 'standalone')}`;
-    else if (state === 'unassigned') {
-      auth.authorization = `Bearer ${services.bridge.issue(session.id, null, context.generation)}`;
-      vi.spyOn(services.sessions, 'peerContext').mockReturnValue({ ...context, agent_id: null });
-    } else if (state === 'archived') services.agents.archive(bot.id);
-    else if (state === 'deleted') await services.deleteAgent(bot.id);
-    else if (state === 'revoked') services.bridge.revoke(session.id);
-    else await services.sessions.stop(session.id);
+    const invalidate = {
+      missing: () => {
+        auth.authorization = '';
+      },
+      forged: () => {
+        auth.authorization = 'Bearer forged';
+      },
+      session: () => {
+        auth['x-matato-pi-session'] = 'forged';
+      },
+      missingSession: () => {
+        auth['x-matato-pi-session'] = '';
+      },
+      stale: () => services.bridge.updateGeneration(session.id, 'stale'),
+      wrongOwner: () => {
+        auth.authorization = `Bearer ${services.bridge.issue(session.id, bot.id + 1, context.generation)}`;
+      },
+      standalone: () => {
+        auth.authorization = `Bearer ${services.bridge.issue('', null, 'standalone')}`;
+      },
+      unassigned: () => {
+        auth.authorization = `Bearer ${services.bridge.issue(session.id, null, context.generation)}`;
+        vi.spyOn(services.sessions, 'peerContext').mockReturnValue({ ...context, agent_id: null });
+      },
+      archived: () => services.agents.archive(bot.id),
+      deleted: () => services.deleteAgent(bot.id),
+      revoked: () => services.bridge.revoke(session.id),
+      stopped: () => services.sessions.stop(session.id),
+    };
+    await invalidate[state]();
     const before = services.webhooks.list();
 
     for (const operation of operations(webhook.id)) {

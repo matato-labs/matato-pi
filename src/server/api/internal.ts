@@ -7,6 +7,7 @@ import type { MessageStatusParams, SendMessageParams } from '../../domain/botMes
 import type { BridgeScope } from '../security.ts';
 
 import type { ApiServices } from './index.ts';
+import { registerInternalWebhooks } from './internalWebhooks.ts';
 import { ApiError, numericId } from './errors.ts';
 import { actionBody, agentBody, botBody, idParams, object, sendBody, text } from './schema.ts';
 
@@ -122,6 +123,15 @@ export async function registerInternal(app: FastifyInstance, services: ApiServic
     registerBots(internal, services);
     registerBotDeletion(internal, services);
     registerSecrets(internal, services);
+    registerInternalWebhooks(internal, services, (request) => {
+      const context = source(request, services, true);
+
+      if (context.agent_id === null) throw new ApiError(403, 'Bot profile required');
+
+      services.agents.requireActive(context.agent_id);
+
+      return context.agent_id;
+    });
   });
 }
 

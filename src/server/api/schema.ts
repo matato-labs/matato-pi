@@ -44,6 +44,12 @@ export function object(
   return { type: 'object', properties, required, additionalProperties };
 }
 
+export const webhookFields = {
+  name: { ...text, minLength: 1, maxLength: 120 },
+  instructions: { ...text, minLength: 1, maxLength: 8000 },
+  enabled: boolean,
+};
+
 export const idParams = object({ id: { type: 'string', minLength: 1 } }, ['id']);
 
 export const agentBody = object({

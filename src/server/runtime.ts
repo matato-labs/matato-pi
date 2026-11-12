@@ -1,4 +1,5 @@
 import { createAgentDeletion } from './agentDeletion.ts';
+import { createWebhooksService } from '../domain/webhooks/index.ts';
 
 import { createAgentsService } from '../domain/agents/index.ts';
 import { RemoteConnections } from '../domain/desktopConnections/index.ts';
@@ -173,6 +174,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     agents,
     sessions,
   });
+  const webhooks = createWebhooksService({ repository: repositories.webhooks, agents, sessions });
   const scheduler = createAutomationRuntime({
     timezone: () => settings.get().timezone,
     load: automations.list,
@@ -203,6 +205,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     agents,
     settings,
     automations,
+    webhooks,
     sessions,
     botMessages,
     channels: channelService,

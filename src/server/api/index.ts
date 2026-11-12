@@ -2,6 +2,9 @@ import { Ajv } from 'ajv';
 import websocket from '@fastify/websocket';
 import type { FastifyInstance } from 'fastify';
 
+import type { WebhooksService } from '../../domain/webhooks/index.ts';
+import { registerWebhooks } from './webhooks.ts';
+
 import type { AgentsService } from '../../domain/agents/index.ts';
 import type { AutomationsService } from '../../domain/automations/index.ts';
 import type { BotMessages } from '../../domain/botMessages/index.ts';
@@ -35,6 +38,7 @@ export interface ApiServices {
   /** Mark a bot deleted after shutdown, retaining its records and files. */
   deleteAgent(id: number): Promise<void>;
   automations: AutomationsService;
+  webhooks: WebhooksService;
   settings: SettingsService;
   sessions: Sessions;
   botMessages: BotMessages;
@@ -76,6 +80,7 @@ export async function registerApi(app: FastifyInstance, services: ApiServices): 
     const snapshots = createSnapshots(services.sessions);
 
     registerAutomations(routes, services);
+    registerWebhooks(routes, services);
     registerAgents(routes, services);
     registerSettings(routes, services);
     registerSessions(routes, services, snapshots);

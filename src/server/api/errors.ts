@@ -2,6 +2,7 @@ import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from
 
 import { DomainError, ValidationError } from '../../domain/settings/index.ts';
 import { BotMessagingError } from '../../domain/botMessages/index.ts';
+import { WebhookError } from '../../domain/webhooks/index.ts';
 import { ChannelError } from '../../channel/index.ts';
 
 import { invalid } from './validation.ts';
@@ -165,6 +166,14 @@ function fallback(error: FastifyError, reply: FastifyReply, reportError: (error:
   return reply.code(operationalFailure(error) ? 422 : 500).send({ error: 'Operation failed' });
 }
 
+function webhookFailure(error: WebhookError, reply: FastifyReply) {
+  const status = { unauthorized: 401, disabled: 403, conflict: 409 }[error.code];
+
+  if (status === 401) reply.header('WWW-Authenticate', 'Bearer');
+
+  return reply.code(status).send({ error: error.message });
+}
+
 /**
  * Install API error mapping that hides unexpected failures from clients.
  * @param app - Fastify scope whose errors are handled.
@@ -174,6 +183,7 @@ function fallback(error: FastifyError, reply: FastifyReply, reportError: (error:
 export function registerErrors(app: FastifyInstance, reportError: (error: Error) => void): void {
   app.setErrorHandler<FastifyError>((error, request, reply) => {
     if (error instanceof ApiError) return reply.code(error.status).send({ error: error.message });
+    if (error instanceof WebhookError) return webhookFailure(error, reply);
     if (error instanceof ValidationError) return reply.code(422).send({ errors: error.errors });
     if (error.validation) return invalid(error, request, reply);
     if (error instanceof BotMessagingError) return reply.code(422).send({ error: error.message });

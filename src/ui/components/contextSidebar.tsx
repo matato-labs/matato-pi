@@ -11,6 +11,7 @@ import { clearConversationDraft } from '../hooks/useConversation.ts';
 import { Action, SidebarActionsContext } from './actions.tsx';
 import { Feedback, useResource } from './common.tsx';
 import { DetailsResize } from './detailsResize.tsx';
+import { Webhooks } from './webhooks.tsx';
 
 import { agentInitials, Automations } from './navigation.tsx';
 
@@ -126,11 +127,12 @@ function BotDetails({ state, width, onResize }: ContextSidebarProps) {
           <>
             {!editing && <BotInstructions agent={agent} />}
             <Automations state={state} />
+            <Webhooks agentId={agent.id} archived={!!agent.archived_at} />
           </>
         )}
         {!agent && !state.catalog.error && (
           <p className="px-2 py-4 text-xs text-muted">
-            Select a bot to see its instructions and automations.
+            Select a bot to see its instructions, automations, and webhooks.
           </p>
         )}
       </div>

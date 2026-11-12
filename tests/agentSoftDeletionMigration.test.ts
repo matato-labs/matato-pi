@@ -59,7 +59,7 @@ test('0005 upgrades a populated 0004 database and preserves soft deletion across
       expect(upgraded.sqlite.prepare('SELECT * FROM session_turns').all()).toEqual(originalTurns);
       expect(agents.list(false)).toEqual([]);
       expect(agents.list(true)).toHaveLength(1);
-      expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(8);
+      expect(upgraded.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(9);
       expect(upgraded.sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
       const fields = {
         name: legacy.name,
@@ -84,7 +84,7 @@ test('0005 upgrades a populated 0004 database and preserves soft deletion across
     const reopened = openDatabase(path);
 
     try {
-      expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(8);
+      expect(reopened.sqlite.prepare('SELECT * FROM __drizzle_migrations').all()).toHaveLength(9);
       expect(createAgentsRepository(reopened).get(1)).toBeNull();
       expect(createAgentsRepository(reopened).list(true)).toHaveLength(1);
       expect(

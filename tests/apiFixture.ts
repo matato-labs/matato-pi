@@ -4,13 +4,14 @@ import { createAgentDeletionRepository } from '../src/storage/agentDeletionRepos
 import Fastify from 'fastify';
 import { onTestFinished } from 'vitest';
 
-import { createAgentsService, type AgentsService } from '../src/domain/agents/index.ts';
+import type { AgentsService } from '../src/domain/agents/index.ts';
 import { createSettingsService } from '../src/domain/settings/index.ts';
 import type { PiPort } from '../src/domain/sessions/types.ts';
+import { createWebhooksService } from '../src/domain/webhooks/index.ts';
+import { createWebhooksRepository } from '../src/storage/webhooksRepository.ts';
 import { createAutomationsService } from '../src/domain/automations/index.ts';
 import { createBotMessages } from '../src/domain/botMessages/index.ts';
 import { createChannels } from '../src/channel/index.ts';
-import { createAgentsRepository } from '../src/storage/agentsRepository.ts';
 import { createSettingsRepository } from '../src/storage/settingsRepository.ts';
 import { createAutomationsRepository } from '../src/storage/automationsRepository.ts';
 import { createBotMessagesRepository } from '../src/storage/botMessagesRepository.ts';
@@ -51,7 +52,7 @@ export async function apiFixture(options: { autoStart?: boolean } = {}) {
   const fixture = sessionFixture({ getAgent: (id) => sessionAgent(agents, id), pi, ...options });
   const { database, sessions } = fixture;
 
-  agents = createAgentsService({ repository: createAgentsRepository(database) });
+  agents = fixture.agents;
 
   const settings = createSettingsService({
     repository: createSettingsRepository(database),
@@ -85,6 +86,11 @@ export async function apiFixture(options: { autoStart?: boolean } = {}) {
     agents,
     settings,
     automations,
+    webhooks: createWebhooksService({
+      repository: createWebhooksRepository(database),
+      agents,
+      sessions,
+    }),
     sessions,
     botMessages,
     channels,

@@ -75,6 +75,7 @@ export function createAgentDeletionRepository({ sqlite }: AppDatabase) {
             `UPDATE automations SET enabled = 0 WHERE agent_id = @id OR session_id IN (${ownedSessions})`,
             id,
           );
+          run('UPDATE webhooks SET enabled = 0 WHERE agent_id = @id', id);
           run(
             `UPDATE channel_connections SET enabled = 0, state = 'disconnected' WHERE agent_id = @id`,
             id,

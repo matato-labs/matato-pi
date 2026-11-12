@@ -13,7 +13,8 @@
       "./extensions/channels.ts",
       "./extensions/browser.ts",
       "./extensions/memory.ts",
-      "./extensions/secrets.ts"
+      "./extensions/secrets.ts",
+      "./extensions/webhooks.ts"
     ],
     "skills": [
       "./skills"

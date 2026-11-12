@@ -3,7 +3,7 @@ import { act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { Snapshot } from '../src/shared/apiTypes.ts';
-import { TestSocket } from './uiFixtures.ts';
+import { TestSocket } from './socketFixtures.ts';
 import { historyPage as page, pendingHistory } from './uiHistoryFixture.ts';
 
 function expectPage(snapshot: Snapshot | null, expected: Snapshot) {

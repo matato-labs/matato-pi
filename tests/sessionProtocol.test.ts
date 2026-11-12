@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import { applyEvent, hydrate, newView } from '../src/domain/sessions/state.ts';
 import { SessionStreaming } from '../src/domain/sessions/streaming.ts';
-import type { PiEvent } from '../src/domain/sessions/types.ts';
+import type { PiEvent } from '../src/domain/sessions/index.ts';
 import type { Snapshot } from '../src/shared/apiTypes.ts';
 import { applySessionChange } from '../src/shared/sessionProtocol.ts';
 import { parseSessionEvent } from '../src/shared/sessionValidation.ts';

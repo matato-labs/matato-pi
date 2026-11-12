@@ -6,7 +6,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { App } from '../src/ui/App.tsx';
 import { api } from '../src/ui/api.ts';
 import { ApiError } from '../src/ui/apiRequest.ts';
-import { agent, mockWorkspace } from './uiFixtures.ts';
+import { socketReads, agent, mockWorkspace } from './uiFixtures.ts';
 
 beforeEach(() => {
   mockWorkspace();
@@ -43,7 +43,7 @@ function conversationStayed(draft: HTMLElement) {
   expect(screen.getByRole('heading', { name: 'Review' })).toBeTruthy();
   expect(screen.getByText('First reply')).toBeTruthy();
   expect((draft as HTMLTextAreaElement).value).toBe('Keep my draft');
-  expect(api.snapshot).toHaveBeenCalledTimes(1);
+  expect(socketReads.snapshot).toHaveBeenCalledTimes(1);
   expect(api.createSession).not.toHaveBeenCalled();
 }
 

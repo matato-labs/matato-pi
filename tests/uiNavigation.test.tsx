@@ -8,7 +8,7 @@ import { App } from '../src/ui/App.tsx';
 import { api } from '../src/ui/api.ts';
 import { type SessionRecord } from '../src/ui/apiTypes.ts';
 import { agentInitials } from '../src/ui/components/navigation.tsx';
-import { agent, mockWorkspace, session } from './uiFixtures.ts';
+import { socketReads, agent, mockWorkspace, session } from './uiFixtures.ts';
 
 beforeEach(mockWorkspace);
 
@@ -40,7 +40,9 @@ it('opens the first agent automatically and reuses one conversation when switchi
   expect(api.sessions).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole('link', { name: 'Other Agent' }));
-  await waitFor(() => expect(api.snapshot).toHaveBeenCalledWith('other', expect.any(AbortSignal)));
+  await waitFor(() =>
+    expect(socketReads.snapshot).toHaveBeenCalledWith('other', expect.any(AbortSignal)),
+  );
 
   expect(screen.getByRole('link', { name: 'Other Agent' }).getAttribute('aria-current')).toBe(
     'page',
@@ -100,7 +102,7 @@ it('ignores a late response from the previous selected agent', async () => {
     expect(screen.getByRole('heading', { name: 'Other conversation' })).toBeTruthy(),
   );
 
-  expect(api.snapshot).not.toHaveBeenCalledWith('chat', expect.any(AbortSignal));
+  expect(socketReads.snapshot).not.toHaveBeenCalledWith('chat', expect.any(AbortSignal));
 });
 
 it('keeps archived agents in the bot list and opens read-only history without Pi controls', async () => {

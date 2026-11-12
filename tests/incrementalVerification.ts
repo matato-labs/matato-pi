@@ -218,10 +218,7 @@ async function browserFixture() {
         snapshot.view.status === 'settled' &&
         snapshot.view.messages.at(-1)?.role === 'assistant'
       ) {
-        assert.equal(
-          snapshot.view.tools?.verifyTool?.result?.content[0]?.text,
-          'Independent tool complete',
-        );
+        assert.equal(Object.hasOwn(snapshot.view, 'tools'), false);
         assert.deepEqual(
           snapshot.view,
           backend.services.sessions.displayView(

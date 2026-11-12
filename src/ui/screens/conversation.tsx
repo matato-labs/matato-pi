@@ -11,7 +11,7 @@ import { AgentDialog, Composer } from '../components/composer.tsx';
 
 import { Feedback, Loading } from '../components/common.tsx';
 
-import { activeStatus, Transcript } from '../components/transcript.tsx';
+import { activeStatus, Transcript, type TranscriptHistory } from '../components/transcript.tsx';
 
 import { useConversation } from '../hooks/useConversation.ts';
 
@@ -61,11 +61,16 @@ function SessionNotices({ view }: { view: SessionView }) {
 const ConversationTranscript = memo(function ConversationTranscript({
   view,
   readOnly,
+  ...history
 }: {
   view: SessionView;
   readOnly: boolean;
-}) {
-  return <Transcript view={view}>{!readOnly && <SessionNotices view={view} />}</Transcript>;
+} & TranscriptHistory) {
+  return (
+    <Transcript view={view} {...history}>
+      {!readOnly && <SessionNotices view={view} />}
+    </Transcript>
+  );
 });
 
 function ConversationFeedback({ state }: { state: ReturnType<typeof useConversation> }) {
@@ -185,7 +190,14 @@ export function Conversation({
             : 'Connection lost. Attempting to reconnect…'}
         </p>
       )}
-      <ConversationTranscript view={view} readOnly={readOnly} />
+      <ConversationTranscript
+        view={view}
+        readOnly={readOnly}
+        start={session.snapshot?.history?.start ?? 0}
+        loadOlder={session.loadOlder}
+        loadingOlder={session.loadingOlder}
+        historyError={session.historyError}
+      />
       <ConversationFeedback state={state} />
       <Feedback error={readError} />
       {view.dialog && (

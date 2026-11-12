@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 import { App } from '../src/ui/App.tsx';
 import { api } from '../src/ui/api.ts';
-import { mockWorkspace, session, sessionView, TestSocket } from './uiFixtures.ts';
+import { mockWorkspace, session, sessionView, socketReads, TestSocket } from './uiFixtures.ts';
 
 beforeEach(() => {
   mockWorkspace();
@@ -33,7 +33,7 @@ it('shows reported totals, context, and rotation limits and updates from the liv
     context_limit: 200000,
     rotation_limit: 100000,
   };
-  vi.mocked(api.snapshot).mockImplementation(async (id) => ({
+  vi.mocked(socketReads.snapshot).mockImplementation(async (id) => ({
     sequence: 1,
     view: sessionView(id === session.id ? { token_usage: usage } : {}),
     metadata: id === session.id ? session : { ...session, id, agent_id: 2 },
@@ -50,7 +50,8 @@ it('shows reported totals, context, and rotation limits and updates from the liv
     ),
   ).toBeTruthy();
   expect(within(section).getByText(usage.rotation_limit.toLocaleString())).toBeTruthy();
-  expect(api.snapshot).toHaveBeenCalledTimes(1);
+  expect(api.snapshot).not.toHaveBeenCalled();
+  expect(socketReads.snapshot).toHaveBeenCalledTimes(1);
   expect(TestSocket.instances).toHaveLength(1);
 
   act(() => {
@@ -84,7 +85,7 @@ it('shows reported totals, context, and rotation limits and updates from the liv
 });
 
 it('keeps zero usage visible and does not invent unknown model limits', async () => {
-  vi.mocked(api.snapshot).mockResolvedValue({
+  vi.mocked(socketReads.snapshot).mockResolvedValue({
     sequence: 1,
     view: sessionView({
       token_usage: {

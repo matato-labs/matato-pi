@@ -1,4 +1,4 @@
-import type { SessionChange, Tool } from '../../shared/apiTypes.ts';
+import type { SessionChange } from '../../shared/apiTypes.ts';
 
 import { noticeSnapshot, updateHint, viewSnapshot, type Hints } from './presentation.ts';
 import type { SessionRecord, SessionUpdate, SessionView } from './types.ts';
@@ -107,7 +107,24 @@ function needsSnapshot(
   previous: Baseline | undefined,
   view: SessionView | undefined,
 ): boolean {
-  return update.type === 'snapshot' || Boolean(view && !previous?.view);
+  if (update.type === 'snapshot' || (view && !previous?.view)) return true;
+  if (update.type !== 'event') return false;
+
+  const id = startedToolId(update.event);
+
+  // Reused provider IDs need authoritative order, including tools omitted from paged history.
+  return id !== undefined && previous?.view?.tools[id]?.status === 'done';
+}
+
+function startedToolId(
+  event: Extract<SessionUpdate, { type: 'event' }>['event'],
+): string | undefined {
+  if (event.type === 'tool_execution_start') return event.toolCallId;
+  if (event.type !== 'message_update') return undefined;
+
+  const update = event.assistantMessageEvent;
+
+  return update.type === 'toolcall_start' ? update.id : undefined;
 }
 
 function offlineError(
@@ -121,10 +138,8 @@ function viewChanges(previous: SessionView, next: SessionView, hints: Hints): Se
   const {
     messages: _messages,
     partial: _partial,
-    tools: _tools,
-    tool_order: _order,
     ...fields
-  } = viewSnapshot({ ...next, messages: [], tools: {} }, hints);
+  } = viewSnapshot({ ...next, messages: [], partial: { blocks: {} } }, hints);
   const change: SessionChange = {
     fields: Object.fromEntries(
       Object.entries(fields).filter(
@@ -146,26 +161,7 @@ function viewChanges(previous: SessionView, next: SessionView, hints: Hints): Se
   if (next.partial !== previous.partial)
     change.partial = partialChanges(previous.partial, next.partial);
 
-  if (next.tools !== previous.tools) change.tools = changedTools(previous, next);
-
-  if (next.tool_order.length > previous.tool_order.length)
-    change.toolOrder = next.tool_order.slice(previous.tool_order.length);
-
   return change;
-}
-
-function changedTools(previous: SessionView, next: SessionView): SessionChange['tools'] {
-  const result: NonNullable<SessionChange['tools']> = {};
-
-  for (const [id, tool] of Object.entries(next.tools)) {
-    if (tool === previous.tools[id]) continue;
-
-    const value = viewSnapshot({ ...next, messages: [], tools: { [id]: tool } }, emptyHints())
-      .tools[id]!;
-    result[id] = toolChanges(previous.tools[id] as Tool | undefined, value);
-  }
-
-  return result;
 }
 
 function partialChanges(
@@ -178,7 +174,7 @@ function partialChanges(
   for (const [index, block] of Object.entries(next.blocks)) {
     const old = previous.blocks[Number(index)];
 
-    if (old === block) continue;
+    if (old === block || block.type === 'tool_call') continue;
 
     blocks[index] =
       old?.type === block.type && block.content.startsWith(old.content)
@@ -187,34 +183,4 @@ function partialChanges(
   }
 
   return { reset, blocks };
-}
-
-function sameToolState(previous: Tool, next: Tool): boolean {
-  return (
-    previous.name === next.name && previous.status === next.status && previous.error === next.error
-  );
-}
-
-function toolChanges(
-  previous: Tool | undefined,
-  next: Tool,
-): NonNullable<SessionChange['tools']>[string] {
-  if (!previous || !sameToolState(previous, next)) return { value: next };
-
-  const beforeResult = previous.result?.content[0]?.text ?? '';
-  const afterResult = next.result?.content[0]?.text ?? '';
-
-  if (
-    !next.args.startsWith(previous.args) ||
-    !afterResult.startsWith(beforeResult) ||
-    (previous.result === null) !== (next.result === null)
-  )
-    return { value: next };
-
-  return {
-    ...(next.args === previous.args ? {} : { argsDelta: next.args.slice(previous.args.length) }),
-    ...(afterResult === beforeResult
-      ? {}
-      : { resultDelta: afterResult.slice(beforeResult.length) }),
-  };
 }

@@ -56,6 +56,7 @@ test('bot creation provisions one conversation and repeated opens reuse it witho
   for (const response of responses) {
     expect(response.statusCode).toBe(200);
     expect(response.json<{ session: Session }>().session.id).toBe(canonical.id);
+    expect(response.body).not.toMatch(/session_file|pi_session_id|last_activity_at|created_at/);
   }
 
   expect(open).not.toHaveBeenCalled();
@@ -90,6 +91,8 @@ test('UI sessions read snapshots, rename, queue messages, and preserve the perma
   );
 
   expect(page.json()).toMatchObject({ total: 1, page: 1, page_size: 50 });
+  for (const response of [snapshot, renamed, page])
+    expect(response.body).not.toMatch(/session_file|pi_session_id|last_activity_at|created_at/);
 
   const raw = vi.spyOn(services.sessions, 'command');
 

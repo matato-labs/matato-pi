@@ -1,12 +1,11 @@
 import { vi } from 'vitest';
 
 import { api } from '../src/ui/api.ts';
-import {
-  type Agent,
-  type SessionRecord,
-  type SessionView,
-  type SnapshotEvent,
-} from '../src/ui/apiTypes.ts';
+import { type Agent, type SessionRecord, type SessionView } from '../src/ui/apiTypes.ts';
+
+import { socketReads, TestSocket } from './socketFixtures.ts';
+
+export { socketReads, TestSocket } from './socketFixtures.ts';
 
 export const agent: Agent = {
   id: 1,
@@ -42,41 +41,6 @@ export const sessionView = (value: Partial<SessionView> = {}): SessionView => ({
   queue: { steering: [], followUp: [] },
   ...value,
 });
-
-/** Records UI socket instances and delivers explicit snapshot events. */
-export class TestSocket {
-  static instances: Array<TestSocket> = [];
-  onopen: (() => void) | null = null;
-  onmessage: ((event: MessageEvent<string>) => void) | null = null;
-  onclose: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  closed = false;
-
-  /**
-   * Registers a socket without opening a network connection.
-   * @param url - Socket endpoint requested by the UI.
-   */
-  constructor(public url: string) {
-    TestSocket.instances.push(this);
-  }
-
-  /**
-   * Marks the socket as closed without dispatching callbacks.
-   * @returns Nothing.
-   */
-  close() {
-    this.closed = true;
-  }
-
-  /**
-   * Delivers a snapshot event to the registered message callback.
-   * @param event - Snapshot event to serialize.
-   * @returns Nothing.
-   */
-  emit(event: SnapshotEvent) {
-    this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(event) }));
-  }
-}
 
 /**
  * Installs deterministic workspace API mocks and the test socket implementation.
@@ -122,7 +86,8 @@ export function mockWorkspace() {
     page: 1,
     page_size: 50,
   }));
-  vi.spyOn(api, 'snapshot').mockImplementation(async (id) => ({
+  vi.spyOn(api, 'snapshot').mockRejectedValue(new Error('UI must not read HTTP snapshots'));
+  vi.spyOn(socketReads, 'snapshot').mockImplementation(async (id) => ({
     sequence: 1,
     view: sessionView(),
     metadata: id === 'other' ? otherSession : session,

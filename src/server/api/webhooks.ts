@@ -3,13 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { WebhookInput, WebhookEvent } from '../../domain/webhooks/index.ts';
 
 import type { ApiServices } from './index.ts';
-import { boolean, idParams, integer, object, text } from './schema.ts';
-
-const fields = {
-  name: { ...text, minLength: 1, maxLength: 120 },
-  instructions: { ...text, minLength: 1, maxLength: 8000 },
-  enabled: boolean,
-};
+import { idParams, integer, object, text, webhookFields as fields } from './schema.ts';
 
 function bearer(request: FastifyRequest): string | undefined {
   return request.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]{43})$/i)?.[1];

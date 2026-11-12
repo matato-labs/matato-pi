@@ -6,10 +6,11 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-test('packaged memory and secret tools load with the Pi runtime', () => {
+test('packaged memory, secret and webhook tools load with the Pi runtime', () => {
   const root = mkdtempSync(join(tmpdir(), 'memory-packaging-'));
   const env = {
     PATH: process.env.PATH,
+    TMPDIR: tmpdir(),
     HOME: root,
     PI_CODING_AGENT_DIR: root,
     MATATO_PI_MEMORY_DIR: root,
@@ -34,6 +35,10 @@ test('packaged memory and secret tools load with the Pi runtime', () => {
     const entry = './extensions/memory.js';
     expect(manifest.pi.extensions).toContain(entry);
     expect(manifest.pi.extensions).toContain('./extensions/secrets.js');
+    expect(manifest.pi.extensions).toContain('./extensions/webhooks.js');
+    expect(readFileSync(join(root, 'dist/piPackage/skills/webhooks/SKILL.md'), 'utf8')).toContain(
+      'webhookRotate',
+    );
 
     const extension = join(root, 'dist/piPackage', entry);
     expect(readFileSync(extension, 'utf8')).toContain('from "@earendil-works/pi-coding-agent"');
@@ -54,9 +59,13 @@ test('packaged memory and secret tools load with the Pi runtime', () => {
         const result = await loadExtensions([
           ${JSON.stringify(extension)},
           ${JSON.stringify(join(root, 'dist/piPackage/extensions/secrets.js'))},
+          ${JSON.stringify(join(root, 'dist/piPackage/extensions/webhooks.js'))},
         ], process.cwd());
         assert.deepEqual(result.errors, []);
-        assert.equal(result.extensions.length, 2);
+        assert.equal(result.extensions.length, 3);
+        assert.deepEqual([...result.extensions[2].tools.keys()], [
+          'webhookList', 'webhookCreate', 'webhookUpdate', 'webhookDelete', 'webhookRotate',
+        ]);
         const secretTool = result.extensions[1].tools.get('getSecret').definition;
         assert.equal(secretTool.name, 'getSecret');
         assert.equal(typeof secretTool.execute, 'function');

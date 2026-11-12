@@ -30,6 +30,7 @@ await build({
     'pi-package/extensions/browser.ts',
     'pi-package/extensions/memory.ts',
     'pi-package/extensions/secrets.ts',
+    'pi-package/extensions/webhooks.ts',
   ],
   outdir: 'dist/piPackage/extensions',
   // Pi supplies its runtime imports when it loads extensions.
@@ -65,6 +66,7 @@ await writeFile(
         './extensions/browser.js',
         './extensions/memory.js',
         './extensions/secrets.js',
+        './extensions/webhooks.js',
       ],
       skills: ['./skills'],
     },

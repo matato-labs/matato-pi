@@ -1,0 +1,92 @@
+name: Trusted main CI
+run-name: Trusted main ${{ inputs.trustedCommit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      trustedCommit:
+        description: Full main commit SHA explicitly approved for this run
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trusted-main-ci
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate trusted dispatch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.repository == 'LeonFelipeCordero/matato-pi' && github.ref == 'refs/heads/main' && github.actor == 'LeonFelipeCordero' && github.triggering_actor == 'LeonFelipeCordero'
+    steps:
+      - name: Validate approved main commit
+        env:
+          REQUESTED_COMMIT: ${{ inputs.trustedCommit }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$REQUESTED_COMMIT" =~ ^[0-9a-f]{40}$ || "$REQUESTED_COMMIT" != "$GITHUB_SHA" ]]; then
+            echo 'trustedCommit must be the full lowercase SHA of this main workflow run.' >&2
+            exit 1
+          fi
+          {
+            printf '### Trusted main approval\n\n'
+            printf 'Owner approved commit: `%s`\n\n' "$REQUESTED_COMMIT"
+            printf 'Second approval required on the launcher host with the identical SHA:\n\n'
+            printf '`ci/runJob.sh matato-pi %s %s`\n' "$GITHUB_RUN_ID" "$REQUESTED_COMMIT"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  checks:
+    name: Trusted checks
+    needs: validate
+    runs-on: 'matato-ci-${{ github.run_id }}-${{ github.run_attempt }}'
+    timeout-minutes: 45
+    env:
+      CI: true
+    defaults:
+      run:
+        working-directory: repository
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          path: repository
+          persist-credentials: false
+      - name: Analyze and check the clean checkout
+        working-directory: ${{ github.workspace }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          matis report -f repository
+          matis check --folder repository --format json | tee "$RUNNER_TEMP/matisReport.json"
+          jq -e '.findings == []' "$RUNNER_TEMP/matisReport.json"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            repository/package-lock.json
+            repository/pi-package/package-lock.json
+      - name: Cache Electron through the GitHub release API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json", "utf8")).devDependencies.electron')
+          filename="electron-v${version}-linux-x64.zip"
+          cache_key=$(printf '%s' "https://github.com/electron/electron/releases/download/v${version}" | sha256sum | cut -d ' ' -f 1)
+          cache_dir="$HOME/.cache/electron/$cache_key"
+          mkdir -p "$cache_dir"
+          asset_id=$(gh api "repos/electron/electron/releases/tags/v${version}" --jq ".assets[] | select(.name == \"$filename\") | .id")
+          gh api -H 'Accept: application/octet-stream' "repos/electron/electron/releases/assets/$asset_id" > "$cache_dir/$filename"
+      - run: npm ci
+      - run: npm ci --ignore-scripts --prefix pi-package
+      - run: npm run check
+      - run: npm test
+      - run: npm run check --prefix pi-package
+      - run: npm test --prefix pi-package

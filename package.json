@@ -71,7 +71,7 @@
     "oxfmt": "^0.75.0",
     "oxlint": "1.90.0",
     "semantic-release": "25.0.9",
-    "tailwindcss": "^4.2.1",
+    "tailwindcss": "^4.3.5",
     "tsarch": "5.4.1",
     "tsx": "^4.21.0",
     "typebox": "^1.4.3",

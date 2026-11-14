@@ -1,49 +1,49 @@
-name: Trusted main CI
-run-name: Trusted main ${{ inputs.trustedCommit }}
+name: Trusted CI
 
 on:
-  workflow_dispatch:
-    inputs:
-      trustedCommit:
-        description: Full main commit SHA explicitly approved for this run
-        required: true
-        type: string
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
 
 concurrency:
-  group: trusted-main-ci
-  cancel-in-progress: false
+  group: trusted-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   validate:
-    name: Validate trusted dispatch
+    name: Validate trusted event
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: github.repository == 'LeonFelipeCordero/matato-pi' && github.ref == 'refs/heads/main' && github.actor == 'LeonFelipeCordero' && github.triggering_actor == 'LeonFelipeCordero'
+    if: >-
+      github.repository == 'LeonFelipeCordero/matato-pi' &&
+      github.actor_id == github.repository_owner_id &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.repo.full_name == github.repository &&
+      github.event.pull_request.state == 'open' &&
+      github.event.pull_request.base.ref == 'main'))
     steps:
-      - name: Validate approved main commit
-        env:
-          REQUESTED_COMMIT: ${{ inputs.trustedCommit }}
+      - name: Record trusted event
         shell: bash
         run: |
           set -euo pipefail
-          if [[ ! "$REQUESTED_COMMIT" =~ ^[0-9a-f]{40}$ || "$REQUESTED_COMMIT" != "$GITHUB_SHA" ]]; then
-            echo 'trustedCommit must be the full lowercase SHA of this main workflow run.' >&2
-            exit 1
-          fi
-          {
-            printf '### Trusted main approval\n\n'
-            printf 'Owner approved commit: `%s`\n\n' "$REQUESTED_COMMIT"
-            printf 'Second approval required on the launcher host with the identical SHA:\n\n'
-            printf '`ci/runJob.sh matato-pi %s %s`\n' "$GITHUB_RUN_ID" "$REQUESTED_COMMIT"
-          } >> "$GITHUB_STEP_SUMMARY"
+          printf 'Validated %s for %s at %s (run %s, attempt %s).\n' \
+            "$GITHUB_EVENT_NAME" "$GITHUB_REPOSITORY" "$GITHUB_SHA" \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
 
   checks:
     name: Trusted checks
     needs: validate
-    runs-on: 'matato-ci-${{ github.run_id }}-${{ github.run_attempt }}'
+    # The host and job-start hook authorize context; this label only routes the job.
+    runs-on: matato-ci-${{ github.run_id }}-${{ github.run_attempt }}
     timeout-minutes: 45
     env:
       CI: true

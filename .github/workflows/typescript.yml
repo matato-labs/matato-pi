@@ -3,6 +3,7 @@ name: TypeScript
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
@@ -15,9 +16,17 @@ concurrency:
 
 jobs:
   application:
-    runs-on: ubuntu-latest
+    if: >-
+      github.repository == 'LeonFelipeCordero/matato-pi' &&
+      github.actor_id == github.repository_owner_id &&
+      github.triggering_actor == github.repository_owner &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: [self-hosted, linux, x64, matato-local]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -39,14 +48,23 @@ jobs:
       - run: npm ci --ignore-scripts --prefix pi-package
       - run: npm run check
       - run: npm test
+      - run: python3 scripts/testReleaseReady.py
 
   piTools:
-    runs-on: ubuntu-latest
+    if: >-
+      github.repository == 'LeonFelipeCordero/matato-pi' &&
+      github.actor_id == github.repository_owner_id &&
+      github.triggering_actor == github.repository_owner &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: [self-hosted, linux, x64, matato-local]
     defaults:
       run:
         working-directory: pi-package
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24

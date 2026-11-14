@@ -1,0 +1,115 @@
+name: Release
+
+on:
+  workflow_run:
+    workflows: [Trusted CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+  # Keep older pending releases instead of replacing them with newer runs.
+  queue: max
+
+jobs:
+  release:
+    if: >-
+      github.repository == 'LeonFelipeCordero/matato-pi' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/trustedCi.yml' &&
+      github.event.workflow_run.actor.id == github.repository_owner_id &&
+      github.event.workflow_run.actor.login == github.repository_owner &&
+      github.event.workflow_run.triggering_actor.login == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      CI: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            pi-package/package-lock.json
+      - name: Install version dependencies
+        run: npm ci --ignore-scripts
+      - name: Select version for the exact successful commit
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(bash scripts/release.sh version --ci)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Query the published commit or resumable draft
+        id: status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          state=$(bash scripts/release.sh status "$VERSION")
+          if [[ $state == missing ]]; then
+            draft=$(bash scripts/release.sh draft-version)
+            if [[ -n $draft ]]; then
+              VERSION=$draft
+              state=$(bash scripts/release.sh status "$VERSION")
+            fi
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+      - name: Install native build tools and verified appimagetool
+        if: steps.status.outputs.state != 'published'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential python3 pkg-config libsecret-1-dev libfuse2t64
+          mkdir -p "$RUNNER_TEMP/appimagetool"
+          cd "$RUNNER_TEMP/appimagetool"
+          curl --fail --location --retry 3 -o appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          echo 'ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool' | sha256sum --check
+          chmod +x appimagetool
+          echo "$RUNNER_TEMP/appimagetool" >> "$GITHUB_PATH"
+      - name: Cache Electron through the GitHub release API
+        if: steps.status.outputs.state != 'published'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json", "utf8")).devDependencies.electron')
+          filename="electron-v${version}-linux-x64.zip"
+          cache_key=$(printf '%s' "https://github.com/electron/electron/releases/download/v${version}" | sha256sum | cut -d ' ' -f 1)
+          cache_dir="$HOME/.cache/electron/$cache_key"
+          mkdir -p "$cache_dir"
+          asset_id=$(gh api "repos/electron/electron/releases/tags/v${version}" --jq ".assets[] | select(.name == \"$filename\") | .id")
+          gh api -H 'Accept: application/octet-stream' "repos/electron/electron/releases/assets/$asset_id" > "$cache_dir/$filename"
+      - name: Build the native x86_64 AppImage
+        if: steps.status.outputs.state != 'published'
+        env:
+          VERSION: ${{ steps.status.outputs.version }}
+        run: bash scripts/release.sh build "$VERSION"
+      - name: Publish or resume the draft
+        if: steps.status.outputs.state != 'published'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.status.outputs.version }}
+        run: bash scripts/release.sh publish "$VERSION"

@@ -11,14 +11,18 @@ Usage: bash scripts/release.sh
 Check gh authentication, fetch origin tags, select and validate the version,
 build one Linux AppImage, then publish it.
 Optional debugging commands:
-       bash scripts/release.sh version
+       bash scripts/release.sh version [--ci]
+       bash scripts/release.sh status <version>
+       bash scripts/release.sh draft-version
        bash scripts/release.sh build <version>
        bash scripts/release.sh publish <version>
 
 Native Linux x86_64/aarch64 builds only. Requires Node 24+, npm, Git,
-authenticated gh, appimagetool on PATH and native Electron build tools.
+authenticated gh, jq, appimagetool on PATH and native Electron build tools.
 version uses Conventional Commits and stable tags on main. It fails when no
-release is needed. Missing version dependencies are installed automatically.
+release is needed. CI mode adds a patch for otherwise untagged changed HEAD.
+status prints missing, draft or published only for the exact checked-out HEAD.
+Missing version dependencies are installed automatically.
 build installs locked dependencies and stamps a temporary tracked-source copy.
 Output: artifacts/matato-pi-<version>-<x86_64|aarch64>.AppImage.
 Run the AppImage without arguments for desktop, or with backend for headless use.
@@ -80,15 +84,45 @@ build() {
   mv "$stage/$output" "artifacts/$output"
 }
 
+draft_version() {
+  local commit tag
+  commit=$(git rev-parse --verify HEAD) || return $?
+  tag=$(gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' | \
+    jq -r --arg commit "$commit" '.[] | select(.draft and .target_commitish == $commit) | .tag_name') || return $?
+  [[ -n $tag ]] || return 0
+  [[ $tag == v* ]] || fail 'Expected a versioned draft'
+  validate_version "${tag#v}"
+  echo "${tag#v}"
+}
+
+release_status() {
+  local tag="v$1" record draft target commit tagged
+  commit=$(git rev-parse --verify HEAD) || return $?
+  tagged=$(git tag --list "$tag") || return $?
+  if [[ -n $tagged ]]; then
+    tagged=$(git rev-parse --verify "refs/tags/$tag^{commit}") || return $?
+    [[ $tagged == "$commit" ]] || fail "$tag points to a different commit"
+  fi
+  record=$(gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' | \
+    jq -r --arg tag "$tag" '.[] | select(.tag_name == $tag) | [.draft, .target_commitish] | @tsv') || return $?
+  if [[ -z $record ]]; then echo missing; return; fi
+  IFS=$'\t' read -r draft target <<< "$record"
+  case $draft in
+    true) [[ $target == "$commit" ]] || fail "$tag draft targets a different commit"; echo draft ;;
+    false) [[ $tagged == "$commit" ]] || fail "$tag published without an exact source tag"; echo published ;;
+    *) fail 'Invalid release status response' ;;
+  esac
+}
+
 publish() {
   local version=$1 arch tag="v$1" file state expected actual commit
   arch=$(detect_arch)
   file="artifacts/matato-pi-$version-$arch.AppImage"
   [[ -s $file && -x $file && ! -L $file ]] || fail "Missing, non-executable or empty AppImage: $file"
   expected=${file##*/}
-  if state=$(gh release view "$tag" --json isDraft --jq '.isDraft' 2>/dev/null); then
-    [[ $state == true ]] || fail "$tag is already published"
-  else
+  state=$(release_status "$version")
+  [[ $state != published ]] || fail "$tag is already published"
+  if [[ $state == missing ]]; then
     commit=$(git rev-parse --verify HEAD)
     gh release create "$tag" --draft --target "$commit" --title "$tag" --generate-notes
   fi
@@ -100,7 +134,7 @@ publish() {
 
 version() {
   if [[ ! -d node_modules/semantic-release ]]; then npm ci >&2 || return $?; fi
-  node scripts/semanticRelease.mjs
+  node scripts/semanticRelease.mjs "$@"
 }
 
 main() {
@@ -121,7 +155,9 @@ fi
 
 case $1 in
   --help|-h) [[ $# == 1 ]] || fail 'help takes no arguments'; help ;;
-  version) [[ $# == 1 ]] || fail 'version takes no arguments'; version ;;
+  version) [[ $# == 1 || ( $# == 2 && $2 == --ci ) ]] || fail 'version accepts only --ci'; shift; version "$@" ;;
+  status) [[ $# == 2 ]] || fail 'status requires a version'; validate_version "$2"; release_status "$2" ;;
+  draft-version) [[ $# == 1 ]] || fail 'draft-version takes no arguments'; draft_version ;;
   build) [[ $# == 2 ]] || fail 'build requires a version'; validate_version "$2"; build "$2" ;;
   publish) [[ $# == 2 ]] || fail 'publish requires a version'; validate_version "$2"; publish "$2" ;;
   *) help >&2; exit 1 ;;

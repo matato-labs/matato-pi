@@ -145,7 +145,7 @@ test.each(['x86_64', 'aarch64', 'arm64'])(
     const archive = join(root, `artifacts/matato-pi-1.2.3-${arch}.AppImage`);
     const app = join(root, 'extracted app with spaces');
     mkdirSync(app);
-    expect(spawnSync('tar', ['-xzf', archive, '-C', app]).status).toBe(0);
+    expect(spawnSync('tar', ['--same-permissions', '-xzf', archive, '-C', app]).status).toBe(0);
     expect(statSync(app).mode & 0o777).toBe(0o755);
     expect(readFileSync(join(app, 'matatoPi.desktop'), 'utf8')).toContain(
       'Exec=matato-pi\nIcon=matatoPi\n',

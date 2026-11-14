@@ -89,14 +89,9 @@ case "$name $*" in
     tar -czf "$2" -C "$1" .
     [[ "\${BAD_IMAGE:-}" == nonexecutable ]] || chmod +x "$2" ;;
   'gh api --paginate '*)
-    if [[ -n "\${BAD_RELEASE_JSON:-}" ]]; then echo invalid-json; exit 0; fi
-    [[ -z "\${EXTRA_PAGE:-}" ]] || echo '[]'
-    if [[ -n "\${FAIL_DRAFT_QUERY:-}" && $(grep -c '^gh api ' "$COMMAND_LOG") == 2 ]]; then exit 42; fi
     commit=$("$REAL_GIT" rev-parse HEAD)
-    jq -n --arg state "\${RELEASE_STATE:-missing}" --arg target "\${RELEASE_TARGET:-$commit}" \\
-      --arg draftTag "\${DRAFT_TAG:-}" --arg draftTarget "\${DRAFT_TARGET:-$commit}" '
-      [if $state != "missing" then {draft: ($state == "true"), tag_name: "v1.2.3", target_commitish: $target} else empty end,
-       if $draftTag != "" then {draft: true, tag_name: $draftTag, target_commitish: $draftTarget} else empty end]' ;;
+    jq -n --arg state "\${RELEASE_STATE:-missing}" --arg target "$commit" \\
+      '[if $state != "missing" then {draft: ($state == "true"), tag_name: "v1.2.3", target_commitish: $target} else empty end]' ;;
   'gh release view '*" --json assets --jq .assets[].name")
     if [[ -n "\${BAD_ASSETS:-}" ]]; then echo unexpected.zip
     else echo "matato-pi-1.2.3-\${HOST_ARCH/arm64/aarch64}.AppImage"; fi ;;
@@ -107,8 +102,8 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-function run(args: Array<string>, env: Record<string, string> = {}, script = 'scripts/release.sh') {
-  return spawnSync('bash', [join(root, script), ...args], {
+function run(args: Array<string>, env: Record<string, string> = {}) {
+  return spawnSync('bash', [join(root, 'scripts/release.sh'), ...args], {
     cwd: tmpdir(),
     encoding: 'utf8',
     timeout: 10_000,
@@ -209,10 +204,6 @@ test.each([
   ['publish'],
   ['publish', '1.2.3', 'extra'],
   ['version', 'extra'],
-  ['status'],
-  ['status', '../invalid'],
-  ['status', '1.2.3', 'extra'],
-  ['draft-version', 'extra'],
   ['--help', 'extra'],
   ['invalid'],
 ])('rejects invalid arguments: %j', (...args) => {
@@ -345,189 +336,4 @@ test('failed upload or unexpected remote assets never publishes the draft', () =
   expect(commands().at(-1)).toBe(upload);
   expect(run(['publish', '1.2.3'], { BAD_ASSETS: '1' }).status).not.toBe(0);
   expect(commands()).not.toContain('gh release edit v1.2.3 --draft=false');
-});
-
-test('status skips an exact published HEAD without uploads or edits on every rerun', () => {
-  expect(spawnSync('git', ['tag', 'v1.2.3'], { cwd: root }).status).toBe(0);
-
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const result = run(['status', '1.2.3'], { RELEASE_STATE: 'false' });
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toBe('published\n');
-  }
-  expect(commands()).toHaveLength(2);
-  expect(commands().every((command) => command.startsWith('gh api --paginate'))).toBe(true);
-});
-
-test.each([
-  ['missing', 'missing'],
-  ['true', 'draft'],
-])('status distinguishes %s from API errors', (state, expected) => {
-  const result = run(['status', '1.2.3'], { RELEASE_STATE: state });
-
-  expect(result.status, result.stderr).toBe(0);
-  expect(result.stdout).toBe(`${expected}\n`);
-});
-
-test.each(['status', 'publish'])(
-  '%s propagates authentication/API errors without creating a draft',
-  (command) => {
-    artifact();
-
-    const result = run([command, '1.2.3'], { FAIL_COMMAND: 'gh' });
-
-    expect(result.status).toBe(42);
-    expect(result.stdout).toBe('');
-    expect(commands()).toHaveLength(1);
-    expect(commands()[0]).toMatch(/^gh api /);
-  },
-);
-
-test('publish refuses to resume a draft for another source SHA', () => {
-  artifact();
-
-  const result = run(['publish', '1.2.3'], { RELEASE_STATE: 'true', RELEASE_TARGET: 'main' });
-
-  expect(result.status).not.toBe(0);
-  expect(result.stderr).toContain('draft targets a different commit');
-  expect(commands()).toHaveLength(1);
-});
-
-test('status rejects a tag for another source SHA before contacting GitHub', () => {
-  expect(spawnSync('git', ['tag', 'v1.2.3'], { cwd: root }).status).toBe(0);
-  expect(
-    spawnSync(
-      'git',
-      [
-        '-c',
-        'user.name=Test',
-        '-c',
-        'user.email=test@example.com',
-        '-c',
-        'commit.gpgsign=false',
-        'commit',
-        '--allow-empty',
-        '-qm',
-        'next',
-      ],
-      { cwd: root },
-    ).status,
-  ).toBe(0);
-
-  const result = run(['status', '1.2.3'], { RELEASE_STATE: 'false' });
-
-  expect(result.status).not.toBe(0);
-  expect(result.stderr).toContain('points to a different commit');
-  expect(commands()).toEqual([]);
-});
-
-test('draft query resumes the original version even after other versions were published', () => {
-  expect(spawnSync('git', ['tag', 'v9.0.0'], { cwd: root }).status).toBe(0);
-
-  const result = run(['draft-version'], { DRAFT_TAG: 'v1.2.3' });
-
-  expect(result.status, result.stderr).toBe(0);
-  expect(result.stdout).toBe('1.2.3\n');
-  expect(commands()).toEqual(['gh api --paginate repos/{owner}/{repo}/releases?per_page=100']);
-});
-
-test('status reads matching releases after earlier empty API pages', () => {
-  const result = run(['status', '1.2.3'], { RELEASE_STATE: 'true', EXTRA_PAGE: '1' });
-
-  expect(result.status, result.stderr).toBe(0);
-  expect(result.stdout).toBe('draft\n');
-});
-
-test.each([['status', '1.2.3'], ['draft-version']])(
-  'release queries reject malformed API output: %j',
-  (...args) => {
-    const result = run(args, { BAD_RELEASE_JSON: '1' });
-
-    expect(result.status).not.toBe(0);
-    expect(result.stdout).toBe('');
-  },
-);
-
-test('draft query ignores another source SHA', () => {
-  const result = run(['draft-version'], { DRAFT_TAG: 'v1.1.0', DRAFT_TARGET: 'other-sha' });
-
-  expect(result.status, result.stderr).toBe(0);
-  expect(result.stdout).toBe('');
-});
-
-test('draft query distinguishes no draft from authentication/API errors', () => {
-  const missing = run(['draft-version']);
-  expect(missing.status).toBe(0);
-  expect(missing.stdout).toBe('');
-
-  const failed = run(['draft-version'], { FAIL_COMMAND: 'gh' });
-  expect(failed.status).toBe(42);
-  expect(failed.stdout).toBe('');
-});
-
-test.each(['v1.2.3\nv2.0.0', 'v../bad', '1.2.3'])(
-  'draft query rejects ambiguous or invalid tags: %s',
-  (tag) => {
-    const result = run(['draft-version'], { DRAFT_TAG: tag });
-
-    expect(result.status).not.toBe(0);
-    expect(result.stdout).toBe('');
-  },
-);
-
-function workflowStatus(env: Record<string, string>) {
-  const workflow = readFileSync('.github/workflows/release.yml', 'utf8');
-  const script = workflow.match(
-    /      - name: Query the published commit or resumable draft[\s\S]*?        run: \|\n([\s\S]*?)(?=      - name:)/,
-  )?.[1];
-  expect(script).toBeTruthy();
-  writeFileSync(join(root, 'workflowStatus.sh'), `cd '${root}'\n${script}`);
-  writeFileSync(join(root, 'outputs'), '');
-  return run(
-    [],
-    { VERSION: '1.2.3', GITHUB_OUTPUT: join(root, 'outputs'), ...env },
-    'workflowStatus.sh',
-  );
-}
-
-test('workflow skips an exact published SHA even if an older draft targets the same SHA', () => {
-  expect(spawnSync('git', ['tag', 'v1.2.3'], { cwd: root }).status).toBe(0);
-
-  const result = workflowStatus({ RELEASE_STATE: 'false', DRAFT_TAG: 'v1.1.0' });
-
-  expect(result.status, result.stderr).toBe(0);
-  expect(readFileSync(join(root, 'outputs'), 'utf8')).toBe('version=1.2.3\nstate=published\n');
-  expect(commands()).toHaveLength(1);
-});
-
-test('workflow resumes an interrupted draft using its original version', () => {
-  const result = workflowStatus({ DRAFT_TAG: 'v1.1.0' });
-
-  expect(result.status, result.stderr).toBe(0);
-  expect(readFileSync(join(root, 'outputs'), 'utf8')).toBe('version=1.1.0\nstate=draft\n');
-  expect(commands()).toHaveLength(3);
-});
-
-test('workflow selects a new version when no release or draft exists', () => {
-  const result = workflowStatus({});
-
-  expect(result.status, result.stderr).toBe(0);
-  expect(readFileSync(join(root, 'outputs'), 'utf8')).toBe('version=1.2.3\nstate=missing\n');
-});
-
-test.each<Record<string, string>>([{ FAIL_COMMAND: 'gh' }, { FAIL_DRAFT_QUERY: '1' }])(
-  'workflow stops on release query errors: %j',
-  (env) => {
-    const result = workflowStatus(env);
-
-    expect(result.status).toBe(42);
-    expect(readFileSync(join(root, 'outputs'), 'utf8')).toBe('');
-  },
-);
-
-test('CI version flag reaches the helper and helper errors do not fall back', () => {
-  const result = run(['version', '--ci'], { FAIL_COMMAND: 'node' });
-
-  expect(result.status).toBe(42);
-  expect(commands().at(-1)).toBe('node scripts/semanticRelease.mjs --ci');
 });

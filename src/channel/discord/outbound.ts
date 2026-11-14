@@ -8,29 +8,16 @@ import { DiscordHttp, discordFailure, snowflake } from './http.ts';
 
 import type { DiscordResult } from './http.ts';
 
-/**
- * Reads a validated artifact for a Discord upload.
- * @param artifact - Persisted artifact descriptor.
- * @param signal - Upload cancellation signal.
- * @returns File bytes, safe filename and content type.
- * @throws {Error} If the artifact cannot be read or validated.
- */
-export type ReadDiscordArtifact = (
-  artifact: JsonObject,
-  signal: AbortSignal,
-) => Promise<{ data: Uint8Array; filename: string; contentType: string }>;
-
 interface MessagePayload {
   text?: string;
   external_message_key?: string;
   emoji?: string;
-  artifact?: JsonObject;
 }
 
 interface Mutation {
   route: string;
   method: string;
-  body?: JsonObject | FormData;
+  body?: JsonObject;
 }
 
 function textMutation(route: string, operation: string, text: string, id: string): Mutation {
@@ -61,43 +48,6 @@ function reactionMutation(route: string, operation: string, payload: MessagePayl
   };
 }
 
-async function uploadBody(
-  payload: MessagePayload,
-  text: string,
-  signal: AbortSignal,
-  readArtifact?: ReadDiscordArtifact,
-): Promise<FormData> {
-  if (!payload.artifact || !readArtifact) throw new ChannelError('invalid_artifact');
-  if ([...text].length > 2000) throw new ChannelError('message_too_long');
-
-  const artifact = await readArtifact(payload.artifact, signal);
-  const invalid =
-    !artifact.filename ||
-    /[\\/]/.test(artifact.filename) ||
-    ['.', '..'].includes(artifact.filename);
-
-  if (invalid || [...artifact.filename].some((char) => char.charCodeAt(0) < 32))
-    throw new ChannelError('invalid_artifact');
-
-  const body = new FormData();
-
-  body.set(
-    'payload_json',
-    JSON.stringify({
-      content: text,
-      allowed_mentions: { parse: [] },
-      attachments: [{ id: 0, filename: artifact.filename }],
-    }),
-  );
-  body.set(
-    'files[0]',
-    new Blob([new Uint8Array(artifact.data)], { type: artifact.contentType }),
-    artifact.filename,
-  );
-
-  return body;
-}
-
 function messageRoute(destination: JsonObject): string {
   const channel = (destination.thread_key || destination.channel_key || '') as string;
 
@@ -106,11 +56,8 @@ function messageRoute(destination: JsonObject): string {
   return `/channels/${channel}/messages`;
 }
 
-async function mutation(
-  request: ProviderDeliveryRequest,
-  readArtifact?: ReadDiscordArtifact,
-): Promise<Mutation> {
-  const { delivery, part, signal } = request;
+function mutation(request: ProviderDeliveryRequest): Mutation {
+  const { delivery, part } = request;
   const route = messageRoute(delivery.destination);
   const payload = part.payload as MessagePayload;
   const text = payload.text ?? part.text;
@@ -122,8 +69,6 @@ async function mutation(
     case 'reaction_add':
     case 'reaction_remove':
       return reactionMutation(route, delivery.operation, payload);
-    case 'upload':
-      return { route, method: 'POST', body: await uploadBody(payload, text, signal, readArtifact) };
     default:
       throw new ChannelError('unsupported_operation');
   }
@@ -133,22 +78,20 @@ async function mutation(
  * Validates and performs one Discord mutation without retrying uncertain sends.
  * @param http - Bounded Discord HTTP client.
  * @param request - Pinned connection, credential, delivery part and abort signal.
- * @param readArtifact - Optional artifact reader required for uploads.
  * @returns Verified receipt, rate limit, rejection or sanitized uncertainty.
  */
 export async function sendDiscord(
   http: DiscordHttp,
   request: ProviderDeliveryRequest,
-  readArtifact?: ReadDiscordArtifact,
 ): Promise<DiscordResult> {
   let call: Mutation;
 
   try {
-    call = await mutation(request, readArtifact);
+    call = mutation(request);
   } catch (error) {
     return {
       state: 'rejected',
-      error: error instanceof ChannelError ? error.code : 'invalid_artifact',
+      error: error instanceof ChannelError ? error.code : 'invalid_payload',
     };
   }
 

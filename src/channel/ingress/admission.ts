@@ -12,7 +12,7 @@ import { AdmissionObservation } from './admissionObservation.ts';
 
 import { orphanSession, sameConversation } from './admissionRouting.ts';
 
-import { channelCommand, hasChannelAttachments, isControlCommand } from './admissionProtocol.ts';
+import { channelCommand, isControlCommand } from './admissionProtocol.ts';
 
 import type {
   AdmissionDependencies,
@@ -33,7 +33,7 @@ import type { ChannelEvent } from '../eventTypes.ts';
 
 import type { Delivery } from '../delivery/records.ts';
 
-const admissionStates = ['pending', 'preparing', 'admitting'];
+const admissionStates = ['pending', 'admitting'];
 
 const source = (event: ChannelEvent) => `channel:${event.id}`;
 
@@ -64,6 +64,12 @@ class AdmissionWorker {
     this.initialized = true;
 
     for (const event of this.repo.listEvents()) {
+      // Interrupted attachment work cannot resume now that channels are text-only.
+      if (event.state === 'preparing' || event.state === 'media_failed')
+        this.repo.updateEvent(event.id, {
+          state: 'cancelled',
+          error: 'unsupported non-text message',
+        });
       if (event.state === 'admitting' || orphanSession(this.repo, event))
         this.recovery.add(event.id);
     }
@@ -145,12 +151,6 @@ class AdmissionWorker {
       } catch {
         /* Persisted session ID permits a later cleanup retry. */
       }
-    }
-
-    try {
-      await this.dependencies.media?.cleanup?.(id);
-    } catch {
-      /* The media owner retains failed deletions. */
     }
   }
 
@@ -255,7 +255,6 @@ class AdmissionWorker {
     this.repo.updateEvent(event.id, {
       state: 'running',
       turn_id: turn.id,
-      prepared_input: null,
       error: null,
     });
   }
@@ -357,50 +356,6 @@ class AdmissionWorker {
     );
   }
 
-  private async mediaFailure(job: Job) {
-    await this.current(job, ['media_failed']);
-
-    const event = this.live(job, ['media_failed']);
-
-    await this.dependencies.enqueue(
-      {
-        key: `media-error:${event.id}`,
-        purpose: 'information',
-        expected_binding_epoch: event.binding_epoch!,
-      },
-      event.binding_id!,
-      'I could not process the attachment. Ask the operator to check media limits and storage.',
-    );
-    await this.current(job, ['media_failed']);
-    this.live(job, ['media_failed']);
-    this.repo.updateEvent(event.id, { state: 'failed' });
-  }
-
-  private async prepare(job: Job, event: ChannelEvent): Promise<boolean> {
-    event = this.live(job, ['pending']);
-    if (event.prepared_input || !hasChannelAttachments(event)) return true;
-    if (!this.dependencies.media) {
-      this.repo.updateEvent(event.id, {
-        state: 'media_failed',
-        error: 'Attachment processing unavailable; no agent turn was started.',
-      });
-
-      return false;
-    }
-    await this.dependencies.media.prepare(event.id);
-    if (!job.active) return false;
-
-    const prepared = this.repo.getEvent(event.id);
-
-    if (prepared?.state === 'media_failed') {
-      await this.mediaFailure(job);
-
-      return false;
-    }
-
-    return prepared?.state === 'pending' && prepared.prepared_input !== null;
-  }
-
   private supported(event: ChannelEvent, name: ChannelCommand | null): boolean {
     if (event.payload.kind === 'message') return true;
     if (event.payload.kind === 'interaction' && (name === '/help' || name === '/status'))
@@ -411,16 +366,11 @@ class AdmissionWorker {
   }
 
   private async admit(job: Job) {
-    await this.current(job, ['pending', 'media_failed']);
+    await this.current(job, ['pending']);
 
-    let event = this.live(job, ['pending', 'media_failed']);
+    const event = this.live(job, ['pending']);
 
     if (!this.conversationReady(event)) return;
-    if (event.state === 'media_failed') {
-      await this.mediaFailure(job);
-
-      return;
-    }
 
     const name = channelCommand(event.payload.text);
 
@@ -431,10 +381,7 @@ class AdmissionWorker {
 
       return;
     }
-    if (!(await this.prepare(job, event))) return;
-    await this.current(job, ['pending']);
-    event = this.live(job, ['pending']);
-    if (!event.prepared_input && !event.payload.text.trim()) {
+    if (!event.payload.text.trim()) {
       this.repo.updateEvent(event.id, { state: 'rejected', error: 'unsupported non-text message' });
 
       return;
@@ -552,7 +499,7 @@ class AdmissionWorker {
   }
 
   private schedulePending() {
-    const events = this.ordered(['pending', 'media_failed'], this.admissionCursor);
+    const events = this.ordered(['pending'], this.admissionCursor);
 
     // Reserve controls first, so a batch of unopened messages cannot hide an already queued stop.
     events.sort(

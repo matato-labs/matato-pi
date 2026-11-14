@@ -22,7 +22,7 @@ export type { ChannelAction } from './messaging.ts';
 
 /**
  * Creates one channel owner per database using bootstrap-injected output adapters.
- * @param dependencies - Repository, sessions, secrets, providers and optional media services.
+ * @param dependencies - Repository, sessions, secrets and providers.
  * @returns Channel lifecycle, configuration, ingress, messaging and status API.
  */
 export function createChannels(dependencies: ChannelsDependencies) {

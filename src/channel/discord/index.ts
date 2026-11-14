@@ -22,12 +22,9 @@ import { DiscordInteractions } from './interactions.ts';
 
 import { sendDiscord } from './outbound.ts';
 
-import type { ReadDiscordArtifact } from './outbound.ts';
-
 export interface DiscordProviderOptions extends DiscordGatewayOptions {
   fetch: DiscordFetch;
   findThread: FindDiscordThread;
-  readArtifact?: ReadDiscordArtifact;
 }
 
 export class DiscordProvider implements ChannelProvider {
@@ -36,7 +33,7 @@ export class DiscordProvider implements ChannelProvider {
 
   /**
    * Creates the Discord HTTP, thread and gateway adapter.
-   * @param options - Transports, thread lookup and optional artifact reader and clock.
+   * @param options - Transports, thread lookup and optional clock.
    */
   constructor(private readonly options: DiscordProviderOptions) {
     this.http = new DiscordHttp(options.fetch);
@@ -113,18 +110,18 @@ export class DiscordProvider implements ChannelProvider {
   }
 
   /**
-   * Performs one Discord message, reaction or upload operation.
+   * Performs one Discord text message or reaction operation.
    * @param request - Pinned delivery part and cancellation signal.
    * @returns Receipt, rate limit, rejection or uncertain outcome.
    */
   send(request: ProviderDeliveryRequest): Promise<DiscordResult> {
-    return sendDiscord(this.http, request, this.options.readArtifact);
+    return sendDiscord(this.http, request);
   }
 }
 
 /**
  * Creates the Discord channel adapter with injected I/O.
- * @param options - HTTP, socket, route lookup and optional artifact services.
+ * @param options - HTTP, socket and route lookup services.
  * @returns Configured Discord provider.
  */
 export function createDiscordProvider(options: DiscordProviderOptions): DiscordProvider {

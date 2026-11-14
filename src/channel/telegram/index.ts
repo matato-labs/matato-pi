@@ -21,35 +21,11 @@ export interface TelegramProviderOptions {
   onError?: (code: string) => void;
 }
 
-export interface TelegramRemoteFile {
-  file_id: string;
-  file_path: string;
-  file_size?: number;
-}
-
 interface TelegramBot {
   id: number;
   is_bot: boolean;
   username?: string;
   first_name?: string;
-}
-
-function safeFilePath(path: string): boolean {
-  if (!path || path.length > 1024 || !/^[a-zA-Z0-9_./-]+$/.test(path)) return false;
-
-  return path.split('/').every((segment) => !['', '.', '..'].includes(segment));
-}
-
-function validFile(file: TelegramRemoteFile, id: string): boolean {
-  const size = file.file_size ?? 0;
-
-  return (
-    file.file_id === id &&
-    safeFilePath(file.file_path) &&
-    Number.isSafeInteger(size) &&
-    size >= 0 &&
-    size <= 10_000_000
-  );
 }
 
 export class TelegramProvider implements ChannelProvider {
@@ -120,31 +96,6 @@ export class TelegramProvider implements ChannelProvider {
   }
 
   /**
-   * Fetches and validates Telegram metadata for a bounded remote file.
-   * @param token - Bot credential.
-   * @param fileId - Provider file identity, limited to 512 UTF-8 bytes.
-   * @param signal - Cancellation signal for the lookup.
-   * @returns Validated provider file identity, path and optional size.
-   * @throws {ChannelError} If the identity, response, path or size is invalid or lookup fails.
-   */
-  async getFile(token: string, fileId: string, signal: AbortSignal): Promise<TelegramRemoteFile> {
-    if (!fileId || Buffer.byteLength(fileId) > 512) throw new ChannelError('invalid_provider_file');
-
-    const response = await this.http.request<TelegramRemoteFile>(
-      token,
-      'getFile',
-      { file_id: fileId },
-      signal,
-    );
-
-    if (response.state !== 'ok')
-      throw new ChannelError(response.state === 'rateLimited' ? 'rate_limited' : response.error);
-    if (!validFile(response.value, fileId)) throw new ChannelError('invalid_provider_file');
-
-    return response.value;
-  }
-
-  /**
    * Starts polling updates for one verified connection generation.
    * @param connection - Enabled connection snapshot and stored cursor.
    * @param token - Credential pinned to the snapshot.
@@ -178,6 +129,6 @@ export function createTelegramProvider(options: TelegramProviderOptions): Telegr
   return new TelegramProvider(options);
 }
 
-export { normalizeTelegram, telegramMedia } from './events.ts';
+export { normalizeTelegram } from './events.ts';
 export { renderTelegram } from './render.ts';
 export type { TelegramFetch, TelegramResult } from './http.ts';

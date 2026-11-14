@@ -29,7 +29,7 @@ export interface DiscordHttpResponse {
 }
 
 export interface DiscordRequestOptions {
-  body?: JsonObject | FormData;
+  body?: JsonObject;
   signal?: AbortSignal;
   timeout?: number;
 }
@@ -77,14 +77,14 @@ function requestOptions(
   const { body, signal } = options;
   const deadline = AbortSignal.timeout(options.timeout ?? 15_000);
 
-  if (body && !(body instanceof FormData)) headers['content-type'] = 'application/json';
+  if (body) headers['content-type'] = 'application/json';
 
   return {
     method,
     headers,
     redirect: 'error',
     signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
-    ...(body ? { body: body instanceof FormData ? body : JSON.stringify(body) } : {}),
+    ...(body ? { body: JSON.stringify(body) } : {}),
   };
 }
 

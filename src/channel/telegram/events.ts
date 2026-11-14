@@ -1,14 +1,4 @@
-import type { JsonObject } from '../jsonTypes.ts';
-
 import type { NormalizedEvent } from '../eventTypes.ts';
-
-export interface TelegramFile {
-  file_id: string;
-  mime_type?: string;
-  file_name?: string;
-  width?: number;
-  height?: number;
-}
 
 export interface TelegramMessage {
   message_id?: number;
@@ -18,13 +8,6 @@ export interface TelegramMessage {
   text?: string;
   caption?: string;
   message_thread_id?: number;
-  media_group_id?: string;
-  photo?: Array<TelegramFile>;
-  animation?: TelegramFile;
-  sticker?: TelegramFile;
-  video?: TelegramFile;
-  video_note?: TelegramFile;
-  document?: TelegramFile;
 }
 
 export interface TelegramUpdate {
@@ -34,69 +17,6 @@ export interface TelegramUpdate {
   channel_post?: TelegramMessage;
   edited_channel_post?: TelegramMessage;
   callback_query?: { id: string; from: { id: number }; message?: TelegramMessage; data?: string };
-}
-
-interface MediaItem {
-  kind: string;
-  file: TelegramFile;
-}
-
-function mediaItems(message: TelegramMessage): Array<MediaItem> {
-  const photos = message.photo ?? [];
-  const largest = photos.reduce<TelegramFile | undefined>(
-    (selected, file) =>
-      !selected ||
-      (file.width ?? 0) * (file.height ?? 0) > (selected.width ?? 0) * (selected.height ?? 0)
-        ? file
-        : selected,
-    undefined,
-  );
-  const items: Array<MediaItem> = largest ? [{ kind: 'photo', file: largest }] : [];
-
-  for (const kind of ['animation', 'sticker', 'video', 'video_note', 'document'] as const) {
-    const file = message[kind];
-
-    if (file) items.push({ kind, file });
-  }
-
-  return items;
-}
-
-function attachment(message: TelegramMessage, item: MediaItem): JsonObject {
-  return {
-    file_id: item.file.file_id,
-    kind: item.kind,
-    content_type: item.file.mime_type ?? null,
-    filename: item.file.file_name ?? null,
-    channel_id: String(message.chat?.id ?? ''),
-    message_id: String(message.message_id ?? ''),
-  };
-}
-
-/**
- * Extracts up to four unique bounded attachment identities from a message.
- * @param message - Telegram message with optional media and album identity.
- * @returns Persistable attachment metadata without credentials or remote file paths.
- */
-export function telegramMedia(message: TelegramMessage): JsonObject {
-  const seen = new Set<string>();
-  const attachments: Array<JsonObject> = [];
-
-  for (const item of mediaItems(message)) {
-    const id = item.file.file_id;
-
-    if (!id || Buffer.byteLength(id) > 512 || seen.has(id)) continue;
-    seen.add(id);
-    attachments.push(attachment(message, item));
-    if (attachments.length === 4) break;
-  }
-
-  const metadata: JsonObject = { attachments };
-
-  if (message.media_group_id && Buffer.byteLength(message.media_group_id) <= 200)
-    metadata.media_group_id = message.media_group_id;
-
-  return metadata;
 }
 
 function updateMessage(
@@ -158,7 +78,6 @@ export function normalizeTelegram(update: TelegramUpdate): NormalizedEvent | nul
       message.chat?.type === 'private' ? 'private' : message.chat?.type ? 'shared' : 'unknown',
     external_message_key: String(id),
     text: message.text ?? message.caption ?? '',
-    metadata: telegramMedia(message),
     cursor: String(update.update_id + 1),
   };
 }

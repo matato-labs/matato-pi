@@ -13,9 +13,7 @@ export async function flushAdmission(ports: {
 }): Promise<void> {
   const progress = () =>
     JSON.stringify(
-      ports.repository
-        .listEvents()
-        .map((event) => [event.id, event.state, event.turn_id, event.prepared_input]),
+      ports.repository.listEvents().map((event) => [event.id, event.state, event.turn_id]),
     );
   let idleScans = 0;
 
@@ -26,12 +24,7 @@ export async function flushAdmission(ports: {
     await Promise.all(ports.jobs());
     idleScans = before === progress() ? idleScans + 1 : 0;
 
-    const pending = ports.repository.listEvents([
-      'pending',
-      'media_failed',
-      'running',
-      'uncertain',
-    ]).length;
+    const pending = ports.repository.listEvents(['pending', 'running', 'uncertain']).length;
 
     if (idleScans >= Math.max(1, Math.ceil(pending / 4))) return;
   }

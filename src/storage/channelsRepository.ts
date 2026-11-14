@@ -29,7 +29,7 @@ type ConnectionRow = Omit<
   config: string;
 };
 
-type EventRow = Omit<ChannelEvent, 'payload' | 'prepared_input' | 'media_artifacts'> & {
+type EventRow = Omit<ChannelEvent, 'payload'> & {
   payload: string;
   prepared_input: string | null;
   media_artifacts: string;
@@ -42,8 +42,6 @@ const jsonFields = new Set([
   'allowed_destination_ids',
   'config',
   'payload',
-  'prepared_input',
-  'media_artifacts',
   'destination',
   'parts',
 ]);
@@ -338,15 +336,12 @@ export function createChannelsRepository(
 ): ChannelsRepository {
   const sqlite = database.sqlite;
   const records = connectionRecords(sqlite);
-  const events = table<ChannelEvent, EventRow>(sqlite, 'channel_events', (row) => ({
-    ...row,
-    payload: JSON.parse(row.payload) as ChannelEvent['payload'],
-    prepared_input:
-      row.prepared_input === null
-        ? null
-        : (JSON.parse(row.prepared_input) as ChannelEvent['prepared_input']),
-    media_artifacts: JSON.parse(row.media_artifacts) as ChannelEvent['media_artifacts'],
-  }));
+  const events = table<ChannelEvent, EventRow>(sqlite, 'channel_events', (row) => {
+    // Keep historical media columns in storage, but never expose them to channel admission.
+    const { prepared_input: _preparedInput, media_artifacts: _mediaArtifacts, ...event } = row;
+
+    return { ...event, payload: JSON.parse(event.payload) as ChannelEvent['payload'] };
+  });
 
   const deliveries = table<Delivery, DeliveryRow>(sqlite, 'channel_deliveries', (row) => ({
     ...row,

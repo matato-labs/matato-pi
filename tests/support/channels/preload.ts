@@ -20,7 +20,7 @@ function rejectNetwork(): never {
   throw new Error(message);
 }
 
-// Raw media transports must not bypass the local provider simulator.
+// Transports must not bypass the local provider simulator.
 https.request = rejectNetwork;
 https.get = rejectNetwork;
 dns.lookup = rejectNetwork;

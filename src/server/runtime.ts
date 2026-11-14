@@ -25,7 +25,6 @@ import {
 } from '../channel/index.ts';
 import { DiscordProvider } from '../channel/discord/index.ts';
 import { TelegramProvider } from '../channel/telegram/index.ts';
-import { createChannelMedia } from '../channel/ingress/mediaBridge.ts';
 import { openDatabase, type AppDatabase } from '../storage/database.ts';
 import type { QueryObserver } from '../storage/queryMetrics.ts';
 import { createRepositories } from '../storage/repositories.ts';
@@ -197,7 +196,6 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     providers,
     provisionBot: (provider) => provisionChannelBot(agents, provider),
     onError,
-    createMedia: (ports) => createChannelMedia({ ...ports, root: paths.media }),
   });
   channels = channelService;
 

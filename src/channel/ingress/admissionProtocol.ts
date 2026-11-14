@@ -4,12 +4,10 @@ import type { ChannelEvent } from '../eventTypes.ts';
 
 import type { Delivery } from '../delivery/records.ts';
 
-import type { JsonObject } from '../jsonTypes.ts';
-
 export const channelCommands = ['/help', '/status', '/stop', '/new', '/reset'] as const;
 
 export const channelHelp =
-  'Send text or an attachment. Images go to Pi; other supported files are provided as local paths. ' +
+  'Send text. Channels are text-only. ' +
   '/status shows this route; /stop stops this bot’s work. /new and /reset preserve its shared history. ' +
   'Native actions need explicit operator configuration.';
 
@@ -70,38 +68,11 @@ export interface AdmissionDependencies {
    */
   reaction(event: ChannelEvent, phase: AdmissionReactionPhase): Promise<void>;
 
-  media?: {
-    /**
-     * Reserves attachment preparation without reviving cancelled events.
-     * @param id - Event ID.
-     * @returns Resolves after reservation or preparation completion.
-     */
-    prepare(id: number): Promise<void>;
-
-    /**
-     * Reclaims incomplete attachment candidates for an event.
-     * @param id - Event ID.
-     * @returns Optional promise for cleanup completion.
-     */
-    cleanup?(id: number): void | Promise<void>;
-  };
-
   /**
    * Supplies the optional admission clock.
    * @returns Current time.
    */
   now?: () => Date;
-}
-
-/**
- * Checks direct or metadata attachment lists without downloading media.
- * @param event - Normalized persisted event.
- * @returns Whether at least one attachment is present.
- */
-export function hasChannelAttachments(event: ChannelEvent): boolean {
-  const metadata = event.payload.metadata as { attachments?: Array<JsonObject> } | undefined;
-
-  return (event.payload.attachments ?? metadata?.attachments ?? []).length > 0;
 }
 
 /**

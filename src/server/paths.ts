@@ -35,7 +35,7 @@ function initializeCustomPackage(customPackage: string) {
 /**
  * Resolve application paths and create private storage, workspace, and custom package directories.
  * @param options - Optional data, session, and UI directory overrides.
- * @returns Canonical data/session paths and database, media, tools, and UI locations.
+ * @returns Canonical data/session paths and database, tools, and UI locations.
  * @throws If directories cannot be created or resolved.
  */
 export function applicationPaths(options: {
@@ -74,7 +74,6 @@ export function applicationPaths(options: {
     workspace,
     customPackage,
     database: join(data, 'matato-pi.sqlite3'),
-    media: join(data, 'channelMedia'),
     memory,
     tools,
     ui: options.uiDirectory ?? join(root, 'dist', 'ui'),

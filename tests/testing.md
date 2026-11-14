@@ -1,7 +1,7 @@
 # Test suite
 
 Tests mirror `src/`: API scenarios belong in `tests/server/api/`, CLI scenarios in
-`tests/cli/`, and UI snapshots in `tests/ui/components/` or `tests/ui/screens/`.
+`tests/cli/`, and UI snapshots and behavior tests in `tests/ui/`.
 Shared infrastructure belongs in `tests/support/`, not in production modules.
 
 ```sh
@@ -58,11 +58,15 @@ applies to newly started workers; each worker starts at the first turn. It does 
 interpret special prompt words. Unimplemented commands return explicit failures.
 Use `bed.pi.commands()` to check delivery, not to bypass public entry points.
 A turn can also contain `requests` to call the local internal HTTP API with its
-real Pi bridge credential. Results appear as `http` records without credentials.
+real Pi bridge credential. Use `concurrentRequests` for simultaneous admissions.
+Results appear as `http` records without credentials.
 For multiple bots, set `sessions: { [session.id]: { turns: [...] } }` to give each
 session its own worker script. Unspecified sessions use the default script.
 `support/bots/fixtures.ts` composes bot pairs, messages, held turns, and per-session
 protocol observations. Use it for delegation scenarios in `tests/domain/botMessages/`.
+`support/bots/domainFixture.ts` uses real SQLite repositories with injected session
+ports for generation races, transaction rollback, and result-delivery recovery.
+These cases test durable state and submission counts, not actual process crashes.
 Deletion scenarios inspect retained SQLite records through a read-only connection;
 all changes still enter the public API. The database setup is unchanged.
 HTTP observations also include the request method and actual response cache policy.
@@ -74,8 +78,12 @@ waits for the real RPC deadline. Adversarial process-tree cases are excluded.
 The bed closes sockets and waits for worker termination before deleting storage.
 It keeps the directory if termination is unconfirmed. UI snapshot helpers seed the
 API boundary, provide router context, and fix time and generated IDs. Wait for the
-intended state, then snapshot real component markup. Use only snapshot assertions
-for UI components; do not snapshot helpers or mock the component being tested.
+intended state, then snapshot real component markup. Do not snapshot helpers or
+mock the component being tested. Behavior tests exercise real components and hooks
+with controlled HTTP responses and `controlSession` socket delivery. They cover
+submission guards, draft preservation, focus recovery, incremental updates, and
+stale history after reconnect. Keep snapshots for rendered states and use direct
+assertions for behavior.
 
 ## Architecture
 
@@ -116,8 +124,12 @@ Automation scenarios use real cron events and scheduler refreshes. Read-only
 provenance identifies automation runs because the public catalog omits `source`.
 Session scenarios use real turns for read state, queue controls, and paged history.
 Security scenarios use real HTTP and WebSocket handshakes, with a fake OS keyring
-endpoint only when testing secrets. Webhook helpers reuse the shared Pi runner for
-owner-scoped management. Database-upgrade tests remain excluded.
+endpoint only when testing secrets. Controlled native-store failures check safe
+errors, unchanged values, and no fallback. Credential lifecycle tests use the real
+Pi runtime and HTTP server with a test native-store endpoint; denied requests must
+perform no native read. Webhook scenarios inspect SQLite hashes and check that
+plaintext capabilities never enter database files. Webhook helpers reuse the
+shared Pi runner for owner-scoped management. Database-upgrade tests remain excluded.
 
 ## Channels
 
@@ -137,18 +149,14 @@ Use production timers and bounded polling, not fixed sleeps or manual worker tic
 `provider.holdNext` controls an actual pending HTTP send. Gateway controls expose
 transport loss, requested reconnects, dropped heartbeat ACKs, and terminal close codes.
 
-Media cases compose `support/media/fixtures.ts` with a loopback TLS server and a
-fixture CA. Production MIME checks, limits, storage, and cancellation stay real.
-Only external DNS and socket-address metadata are simulated; these cases do not
-verify public routing or real provider certificates. Native request-attempt traces
-ensure fixture pin checks cannot mask missing production DNS rejection.
+Channels are text-only. Telegram captions remain text messages; attachments are ignored.
 
 Channel cases can run concurrently because each bed owns its storage and simulator.
 Always use the test context's `expect` in concurrent tests, not global `expect`.
 Place provider scenarios in `tests/channel/telegram/` or `tests/channel/discord/`,
 delivery scenarios in `tests/channel/delivery/`, and HTTP contracts in `tests/server/api/`.
 
-## Pi extension smoke tests
+## Pi extension tests
 
 Run these separately from the root Vitest suite:
 
@@ -159,12 +167,18 @@ Run these separately from the root Vitest suite:
 
 `pi-package/tests/extensions.test.ts` loads all seven actual extensions through
 the installed Pi SDK, using isolated discovery directories. It checks registered
-tools and browser MCP configuration without starting a browser. A second scenario
-creates, edits, and deletes memory through the actual tool and Linux `flock`.
-These are smoke tests, not model-driven tool execution or full extension coverage.
+tools and browser MCP configuration without starting a browser. Memory mutations
+run through SDK-registered tools. `bridgeTools.test.ts` executes registered tools
+against loopback HTTP servers. It checks routes, authentication, validation,
+redaction, redirects, and cancellation without retrying uncertain work. Timeout
+cases inject cancellation at the configured deadline boundary, not elapsed time.
+`memoryConcurrency.test.ts` checks independent workers, stale edits, creation
+races, real `flock` blocking/cancellation, and path security. These concurrency
+cases require Linux `flock` and `/proc`. No test uses model-driven tool selection.
 
-DOM snapshots do not check CSS layout or user interaction behavior. The suite is
-not a replacement for all deleted coverage. Do not expand WebSocket resilience,
-messaging limits, security edge cases, or desktop/operations in this scope.
-Live providers remain unverified. Database-upgrade tests remain excluded.
+DOM snapshots do not check CSS layout; behavior tests do not replace real-browser
+checks. The suite is not a replacement for all deleted coverage. Exhaustive tool
+schema matrices, messaging limits, adversarial process-tree failures, and
+desktop/operations remain outside this scope. Live providers and real OS keyrings
+remain unverified. Database-upgrade tests remain excluded.
 Production code and package scripts remain unchanged.

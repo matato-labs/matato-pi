@@ -62,24 +62,46 @@ test.concurrent('Telegram messages stream to the UI, reply once, and resume with
   ).toHaveLength(4);
 }, 15_000);
 
-test.concurrent('Telegram ignores unauthorized, malformed, and edited messages before admitting the next allowed message', async ({
+test.concurrent('Telegram ignores unauthorized, malformed, edited, and attachment-only messages but admits caption text', async ({
   channelBed: bed,
   expect,
 }) => {
   bed.pi.configure({ turns: [{ text: 'Authorized reply.' }] });
   await connectIntegration(bed);
 
+  const attachment = {
+    update_id: 5,
+    message: {
+      ...telegramUpdate(5, { text: undefined }).message,
+      document: { file_id: 'ignored' },
+    },
+  };
+  const caption = {
+    update_id: 6,
+    message: {
+      ...telegramUpdate(6, { text: undefined, caption: 'Use this caption as text.' }).message,
+      photo: [{ file_id: 'ignored-image' }],
+    },
+  };
+
   bed.provider.telegram.push(
     telegramUpdate(1, { from: { id: 99 } }),
     telegramUpdate(2, { sender_chat: { id: 99 } }),
     telegramUpdate(3, { message_id: undefined }),
     { update_id: 4, edited_message: telegramUpdate().message },
-    telegramUpdate(5),
+    attachment,
+    caption,
   );
 
   await expect.poll(() => outgoingMessages(bed, 'telegram'), { timeout: 5000 }).toHaveLength(1);
   expect(outgoingMessages(bed, 'telegram')[0].body.text).toBe('Authorized reply.');
-  expect(bed.pi.commands().filter((command) => command.type === 'prompt')).toHaveLength(1);
+  const prompts = bed.pi.commands().filter((command) => command.type === 'prompt');
+  expect(prompts).toHaveLength(1);
+  expect(prompts[0]).toMatchObject({
+    message: expect.stringContaining('Use this caption as text.'),
+  });
+  expect(prompts[0]).not.toHaveProperty('images');
+  expect(bed.provider.requests.some((request) => request.path === '/getFile')).toBe(false);
 });
 
 test.concurrent('Telegram forum replies preserve the topic and mark the audience as shared', async ({

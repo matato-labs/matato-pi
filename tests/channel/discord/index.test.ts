@@ -111,7 +111,7 @@ test.concurrent('Discord ignores unmentioned, unauthorized, bot, webhook, edit, 
   );
 });
 
-test.concurrent('Discord direct messages reply to the original channel without asserting a private audience', async ({
+test.concurrent('Discord direct messages ignore attachments and reply to text without asserting a private audience', async ({
   channelBed: bed,
   expect,
 }) => {
@@ -123,7 +123,23 @@ test.concurrent('Discord direct messages reply to the original channel without a
 
   bed.provider.discord.dispatch(
     'MESSAGE_CREATE',
-    discordMessage({ guild_id: null, channel_id: '42', mentions: [] }),
+    discordMessage({
+      id: '499',
+      guild_id: null,
+      channel_id: '42',
+      content: '',
+      mentions: [],
+      attachments: [{ id: '700', url: 'https://cdn.discordapp.com/attachments/42/499/file.png' }],
+    }),
+  );
+  bed.provider.discord.dispatch(
+    'MESSAGE_CREATE',
+    discordMessage({
+      guild_id: null,
+      channel_id: '42',
+      mentions: [],
+      attachments: [{ id: '701', url: 'https://invalid.test/file' }],
+    }),
   );
 
   await expect.poll(() => outgoingMessages(bed, 'discord'), { timeout: 5000 }).toHaveLength(1);
@@ -132,7 +148,10 @@ test.concurrent('Discord direct messages reply to the original channel without a
     body: { content: 'A direct reply.' },
   });
   expect(bed.provider.requests.filter((request) => request.path.endsWith('/threads'))).toEqual([]);
-  expect(bed.pi.commands().filter((command) => command.type === 'prompt')[0]).toMatchObject({
+  const prompts = bed.pi.commands().filter((command) => command.type === 'prompt');
+  expect(prompts).toHaveLength(1);
+  expect(prompts[0]).not.toHaveProperty('images');
+  expect(prompts[0]).toMatchObject({
     message: expect.stringContaining('"actorType":"user","audience":"unknown","channelId":"42"'),
   });
 });

@@ -8,9 +8,10 @@ import {
   snapshot,
   submitPrompt,
 } from '../../support/bots/fixtures.ts';
+import { retainedData } from '../../support/bots/retainedData.ts';
 import { containsReply } from '../../support/webSocket.ts';
 
-test.concurrent('a delegated result resumes its sender once and remains queryable after restart', async ({
+test.concurrent('concurrent duplicate delegation resumes its sender once and remains queryable after restart', async ({
   bed,
   expect,
 }) => {
@@ -20,7 +21,7 @@ test.concurrent('a delegated result resumes its sender once and remains queryabl
     sessions: {
       [sender.session.id]: {
         turns: [
-          { requests: [send, send], text: 'Research delegated.' },
+          { concurrentRequests: [send, send], text: 'Research delegated.' },
           {
             requests: [{ path: '/api/internal/threads' }, { path: '/api/internal/bot-messages' }],
             text: 'Your museum plan is ready.',
@@ -41,6 +42,18 @@ test.concurrent('a delegated result resumes its sender once and remains queryabl
   const first = (results[0].body as { messages: Array<MessageReceipt> }).messages[0];
   const duplicate = (results[1].body as { messages: Array<MessageReceipt> }).messages[0];
   expect(duplicate.messageId).toBe(first.messageId);
+  const durable = retainedData(bed, sender.agent.id);
+  expect(durable.messages).toHaveLength(2);
+  expect(durable.messages.find((message) => message.id === first.messageId)).toMatchObject({
+    status: 'completed',
+    delivery_status: 'consumed',
+  });
+  expect(durable.turns.filter((turn) => turn.source_kind === 'bot_result')).toHaveLength(1);
+  expect(
+    retainedData(bed, recipient.agent.id).turns.filter(
+      (turn) => turn.source_kind === 'bot_message',
+    ),
+  ).toHaveLength(1);
   const { threads } = results[2].body as { threads: Array<ThreadListing> };
   const opened = threads.find((thread) => thread.id === recipient.session.id)!;
   expect(opened.messages).toHaveLength(1);

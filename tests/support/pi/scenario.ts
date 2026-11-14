@@ -17,6 +17,7 @@ export type PiWire = 'fragmented' | 'malformedJson';
 
 export interface MockTurn {
   requests?: Array<MockRequest>;
+  concurrentRequests?: Array<MockRequest>;
   text?: string;
   events?: Array<PiEvent>;
   hold?: boolean;

@@ -3,6 +3,7 @@ import type { Snapshot, Webhook, WebhookSecret } from '../../../src/shared/apiTy
 import { promptsFor, snapshot } from '../../support/bots/fixtures.ts';
 import { retainedData } from '../../support/bots/retainedData.ts';
 import { createConversation, test } from '../../support/fixtures.ts';
+import { expectStoredCapability } from '../../support/security/storage.ts';
 import {
   createWebhook,
   deliverEvent,
@@ -111,6 +112,7 @@ test.concurrent(
     expect(created.status).toBe(201);
     expect(created.headers.get('cache-control')).toBe('no-store');
     const original = (await created.json()) as WebhookSecret;
+    expectStoredCapability(bed, original, [original.token], expect);
     const accepted = await deliverEvent(bed, original);
     expect(accepted.status).toBe(202);
     const receipt = (await accepted.json()) as EventReceipt;
@@ -124,6 +126,7 @@ test.concurrent(
     const rotated = (await rotation.json()) as WebhookSecret;
     expect(rotated.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(rotated.token).not.toBe(original.token);
+    expectStoredCapability(bed, rotated, [original.token, rotated.token], expect);
     for (const event of [webhookEvent(), webhookEvent({ event_id: 'new-event' })]) {
       const rejected = await deliverEvent(bed, original, event);
       expect(rejected.status).toBe(401);
@@ -156,6 +159,7 @@ test.concurrent(
     expect(publicText).not.toMatch(/token|token_hash/);
     const before = retainedData(bed, agent.id).turns;
     await bed.restart();
+    expectStoredCapability(bed, rotated, [original.token, rotated.token], expect);
     expect((await deliverEvent(bed, original)).status).toBe(401);
     const persistedRetry = await deliverEvent(bed, rotated);
     expect(persistedRetry.status).toBe(202);

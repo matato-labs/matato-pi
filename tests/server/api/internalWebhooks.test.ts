@@ -8,6 +8,7 @@ import {
 } from '../../support/bots/fixtures.ts';
 import { retainedData } from '../../support/bots/retainedData.ts';
 import { createConversation, test } from '../../support/fixtures.ts';
+import { expectStoredCapability } from '../../support/security/storage.ts';
 import { configureBridge, internalRequest } from '../../support/webhooks/bridge.ts';
 import { createWebhook, deliverEvent, webhookInput } from '../../support/webhooks/fixtures.ts';
 
@@ -69,6 +70,7 @@ test.concurrent(
       token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
     });
     expect(rotated.token).not.toBe(original.token);
+    expectStoredCapability(bed, created, [original.token, created.token, rotated.token], expect);
     expect(results[5].body).toBeNull();
     expect(results[6].body).toEqual({
       webhooks: [{ ...created.webhook, event_path: created.event_path }],

@@ -1,5 +1,6 @@
 import { test } from '../../support/channels/fixtures.ts';
 import { createConversation } from '../../support/fixtures.ts';
+import { failKeyring, keyringAccesses, keyringContents } from '../../support/security/keyring.ts';
 import {
   configureSecretReader,
   expectRedactedSurfaces,
@@ -175,7 +176,11 @@ test.concurrent('only an authenticated matching Pi session reads values; public 
   bed.pi.configure({ turns: [{ requests, text: 'Secret access checks complete.' }] });
 
   // When Pi uses real credentials, then overrides only the session or authorization header.
+  const before = keyringAccesses(bed).filter((access) => access.operation === 'get').length;
   const results = await readFromPi(bed, session.id, expect, requests.length);
+  expect(keyringAccesses(bed).filter((access) => access.operation === 'get')).toHaveLength(
+    before + 2,
+  );
 
   // Then only the matching live session gets plaintext; refused requests return safe errors.
   expect(results).toMatchObject([
@@ -192,7 +197,78 @@ test.concurrent('only an authenticated matching Pi session reads values; public 
   });
   expect(unauthenticated.status).toBe(401);
   expect(await unauthenticated.json()).toEqual({ error: 'unauthorized' });
+  expect(keyringAccesses(bed).filter((access) => access.operation === 'get')).toHaveLength(
+    before + 2,
+  );
 
   // Then metadata, diagnostics, transcripts, and backend logs contain no test values or tokens.
   await expectRedactedSurfaces(bed, session.id, [value, 'forged-test-token'], expect);
 });
+
+test.concurrent(
+  'native keyring failures return static errors without fallback, mutation, or leaked exceptions',
+  { timeout: 20_000 },
+  async ({ channelBed: bed, expect }) => {
+    // Given a readable native value and durable metadata before the OS store fails.
+    const key = 'Unavailable keyring';
+    const value = 'testsecret-keyring-original';
+    const replacement = 'testsecret-keyring-rejected';
+    const sensitiveError = `${value} /private/keyring/unlock-details`;
+    const path = `/api/ui/secrets/${encodeURIComponent(key)}`;
+    configureSecretReader(bed, [key]);
+    const { session } = await createConversation(bed);
+    expect((await bed.request(path, { method: 'PUT', json: { value } })).status).toBe(204);
+    expect(await readFromPi(bed, session.id, expect)).toMatchObject([
+      { status: 200, body: { key, value } },
+    ]);
+    const metadata = await listSecrets(bed);
+    const contents = keyringContents(bed);
+
+    // When the availability read fails, metadata stays usable without reading a value.
+    failKeyring(bed, 'probe', sensitiveError);
+    const beforeProbe = keyringAccesses(bed).length;
+    const listing = await bed.request('/api/ui/secrets');
+    expect(listing.status).toBe(200);
+    expect(await listing.json()).toEqual({ ...metadata, configured: false });
+    expect(keyringAccesses(bed).slice(beforeProbe)).toEqual([
+      { operation: 'probe', store: 'secret-service' },
+    ]);
+
+    // When actual get/set/delete calls fail, each returns only the same static safe error.
+    failKeyring(bed, 'get', sensitiveError);
+    const beforeGet = keyringAccesses(bed).length;
+    const [unavailable] = await readFromPi(bed, session.id, expect);
+    expect(unavailable).toMatchObject({ status: 422, cacheControl: 'no-store' });
+    expect(unavailable.body).toEqual({ error: 'Service unavailable' });
+    expect(keyringAccesses(bed).slice(beforeGet)).toEqual([
+      { operation: 'get', store: 'secret-service' },
+    ]);
+    for (const operation of ['set', 'delete'] as const) {
+      failKeyring(bed, operation, sensitiveError);
+      const before = keyringAccesses(bed).length;
+      const response = await bed.request(path, {
+        method: operation === 'set' ? 'PUT' : 'DELETE',
+        ...(operation === 'set' ? { json: { value: replacement } } : {}),
+      });
+      expect(response.status).toBe(422);
+      expect(await response.json()).toEqual({ error: 'Service unavailable' });
+      expect(keyringAccesses(bed).slice(before)).toEqual([{ operation, store: 'secret-service' }]);
+      expect(keyringContents(bed)).toBe(contents);
+      expect(await listSecrets(bed)).toEqual(metadata);
+    }
+    await expectRedactedSurfaces(
+      bed,
+      session.id,
+      [value, replacement, '/private/keyring/unlock-details'],
+      expect,
+    );
+
+    // Then clearing the failure and restarting restores the original, never a fallback value.
+    failKeyring(bed);
+    await bed.restart();
+    expect(await listSecrets(bed)).toEqual(metadata);
+    expect(await readFromPi(bed, session.id, expect)).toMatchObject([
+      { status: 200, body: { key, value } },
+    ]);
+  },
+);

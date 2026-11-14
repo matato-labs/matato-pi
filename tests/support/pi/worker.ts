@@ -110,6 +110,9 @@ async function prompt(
   emit({ type: 'message_end', message });
   for (const event of turn.events ?? []) emit(event);
   if (turn.requests?.length) await performRequests(turn.requests, log);
+  await Promise.all(
+    (turn.concurrentRequests ?? []).map((request) => performRequests([request], log)),
+  );
   if (turn.wire === 'malformedJson') return writeWire([], turn.wire);
   if (!turn.hold) await finish(turn);
 }

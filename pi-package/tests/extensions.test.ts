@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { discoverAndLoadExtensions } from "@earendil-works/pi-coding-agent";
 
-import { memoryMutateTool } from "../extensions/memory.ts";
+import { callTool, loadTools, resultText } from "./toolFixture.ts";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const expectedTools: Record<string, Array<string>> = {
@@ -111,23 +111,26 @@ test("memory persists create, edit, and delete", { concurrency: false }, async (
 
   try {
     process.env.MATATO_PI_MEMORY_DIR = root;
+    const tools = await loadTools(root, ["memory"]);
 
     const path = "global/smoke.md";
     const target = join(root, path);
     const original = "# Smoke memory\nFavorite color: blue\nKeep this fact.\n";
     const edited = "# Smoke memory\nFavorite color: green\nKeep this fact.\n";
 
-    await memoryMutateTool.execute("create", { path, oldText: "", newText: original });
+    resultText(await callTool(tools, "memoryMutate", { path, oldText: "", newText: original }));
     assert.equal(await readFile(target, "utf8"), original);
 
-    await memoryMutateTool.execute("edit", {
-      path,
-      oldText: "Favorite color: blue",
-      newText: "Favorite color: green",
-    });
+    resultText(
+      await callTool(tools, "memoryMutate", {
+        path,
+        oldText: "Favorite color: blue",
+        newText: "Favorite color: green",
+      }),
+    );
     assert.equal(await readFile(target, "utf8"), edited);
 
-    await memoryMutateTool.execute("delete", { path, oldText: edited, newText: "" });
+    resultText(await callTool(tools, "memoryMutate", { path, oldText: edited, newText: "" }));
     await assert.rejects(readFile(target, "utf8"), { code: "ENOENT" });
   } finally {
     if (previousMemoryDir === undefined) delete process.env.MATATO_PI_MEMORY_DIR;

@@ -7,6 +7,7 @@ import type { Secret } from '../../../src/shared/apiTypes.ts';
 import { httpResults, snapshot, submitPrompt } from '../bots/fixtures.ts';
 import type { MockRequest } from '../pi/scenario.ts';
 import type { TestBed } from '../testBed.ts';
+import { expectDatabaseRedacted } from './storage.ts';
 
 export function secretRequest(key: string, headers: Record<string, string> = {}): MockRequest {
   return { path: '/api/internal/secrets/get', method: 'POST', json: { key }, headers };
@@ -68,4 +69,5 @@ export async function expectRedactedSurfaces(
   expect(logs.length).toBeGreaterThan(0);
   const output = [...surfaces, ...logs, bed.cli.stdout, bed.cli.stderr].join('\n');
   for (const value of values) expect(output).not.toContain(value);
+  expectDatabaseRedacted(bed, values, expect);
 }

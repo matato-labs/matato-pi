@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
@@ -28,7 +28,7 @@ function pendingResponse() {
 }
 
 it.each(['settled', 'working'] as const)(
-  'submits one %s command and clears only the submitted draft after success',
+  'shows a %s submission immediately and reconciles its live confirmation without reloading',
   async (status) => {
     const response = pendingResponse();
     const socket = openConversation(view({ status }));
@@ -48,10 +48,17 @@ it.each(['settled', 'working'] as const)(
         message: 'Plan Berlin',
       }),
     });
-    expect(send.disabled).toBe(true);
     expect(input.disabled).toBe(false);
-    expect(input.value).toBe('  Plan Berlin  ');
-    await user.click(send);
+    expect(input.value).toBe('');
+    expect(screen.getByText('Plan Berlin')).toBeTruthy();
+    if (status === 'settled') {
+      expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
+      expect(screen.queryByText('Ready for a task')).toBeNull();
+    } else {
+      expect(screen.getByText('Up next')).toBeTruthy();
+    }
+    const transcript = screen.getByRole('region', { name: 'Conversation transcript' });
+    const message = screen.getByText('Plan Berlin');
     await user.type(input, '{Enter}');
     fireEvent.submit(input.closest('form')!);
     expect(response.request).toHaveBeenCalledTimes(1);
@@ -59,13 +66,46 @@ it.each(['settled', 'working'] as const)(
     const latest = status === 'working' ? 'New draft 日本語 🧪\nsecond line' : '';
     if (latest) fireEvent.change(input, { target: { value: latest } });
     await act(async () => response.resolve(new Response(null, { status: 204 })));
-    expect(socket.sent).toEqual([{ type: 'snapshot' }]);
+    expect(socket.sent).toEqual([]);
     expect(input.value).toBe(latest);
+    act(() => window.dispatchEvent(new Event('pagehide')));
     expect(localStorage.getItem('pi-draft:trip')).toBe(latest || null);
-    await act(async () =>
-      socket.emit({ type: 'snapshot', ...snapshot({ sequence: 2, view: view({ status }) }) }),
+    expect(screen.getByText('Plan Berlin')).toBe(message);
+    act(() =>
+      socket.emit({
+        type: 'change',
+        sequence: 2,
+        change: {
+          fields: { status: 'working' },
+          ...(status === 'settled'
+            ? { messages: [{ role: 'user', content: 'Plan Berlin' }] }
+            : {
+                fields: {
+                  queue: { steering: [], followUp: ['Plan Berlin'] },
+                  queued_turns: [{ id: 'next', message: 'Plan Berlin' }],
+                },
+              }),
+        },
+      }),
     );
-    expect(send.getAttribute('aria-busy')).toBe('false');
+    expect(screen.getAllByText('Plan Berlin')).toHaveLength(1);
+    expect(screen.getByRole('region', { name: 'Conversation transcript' })).toBe(transcript);
+    expect(screen.getByRole('textbox', { name: 'Message' })).toBe(input);
+    if (status === 'settled') {
+      expect(screen.getByText('Plan Berlin')).toBe(message);
+      act(() =>
+        socket.emit({
+          type: 'change',
+          sequence: 3,
+          change: {
+            fields: { status: 'settled' },
+            messages: [{ role: 'assistant', content: 'Berlin is ready.' }],
+          },
+        }),
+      );
+      expect(within(transcript).getByText('Berlin is ready.')).toBeTruthy();
+      expect(screen.queryByRole('status', { name: 'Bot is working' })).toBeNull();
+    }
     expect(screen.queryByRole('alert')).toBeNull();
   },
 );
@@ -95,12 +135,138 @@ it('preserves the latest edited draft after rejection and retries that draft', a
     expect.objectContaining({ body: JSON.stringify({ type: 'prompt', message: latest.trim() }) }),
   ]);
   expect(input.value).toBe('');
-  await act(async () =>
-    socket.emit({ type: 'snapshot', ...snapshot({ sequence: 2, view: view() }) }),
-  );
   expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getAllByText(latest.trim(), { normalizer: (text) => text.trim() })).toHaveLength(1);
+  act(() => window.dispatchEvent(new Event('pagehide')));
   expect(localStorage.getItem('pi-draft:trip')).toBeNull();
 });
+
+it('removes optimistic feedback and restores the submitted draft when Pi rejects it', async () => {
+  const response = pendingResponse();
+  openConversation();
+  const user = userEvent.setup();
+  const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  await user.type(input, '  Keep my request  {Enter}');
+  expect(input.value).toBe('');
+  expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
+  await act(async () =>
+    response.resolve(new Response(JSON.stringify({ error: 'Pi unavailable' }), { status: 503 })),
+  );
+  expect(screen.getByRole('alert').textContent).toContain('Pi unavailable');
+  expect(input.value).toBe('  Keep my request  ');
+  expect(screen.queryByRole('status', { name: 'Bot is working' })).toBeNull();
+  expect(within(screen.getByRole('log')).queryByText('Keep my request')).toBeNull();
+  act(() => window.dispatchEvent(new Event('pagehide')));
+  expect(localStorage.getItem('pi-draft:trip')).toBe('  Keep my request  ');
+});
+
+it('shows a live Pi rejection after HTTP acceptance and lets the user retry', async () => {
+  const response = pendingResponse();
+  const socket = openConversation();
+  const user = userEvent.setup();
+  const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  await user.type(input, 'Plan Berlin{Enter}');
+  await act(async () => response.resolve(new Response(null, { status: 204 })));
+  expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
+  act(() =>
+    socket.emit({
+      type: 'change',
+      sequence: 2,
+      change: { fields: { error: 'Pi rejected the prompt' } },
+    }),
+  );
+  expect(screen.getByRole('alert').textContent).toContain('Pi rejected');
+  expect(input.value).toBe('Plan Berlin');
+  expect(screen.queryByRole('status', { name: 'Bot is working' })).toBeNull();
+  expect(within(screen.getByRole('log')).queryByText('Plan Berlin')).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send' }).disabled).toBe(false);
+
+  response.request.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await user.click(screen.getByRole('button', { name: 'Send' }));
+  act(() =>
+    socket.emit({
+      type: 'change',
+      sequence: 3,
+      change: {
+        fields: { status: 'working', error: null },
+        messages: [{ role: 'user', content: 'Plan Berlin' }],
+      },
+    }),
+  );
+  expect(response.request).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getAllByText('Plan Berlin')).toHaveLength(1);
+});
+
+it('reconciles a repeated prompt against new history, not an older identical message', async () => {
+  const response = pendingResponse();
+  const previous = [
+    { role: 'user', content: 'Plan Berlin' },
+    { role: 'assistant', content: 'Previous answer.' },
+  ];
+  const socket = openConversation(view({ messages: previous }));
+  const user = userEvent.setup();
+  await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Plan Berlin{Enter}');
+  expect(screen.getAllByText('Plan Berlin')).toHaveLength(2);
+  expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
+  act(() =>
+    socket.emit({
+      type: 'change',
+      sequence: 2,
+      change: {
+        fields: { status: 'working' },
+        messages: [{ role: 'user', content: 'Plan Berlin' }],
+      },
+    }),
+  );
+  await act(async () => response.resolve(new Response(null, { status: 204 })));
+  expect(screen.getAllByText('Plan Berlin')).toHaveLength(2);
+  expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
+  expect(socket.sent).toEqual([]);
+});
+
+it.each([
+  { prompt: 'a'.repeat(25000), echo: 'a'.repeat(24000), status: 'settled' as const },
+  { prompt: '🧪'.repeat(7000), echo: '🧪'.repeat(6000), status: 'working' as const },
+])(
+  'accepts a capped echo for a long $status submission without blocking later sends',
+  async ({ prompt, echo, status }) => {
+    const response = pendingResponse();
+    const socket = openConversation(view({ status }));
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+    fireEvent.change(input, { target: { value: prompt } });
+    fireEvent.submit(input.closest('form')!);
+    await act(async () => response.resolve(new Response(null, { status: 204 })));
+    act(() =>
+      socket.emit({
+        type: 'change',
+        sequence: 2,
+        change:
+          status === 'settled'
+            ? {
+                fields: { status: 'settled' },
+                messages: [
+                  { role: 'user', content: echo },
+                  { role: 'assistant', content: 'Done.' },
+                ],
+              }
+            : {
+                fields: {
+                  queue: { steering: [], followUp: [echo] },
+                  queued_turns: [{ id: 'long-turn', message: echo }],
+                },
+              },
+      }),
+    );
+    expect(screen.getAllByText(echo)).toHaveLength(1);
+    fireEvent.change(input, { target: { value: 'Next request' } });
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', {
+        name: status === 'settled' ? 'Send' : 'Queue follow-up',
+      }).disabled,
+    ).toBe(false);
+  },
+);
 
 it('edits a queued turn through the API and returns focus to the latest draft', async () => {
   const response = pendingResponse();

@@ -108,6 +108,7 @@ export function useConversationDraft(id: string, view?: SessionView) {
     setDraft,
     clear: (sent: string) =>
       completeDraft(id, deletion.current, (latest) => (latest === sent ? '' : latest)),
+    recover: (sent: string) => completeDraft(id, deletion.current, (latest) => latest || sent),
     restore: (aborted: SessionView) =>
       completeDraft(id, deletion.current, (latest) => restoreQueue(aborted, latest)),
   };

@@ -1,5 +1,7 @@
 import type { SessionChange, SessionView, Snapshot, SnapshotEvent, Tool } from './apiTypes.ts';
 
+export const sessionDisplayTextBytes = 24_000;
+
 type ChangeEvent = Extract<SnapshotEvent, { type: 'change' }>;
 type ToolChange = NonNullable<SessionChange['tools']>[string];
 

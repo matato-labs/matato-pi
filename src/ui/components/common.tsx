@@ -266,14 +266,42 @@ export function ModelOptions({
 }
 
 /**
- * Copy text through the browser clipboard API.
+ * Copy locally through the browser, including remote HTTP pages.
  * @param text - Text to copy.
  * @returns Completion of the write; rejects when clipboard access fails.
  */
 export async function copyText(text: string): Promise<void> {
-  if (!navigator.clipboard) throw new Error('Clipboard unavailable');
+  if (navigator.clipboard) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Browser policy can deny clipboard access even on secure pages.
+    }
+  }
 
-  await navigator.clipboard.writeText(text);
+  const focused = document.activeElement;
+  const selection = window.getSelection();
+  const ranges = Array.from({ length: selection?.rangeCount ?? 0 }, (_, index) =>
+    selection!.getRangeAt(index).cloneRange(),
+  );
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.readOnly = true;
+  field.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+  document.body.append(field);
+
+  try {
+    field.select();
+    if (!document.execCommand('copy')) throw new Error('Clipboard unavailable');
+  } finally {
+    field.remove();
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+    if (selection && ranges.length) {
+      selection.removeAllRanges();
+      for (const range of ranges) selection.addRange(range);
+    }
+  }
 }
 
 /**

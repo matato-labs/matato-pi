@@ -10,6 +10,32 @@ import {
 import { createConversation, test } from '../../support/fixtures.ts';
 import { readAnswers, unreadAgents, webPrompt } from '../../support/sessions/fixtures.ts';
 
+test('HTTP and WebSocket snapshots retain user and agent message dates', async ({
+  bed,
+  expect,
+}) => {
+  const messages = [
+    { role: 'user', content: 'Hello', timestamp: 1767604020000 },
+    { role: 'assistant', content: 'Hi', timestamp: 1767604080000 },
+  ];
+  bed.pi.configure({ responses: { get_messages: { success: true, data: { messages } } } });
+  const { session } = await createConversation(bed);
+
+  expect(
+    (await bed.request(`/api/ui/sessions/${session.id}/open`, { method: 'POST' })).status,
+  ).toBe(204);
+
+  expect((await snapshot(bed, session.id)).view.messages).toEqual(messages);
+  const events = await bed.events(session.id);
+  try {
+    expect(await events.waitFor((frame) => frame.type === 'snapshot')).toMatchObject({
+      view: { messages },
+    });
+  } finally {
+    events.close();
+  }
+});
+
 // Exercise real HTTP, services, SQLite, transcripts, and the Pi subprocess protocol.
 test('a conversation completes a turn and retains its history after a backend restart', async ({
   bed,

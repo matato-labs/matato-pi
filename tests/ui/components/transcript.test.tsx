@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 
 import { Transcript } from '../../../src/ui/components/transcript.tsx';
 import { populatedView, view } from '../../support/ui/fixtures.ts';
-import { staticUi } from '../../support/ui/render.tsx';
+import { renderUi, staticUi } from '../../support/ui/render.tsx';
 
 it('renders the ready empty transcript', () => {
   expect(staticUi(<Transcript view={view()} />)).toMatchSnapshot();
@@ -20,6 +20,31 @@ it('renders user messages, markdown replies, images and code blocks', () => {
   };
   current.messages.push({ role: 'assistant', content: '\n\n```sh\necho Berlin\n```' });
   expect(staticUi(<Transcript view={current} />)).toMatchSnapshot();
+});
+
+it('shows local message dates before Copy for user and agent replies', () => {
+  const timestamp = new Date(2026, 0, 5, 9, 7).getTime();
+  const { container } = renderUi(
+    <Transcript
+      view={view({
+        messages: [
+          { role: 'user', content: 'Hello', timestamp },
+          { role: 'assistant', content: [{ type: 'text', text: 'Hi' }], timestamp },
+          { role: 'user', content: 'No date' },
+          { role: 'assistant', content: 'String reply', timestamp },
+        ],
+      })}
+    />,
+  );
+  const dates = container.querySelectorAll('time');
+  expect(dates).toHaveLength(3);
+  for (const date of dates) {
+    expect(date.textContent).toBe('05-01 09:07');
+    expect(date.getAttribute('datetime')).toBe(new Date(timestamp).toISOString());
+    expect(date.nextElementSibling?.querySelector('button')?.getAttribute('aria-label')).toBe(
+      'Copy message',
+    );
+  }
 });
 
 it('renders active thinking without exposing tool traces as replies', () => {

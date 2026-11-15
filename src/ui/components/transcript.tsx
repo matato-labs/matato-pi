@@ -21,6 +21,7 @@ export interface TextItem {
   kind: 'message';
   role: 'user' | 'agent';
   text: string;
+  timestamp?: number;
   images?: Array<{ data: string; mimeType: string }>;
 }
 
@@ -175,7 +176,9 @@ function messageItems(
   if (message.role === 'assistant' && message.stopReason === 'error' && message.errorMessage)
     items.push({ id: `${id}-error`, kind: 'error', text: message.errorMessage });
 
-  return items;
+  return items.map((item) =>
+    item.kind === 'message' ? { ...item, timestamp: message.timestamp } : item,
+  );
 }
 
 /**
@@ -318,14 +321,26 @@ function RichText({ text }: { text: string }) {
   );
 }
 
+function MessageTimestamp({ timestamp }: { timestamp?: number }) {
+  if (timestamp === undefined) return null;
+
+  const date = new Date(timestamp);
+
+  if (!Number.isFinite(date.getTime())) return null;
+
+  const label = `${String(date.getDate()).padStart(2, '0')}-${String(date.getMonth() + 1).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+
+  return <time dateTime={date.toISOString()}>{label}</time>;
+}
+
 function TextMessage({ item }: { item: TextItem }) {
   return (
     <div
       id={item.id}
       className={
         item.role === 'user'
-          ? 'mt-6 flex flex-col items-end text-sm leading-[1.7] [overflow-wrap:anywhere]'
-          : 'mt-4 text-sm leading-[1.7] [overflow-wrap:anywhere] first:mt-0'
+          ? 'group/message mt-6 flex flex-col items-end text-sm leading-[1.7] [overflow-wrap:anywhere]'
+          : 'group/message mt-4 text-sm leading-[1.7] [overflow-wrap:anywhere] first:mt-0'
       }
     >
       <article
@@ -349,7 +364,11 @@ function TextMessage({ item }: { item: TextItem }) {
             />
           ))}
       </article>
-      {item.text && <CopyButton text={item.text} />}
+      <div className="flex items-center gap-2 text-xs text-muted [@media(hover:hover)]:opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+        {item.role === 'agent' && item.text && <CopyButton text={item.text} />}
+        <MessageTimestamp timestamp={item.timestamp} />
+        {item.role === 'user' && item.text && <CopyButton text={item.text} />}
+      </div>
     </div>
   );
 }

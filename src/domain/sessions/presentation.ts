@@ -20,6 +20,7 @@ function block(value: ContentBlock): Array<MessageBlock> {
 function message(value: Message) {
   return {
     role: value.role,
+    ...(value.timestamp === undefined ? {} : { timestamp: value.timestamp }),
     content: typeof value.content === 'string' ? value.content : value.content?.flatMap(block),
     ...(value.summary === undefined ? {} : { summary: value.summary }),
     ...(value.stopReason === 'error'

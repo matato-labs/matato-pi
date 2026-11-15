@@ -321,13 +321,19 @@ function RichText({ text }: { text: string }) {
   );
 }
 
-function TextMessage({ item }: { item: TextItem }) {
-  const date = item.timestamp === undefined ? undefined : new Date(item.timestamp);
-  const timestamp =
-    date && Number.isFinite(date.getTime())
-      ? `${String(date.getDate()).padStart(2, '0')}-${String(date.getMonth() + 1).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-      : undefined;
+function MessageTimestamp({ timestamp }: { timestamp?: number }) {
+  if (timestamp === undefined) return null;
 
+  const date = new Date(timestamp);
+
+  if (!Number.isFinite(date.getTime())) return null;
+
+  const label = `${String(date.getDate()).padStart(2, '0')}-${String(date.getMonth() + 1).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+
+  return <time dateTime={date.toISOString()}>{label}</time>;
+}
+
+function TextMessage({ item }: { item: TextItem }) {
   return (
     <div
       id={item.id}
@@ -360,7 +366,7 @@ function TextMessage({ item }: { item: TextItem }) {
       </article>
       <div className="flex items-center gap-2 text-xs text-muted [@media(hover:hover)]:opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100">
         {item.role === 'agent' && item.text && <CopyButton text={item.text} />}
-        {timestamp && <time dateTime={date!.toISOString()}>{timestamp}</time>}
+        <MessageTimestamp timestamp={item.timestamp} />
         {item.role === 'user' && item.text && <CopyButton text={item.text} />}
       </div>
     </div>

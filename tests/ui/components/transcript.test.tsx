@@ -32,6 +32,7 @@ it('shows local dates after agent Copy and before user Copy', () => {
           { role: 'assistant', content: [{ type: 'text', text: 'Hi' }], timestamp },
           { role: 'user', content: 'No date' },
           { role: 'assistant', content: 'String reply', timestamp },
+          { role: 'user', content: 'Invalid date', timestamp: Number.NaN },
         ],
       })}
     />,
@@ -47,7 +48,7 @@ it('shows local dates after agent Copy and before user Copy', () => {
       index === 0 ? [date, copy] : [copy, date],
     );
   }
-  expect(container.querySelectorAll('button[aria-label="Copy message"]')).toHaveLength(4);
+  expect(container.querySelectorAll('button[aria-label="Copy message"]')).toHaveLength(5);
 });
 
 it('renders active thinking without exposing tool traces as replies', () => {

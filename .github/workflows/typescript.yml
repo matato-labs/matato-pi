@@ -16,12 +16,6 @@ concurrency:
 
 jobs:
   application:
-    if: >-
-      github.repository == 'LeonFelipeCordero/matato-pi' &&
-      github.actor_id == github.repository_owner_id &&
-      github.triggering_actor == github.repository_owner &&
-      (github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: useblacksmith/checkout@v1
@@ -51,12 +45,6 @@ jobs:
       - run: python3 scripts/testReleaseReady.py
 
   piTools:
-    if: >-
-      github.repository == 'LeonFelipeCordero/matato-pi' &&
-      github.actor_id == github.repository_owner_id &&
-      github.triggering_actor == github.repository_owner &&
-      (github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: blacksmith-2vcpu-ubuntu-2404
     defaults:
       run:

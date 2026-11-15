@@ -34,6 +34,7 @@ export interface MockResponse {
 }
 
 export interface PiWorkerScenario {
+  discoveryGate?: string;
   turns?: Array<MockTurn>;
   responses?: Partial<Record<RpcCommand['type'], MockResponse>>;
 }

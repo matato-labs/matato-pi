@@ -1,3 +1,6 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { JsonObject } from '../../../src/domain/sessions/types.ts';
 import type { Model, SessionPage, SessionRecord, Snapshot } from '../../../src/shared/apiTypes.ts';
 import {
@@ -73,13 +76,33 @@ test('a conversation completes a turn and retains its history after a backend re
   expect(restored.view.messages).toEqual(completed.view.messages);
   expect(bed.pi.records().filter((record) => record.type === 'start')).toHaveLength(2);
 
-  bed.pi.configure({ turns: [{ text: 'Walk in Tiergarten.' }] });
-  const resumed = await bed.request(`${path}/command`, {
+  const discoveryGate = join(bed.root, 'resume-discovery');
+  const discoveries = bed.pi.commands().filter((command) => command.type === 'get_state').length;
+  bed.pi.configure({ discoveryGate, turns: [{ text: 'Walk in Tiergarten.' }] });
+  const resumed = bed.request(`${path}/command`, {
     method: 'POST',
     json: { type: 'prompt', message: 'What else can we do?' },
   });
 
-  expect(resumed.status).toBe(204);
+  try {
+    await expect
+      .poll(() => bed.pi.commands().filter((command) => command.type === 'get_state').length)
+      .toBe(discoveries + 1);
+    const starting = await bed.json<Snapshot>(`${path}/snapshot`);
+    expect(starting.view.status).toBe('starting');
+    expect(starting.view.messages).toEqual(completed.view.messages);
+    const events = await bed.events(session.id);
+    try {
+      expect(await events.waitFor((frame) => frame.type === 'snapshot')).toMatchObject({
+        view: { status: 'starting', messages: completed.view.messages },
+      });
+    } finally {
+      events.close();
+    }
+  } finally {
+    writeFileSync(discoveryGate, '');
+    expect((await resumed).status).toBe(204);
+  }
   await expect
     .poll(async () => (await bed.json<Snapshot>(`${path}/snapshot`)).view.messages)
     .toHaveLength(4);

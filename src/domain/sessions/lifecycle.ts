@@ -167,7 +167,7 @@ export class SessionLifecycle {
     const { metadata, saved } = this.prepareTranscript(original);
 
     try {
-      const runtime = this.spawnRuntime(metadata, profile, options);
+      const runtime = this.spawnRuntime(metadata, profile, options, saved);
 
       await this.discover(metadata, runtime, saved);
       this.offlineFeedback.delete(id);
@@ -219,6 +219,7 @@ export class SessionLifecycle {
     metadata: Session,
     profile: AgentProfile | null,
     options: { identity?: string },
+    saved?: SessionView,
   ): Runtime {
     const generation = randomUUID();
     let runtime: Runtime;
@@ -236,7 +237,7 @@ export class SessionLifecycle {
     runtime = {
       process,
       generation,
-      view: newView(metadata.status === 'interrupted'),
+      view: { ...newView(metadata.status === 'interrupted'), ...saved, status: 'starting' },
       turnId: null,
       promptTimes: [],
     };

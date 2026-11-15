@@ -110,6 +110,57 @@ it.each(['settled', 'working'] as const)(
   },
 );
 
+it('keeps a starting prompt in the transcript without duplicating it in the queue', async () => {
+  const response = pendingResponse();
+  const socket = openConversation();
+  const user = userEvent.setup();
+  const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  await user.type(input, 'Plan Berlin{Enter}');
+  const message = screen.getByText('Plan Berlin');
+  const working = screen.getByRole('status', { name: 'Bot is working' });
+
+  act(() =>
+    socket.emit({
+      type: 'change',
+      sequence: 2,
+      change: {
+        fields: {
+          status: 'starting',
+          queue: { steering: [], followUp: ['Plan Berlin', 'Visit museums'] },
+          queued_turns: [
+            { id: 'starting-trip', message: 'Plan Berlin' },
+            { id: 'next-trip', message: 'Visit museums' },
+          ],
+        },
+      },
+    }),
+  );
+  expect(screen.getAllByText('Plan Berlin')).toEqual([message]);
+  expect(screen.getByText('Visit museums')).toBeTruthy();
+  expect(screen.queryByText('Starting Pi…')).toBeNull();
+  expect(screen.getByRole('status', { name: 'Bot is working' })).toBe(working);
+  expect(screen.getByRole('textbox', { name: 'Message' })).toBe(input);
+  await act(async () => response.resolve(new Response(null, { status: 204 })));
+
+  act(() =>
+    socket.emit({
+      type: 'change',
+      sequence: 3,
+      change: {
+        fields: {
+          status: 'working',
+          queue: { steering: [], followUp: ['Visit museums'] },
+          queued_turns: [{ id: 'next-trip', message: 'Visit museums' }],
+        },
+        messages: [{ role: 'user', content: 'Plan Berlin' }],
+      },
+    }),
+  );
+  expect(screen.getAllByText('Plan Berlin')).toEqual([message]);
+  expect(screen.getByRole('status', { name: 'Bot is working' })).toBe(working);
+  expect(screen.getByText('Visit museums')).toBeTruthy();
+});
+
 it('preserves the latest edited draft after rejection and retries that draft', async () => {
   const response = pendingResponse();
   const socket = openConversation();

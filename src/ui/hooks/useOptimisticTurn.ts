@@ -65,11 +65,26 @@ function pendingView(view: SessionView, turn: PendingTurn): SessionView {
       },
     };
 
+  const previous = new Set(turn.baseline.view.queued_turns?.map((entry) => entry.id));
+  const queued = view.queued_turns ?? [];
+  const index = queued.findIndex(
+    (entry) => !previous.has(entry.id) && matchesPrompt(entry.message, turn.message),
+  );
+  const followUp = view.queue?.followUp ?? [];
+
+  // A starting prompt is already in the transcript, not a second queued follow-up.
+  const queueIndex = index < 0 ? -1 : followUp.length - queued.length + index;
+
   return {
     ...view,
     status: 'working',
     error: null,
     messages: [...view.messages, { role: 'user', content: turn.message }],
+    queue: {
+      steering: view.queue?.steering ?? [],
+      followUp: followUp.filter((_, index) => index !== queueIndex),
+    },
+    queued_turns: queued.filter((_, queuedIndex) => queuedIndex !== index),
   };
 }
 

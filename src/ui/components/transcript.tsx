@@ -359,8 +359,9 @@ function TextMessage({ item }: { item: TextItem }) {
           ))}
       </article>
       <div className="flex items-center gap-2 text-xs text-muted [@media(hover:hover)]:opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+        {item.role === 'agent' && item.text && <CopyButton text={item.text} />}
         {timestamp && <time dateTime={date!.toISOString()}>{timestamp}</time>}
-        {item.text && <CopyButton text={item.text} />}
+        {item.role === 'user' && item.text && <CopyButton text={item.text} />}
       </div>
     </div>
   );

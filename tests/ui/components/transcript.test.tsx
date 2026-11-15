@@ -22,7 +22,7 @@ it('renders user messages, markdown replies, images and code blocks', () => {
   expect(staticUi(<Transcript view={current} />)).toMatchSnapshot();
 });
 
-it('shows local message dates before Copy for user and agent replies', () => {
+it('shows local dates after agent Copy and before user Copy', () => {
   const timestamp = new Date(2026, 0, 5, 9, 7).getTime();
   const { container } = renderUi(
     <Transcript
@@ -38,13 +38,16 @@ it('shows local message dates before Copy for user and agent replies', () => {
   );
   const dates = container.querySelectorAll('time');
   expect(dates).toHaveLength(3);
-  for (const date of dates) {
+  for (const [index, date] of dates.entries()) {
     expect(date.textContent).toBe('05-01 09:07');
     expect(date.getAttribute('datetime')).toBe(new Date(timestamp).toISOString());
-    expect(date.nextElementSibling?.querySelector('button')?.getAttribute('aria-label')).toBe(
-      'Copy message',
+    const copy = index === 0 ? date.nextElementSibling : date.previousElementSibling;
+    expect(copy?.querySelector('button')?.getAttribute('aria-label')).toBe('Copy message');
+    expect(Array.from(date.parentElement!.children)).toEqual(
+      index === 0 ? [date, copy] : [copy, date],
     );
   }
+  expect(container.querySelectorAll('button[aria-label="Copy message"]')).toHaveLength(4);
 });
 
 it('renders active thinking without exposing tool traces as replies', () => {

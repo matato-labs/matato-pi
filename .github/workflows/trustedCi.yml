@@ -17,11 +17,11 @@ concurrency:
 jobs:
   checks:
     name: Trusted checks
+    # Repository IDs survive transfers; only Leon's account can use the trusted runner.
     if: >-
-      github.repository == 'LeonFelipeCordero/matato-pi' &&
-      github.actor_id == github.repository_owner_id &&
-      github.actor == github.repository_owner &&
-      github.triggering_actor == github.repository_owner &&
+      github.repository_id == '1429700690' &&
+      github.actor_id == '10437261' &&
+      github.triggering_actor == 'LeonFelipeCordero' &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&

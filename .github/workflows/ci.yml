@@ -1,0 +1,117 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  matis:
+    name: matis
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install Matis release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/matis"
+          gh release download v0.1.7 --repo "$GITHUB_REPOSITORY_OWNER/matis" \
+            --pattern 'matis-v0.1.7-x86_64-unknown-linux-gnu.tar.gz' \
+            --pattern SHA256SUMS --dir "$RUNNER_TEMP/matis"
+          cd "$RUNNER_TEMP/matis"
+          sha256sum --check SHA256SUMS
+          tar -xzf matis-v0.1.7-x86_64-unknown-linux-gnu.tar.gz matis
+          echo "$RUNNER_TEMP/matis" >> "$GITHUB_PATH"
+      - name: Analyze and check the project
+        shell: bash
+        run: |
+          set -euo pipefail
+          matis report -f .
+          matis check --folder . --format json | tee "$RUNNER_TEMP/matisReport.json"
+          jq -e '.findings == []' "$RUNNER_TEMP/matisReport.json"
+
+  application:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Cache Electron through the GitHub release API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json", "utf8")).devDependencies.electron')
+          filename="electron-v${version}-linux-x64.zip"
+          cache_key=$(printf '%s' "https://github.com/electron/electron/releases/download/v${version}" | sha256sum | cut -d ' ' -f 1)
+          cache_dir="$HOME/.cache/electron/$cache_key"
+          mkdir -p "$cache_dir"
+          asset_id=$(gh api "repos/electron/electron/releases/tags/v${version}" --jq ".assets[] | select(.name == \"$filename\") | .id")
+          gh api -H 'Accept: application/octet-stream' "repos/electron/electron/releases/assets/$asset_id" > "$cache_dir/$filename"
+      - run: npm ci
+      - run: npm ci --ignore-scripts --prefix pi-package
+      - run: npm run check
+      - run: npm test
+
+  piTools:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: pi-package
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: pi-package/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm test
+
+  prTitle:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate PR title
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/checkPrTitle.mjs "$PR_TITLE"
+
+  ci:
+    name: ci
+    if: always()
+    needs: [matis, application, piTools, prTitle]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require all checks to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq --exit-status 'all(.[]; .result == "success")' <<< "$RESULTS"

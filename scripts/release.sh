@@ -9,7 +9,8 @@ help() {
 Usage: bash scripts/release.sh
 
 Check gh authentication, fetch origin tags, select and validate the version,
-build one Linux AppImage, then publish it.
+build one Linux AppImage, then publish it. GitHub Actions selects a CI version,
+prepares native build tools, skips exact-HEAD published releases and resumes drafts.
 Optional debugging commands:
        bash scripts/release.sh version [--ci]
        bash scripts/release.sh status <version>
@@ -133,17 +134,51 @@ publish() {
 }
 
 version() {
-  if [[ ! -d node_modules/semantic-release ]]; then npm ci >&2 || return $?; fi
+  if [[ ! -d node_modules/semantic-release ]]; then
+    if [[ ${GITHUB_ACTIONS:-} == true ]]; then npm ci --ignore-scripts >&2 || return $?;
+    else npm ci >&2 || return $?; fi
+  fi
   node scripts/semanticRelease.mjs "$@"
 }
 
+prepare_ci() {
+  local directory="${RUNNER_TEMP:?}/appimagetool" version filename cache_key cache_dir asset_id
+  [[ $(detect_arch) == x86_64 ]] || fail 'CI release setup requires Linux x86_64'
+  sudo apt-get update
+  sudo apt-get install -y build-essential python3 pkg-config libsecret-1-dev libfuse2t64
+  mkdir -p "$directory"
+  curl --fail --location --retry 3 -o "$directory/appimagetool" \
+    https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+  echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $directory/appimagetool" | sha256sum --check
+  chmod +x "$directory/appimagetool"
+  export PATH="$directory:$PATH"
+  version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json", "utf8")).devDependencies.electron')
+  filename="electron-v${version}-linux-x64.zip"
+  cache_key=$(printf '%s' "https://github.com/electron/electron/releases/download/v${version}" | sha256sum | cut -d ' ' -f 1)
+  cache_dir="$HOME/.cache/electron/$cache_key"
+  mkdir -p "$cache_dir"
+  asset_id=$(gh api "repos/electron/electron/releases/tags/v${version}" --jq ".assets[] | select(.name == \"$filename\") | .id")
+  gh api -H 'Accept: application/octet-stream' "repos/electron/electron/releases/assets/$asset_id" > "$cache_dir/$filename"
+}
+
 main() {
-  local releaseVersion
+  local releaseVersion state draft
   detect_arch >/dev/null
   gh auth status
   git fetch origin --tags
-  releaseVersion=$(version)
+  if [[ ${GITHUB_ACTIONS:-} == true ]]; then releaseVersion=$(version --ci);
+  else releaseVersion=$(version); fi
   validate_version "$releaseVersion"
+  state=$(release_status "$releaseVersion")
+  if [[ $state == published ]]; then
+    echo "v$releaseVersion is already published at HEAD; skipping"
+    return
+  fi
+  if [[ $state == missing ]]; then
+    draft=$(draft_version)
+    if [[ -n $draft ]]; then releaseVersion=$draft; fi
+  fi
+  if [[ ${GITHUB_ACTIONS:-} == true ]]; then prepare_ci; fi
   build "$releaseVersion"
   publish "$releaseVersion"
 }

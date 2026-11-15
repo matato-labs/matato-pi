@@ -17,7 +17,7 @@ concurrency:
 jobs:
   matis:
     name: matis
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -45,7 +45,7 @@ jobs:
           jq -e '.findings == []' "$RUNNER_TEMP/matisReport.json"
 
   application:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -73,7 +73,7 @@ jobs:
       - run: npm test
 
   piTools:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: pi-package
@@ -91,7 +91,7 @@ jobs:
       - run: npm test
 
   prTitle:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -109,7 +109,7 @@ jobs:
     name: ci
     if: always()
     needs: [matis, application, piTools, prTitle]
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     steps:
       - name: Require all checks to pass
         env:

@@ -334,7 +334,7 @@ function TextMessage({ item }: { item: TextItem }) {
       className={
         item.role === 'user'
           ? 'group/message mt-6 flex flex-col items-end text-sm leading-[1.7] [overflow-wrap:anywhere]'
-          : 'group/message mt-4 flex flex-col items-end text-sm leading-[1.7] [overflow-wrap:anywhere] first:mt-0'
+          : 'group/message mt-4 text-sm leading-[1.7] [overflow-wrap:anywhere] first:mt-0'
       }
     >
       <article

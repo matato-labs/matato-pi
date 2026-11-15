@@ -29,7 +29,17 @@ beforeEach(() => {
   }
   writeFileSync(join(root, 'package.json'), '{"version":"0.0.0"}\n');
   writeFileSync(join(root, 'commands'), '');
-  for (const command of ['npm', 'appimagetool', 'gh', 'uname', 'node', 'git']) {
+  for (const command of [
+    'npm',
+    'appimagetool',
+    'gh',
+    'uname',
+    'node',
+    'git',
+    'sudo',
+    'curl',
+    'sha256sum',
+  ]) {
     writeFileSync(join(root, 'bin', command), commandStub, { mode: 0o755 });
   }
   copyFileSync('src/cli/launcher.sh', join(root, 'launcher.sh'));
@@ -70,7 +80,14 @@ case "$name $*" in
   'uname -m') echo "$HOST_ARCH" ;;
   'git fetch origin --tags') ;;
   "git "*) exec "$REAL_GIT" "$@" ;;
-  'node scripts/semanticRelease.mjs') echo "\${NEXT_VERSION-1.2.3}" ;;
+  'node scripts/semanticRelease.mjs'|'node scripts/semanticRelease.mjs --ci') echo "\${NEXT_VERSION-1.2.3}" ;;
+  'node -p '*) echo 45.2.3 ;;
+  'curl '*)
+    while [[ "$1" != -o ]]; do shift; done
+    cp "$ROOT/bin/appimagetool" "$2" ;;
+  'sha256sum --check') cat >/dev/null ;;
+  'sha256sum') cat >/dev/null; printf '%064d -\\n' 0 ;;
+  'gh api repos/electron/electron/releases/tags/'*) echo 123 ;;
   'npm run package')
     arch=x64
     [[ "$HOST_ARCH" == x86_64 ]] || arch=arm64
@@ -114,6 +131,9 @@ function run(args: Array<string>, env: Record<string, string> = {}) {
       COMMAND_LOG: join(root, 'commands'),
       HOST_OS: 'Linux',
       HOST_ARCH: 'x86_64',
+      GITHUB_ACTIONS: '',
+      RUNNER_TEMP: root,
+      HOME: root,
       REAL_GIT: spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim(),
       ...env,
     },
@@ -278,6 +298,45 @@ test('no arguments versions, builds and publishes the native AppImage', () => {
   );
   expect(commands().at(-1)).toBe('gh release edit v1.2.3 --draft=false');
 });
+
+test('single CI entry point selects a CI version and prepares tools before building', () => {
+  const result = run([], { GITHUB_ACTIONS: 'true' });
+
+  expect(result.status, result.stderr).toBe(0);
+  expect(commands()).toContain('npm ci --ignore-scripts');
+  expect(commands()).toContain('node scripts/semanticRelease.mjs --ci');
+  expect(commands()).toContain('sudo apt-get update');
+  expect(commands().some((call) => call.startsWith('sha256sum --check'))).toBe(true);
+  expect(commands().at(-1)).toBe('gh release edit v1.2.3 --draft=false');
+});
+
+test('single CI entry point skips an exact-HEAD published release before setup or build', () => {
+  expect(spawnSync('git', ['tag', 'v1.2.3'], { cwd: root }).status).toBe(0);
+  const result = run([], { GITHUB_ACTIONS: 'true', RELEASE_STATE: 'false' });
+
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toContain('already published');
+  expect(commands().some((call) => /^(sudo|curl|appimagetool|gh release)/.test(call))).toBe(false);
+  expect(existsSync(join(root, 'artifacts/matato-pi-1.2.3-x86_64.AppImage'))).toBe(false);
+});
+
+test('single entry point resumes an exact-HEAD draft instead of creating the newly selected version', () => {
+  const result = run([], { NEXT_VERSION: '1.2.4', RELEASE_STATE: 'true' });
+
+  expect(result.status, result.stderr).toBe(0);
+  expect(commands().some((call) => call.startsWith('gh release create'))).toBe(false);
+  expect(commands().at(-1)).toBe('gh release edit v1.2.3 --draft=false');
+});
+
+test.each(['sudo apt-get update', 'sha256sum --check'])(
+  'single CI entry point stops before building when setup fails: %s',
+  (command) => {
+    expect(run([], { GITHUB_ACTIONS: 'true', FAIL_COMMAND: command }).status).not.toBe(0);
+    expect(
+      commands().some((call) => call === 'npm run package' || call.startsWith('gh release')),
+    ).toBe(false);
+  },
+);
 
 test.each([
   'gh auth status',

@@ -111,10 +111,7 @@ export function supportedDelivery(delivery: Delivery, connection: Connection): b
   }
   if (!['explicit', 'action', 'information', 'reply'].includes(delivery.purpose)) return false;
 
-  return (
-    delivery.operation === 'send' ||
-    (delivery.operation === 'upload' && connection.provider === 'discord')
-  );
+  return delivery.operation === 'send';
 }
 
 /**

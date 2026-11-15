@@ -4,10 +4,10 @@ import type { ChannelEvent, PreparedInput } from './eventTypes.ts';
 
 import type { Connection } from './connectionTypes.ts';
 
-/** Replace any prepared identity with the authorized event's identity. */
+/** Build text input and identity only from the authorized provider event. */
 export function channelTurnInput(connection: Connection, event: ChannelEvent): PreparedInput {
   return {
-    ...(event.prepared_input ?? { message: event.payload.text }),
+    message: event.payload.text,
     channelContext: channelTurnContext(connection, event),
   };
 }

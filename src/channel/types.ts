@@ -240,9 +240,9 @@ export interface ChannelSessions {
   peerContext(id: string): Promise<SessionContext | null>;
 
   /**
-   * Submits prepared input with a durable channel source key.
+   * Submits text input with a durable channel source key.
    * @param id - Target session ID.
-   * @param input - Text and optional inline images.
+   * @param input - Text and channel context.
    * @param source - Stable source key used for admission reconciliation.
    * @returns Accepted durable turn.
    * @throws {Error} If turn submission fails; reconcile by source before retrying.
@@ -309,43 +309,6 @@ export interface ChannelSecrets {
   put(key: string, value: string): Promise<void>;
 }
 
-export interface ChannelMediaWorker {
-  /**
-   * Reserves and launches bounded attachment preparation if capacity permits.
-   * @param id - Pending event ID.
-   * @returns Resolves after the reservation attempt, not the download.
-   */
-  prepare(id: number): Promise<void>;
-
-  /**
-   * Aborts owned jobs and recovers interrupted media state.
-   * @returns Resolves after recovery and cleanup.
-   * @throws {Error} If persistence fails.
-   */
-  recover(): Promise<void>;
-
-  /**
-   * Waits for current media jobs.
-   * @returns Resolves after jobs settle.
-   * @throws {Error} If media persistence failed.
-   */
-  flush(): Promise<void>;
-
-  /**
-   * Fences new preparation and recovers interrupted jobs.
-   * @returns Resolves after owned media work stops.
-   * @throws {Error} If recovery fails.
-   */
-  stop(): Promise<void>;
-
-  /**
-   * Reclaims incomplete media without deleting retained conversation files.
-   * @param id - Event ID to clean.
-   * @returns Resolves after cleanup.
-   */
-  cleanup?(id: number): Promise<void>;
-}
-
 export interface ChannelsDependencies {
   repository: ChannelsRepository;
   sessions: ChannelSessions;
@@ -359,20 +322,6 @@ export interface ChannelsDependencies {
    */
   provisionBot?(provider: Provider): number;
 
-  /**
-   * Creates the optional media owner for this channel runtime.
-   * @param ports - Repository and epoch-pinned credential lookup.
-   * @returns Media lifecycle service.
-   */
-  createMedia?(ports: {
-    repository: ChannelsRepository;
-    /**
-     * Reads credentials only for the requested connection snapshot.
-     * @param connection - Pinned connection identity and generation.
-     * @returns Matching credential, or null if stale or unavailable.
-     */
-    token(connection: Connection): Promise<string | null>;
-  }): ChannelMediaWorker;
   /**
    * Supplies the channel worker clock.
    * @returns Current time.

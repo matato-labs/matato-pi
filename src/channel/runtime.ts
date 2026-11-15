@@ -12,7 +12,7 @@ import type { ChannelMessaging } from './messaging.ts';
 
 import { discardLegacyTarget } from './routing.ts';
 
-import type { ChannelMediaWorker, ChannelsDependencies } from './types.ts';
+import type { ChannelsDependencies } from './types.ts';
 
 import type { Connection } from './connectionTypes.ts';
 
@@ -22,7 +22,6 @@ import type { ProviderResult } from './providerTypes.ts';
 
 export class ChannelRuntime {
   private readonly credentials = new Map<number, number>();
-  private readonly media: ChannelMediaWorker | undefined;
   private readonly delivery;
   private readonly conversations;
   private readonly admission;
@@ -34,7 +33,7 @@ export class ChannelRuntime {
   private scanning = false;
 
   /**
-   * Wires admission, media, conversation and delivery workers for one owner.
+   * Wires admission, conversation and delivery workers for one owner.
    * @param ports - Dependencies and shared domain services.
    */
   constructor(
@@ -46,12 +45,8 @@ export class ChannelRuntime {
       messaging: ChannelMessaging;
     },
   ) {
-    const { dependencies: deps, authority, connections, ingress, messaging } = ports;
+    const { dependencies: deps, authority, ingress, messaging } = ports;
 
-    this.media = deps.createMedia?.({
-      repository: deps.repository,
-      token: (connection) => connections.token(connection),
-    });
     this.delivery = createDeliveryWorker({
       repository: deps.repository,
       authorize: (delivery) => {
@@ -79,7 +74,6 @@ export class ChannelRuntime {
       enqueue: (source, bindingId, text) => messaging.enqueue(source, bindingId, text),
       resetBinding: (id, epoch) => ingress.resetBinding(id, epoch),
       reaction: (event, phase) => messaging.reaction(event, phase),
-      media: this.media,
       now: deps.now,
     });
   }
@@ -155,21 +149,16 @@ export class ChannelRuntime {
 
     for (const event of this.repo.listEvents()) {
       if (event.connection_id !== connection.id) continue;
-      if (
-        ['pending', 'preparing', 'admitting', 'running', 'uncertain', 'media_failed'].includes(
-          event.state,
-        )
-      ) {
+      if (['pending', 'admitting', 'running', 'uncertain'].includes(event.state)) {
         this.repo.updateEvent(event.id, { state: 'cancelled', error: 'stale or revoked route' });
       }
-      this.cleanupMedia(event.id);
     }
 
     void this.delivery.tick().catch(() => this.report('channel_send_stop_failed'));
   }
 
   /**
-   * Cancels pending reply reservations and reclaims incomplete binding media.
+   * Cancels pending reply reservations for a retired binding.
    * @param bindingId - Retired binding ID.
    */
   retireBinding(bindingId: number) {
@@ -179,13 +168,6 @@ export class ChannelRuntime {
           state: 'cancelled',
           error: 'stale_or_revoked_route',
         });
-
-    for (const event of this.repo.listEvents())
-      if (event.binding_id === bindingId) this.cleanupMedia(event.id);
-  }
-
-  private cleanupMedia(eventId: number) {
-    void this.media?.cleanup?.(eventId).catch(() => this.report('channel_cleanup_failed'));
   }
 
   private report(code: string) {
@@ -247,7 +229,6 @@ export class ChannelRuntime {
         this.repo.updateEvent(event.id, { interaction_ack_state: 'uncertain' });
 
     this.conversations.recover();
-    await this.media?.recover();
     await this.admission.recover();
     this.delivery.recover();
     await this.ports.messaging.refreshTurns();
@@ -327,7 +308,6 @@ export class ChannelRuntime {
       this.admission.stop(),
       this.conversations.stop(),
       this.delivery.stop(),
-      this.media?.stop(),
     ]);
 
     if (results.some((result) => result.status === 'rejected'))
@@ -338,25 +318,23 @@ export class ChannelRuntime {
    * Drains only work whose durable rows were cancelled for deletion.
    * @param scope - Event and delivery IDs selected by the deletion repository.
    * @returns Resolves after related workers and transports settle.
-   * @throws {Error} If related worker persistence or media cleanup fails.
+   * @throws {Error} If related worker persistence fails.
    */
   async drainCancelled(scope: { eventIds: Array<number>; deliveryIds: Array<number> }) {
     await Promise.all([
       this.admission.cancel(scope.eventIds),
       this.conversations.cancel(scope.deliveryIds),
       this.delivery.cancel(scope.deliveryIds),
-      ...scope.eventIds.map((id) => this.media?.cleanup?.(id)),
     ]);
   }
 
   /**
-   * Drains current preparation and admission work, then scans outbound sends.
+   * Drains current admission work, then scans outbound sends.
    * @returns Resolves after the ordered worker passes complete.
    * @throws {Error} If credential checks, persistence or a worker fails.
    */
   async flush() {
     await this.tick();
-    await this.media?.flush();
     await this.admission.flush();
     await this.conversations.tick();
     await this.admission.flush();

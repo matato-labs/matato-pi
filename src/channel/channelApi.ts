@@ -39,14 +39,14 @@ function lifecycleApi(runtime: ChannelRuntime) {
     tick: () => runtime.tick(),
 
     /**
-     * Reconciles interrupted acknowledgments, media, admissions and sends.
+     * Reconciles interrupted acknowledgments, admissions and sends.
      * @returns Resolves after recovery.
      * @throws {Error} If persistence or worker recovery fails.
      */
     recover: () => runtime.recover(),
 
     /**
-     * Drains current media and admission work before scanning outbound sends.
+     * Drains current admission work before scanning outbound sends.
      * @returns Resolves after ordered worker passes.
      * @throws {Error} If persistence or worker execution fails.
      */

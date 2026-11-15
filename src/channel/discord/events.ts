@@ -10,14 +10,6 @@ export interface DiscordUser {
   username?: string;
 }
 
-export interface DiscordAttachment {
-  id: string;
-  url?: string;
-  filename?: string;
-  size?: number;
-  content_type?: string;
-}
-
 export interface DiscordMessage {
   id: string;
   channel_id: string;
@@ -26,7 +18,6 @@ export interface DiscordMessage {
   content?: string;
   webhook_id?: string | null;
   mentions?: Array<DiscordUser>;
-  attachments?: Array<DiscordAttachment>;
 }
 
 export interface DiscordInteraction {
@@ -75,16 +66,6 @@ function messageAttributes(message: DiscordMessage, kind: 'message' | 'edit'): A
     kind,
     metadata: {
       mentions: (message.mentions ?? []).map((user) => user.id),
-      attachments: (message.attachments ?? []).slice(0, 10).map((item) => ({
-        provider: 'discord',
-        channel_id: message.channel_id,
-        message_id: message.id,
-        id: item.id,
-        url: item.url ?? null,
-        filename: item.filename ?? null,
-        size: item.size ?? null,
-        content_type: item.content_type ?? null,
-      })),
     },
   };
 }

@@ -102,8 +102,6 @@ export class ChannelIngress {
       connection_epoch: connection.epoch,
       binding_epoch: binding.epoch,
       payload: event,
-      prepared_input: null,
-      media_artifacts: {},
       state: 'pending',
       turn_id: null,
       admission_session_id: null,

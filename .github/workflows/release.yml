@@ -27,14 +27,14 @@ jobs:
       github.event.workflow_run.actor.id == github.repository_owner_id &&
       github.event.workflow_run.actor.login == github.repository_owner &&
       github.event.workflow_run.triggering_actor.login == github.repository_owner
-    runs-on: [self-hosted, linux, x64, matato-local]
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
       actions: read
     outputs:
       ready: ${{ steps.checks.outputs.ready }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: useblacksmith/checkout@v1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
@@ -50,7 +50,7 @@ jobs:
   release:
     needs: checks
     if: needs.checks.outputs.ready == 'true'
-    runs-on: [self-hosted, linux, x64, matato-local]
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 45
     permissions:
       contents: write
@@ -58,7 +58,7 @@ jobs:
       CI: true
       APPIMAGE_EXTRACT_AND_RUN: '1'
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: useblacksmith/checkout@v1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
@@ -97,11 +97,13 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "state=$state" >> "$GITHUB_OUTPUT"
-      - name: Install verified appimagetool
+      - name: Install native build tools and verified appimagetool
         if: steps.status.outputs.state != 'published'
         shell: bash
         run: |
           set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential python3 pkg-config libsecret-1-dev libfuse2t64
           mkdir -p "$RUNNER_TEMP/appimagetool"
           cd "$RUNNER_TEMP/appimagetool"
           curl --fail --location --retry 3 -o appimagetool \

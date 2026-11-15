@@ -28,14 +28,14 @@ jobs:
       github.event.workflow_run.actor.id == github.repository_owner_id &&
       github.event.workflow_run.actor.login == github.repository_owner &&
       github.event.workflow_run.triggering_actor.login == github.repository_owner
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 45
     permissions:
       contents: write
     env:
       CI: true
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: useblacksmith/checkout@v1 # v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0

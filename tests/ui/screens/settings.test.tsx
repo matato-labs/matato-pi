@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
@@ -26,7 +26,8 @@ it('renders seeded general defaults after models and settings load', async () =>
     </ThemeProvider>,
     '/settings',
   );
-  await screen.findByRole('option', { name: 'Claude Sonnet (anthropic)' });
+  const model = await screen.findByLabelText('Model');
+  await within(model).findByRole('option', { name: 'Claude Sonnet (anthropic)' });
   expect(markup(container.querySelector('main')!)).toMatchSnapshot();
 });
 

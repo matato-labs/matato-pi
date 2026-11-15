@@ -1,0 +1,107 @@
+import { useEffect, useMemo, useState } from 'react';
+
+import type { SessionView, Snapshot } from '../apiTypes.ts';
+import { sessionDisplayTextBytes } from '../../shared/sessionProtocol.ts';
+import { activeStatus, displayMessageText, messageText } from '../components/transcript.tsx';
+
+interface PendingTurn {
+  message: string;
+  baseline: Snapshot;
+  followUp: boolean;
+  recover: () => void;
+}
+
+function matchesPrompt(echo: string, prompt: string, raw = echo): boolean {
+  const text = echo.trim().replace(/\s+/g, ' ');
+  const message = prompt.replace(/\s+/g, ' ');
+
+  if (text === message) return true;
+
+  // A capped echo can end up to three bytes early at a UTF-8 character boundary.
+  const capped = new TextEncoder().encode(raw).length >= sessionDisplayTextBytes - 3;
+
+  return capped && !!text && message.startsWith(text);
+}
+
+function confirmedTurn(snapshot: Snapshot, turn: PendingTurn): boolean {
+  const end = turn.baseline.history?.end ?? turn.baseline.view.messages.length;
+  const offset = Math.max(0, end - (snapshot.history?.start ?? 0));
+  const echoed = snapshot.view.messages
+    .slice(offset)
+    .some(
+      (message) =>
+        message.role === 'user' &&
+        matchesPrompt(displayMessageText(message), turn.message, messageText(message)),
+    );
+
+  if (echoed) return true;
+  if (!turn.followUp) return false;
+
+  const previous = new Set(turn.baseline.view.queued_turns?.map((entry) => entry.id));
+
+  return !!snapshot.view.queued_turns?.some(
+    (entry) => matchesPrompt(entry.message, turn.message) && !previous.has(entry.id),
+  );
+}
+
+function failedTurn(snapshot: Snapshot, turn: PendingTurn): boolean {
+  if (snapshot.sequence <= turn.baseline.sequence) return false;
+
+  const { view } = snapshot;
+  const baseline = turn.baseline.view;
+  const newError =
+    view.error !== baseline.error || view.editor_text?.id !== baseline.editor_text?.id;
+
+  return (!!view.error && newError) || ['failed', 'stopped', 'interrupted'].includes(view.status);
+}
+
+function pendingView(view: SessionView, turn: PendingTurn): SessionView {
+  if (turn.followUp)
+    return {
+      ...view,
+      queue: {
+        steering: view.queue?.steering ?? [],
+        followUp: [...(view.queue?.followUp ?? []), turn.message],
+      },
+    };
+
+  return {
+    ...view,
+    status: 'working',
+    error: null,
+    messages: [...view.messages, { role: 'user', content: turn.message }],
+  };
+}
+
+/** Keep send feedback local until the live conversation confirms or rejects the turn. */
+export function useOptimisticTurn(snapshot: Snapshot | null) {
+  const [turn, setTurn] = useState<PendingTurn | null>(null);
+  const confirmed = !!snapshot && !!turn && confirmedTurn(snapshot, turn);
+  const failed = !!snapshot && !!turn && failedTurn(snapshot, turn);
+  const pending = !!turn && !confirmed && !failed;
+  const view = useMemo(
+    () => (snapshot && turn && pending ? pendingView(snapshot.view, turn) : snapshot?.view),
+    [snapshot, turn, pending],
+  );
+
+  useEffect(() => {
+    if (!turn || pending) return;
+    if (failed && !confirmed) turn.recover();
+    setTurn(null);
+  }, [turn, pending, failed, confirmed]);
+
+  return {
+    view,
+    pending,
+    begin: (message: string, recover: () => void) => {
+      if (!snapshot) return;
+      setTurn({
+        message,
+        baseline: snapshot,
+        followUp: activeStatus(snapshot.view.status),
+        recover,
+      });
+    },
+    cancel: () => setTurn(null),
+  };
+}

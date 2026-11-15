@@ -1,3 +1,5 @@
+import { sessionDisplayTextBytes } from '../../shared/sessionProtocol.ts';
+
 import { addTokenUsage, tokenUsage } from './tokenUsage.ts';
 
 import type {
@@ -55,9 +57,9 @@ export function newView(interrupted = false): SessionView {
 export function capText(text: string): string {
   const bytes = new TextEncoder().encode(text);
 
-  if (bytes.length <= 24_000) return text;
+  if (bytes.length <= sessionDisplayTextBytes) return text;
 
-  let end = 24_000;
+  let end = sessionDisplayTextBytes;
 
   while ((bytes[end]! & 0xc0) === 0x80) end--;
 

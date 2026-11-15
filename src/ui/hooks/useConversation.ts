@@ -11,6 +11,7 @@ import { activeStatus } from '../components/transcript.tsx';
 
 import { useSession } from './useSession.ts';
 import { useConversationDraft } from './useConversationDraft.ts';
+import { useOptimisticTurn } from './useOptimisticTurn.ts';
 
 export { clearConversationDraft } from './useConversationDraft.ts';
 
@@ -19,9 +20,10 @@ interface ConversationState {
   view: SessionView | undefined;
   draft: ReturnType<typeof useConversationDraft>;
   action: ReturnType<typeof useAction>;
+  optimistic: ReturnType<typeof useOptimisticTurn>;
 }
 
-function runActions(id: string, { session, view, draft, action }: ConversationState) {
+function runActions(id: string, { session, view, draft, action, optimistic }: ConversationState) {
   /**
    * Submit the current draft as a prompt or a queued follow-up.
    * @returns Nothing; action feedback records asynchronous failures.
@@ -29,7 +31,7 @@ function runActions(id: string, { session, view, draft, action }: ConversationSt
   const send = () => {
     const message = draft.current.current.trim();
 
-    if (!message || !view) return;
+    if (!message || !view || action.pending) return;
 
     const validation = promptError(message);
 
@@ -43,11 +45,16 @@ function runActions(id: string, { session, view, draft, action }: ConversationSt
 
     void action.run(async () => {
       const type = activeStatus(view.status) ? 'follow_up' : 'prompt';
-      await api.command(id, { type, message });
-
+      optimistic.begin(message, () => draft.recover(original));
       draft.clear(original);
 
-      await session.refresh();
+      try {
+        await api.command(id, { type, message });
+      } catch (error) {
+        optimistic.cancel();
+        draft.recover(original);
+        throw error;
+      }
     });
   };
 
@@ -104,10 +111,17 @@ export function useConversation(
   readOnly = false,
 ) {
   const session = useSession(id);
-  const view = session.snapshot?.view;
-  const draft = useConversationDraft(id, view);
+  const optimistic = useOptimisticTurn(session.snapshot);
+  const view = optimistic.view;
+  const draft = useConversationDraft(id, session.snapshot?.view);
   const action = useAction();
-  const state = { session, view, draft, action };
+  const state = {
+    session,
+    view,
+    draft,
+    action: { ...action, pending: action.pending || optimistic.pending },
+    optimistic,
+  };
   const needsCommands =
     !readOnly && !!view && draft.draft.startsWith('/') && !view.commands?.length;
 

@@ -93,6 +93,10 @@ test.concurrent('Telegram ignores unauthorized, malformed, edited, and attachmen
     caption,
   );
 
+  // Rejected updates consume admission scans before the caption can reach Pi.
+  await expect
+    .poll(() => bed.pi.commands().filter((command) => command.type === 'prompt'), { timeout: 5000 })
+    .toHaveLength(1);
   await expect.poll(() => outgoingMessages(bed, 'telegram'), { timeout: 5000 }).toHaveLength(1);
   expect(outgoingMessages(bed, 'telegram')[0].body.text).toBe('Authorized reply.');
   const prompts = bed.pi.commands().filter((command) => command.type === 'prompt');

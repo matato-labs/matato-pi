@@ -30,7 +30,7 @@ it('renders safe HTML but removes executable markup and unsafe links', () => {
           {
             role: 'assistant',
             content:
-              '<p>HTML <strong>works</strong> with <em>formatting</em>.</p>\n\n<details><summary>More information</summary>Details here</details>\n\n<script>alert(1)</script><style>body { display: none }</style><iframe src="https://example.com"></iframe><img src="x" onerror="alert(1)"><a href="javascript:alert(1)" onclick="alert(1)">Unsafe link</a>\n\n[Safe link](https://example.com)',
+              '<p>HTML <strong>works</strong> with <em>formatting</em>.</p>\n\n<details><summary>More information</summary>Details here</details>\n\n<script>alert(1)</script><style>body { display: none }</style><iframe src="https://example.com"></iframe><img src="x" onerror="alert(1)"><a href="javascript:alert(1)" onclick="alert(1)">Unsafe link</a>\n\n[Safe link](https://example.com)\n\n<p id="sentinelClobber">Clobber label</p><form name="sentinelForm"><input name="attributes"></form><svg onload="alert(1)"><a xlink:href="javascript:alert(1)">SVG link</a></svg><a href="&#x6a;avascript:alert(1)">Encoded unsafe link</a>',
           },
         ],
       })}
@@ -44,6 +44,10 @@ it('renders safe HTML but removes executable markup and unsafe links', () => {
   expect(getByText('Unsafe link').getAttribute('href')).toBeNull();
   expect(getByText('Safe link').getAttribute('href')).toBe('https://example.com');
   expect(getByText('Safe link').getAttribute('rel')).toBe('noopener noreferrer');
+  expect(getByText('Encoded unsafe link').getAttribute('href')).toBeNull();
+  expect(getByText('Clobber label').id).toBe('user-content-sentinelClobber');
+  expect(container.querySelector('form, [name="attributes"], a[xlink\\:href]')).toBeNull();
+  expect(Reflect.get(window, 'sentinelClobber')).toBeUndefined();
 });
 
 it('keeps HTML inside fenced code as text', () => {

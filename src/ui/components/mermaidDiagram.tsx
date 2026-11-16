@@ -9,11 +9,14 @@ const loadMermaid = () =>
       securityLevel: 'strict',
       suppressErrorRendering: true,
       theme: 'neutral',
+      // Mermaid inserts labels into the live document before sanitizing the final SVG.
+      dompurifyConfig: { FORBID_TAGS: ['style'], FORBID_ATTR: ['style', 'class', 'id'] },
       secure: [
         ...mermaid.mermaidAPI.defaultConfig.secure!,
         'suppressErrorRendering',
         'themeCSS',
         'themeVariables',
+        'dompurifyConfig',
       ],
     });
 
@@ -36,9 +39,9 @@ export function MermaidDiagram({ source, children }: { source: string; children:
     });
 
     void mermaidPromise
-      .then((mermaid) => mermaid.render(id, source))
-      .then(({ svg }) => {
-        if (active) setResult({ source, svg, failed: false });
+      .then((mermaid) => (active ? mermaid.render(id, source) : undefined))
+      .then((rendered) => {
+        if (active && rendered) setResult({ source, svg: rendered.svg, failed: false });
       })
       .catch(() => {
         if (active) setResult({ source, svg: '', failed: true });

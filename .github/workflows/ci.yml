@@ -17,9 +17,9 @@ concurrency:
 jobs:
   matis:
     name: matis
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: useblacksmith/checkout@v1 # v4
         with:
           persist-credentials: false
       - name: Install Matis release
@@ -45,9 +45,9 @@ jobs:
           jq -e '.findings == []' "$RUNNER_TEMP/matisReport.json"
 
   application:
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: useblacksmith/checkout@v1 # v4
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -73,12 +73,12 @@ jobs:
       - run: npm test
 
   piTools:
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     defaults:
       run:
         working-directory: pi-package
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: useblacksmith/checkout@v1 # v4
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -91,9 +91,9 @@ jobs:
       - run: npm test
 
   prTitle:
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: useblacksmith/checkout@v1 # v4
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -109,7 +109,7 @@ jobs:
     name: ci
     if: always()
     needs: [matis, application, piTools, prTitle]
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
       - name: Require all checks to pass
         env:

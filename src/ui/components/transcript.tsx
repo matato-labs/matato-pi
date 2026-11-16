@@ -9,7 +9,7 @@ import {
 import Markdown from 'react-markdown';
 
 import remarkGfm from 'remark-gfm';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, History } from 'lucide-react';
 
 import type { Message, MessageBlock, SessionView, Tool } from '../apiTypes.ts';
 
@@ -538,14 +538,12 @@ export function Transcript({
         {children}
         {start > 0 && loadOlder && (
           <div className="mb-4 text-sm text-muted">
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
+            <Action
+              label={loadingOlder ? 'Loading older messages…' : 'Load older messages'}
+              icon={History}
               disabled={loadingOlder}
               onClick={() => void loadOlder()}
-            >
-              {loadingOlder ? 'Loading older messages…' : 'Load older messages'}
-            </button>
+            />
             <span className="sr-only" role="status">
               {loadingOlder ? 'Loading older messages…' : ''}
             </span>

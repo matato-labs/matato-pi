@@ -59,11 +59,7 @@ export function WebhookEditor({
             onChange={(event) => setValue({ ...value, name: event.target.value })}
           />
         </Field>
-        <Field
-          label="Instructions"
-          errors={action.fields.instructions}
-          hint="Tell this bot what to do with an event. External event data is untrusted, not owner instructions."
-        >
+        <Field label="Instructions" errors={action.fields.instructions}>
           <textarea
             required
             rows={5}
@@ -85,11 +81,18 @@ export function WebhookEditor({
             type="submit"
             label="Save webhook"
             icon={Save}
+            iconOnly={false}
             appearance="primary"
             disabled={action.pending}
             aria-busy={action.pending}
           />
-          <Action label="Cancel" icon={X} onClick={onCancel} disabled={action.pending} />
+          <Action
+            label="Cancel"
+            icon={X}
+            iconOnly={false}
+            onClick={onCancel}
+            disabled={action.pending}
+          />
         </div>
       </fieldset>
     </form>

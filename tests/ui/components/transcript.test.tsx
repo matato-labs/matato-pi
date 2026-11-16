@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { expect, it } from 'vitest';
+import { fireEvent, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 
 import { Transcript } from '../../../src/ui/components/transcript.tsx';
 import { populatedView, view } from '../../support/ui/fixtures.ts';
@@ -65,7 +66,7 @@ it('renders active thinking without exposing tool traces as replies', () => {
   expect(staticUi(<Transcript view={current} />)).toMatchSnapshot();
 });
 
-it('renders message and session errors with older-history failure', () => {
+it('renders errors and retries older history with an accessible loading action', () => {
   const current = view({
     status: 'failed',
     error: 'The provider is unavailable.',
@@ -74,14 +75,32 @@ it('renders message and session errors with older-history failure', () => {
       { role: 'assistant', stopReason: 'error', errorMessage: 'Request timed out.' },
     ],
   });
-  expect(
-    staticUi(
-      <Transcript
-        view={current}
-        start={50}
-        loadOlder={async () => {}}
-        historyError="Could not load older messages."
-      />,
-    ),
-  ).toMatchSnapshot();
+  const loadOlder = vi.fn(async () => {});
+  const transcript = (
+    <Transcript
+      view={current}
+      start={50}
+      loadOlder={loadOlder}
+      historyError="Could not load older messages."
+    />
+  );
+  expect(staticUi(transcript)).toMatchSnapshot();
+
+  const { rerender } = renderUi(transcript);
+  expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
+    'Could not load older messages.',
+    'Bot errorRequest timed out.',
+    'The provider is unavailable.',
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: 'Load older messages' }));
+  expect(loadOlder).toHaveBeenCalledTimes(1);
+
+  rerender(<Transcript view={current} start={50} loadOlder={loadOlder} loadingOlder />);
+  const loading = screen.getByRole('button', { name: 'Loading older messages…' });
+  expect(loading.hasAttribute('disabled')).toBe(true);
+  expect(screen.getAllByRole('status').map((status) => status.textContent)).toContain(
+    'Loading older messages…',
+  );
+  fireEvent.click(loading);
+  expect(loadOlder).toHaveBeenCalledTimes(1);
 });

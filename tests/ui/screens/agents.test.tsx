@@ -12,6 +12,11 @@ it('renders the populated route-selected bot editor', async () => {
   await screen.findByRole('heading', { name: 'Edit Travel planner' });
   await screen.findByRole('option', { name: 'Research' });
   await screen.findByRole('option', { name: 'Claude Sonnet (anthropic)' });
+  const instructions = screen.getByRole('textbox', { name: 'Instructions' });
+  const category = screen.getByRole('combobox', { name: 'Category' });
+  expect(
+    instructions.compareDocumentPosition(category) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   expect(markup(container)).toMatchSnapshot();
 });
 

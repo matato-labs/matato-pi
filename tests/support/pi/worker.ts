@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
+import { setTimeout } from 'node:timers/promises';
 
 import type {
   DialogResponse,
@@ -117,8 +118,19 @@ async function prompt(
   if (!turn.hold) await finish(turn);
 }
 
+async function waitForDiscovery(command: MockCommand): Promise<void> {
+  if (command.type !== 'get_state' || !scenario.discoveryGate) return;
+
+  const deadline = Date.now() + 5000;
+  while (!existsSync(scenario.discoveryGate)) {
+    if (Date.now() >= deadline) throw new Error('Discovery gate was not released');
+    await setTimeout(10);
+  }
+}
+
 async function handle(command: MockCommand): Promise<void> {
   log({ type: 'command', pid: process.pid, command });
+  await waitForDiscovery(command);
   const override = scenario.responses?.[command.type];
   if (override) {
     emit({ type: 'response', command: command.type, id: command.id, ...override });

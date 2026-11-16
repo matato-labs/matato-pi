@@ -23,6 +23,47 @@ it('renders user messages, markdown replies, images and code blocks', () => {
   expect(staticUi(<Transcript view={current} />)).toMatchSnapshot();
 });
 
+it('renders safe HTML but removes executable markup and unsafe links', () => {
+  const { container, getByText } = renderUi(
+    <Transcript
+      view={view({
+        messages: [
+          {
+            role: 'assistant',
+            content:
+              '<p>HTML <strong>works</strong> with <em>formatting</em>.</p>\n\n<details><summary>More information</summary>Details here</details>\n\n<script>alert(1)</script><style>body { display: none }</style><iframe src="https://example.com"></iframe><img src="x" onerror="alert(1)"><a href="javascript:alert(1)" onclick="alert(1)">Unsafe link</a>\n\n[Safe link](https://example.com)\n\n<p id="sentinelClobber">Clobber label</p><form name="sentinelForm"><input name="attributes"></form><svg onload="alert(1)"><a xlink:href="javascript:alert(1)">SVG link</a></svg><a href="&#x6a;avascript:alert(1)">Encoded unsafe link</a>',
+          },
+        ],
+      })}
+    />,
+  );
+
+  expect(getByText('works').tagName).toBe('STRONG');
+  expect(getByText('formatting').tagName).toBe('EM');
+  expect(getByText('More information').tagName).toBe('SUMMARY');
+  expect(container.querySelector('script, style, iframe, [onerror], [onclick]')).toBeNull();
+  expect(getByText('Unsafe link').getAttribute('href')).toBeNull();
+  expect(getByText('Safe link').getAttribute('href')).toBe('https://example.com');
+  expect(getByText('Safe link').getAttribute('rel')).toBe('noopener noreferrer');
+  expect(getByText('Encoded unsafe link').getAttribute('href')).toBeNull();
+  expect(getByText('Clobber label').id).toBe('user-content-sentinelClobber');
+  expect(container.querySelector('form, [name="attributes"], a[xlink\\:href]')).toBeNull();
+  expect(Reflect.get(window, 'sentinelClobber')).toBeUndefined();
+});
+
+it('keeps HTML inside fenced code as text', () => {
+  const { container, getByText } = renderUi(
+    <Transcript
+      view={view({
+        messages: [{ role: 'assistant', content: '```html\n<strong>Source only</strong>\n```' }],
+      })}
+    />,
+  );
+
+  expect(getByText('<strong>Source only</strong>').tagName).toBe('CODE');
+  expect(container.querySelector('strong')).toBeNull();
+});
+
 it('shows local dates after agent Copy and before user Copy', () => {
   const timestamp = new Date(2026, 0, 5, 9, 7).getTime();
   const { container } = renderUi(

@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import { expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
+
+import { api } from '../../../src/ui/api.ts';
 
 import { Automations, SessionSidebar } from '../../../src/ui/components/navigation.tsx';
 import { agent, automation, workspace } from '../../support/ui/fixtures.ts';
@@ -19,6 +23,35 @@ it('renders enabled and paused automations belonging to the selected bot', () =>
     automation({ id: 3, agent_id: 2, job_name: 'Other bot job' }),
   ];
   expect(staticUi(<Automations state={state} />)).toMatchSnapshot();
+});
+
+it('cancels then confirms direct automation deletion and explains conversation preservation', async () => {
+  const state = workspace();
+  const { rerender } = render(<Automations state={state} />, { wrapper: MemoryRouter });
+  const deleteAutomation = vi.spyOn(api, 'deleteAutomation').mockImplementation(async (id) => {
+    state.catalog.automations = state.catalog.automations.filter((job) => job.id !== id);
+  });
+  state.refresh = () => rerender(<Automations state={state} />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Delete automation Daily travel brief' }));
+  expect(screen.getByText(/The conversation will be preserved/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel deletion' }));
+  expect(deleteAutomation).not.toHaveBeenCalled();
+  expect(state.catalog.automations).toEqual([automation()]);
+  expect(screen.getByRole('link', { name: 'Daily travel brief' })).toBeTruthy();
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Delete automation Daily travel brief' }),
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'Delete automation Daily travel brief' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Confirm deletion of automation Daily travel brief' }),
+  );
+  await screen.findByText('Automation deleted. The conversation was preserved.');
+  await waitFor(() =>
+    expect(screen.queryByRole('link', { name: 'Daily travel brief' })).toBeNull(),
+  );
+  expect(deleteAutomation).toHaveBeenCalledWith(1);
 });
 
 it('renders the empty automation guidance', () => {

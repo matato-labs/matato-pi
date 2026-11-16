@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Plus, RotateCw, Save, Trash2, X } from 'lucide-react';
 
@@ -177,11 +177,7 @@ function AgentOverrides({
         Avatar and model overrides
       </h3>
       <div className="flex flex-col gap-5">
-        <Field
-          label="Avatar initials"
-          errors={errors.avatar_ref}
-          hint="Up to three letters or numbers. Leave blank to use the bot’s name."
-        >
+        <Field label="Avatar initials" errors={errors.avatar_ref}>
           <input
             aria-invalid={!!errors.avatar_ref}
             id="agent-avatar"
@@ -205,11 +201,7 @@ function AgentOverrides({
             />
           </select>
         </Field>
-        <Field
-          label="Thinking level"
-          errors={errors.thinking_level}
-          hint="Controls reasoning effort on supported models. Higher levels can take longer and use more tokens."
-        >
+        <Field label="Thinking level" errors={errors.thinking_level}>
           <select
             aria-invalid={!!errors.thinking_level}
             id="agent-thinking"
@@ -265,6 +257,7 @@ function DeleteAgent({
         id="delete-agent"
         label="Delete"
         icon={Trash2}
+        iconOnly={false}
         appearance="danger"
         disabled={action.pending}
         onClick={() => setConfirm(true)}
@@ -282,6 +275,7 @@ function DeleteAgent({
           id="confirm-delete-agent"
           label="Delete bot"
           icon={Trash2}
+          iconOnly={false}
           aria-describedby="delete-agent-warning"
           appearance="danger"
           aria-busy={action.pending}
@@ -298,6 +292,7 @@ function DeleteAgent({
         <Action
           label="Cancel"
           icon={X}
+          iconOnly={false}
           autoFocus
           disabled={action.pending}
           onClick={() => {
@@ -317,6 +312,7 @@ function AgentFields({
   errors,
   inline,
   archived,
+  children,
 }: {
   value: AgentInput;
   setValue: (value: AgentInput) => void;
@@ -324,14 +320,11 @@ function AgentFields({
   errors: Record<string, Array<string>>;
   inline: boolean;
   archived: boolean;
+  children?: ReactNode;
 }) {
   return (
     <>
-      <Field
-        label="Name"
-        errors={errors.name}
-        hint="Choose a name that identifies this bot’s role, such as Travel planner."
-      >
+      <Field label="Name" errors={errors.name}>
         <input
           aria-invalid={!!errors.name}
           id="agent-name"
@@ -344,11 +337,7 @@ function AgentFields({
           onChange={(event) => setValue({ ...value, name: event.target.value })}
         />
       </Field>
-      <Field
-        label="Instructions"
-        errors={errors.instructions}
-        hint="Describe the bot’s role, tasks, and limits. Example: Help plan trips. Ask for dates and budget before suggesting an itinerary."
-      >
+      <Field label="Instructions" errors={errors.instructions}>
         <textarea
           aria-invalid={!!errors.instructions}
           id="agent-instructions"
@@ -360,6 +349,7 @@ function AgentFields({
           onChange={(event) => setValue({ ...value, instructions: event.target.value })}
         />
       </Field>
+      {children}
       <details
         open={
           Object.keys(errors).some((field) =>
@@ -416,8 +406,9 @@ function AgentCategory({
   useEffect(() => setCategory(current), [current, profile.id]);
 
   return (
-    <div>
-      <Field label="Category" hint="Category changes save immediately.">
+    <div className="relative">
+      <span className="absolute top-0 right-0 text-xs text-muted">Auto-save</span>
+      <Field label="Category">
         <select
           id="agent-category"
           value={category}
@@ -529,7 +520,6 @@ export function AgentForm({
         {action.pending && <p role="status">Saving changes…</p>}
         <fieldset disabled={action.pending} className="flex min-w-0 flex-col gap-5">
           <legend className="sr-only">Bot details</legend>
-          {profile && <AgentCategory profile={profile} action={action} reload={reload} />}
           <AgentFields
             value={value}
             setValue={setValue}
@@ -537,7 +527,9 @@ export function AgentForm({
             errors={action.fields}
             inline={inline}
             archived={!!profile?.archived_at}
-          />
+          >
+            {profile && <AgentCategory profile={profile} action={action} reload={reload} />}
+          </AgentFields>
           <AgentFormActions
             profile={profile}
             action={action}
@@ -571,6 +563,7 @@ function AgentFormActions({
         type="submit"
         label="Save bot"
         icon={Save}
+        iconOnly={false}
         appearance="primary"
         aria-busy={action.pending}
         disabled={action.pending}

@@ -69,7 +69,7 @@ export function Action({
 }: ActionProps) {
   const compact = useContext(SidebarActionsContext);
   iconOnly ??= compact;
-  const tip = useActionTooltip(iconOnly, compact);
+  const tip = useActionTooltip(iconOnly && !compact, compact);
   const busy = props['aria-busy'] === true || props['aria-busy'] === 'true';
 
   return (
@@ -136,7 +136,7 @@ export function ActionLink({
 }: ActionLinkProps) {
   const compact = useContext(SidebarActionsContext);
   iconOnly ??= compact;
-  const tip = useActionTooltip(iconOnly, compact);
+  const tip = useActionTooltip(iconOnly && !compact, compact);
   const busy = props['aria-busy'] === true || props['aria-busy'] === 'true';
 
   return (

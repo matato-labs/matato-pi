@@ -1,15 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  Check,
-  Clock3,
-  CirclePause,
-  MoreHorizontal,
-  Settings,
-  Trash2,
-  Plus,
-  Pencil,
-  X,
-} from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Check, Clock3, CirclePause, Settings, Trash2, Plus, Pencil, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { api } from '../api.ts';
@@ -23,70 +13,6 @@ import { AutomationEditor } from './automationEditor.tsx';
 import { scheduleDescription } from './automationSchedule.tsx';
 
 export { agentInitials } from './botNavigation.tsx';
-
-function RowActions({
-  label,
-  children,
-}: {
-  label: string;
-  children: (close: () => void) => ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const menu = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    setOpen(false);
-    trigger.current?.focus();
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menu.current?.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, [open]);
-
-  return (
-    <div
-      className="relative"
-      ref={menu}
-      data-action-menu-open={open}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented) return;
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-      }}
-      onBlur={(event) => {
-        if (event.relatedTarget) {
-          if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-          return;
-        }
-        requestAnimationFrame(() => {
-          if (!menu.current?.contains(document.activeElement)) setOpen(false);
-        });
-      }}
-    >
-      <Action
-        ref={trigger}
-        label="More"
-        aria-label={`Actions for ${label}`}
-        icon={MoreHorizontal}
-        iconOnly
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="max-w-28 break-words"
-      />
-      {open && (
-        <div className="absolute top-full right-0 z-40 mt-1 flex min-w-56 flex-col rounded-lg bg-base-100 p-2 shadow-lg">
-          {children(close)}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function InlineDelete({
   id,
@@ -120,7 +46,7 @@ function InlineDelete({
     );
 
   return (
-    <div className="flex min-w-0 flex-col gap-2 text-sm">
+    <div className="flex min-w-0 basis-full flex-col gap-2 px-2 pb-2 text-sm">
       <p>{prompt}</p>
       <div className="flex flex-wrap gap-1">
         <Action
@@ -128,13 +54,16 @@ function InlineDelete({
           label="Delete"
           aria-label={`Confirm deletion of ${label}`}
           icon={Check}
+          iconOnly={false}
           appearance="danger"
           aria-busy={action.pending}
           onClick={() => void action.run(onDelete)}
         />
         <Action
-          label="Cancel deletion"
+          label="Cancel"
+          aria-label="Cancel deletion"
           icon={X}
+          iconOnly={false}
           autoFocus
           disabled={action.pending}
           onClick={() => {
@@ -175,7 +104,6 @@ function AutomationRow({
           id={`automation-${automation.id}`}
           to={`/sessions/${encodeURIComponent(automation.session_id)}`}
           aria-current={state.id === automation.session_id ? 'page' : undefined}
-          title={automation.job_name}
           aria-label={automation.job_name}
           aria-describedby={metadata}
           className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 [@media(pointer:coarse)]:basis-full"
@@ -205,22 +133,17 @@ function AutomationRow({
               onClick={onEdit}
               className="max-w-28 break-words"
             />
-            <RowActions label={`automation ${automation.job_name}`}>
-              {(close) => (
-                <InlineDelete
-                  id={`automation-${automation.id}`}
-                  label={`automation ${automation.job_name}`}
-                  prompt="Delete this automation? The conversation will be preserved."
-                  onDelete={async () => {
-                    await api.deleteAutomation(automation.id);
-                    close();
-                    state.refresh();
-                    onNotice('Automation deleted. The conversation was preserved.');
-                    requestAnimationFrame(() => document.getElementById('new-automation')?.focus());
-                  }}
-                />
-              )}
-            </RowActions>
+            <InlineDelete
+              id={`automation-${automation.id}`}
+              label={`automation ${automation.job_name}`}
+              prompt="Delete this automation? The conversation will be preserved."
+              onDelete={async () => {
+                await api.deleteAutomation(automation.id);
+                state.refresh();
+                onNotice('Automation deleted. The conversation was preserved.');
+                requestAnimationFrame(() => document.getElementById('new-automation')?.focus());
+              }}
+            />
           </>
         )}
       </div>

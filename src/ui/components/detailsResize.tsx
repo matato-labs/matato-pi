@@ -36,7 +36,6 @@ export function DetailsResize({
       aria-valuemax={maximum}
       aria-valuenow={Math.min(width, maximum)}
       aria-valuetext={`${Math.min(width, maximum)} pixels`}
-      title="Drag to resize. Use Left and Right arrow keys to adjust."
       className="absolute inset-y-0 -left-1.5 z-10 w-3 cursor-col-resize touch-none hover:bg-base-content/10 focus-visible:bg-base-content/10 focus-visible:outline-2 focus-visible:outline-primary max-[900px]:hidden"
       onPointerDown={(event) => {
         if (event.button !== 0) return;

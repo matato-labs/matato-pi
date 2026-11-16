@@ -130,11 +130,12 @@ function AutomationActions({
         type="submit"
         label="Save automation"
         icon={Save}
+        iconOnly={false}
         appearance="primary"
         aria-busy={pending}
         disabled={!ready}
       />
-      <Action label="Cancel" icon={X} onClick={onCancel} disabled={pending} />
+      <Action label="Cancel" icon={X} iconOnly={false} onClick={onCancel} disabled={pending} />
     </div>
   );
 }
@@ -151,11 +152,7 @@ function AutomationPrompt({
   id: string;
 }) {
   return (
-    <Field
-      label="Prompt"
-      errors={errors}
-      hint="Tell this bot what to do on each run. Each automation has its own conversation."
-    >
+    <Field label="Prompt" errors={errors}>
       <textarea
         id={id}
         rows={5}

@@ -64,6 +64,35 @@ test.concurrent(
   },
 );
 
+test('deleting an automation retains its completed conversation after restart', async ({
+  bed,
+  expect,
+}) => {
+  bed.pi.configure({ turns: [{ text: 'Your travel brief is ready.' }] });
+  const { agent, session } = await createConversation(bed);
+  const automation = await createAutomation(bed, agent.id, { enabled: false });
+  const response = await bed.request(`/api/ui/sessions/${session.id}/command`, {
+    method: 'POST',
+    json: { type: 'prompt', message: 'Prepare my travel brief.' },
+  });
+  expect(response.status).toBe(204);
+  await expect.poll(async () => (await snapshot(bed, session.id)).view.status).toBe('settled');
+  const { messages } = (await snapshot(bed, session.id)).view;
+  expect(messages).toHaveLength(2);
+  expect(messages[1]).toMatchObject({
+    role: 'assistant',
+    content: [{ type: 'text', text: 'Your travel brief is ready.' }],
+  });
+
+  expect(
+    (await bed.request(`/api/automations/${automation.id}`, { method: 'DELETE' })).status,
+  ).toBe(204);
+  await bed.restart();
+
+  expect(await bed.json('/api/automations')).toEqual({ automations: [] });
+  expect((await snapshot(bed, session.id)).view.messages).toEqual(messages);
+});
+
 test.concurrent(
   'rejected automation input and ownership changes leave jobs and conversations unchanged',
   { timeout: 30_000 },

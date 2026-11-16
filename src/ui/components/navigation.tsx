@@ -94,9 +94,12 @@ function AutomationRow({
   onFinished,
   onNotice,
 }: AutomationRowProps) {
+  const [deleted, setDeleted] = useState(false);
   const metadata = `automation-${automation.id}-metadata`;
+
   return (
     <div
+      hidden={deleted}
       className={`mb-1 rounded-md ${state.id === automation.session_id ? 'bg-base-content/5' : ''}`}
     >
       <div className="flex flex-wrap items-center gap-1 px-1 py-1">
@@ -139,6 +142,7 @@ function AutomationRow({
               prompt="Delete this automation? The conversation will be preserved."
               onDelete={async () => {
                 await api.deleteAutomation(automation.id);
+                setDeleted(true);
                 state.refresh();
                 onNotice('Automation deleted. The conversation was preserved.');
                 requestAnimationFrame(() => document.getElementById('new-automation')?.focus());

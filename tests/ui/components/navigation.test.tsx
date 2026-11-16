@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -52,6 +52,69 @@ it('cancels then confirms direct automation deletion and explains conversation p
     expect(screen.queryByRole('link', { name: 'Daily travel brief' })).toBeNull(),
   );
   expect(deleteAutomation).toHaveBeenCalledWith(1);
+});
+
+it('does not delete an already deleted automation while the catalog refresh is delayed', async () => {
+  const state = workspace();
+  const stored = new Map([[1, automation()]]);
+  let complete = () => {};
+  const response = new Promise<void>((resolve) => {
+    complete = resolve;
+  });
+  const deleteAutomation = vi.spyOn(api, 'deleteAutomation').mockImplementation(async (id) => {
+    if (!stored.delete(id)) throw new Error('Automation not found');
+    await response;
+  });
+  render(<Automations state={state} />, { wrapper: MemoryRouter });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Delete automation Daily travel brief' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Confirm deletion of automation Daily travel brief' }),
+  );
+  const pending = screen.getByRole('button', {
+    name: 'Confirm deletion of automation Daily travel brief',
+  }) as HTMLButtonElement;
+  expect(pending.disabled).toBe(true);
+  fireEvent.click(pending);
+  expect(deleteAutomation).toHaveBeenCalledTimes(1);
+  await act(async () => complete());
+  await screen.findByText('Automation deleted. The conversation was preserved.');
+  expect(stored.size).toBe(0);
+
+  const confirm = screen.queryByRole('button', {
+    name: 'Confirm deletion of automation Daily travel brief',
+  });
+  await act(async () => {
+    if (confirm) fireEvent.click(confirm);
+  });
+
+  expect(deleteAutomation).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('link', { name: 'Daily travel brief' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Delete automation Daily travel brief' })).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('keeps an automation available for retry when deletion fails', async () => {
+  const state = workspace();
+  const deleteAutomation = vi
+    .spyOn(api, 'deleteAutomation')
+    .mockRejectedValueOnce(new Error('Offline'));
+  render(<Automations state={state} />, { wrapper: MemoryRouter });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Delete automation Daily travel brief' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Confirm deletion of automation Daily travel brief' }),
+  );
+
+  expect((await screen.findByRole('alert')).textContent).toContain('Offline');
+  expect(state.catalog.automations).toEqual([automation()]);
+  expect(screen.getByRole('link', { name: 'Daily travel brief' })).toBeTruthy();
+  deleteAutomation.mockResolvedValueOnce();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Confirm deletion of automation Daily travel brief' }),
+  );
+  await screen.findByText('Automation deleted. The conversation was preserved.');
+  expect(screen.queryByRole('link', { name: 'Daily travel brief' })).toBeNull();
 });
 
 it('renders the empty automation guidance', () => {

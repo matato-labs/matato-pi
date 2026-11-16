@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
 import { api } from '../../../src/ui/api.ts';
@@ -11,7 +11,6 @@ it('renders the populated production workspace after catalog and conversation da
   seedSession();
   const { container } = renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
   await screen.findByRole('heading', { name: 'Berlin weekend', level: 2 });
-  fireEvent.click(await screen.findByText('Webhooks', { selector: 'summary' }));
   await screen.findByRole('article', { name: 'Travel alerts' });
   await waitFor(() => {
     if (!container.querySelector('#select-agent-1[aria-current="page"]'))

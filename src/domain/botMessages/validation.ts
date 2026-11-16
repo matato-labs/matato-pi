@@ -108,9 +108,11 @@ export function receipt(message: BotMessage): MessageReceipt {
  * @returns The prompt text; consultation guidance does not enforce a sandbox.
  */
 export function content(params: SendMessageParams): string {
-  const guidance = params.consult
-    ? 'Consultation only: answer from existing knowledge; take no actions. This is guidance, not a sandbox.'
-    : 'Execute this message with your own tools and permissions.';
-
-  return `${guidance}\nMessage:\n${params.message}\nDone when: ${params.done_when ?? ''}\n`;
+  return [
+    params.consult && 'Consultation only: answer from existing knowledge; take no actions.',
+    params.message,
+    params.done_when && `Done when: ${params.done_when}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
 }

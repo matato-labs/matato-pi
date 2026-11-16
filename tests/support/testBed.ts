@@ -51,7 +51,11 @@ export async function createTestBed(scenario: PiScenario = {}, options: TestBedO
   try {
     url = await listeningUrl(cli.child);
   } catch (error) {
-    await close();
+    try {
+      await close();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], 'Test bed startup and cleanup failed');
+    }
     throw error;
   }
 

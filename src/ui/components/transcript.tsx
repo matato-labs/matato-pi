@@ -1,8 +1,11 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
+import { History } from 'lucide-react';
+
 import type { Message, MessageBlock, SessionView, Tool } from '../apiTypes.ts';
 
 import { CopyButton } from './common.tsx';
+import { Action } from './actions.tsx';
 import { RichText } from './richText.tsx';
 
 export interface TextItem {
@@ -478,14 +481,12 @@ export function Transcript({
         {children}
         {start > 0 && loadOlder && (
           <div className="mb-4 text-sm text-muted">
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
+            <Action
+              label={loadingOlder ? 'Loading older messages…' : 'Load older messages'}
+              icon={History}
               disabled={loadingOlder}
               onClick={() => void loadOlder()}
-            >
-              {loadingOlder ? 'Loading older messages…' : 'Load older messages'}
-            </button>
+            />
             <span className="sr-only" role="status">
               {loadingOlder ? 'Loading older messages…' : ''}
             </span>

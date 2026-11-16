@@ -76,11 +76,7 @@ export function AutomationSchedule({
         </select>
       </Field>
       {repeat === 'custom' ? (
-        <Field
-          label="Schedule"
-          errors={errors}
-          hint="Use a cron expression, for example 0 9 * * 1-5 for weekdays at 09:00."
-        >
+        <Field label="Schedule" errors={errors}>
           <input
             required
             value={schedule}

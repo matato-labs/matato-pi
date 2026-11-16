@@ -27,7 +27,7 @@ function classes(
     primary: 'bg-base-200 text-base-content hover:bg-base-content/10',
     danger: 'bg-transparent text-error hover:bg-error/10',
   };
-  return `inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 ${iconOnly ? `w-11 p-0 ${compact ? 'shrink-0' : '[@media(pointer:coarse)]:w-auto [@media(pointer:coarse)]:px-3'}` : 'px-3 py-2'} ${colors[appearance ?? 'quiet']} ${className ?? ''}`;
+  return `inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 ${iconOnly ? `w-11 p-0 ${compact ? 'shrink-0' : 'min-[900px]:[@media(pointer:coarse)]:w-auto min-[900px]:[@media(pointer:coarse)]:px-3'}` : 'px-3 py-2'} max-[900px]:w-11 max-[900px]:shrink-0 max-[900px]:p-0 ${colors[appearance ?? 'quiet']} ${className ?? ''}`;
 }
 
 function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
@@ -42,7 +42,11 @@ function Content({ icon: Icon, label, iconOnly, compact }: ActionStyle & { compa
       <span
         aria-hidden="true"
         className={
-          iconOnly ? (compact ? 'hidden' : 'sr-only [@media(pointer:coarse)]:not-sr-only') : ''
+          iconOnly
+            ? compact
+              ? 'hidden'
+              : 'sr-only min-[900px]:[@media(pointer:coarse)]:not-sr-only'
+            : 'max-[900px]:hidden'
         }
       >
         {label}
@@ -69,7 +73,7 @@ export function Action({
 }: ActionProps) {
   const compact = useContext(SidebarActionsContext);
   iconOnly ??= compact;
-  const tip = useActionTooltip(iconOnly, compact);
+  const tip = useActionTooltip(iconOnly && !compact, compact);
   const busy = props['aria-busy'] === true || props['aria-busy'] === 'true';
 
   return (
@@ -136,7 +140,7 @@ export function ActionLink({
 }: ActionLinkProps) {
   const compact = useContext(SidebarActionsContext);
   iconOnly ??= compact;
-  const tip = useActionTooltip(iconOnly, compact);
+  const tip = useActionTooltip(iconOnly && !compact, compact);
   const busy = props['aria-busy'] === true || props['aria-busy'] === 'true';
 
   return (

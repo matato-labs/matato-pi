@@ -1,5 +1,14 @@
 import { useRef, useState } from 'react';
-import { Check, KeyRound, Pencil, Plus, RotateCw, Trash2, X } from 'lucide-react';
+import {
+  Check,
+  KeyRound,
+  Pencil,
+  Plus,
+  RotateCw,
+  Trash2,
+  Webhook as WebhookIcon,
+  X,
+} from 'lucide-react';
 
 import { api } from '../api.ts';
 import type { Webhook, WebhookSecret } from '../../shared/apiTypes.ts';
@@ -42,18 +51,15 @@ function OneTimeSecret({ value, onDismiss }: { value: WebhookSecret; onDismiss: 
 
 function WebhookEndpoint({ webhook }: { webhook: Webhook }) {
   return (
-    <details>
-      <summary className="min-h-11 cursor-pointer py-3 text-xs">
-        Endpoint and request format
-      </summary>
-      <code className="block text-xs wrap-anywhere">{endpoint(webhook.id)}</code>
+    <div className="mx-2 mb-2 flex min-w-0 items-center gap-1 rounded-md bg-base-200 px-2">
+      <input
+        aria-label={`Endpoint for ${webhook.name}`}
+        readOnly
+        value={endpoint(webhook.id)}
+        className="min-w-0 flex-1 bg-transparent py-2 font-mono text-xs"
+      />
       <CopyButton text={endpoint(webhook.id)} label={`Copy endpoint for ${webhook.name}`} />
-      <p className="my-2 text-xs text-muted">
-        POST JSON with an Authorization: Bearer header. Use{' '}
-        {'{ "event_id": "unique-id", "payload": { "message": "Example" } }'}. Retry the same payload
-        with the same event_id to avoid a duplicate turn. Maximum request size: 32 KB.
-      </p>
-    </details>
+    </div>
   );
 }
 
@@ -89,42 +95,24 @@ function WebhookRow({ webhook, archived, reload, secretBlocked, onRotate }: Webh
     );
 
   return (
-    <article className="min-w-0 px-2 py-4" aria-label={webhook.name}>
-      <h4 className="text-sm font-medium wrap-anywhere">{webhook.name}</h4>
-      <p className="my-2 text-xs text-muted">
-        {webhook.enabled ? 'Enabled' : 'Disabled'}
-        {archived ? ' · Bot archived; events rejected' : ''}
-      </p>
-      <WebhookEndpoint webhook={webhook} />
-      <Feedback error={action.error} />
-      <div className="flex flex-wrap items-center gap-1">
-        <label className="flex min-h-11 items-center gap-2 text-xs">
-          <input
-            type="checkbox"
-            checked={webhook.enabled}
-            disabled={action.pending || archived}
-            onChange={(event) => {
-              const enabled = event.target.checked;
-              void action.run(async () => {
-                await api.updateWebhook(webhook.id, { enabled });
-                reload();
-              });
-            }}
-          />{' '}
-          Enabled
-        </label>
+    <article className="mb-1 min-w-0 rounded-md" aria-label={webhook.name}>
+      <div className="flex flex-wrap items-center gap-1 px-1 py-1">
+        <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-2 py-2">
+          <WebhookIcon size={16} aria-hidden="true" className="shrink-0" />
+          <div className="min-w-0 flex-1">
+            <h4 className="text-sm font-medium wrap-anywhere">{webhook.name}</h4>
+            <p className="text-xs text-muted">
+              {webhook.enabled ? 'Enabled' : 'Paused'}
+              {archived ? ' · Bot archived; events rejected' : ''}
+            </p>
+          </div>
+        </div>
         <Action
           ref={editButton}
           label={`Edit ${webhook.name}`}
           icon={Pencil}
           disabled={action.pending}
           onClick={() => setEditing(true)}
-        />
-        <Action
-          label={`Rotate secret for ${webhook.name}`}
-          icon={KeyRound}
-          disabled={action.pending || secretBlocked}
-          onClick={() => setConfirm('rotate')}
         />
         <Action
           label={`Delete ${webhook.name}`}
@@ -134,6 +122,16 @@ function WebhookRow({ webhook, archived, reload, secretBlocked, onRotate }: Webh
           onClick={() => setConfirm('delete')}
         />
       </div>
+      <WebhookEndpoint webhook={webhook} />
+      <Action
+        label="Rotate secret"
+        aria-label={`Rotate secret for ${webhook.name}`}
+        icon={KeyRound}
+        iconOnly={false}
+        disabled={action.pending || secretBlocked}
+        onClick={() => setConfirm('rotate')}
+      />
+      <Feedback error={action.error} />
       {confirm && (
         <WebhookConfirmation
           kind={confirm}
@@ -166,7 +164,7 @@ function WebhookConfirmation({
   onConfirm: () => Promise<void>;
 }) {
   return (
-    <div className="space-y-2 py-3 text-sm">
+    <div className="space-y-2 px-2 py-3 text-sm">
       <p>
         {kind === 'delete'
           ? 'Delete this webhook? New events will be rejected. Queued turns remain in the conversation.'
@@ -176,13 +174,17 @@ function WebhookConfirmation({
         <Action
           label={kind === 'delete' ? 'Confirm delete webhook' : 'Confirm rotate secret'}
           icon={Check}
+          iconOnly={false}
+          appearance={kind === 'delete' ? 'danger' : 'primary'}
           disabled={action.pending || (kind === 'rotate' && secretBlocked)}
           aria-busy={action.pending}
           onClick={() => void action.run(onConfirm)}
         />
         <Action
-          label="Cancel confirmation"
+          label="Cancel"
+          aria-label="Cancel confirmation"
           icon={X}
+          iconOnly={false}
           autoFocus
           disabled={action.pending}
           onClick={onCancel}
@@ -239,25 +241,20 @@ function WebhookManager({ agentId, archived }: { agentId: number; archived: bool
 
   return (
     <>
-      <p className="px-2 py-2 text-xs leading-relaxed text-muted">
-        Events queue work in this bot’s standing conversation. This application has no management
-        login. Keep the whole application private. Exposing the entire backend publicly also exposes
-        management. The sender must reach this server through your existing private network or a
-        proxy. A public proxy must expose only the exact POST /api/webhooks/&lt;id&gt;/events path
-        for this webhook and keep every other route private. A bearer secret does not make this
-        server publicly reachable. No tunnel is created.
-      </p>
+      <div className="flex min-h-11 items-center justify-between gap-2 pb-2">
+        <h2 className="m-0 px-2 text-sm font-semibold">Webhooks</h2>
+        {!creating && !archived && (
+          <Action
+            ref={createButton}
+            label="New webhook"
+            icon={Plus}
+            disabled={rotating || !!secret}
+            onClick={() => setCreating(true)}
+          />
+        )}
+      </div>
       <WebhookStatus resource={resource} empty={!owned.length && !creating} />
       {secret && <OneTimeSecret value={secret} onDismiss={() => setSecret(null)} />}
-      {!creating && !archived && (
-        <Action
-          ref={createButton}
-          label="New webhook"
-          icon={Plus}
-          disabled={rotating || !!secret}
-          onClick={() => setCreating(true)}
-        />
-      )}
       {creating && (
         <WebhookEditor
           agentId={agentId}
@@ -283,16 +280,10 @@ function WebhookManager({ agentId, archived }: { agentId: number; archived: bool
   );
 }
 
-/** Load on first expansion; preserve pending requests and secrets across collapse. */
 export function Webhooks({ agentId, archived }: { agentId: number; archived: boolean }) {
-  const [loaded, setLoaded] = useState(false);
-
   return (
-    <details className="mt-6" onToggle={(event) => event.currentTarget.open && setLoaded(true)}>
-      <summary className="min-h-11 cursor-pointer rounded px-2 py-3 text-sm font-semibold">
-        Webhooks
-      </summary>
-      {loaded && <WebhookManager key={agentId} agentId={agentId} archived={archived} />}
-    </details>
+    <section className="mt-5 pt-4" aria-label="Webhooks">
+      <WebhookManager key={agentId} agentId={agentId} archived={archived} />
+    </section>
   );
 }

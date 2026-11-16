@@ -55,7 +55,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     <ThemeContext.Provider value={{ theme, setTheme }}>
       <div
         data-theme={theme}
-        className={`${themes[theme]} ${controls} min-h-dvh min-w-80 bg-base-300 font-sans text-sm leading-relaxed text-base-content antialiased selection:bg-primary/20 [--radius-lg:0.375rem] [--radius-xl:0.375rem] [--radius-2xl:0.375rem] [--radius-3xl:0.5rem] [scrollbar-color:var(--muted)_transparent] [scrollbar-width:thin]`}
+        className={`${themes[theme]} ${controls} min-h-dvh min-w-80 bg-base-300 font-sans text-sm leading-relaxed text-base-content antialiased selection:bg-primary/20 [--radius-lg:0.375rem] [--radius-xl:0.375rem] [--radius-2xl:0.375rem] [--radius-3xl:0.5rem]`}
       >
         {children}
       </div>

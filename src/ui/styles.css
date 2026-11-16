@@ -2,6 +2,14 @@
 
 @source './**/*.{ts,tsx}';
 
+* {
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}
+
 @theme inline {
   --color-base-100: var(--panel);
   --color-base-200: var(--subtle);

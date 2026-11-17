@@ -133,8 +133,7 @@ function attributes(
 
   if (textLength(normalized.name) > 120) errors.name = ['should be at most %{count} character(s)'];
 
-  if (!isValidAvatarReference(normalized.avatar_ref))
-    errors.avatar_ref = ['choose a valid avatar pattern and color'];
+  if (!isValidAvatarReference(normalized.avatar_ref)) errors.avatar_ref = ['choose a valid avatar'];
 
   if (new TextEncoder().encode(normalized.instructions).byteLength > 65_536)
     errors.instructions = ['should be at most %{count} byte(s)'];

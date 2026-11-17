@@ -70,7 +70,7 @@ function agentValidationError(value: AgentInput): string {
 const emptyAgent: AgentInput = {
   name: '',
   instructions: '',
-  avatar_ref: 'abstract:1:violet',
+  avatar_ref: 'image:1',
   model: null,
   thinking_level: null,
 };

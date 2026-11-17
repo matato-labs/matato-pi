@@ -52,13 +52,24 @@ test.concurrent('bot edits, categories, and main-bot settings survive restart an
   ).toBe(204);
   const edits = {
     name: '  Berlin guide  ',
-    avatar_ref: 'abstract:12:teal',
+    avatar_ref: 'image:12',
     instructions: 'Use local transit.',
     model: '  mock/travel  ',
     thinking_level: 'high',
     bot_group_id: group.id,
     is_main: true,
   };
+
+  // Placeholder selections remain valid before choosing the supplied artwork.
+  const { agent: legacy } = await bed.json<{ agent: Agent }>(`/api/ui/agents/${agent.id}`, {
+    method: 'PATCH',
+    json: { avatar_ref: 'abstract:9:teal' },
+  });
+  expect(legacy.avatar_ref).toBe('abstract:9:teal');
+  await bed.restart();
+  expect((await bed.json<{ agents: Array<Agent> }>('/api/ui/agents')).agents).toEqual([
+    expect.objectContaining({ id: agent.id, avatar_ref: 'abstract:9:teal' }),
+  ]);
 
   // When the owner edits the bot and restarts the backend.
   const { agent: edited } = await bed.json<{ agent: Agent }>(`/api/ui/agents/${agent.id}`, {
@@ -144,6 +155,10 @@ test.concurrent('invalid bot and category changes leave the saved configuration 
     { field: 'name', value: '🧭'.repeat(121) },
     { field: 'avatar_ref', value: 'four' },
     { field: 'avatar_ref', value: '!' },
+    { field: 'avatar_ref', value: 'image:13' },
+    { field: 'avatar_ref', value: 'image:0' },
+    { field: 'avatar_ref', value: 'image:01' },
+    { field: 'avatar_ref', value: 'image:../../secrets' },
     { field: 'avatar_ref', value: 'abstract:13:teal' },
     { field: 'avatar_ref', value: 'abstract:0:teal' },
     { field: 'avatar_ref', value: 'abstract:1:missing' },
@@ -165,7 +180,7 @@ test.concurrent('invalid bot and category changes leave the saved configuration 
     expect(await response.json()).toMatchObject({
       errors: {
         [field]:
-          field === 'avatar_ref' ? [expect.stringMatching(/pattern.*color/i)] : expect.any(Array),
+          field === 'avatar_ref' ? [expect.stringMatching(/valid avatar/i)] : expect.any(Array),
       },
     });
     if (field !== 'avatar_ref') continue;
@@ -176,7 +191,7 @@ test.concurrent('invalid bot and category changes leave the saved configuration 
     });
     expect(rejectedCreate.status, String(value)).toBe(422);
     expect(await rejectedCreate.json()).toMatchObject({
-      errors: { avatar_ref: [expect.stringMatching(/pattern.*color/i)] },
+      errors: { avatar_ref: [expect.stringMatching(/valid avatar/i)] },
     });
   }
   for (const name of [' ', 'Main bots', 'Ungrouped', 'travel', 'g'.repeat(81)]) {

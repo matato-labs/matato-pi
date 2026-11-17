@@ -35,7 +35,7 @@ it('creates a bot from the workspace modal with its selected avatar and preserve
   seedSession();
   const save = vi.spyOn(api, 'saveAgent').mockRejectedValueOnce(new Error('Could not save bot.'));
   save.mockResolvedValueOnce({
-    agent: agent({ id: 42, name: 'Orbit helper', avatar_ref: 'abstract:12:teal' }),
+    agent: agent({ id: 42, name: 'Orbit helper', avatar_ref: 'image:12' }),
   });
   const user = userEvent.setup();
   renderUi(<App />);
@@ -44,8 +44,8 @@ it('creates a bot from the workspace modal with its selected avatar and preserve
   await user.click(screen.getAllByRole('link', { name: 'Create a bot' })[0]!);
   const modal = await screen.findByRole('dialog', { name: 'Create a bot' });
   expect(screen.getByRole('heading', { name: 'Create your first bot' })).toBeTruthy();
-  await user.click(within(modal).getByRole('radio', { name: 'Arch' }));
-  await user.click(within(modal).getByRole('radio', { name: 'Teal' }));
+  expect(within(modal).getAllByRole('radio')).toHaveLength(12);
+  await user.click(within(modal).getByRole('radio', { name: 'Red outline' }));
   await user.type(within(modal).getByRole('textbox', { name: 'Name' }), 'Orbit helper');
   await user.type(
     within(modal).getByRole('textbox', { name: 'Instructions' }),
@@ -53,9 +53,9 @@ it('creates a bot from the workspace modal with its selected avatar and preserve
   );
   await user.click(within(modal).getByRole('button', { name: 'Save bot' }));
   await within(modal).findByRole('alert');
-  expect((within(modal).getByRole('radio', { name: 'Arch' }) as HTMLInputElement).checked).toBe(
-    true,
-  );
+  expect(
+    (within(modal).getByRole('radio', { name: 'Red outline' }) as HTMLInputElement).checked,
+  ).toBe(true);
   expect((within(modal).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe(
     'Orbit helper',
   );
@@ -67,7 +67,7 @@ it('creates a bot from the workspace modal with its selected avatar and preserve
     {
       name: 'Orbit helper',
       instructions: 'Help with daily tasks.',
-      avatar_ref: 'abstract:12:teal',
+      avatar_ref: 'image:12',
       model: null,
       thinking_level: null,
     },
@@ -125,7 +125,7 @@ it.each(['/', '/agents/new', '/agents/1/edit'])(
       'Create a bot',
     );
     await user.type(within(modal).getByRole('textbox', { name: 'Name' }), 'Unsaved bot');
-    await user.click(within(modal).getByRole('radio', { name: 'Bloom' }));
+    await user.click(within(modal).getByRole('radio', { name: 'Red' }));
     fireEvent(modal, new Event('cancel', { bubbles: false, cancelable: true }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     if (opener) await waitFor(() => expect(document.activeElement).toBe(opener));
@@ -136,9 +136,9 @@ it.each(['/', '/agents/new', '/agents/1/edit'])(
     expect(
       (within(reopened).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value,
     ).toBe('Unsaved bot');
-    expect(
-      (within(reopened).getByRole('radio', { name: 'Bloom' }) as HTMLInputElement).checked,
-    ).toBe(true);
+    expect((within(reopened).getByRole('radio', { name: 'Red' }) as HTMLInputElement).checked).toBe(
+      true,
+    );
     await user.click(within(reopened).getByRole('button', { name: /^Cancel$/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(opener));

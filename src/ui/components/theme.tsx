@@ -6,8 +6,8 @@ const storageKey = 'matato-pi-theme';
 
 const themes: Record<Theme, string> = {
   light:
-    '[color-scheme:light] [--canvas:oklch(0.985_0.003_170)] [--panel:oklch(0.97_0.004_170)] [--subtle:oklch(0.94_0.004_170)] [--ink:oklch(0.23_0.008_170)] [--muted:oklch(0.46_0.008_170)] [--accent:oklch(0.43_0.08_175)] [--accent-ink:oklch(0.99_0.003_170)] [--secondary:oklch(0.45_0.12_260)] [--danger:oklch(0.48_0.18_25)] [--caution:oklch(0.47_0.1_75)] [--positive:oklch(0.43_0.09_155)]',
-  dark: '[color-scheme:dark] [--canvas:oklch(0.22_0.004_170)] [--panel:oklch(0.18_0.004_170)] [--subtle:#1e1e1e] [--ink:oklch(0.94_0.004_170)] [--muted:oklch(0.7_0.008_170)] [--accent:oklch(0.75_0.1_175)] [--accent-ink:oklch(0.19_0.018_175)] [--secondary:oklch(0.76_0.1_260)] [--danger:oklch(0.77_0.13_25)] [--caution:oklch(0.8_0.12_75)] [--positive:oklch(0.77_0.1_155)]',
+    '[color-scheme:light] [--canvas:oklch(0.985_0.003_170)] [--panel:oklch(0.97_0.004_170)] [--subtle:oklch(0.94_0.004_170)] [--ink:oklch(0.23_0.008_170)] [--muted:oklch(0.46_0.008_170)] [--accent:oklch(0.506028_0.156627_262.579641)] [--accent-ink:oklch(0.99_0.003_170)] [--secondary:oklch(0.45_0.12_260)] [--danger:oklch(0.48_0.18_25)] [--caution:oklch(0.47_0.1_75)] [--positive:oklch(0.43_0.09_155)]',
+  dark: '[color-scheme:dark] [--canvas:oklch(0.22_0.004_170)] [--panel:oklch(0.18_0.004_170)] [--subtle:#1e1e1e] [--ink:oklch(0.94_0.004_170)] [--muted:oklch(0.7_0.008_170)] [--accent:oklch(0.754128_0.101731_260.572377)] [--accent-ink:oklch(0.19_0.018_175)] [--secondary:oklch(0.76_0.1_260)] [--danger:oklch(0.77_0.13_25)] [--caution:oklch(0.8_0.12_75)] [--positive:oklch(0.77_0.1_155)]',
 };
 
 function isTheme(value: string | null): value is Theme {

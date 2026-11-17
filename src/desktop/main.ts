@@ -166,14 +166,19 @@ async function startDesktop() {
       'Local connection records could not be read. Restore the Local database before editing connections.';
   }
   if (shutdownRequested) return;
-  workspace = new WorkspaceWindow(join(directory, 'preload.cjs'), () => {
-    if (shutdownRequested) return;
-    const attempt = ++generation;
-    pendingId = null;
-    loadedId = null;
-    error = 'The workspace stopped. Retry the connection from the sidebar workspace switcher.';
-    void recoverLocal(attempt);
-  });
+  workspace = new WorkspaceWindow(
+    join(directory, 'preload.cjs'),
+    () => {
+      if (shutdownRequested) return;
+      const attempt = ++generation;
+      pendingId = null;
+      loadedId = null;
+      error =
+        'The workspace stopped. Retry from the sidebar workspace switcher or press Ctrl/Cmd+Shift+L for Local connection settings.';
+      void recoverLocal(attempt);
+    },
+    () => void connect('local', true),
+  );
   registerWorkspaceIpc(
     () => workspace.contents,
     () => workspace.targetOrigin,

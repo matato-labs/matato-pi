@@ -24,9 +24,14 @@ it('renders the populated production workspace after catalog and conversation da
   expect(details.getAttribute('aria-expanded')).toBe('true');
   await user.click(details);
   expect(details.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.getByRole('complementary', { name: 'Bot details' }).getAttribute('data-open')).toBe(
+    'false',
+  );
   await user.click(details);
   expect(details.getAttribute('aria-expanded')).toBe('true');
-  expect(screen.getByRole('complementary', { name: 'Bot details' })).toBeTruthy();
+  expect(screen.getByRole('complementary', { name: 'Bot details' }).getAttribute('data-open')).toBe(
+    'true',
+  );
 });
 
 it('renders first-bot guidance after an empty catalog loads', async () => {

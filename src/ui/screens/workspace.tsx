@@ -146,12 +146,12 @@ export function Workspace({ pauseNavigation = false }: { pauseNavigation?: boole
       <SessionSidebar state={state} />
       <SidebarBackdrops state={state} />
       <main
-        className="relative col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden max-[900px]:col-start-1"
+        className="relative col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden pt-16 max-[900px]:col-start-1"
         aria-hidden={covered}
       >
         <WorkspaceControls state={state} />
         {state.id && state.catalog.error && (
-          <div className="px-6 pt-16 pb-2">
+          <div className="px-6 pb-2">
             <Feedback error={state.catalog.error} />
             <Action label="Retry loading bots" icon={RotateCw} onClick={state.refresh} />
           </div>

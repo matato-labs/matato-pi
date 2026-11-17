@@ -41,7 +41,11 @@ it('creates a bot from the workspace modal with its selected avatar and preserve
   renderUi(<App />);
   await screen.findByRole('heading', { name: 'Create your first bot' });
 
-  await user.click(screen.getAllByRole('link', { name: 'Create a bot' })[0]!);
+  await user.click(
+    within(screen.getByRole('complementary', { name: 'Sessions' })).getByRole('link', {
+      name: 'Create a bot',
+    }),
+  );
   const modal = await screen.findByRole('dialog', { name: 'Create a bot' });
   expect(screen.getByRole('heading', { name: 'Create your first bot' })).toBeTruthy();
   expect(

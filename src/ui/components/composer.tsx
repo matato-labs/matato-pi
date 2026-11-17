@@ -296,6 +296,8 @@ function ComposerToolbar({ props }: { props: ComposerProps }) {
           label={active ? 'Queue follow-up' : 'Send'}
           icon={props.pending ? LoaderCircle : active ? ListPlus : ArrowUp}
           appearance="primary"
+          iconOnly
+          className="shrink-0 rounded-full! [&>span]:hidden"
           aria-busy={props.pending}
           disabled={!hasDraft}
           type="submit"
@@ -345,12 +347,12 @@ export function Composer(props: ComposerProps) {
           <CommandPicker picker={picker} pending={props.pending} />
           <div
             id="composer-box"
-            className="rounded-3xl bg-base-200 p-[0.65rem] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary sm:px-4 sm:pt-3 sm:pb-[0.4rem]"
+            className="flex items-end gap-2 rounded-3xl border border-base-content/15 bg-base-300 p-1.5 pl-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary"
           >
             <textarea
               ref={input}
               id="composer-message"
-              className="min-h-10 max-h-48 w-full [field-sizing:content] resize-none overflow-y-auto border-0 bg-transparent p-0 leading-[1.7] focus-visible:outline-none"
+              className="min-h-11 max-h-[min(20rem,40dvh)] min-w-0 flex-1 [field-sizing:content] resize-none overflow-y-auto border-0 bg-transparent px-0 py-2.5 leading-6 focus-visible:outline-none"
               name="message"
               aria-label={props.view.dialog ? 'Queue follow-up' : 'Message'}
               aria-controls={picker.open ? 'slash-command-picker' : undefined}
@@ -364,13 +366,13 @@ export function Composer(props: ComposerProps) {
               onChange={(event) => change(event.target.value)}
               onKeyDown={keydown}
             />
-            {props.view.dialog && (
-              <p className="text-sm text-muted">
-                This follow-up does not answer the request above.
-              </p>
-            )}
             <ComposerToolbar props={props} />
           </div>
+          {props.view.dialog && (
+            <p className="mt-2 text-sm text-muted">
+              This follow-up does not answer the request above.
+            </p>
+          )}
           <div className="mt-[0.3rem] flex flex-wrap items-center justify-between gap-1 [&_small]:hidden [&_small]:text-[0.65rem] sm:[&_small]:block">
             <small>
               {active

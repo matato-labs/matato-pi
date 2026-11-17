@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { X } from 'lucide-react';
 import { useLocation, useNavigate, type Location } from 'react-router-dom';
@@ -11,6 +11,8 @@ import { useResource } from './common.tsx';
 
 export function CreateBotModal() {
   const dialog = useRef<HTMLDialogElement>(null);
+  // Capture before the commit applies background inert and the form's autoFocus.
+  const [trigger] = useState(() => document.activeElement);
   const navigate = useNavigate();
   const location = useLocation();
   const background = (location.state as { backgroundLocation?: Location } | null)
@@ -23,7 +25,6 @@ export function CreateBotModal() {
   };
 
   useEffect(() => {
-    const trigger = document.activeElement;
     const node = dialog.current!;
     node.showModal();
 

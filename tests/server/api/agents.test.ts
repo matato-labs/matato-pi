@@ -1,12 +1,43 @@
-import type { Agent, BotGroup, Configuration } from '../../../src/shared/apiTypes.ts';
+import type {
+  Agent,
+  BotGroup,
+  Configuration,
+  SessionRecord,
+} from '../../../src/shared/apiTypes.ts';
 import { createConversation, test } from '../../support/fixtures.ts';
 
 test.concurrent('bot edits, categories, and main-bot settings survive restart and reach Pi', async ({
   bed,
   expect,
 }) => {
-  // Given a conversation and workspace defaults.
-  const { agent, session } = await createConversation(bed);
+  // Given a legacy avatar and conversation created through the public API.
+  const { agent } = await bed.json<{ agent: Agent }>('/api/ui/agents', {
+    method: 'POST',
+    json: { name: 'Travel planner', instructions: 'Plan trips.', avatar_ref: '旅A2' },
+  });
+  const { session } = await bed.json<{ session: SessionRecord }>('/api/ui/sessions', {
+    method: 'POST',
+    json: { agent_id: agent.id },
+  });
+  expect(agent.avatar_ref).toBe('旅A2');
+  expect(
+    (
+      await bed.request(`/api/ui/agents/${agent.id}`, {
+        method: 'PATCH',
+        json: { instructions: 'Keep the legacy avatar.' },
+      })
+    ).status,
+  ).toBe(200);
+  await bed.restart();
+  expect((await bed.json<{ agents: Array<Agent> }>('/api/ui/agents')).agents).toEqual([
+    expect.objectContaining({
+      id: agent.id,
+      avatar_ref: '旅A2',
+      instructions: 'Keep the legacy avatar.',
+    }),
+  ]);
+
+  // Given workspace defaults.
   const { group } = await bed.json<{ group: BotGroup }>('/api/ui/bot-groups', {
     method: 'POST',
     json: { name: '  Travel  ' },
@@ -131,7 +162,22 @@ test.concurrent('invalid bot and category changes leave the saved configuration 
       json: { [field]: value },
     });
     expect(response.status, field).toBe(422);
-    expect(await response.json()).toMatchObject({ errors: { [field]: expect.any(Array) } });
+    expect(await response.json()).toMatchObject({
+      errors: {
+        [field]:
+          field === 'avatar_ref' ? [expect.stringMatching(/pattern.*color/i)] : expect.any(Array),
+      },
+    });
+    if (field !== 'avatar_ref') continue;
+
+    const rejectedCreate = await bed.request('/api/ui/agents', {
+      method: 'POST',
+      json: { name: 'Rejected avatar', avatar_ref: value },
+    });
+    expect(rejectedCreate.status, String(value)).toBe(422);
+    expect(await rejectedCreate.json()).toMatchObject({
+      errors: { avatar_ref: [expect.stringMatching(/pattern.*color/i)] },
+    });
   }
   for (const name of [' ', 'Main bots', 'Ungrouped', 'travel', 'g'.repeat(81)]) {
     const response = await bed.request('/api/ui/bot-groups', { method: 'POST', json: { name } });

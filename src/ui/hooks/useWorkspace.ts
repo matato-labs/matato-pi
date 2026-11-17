@@ -92,7 +92,12 @@ function usePanels() {
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        document.querySelector('dialog[open]')
+      )
+        return;
 
       if (menuOpen) closeMenu();
       else if (detailsOpen) closeDetails();

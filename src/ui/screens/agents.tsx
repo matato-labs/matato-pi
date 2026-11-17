@@ -472,6 +472,14 @@ export function AgentForm({
   const prefix = profile ? 'agent' : 'new-agent';
   useInvalidFocus(action.fields, `${prefix}-form`);
   const navigate = useNavigate();
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   if (!draft.ready) return <Loading label="Loading bot draft…" />;
 
@@ -507,6 +515,7 @@ export function AgentForm({
               profile?.id,
             );
             draft.clear(value);
+            if (!mounted.current) return;
             if (onSaved) onSaved();
             else navigate(`/?agent=${agent.id}`);
           });

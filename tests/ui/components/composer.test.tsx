@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import type { ComponentProps } from 'react';
-import { expect, it } from 'vitest';
+import { useState, type ComponentProps } from 'react';
+import { fireEvent, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it, vi } from 'vitest';
 
 import { AgentDialog, Composer } from '../../../src/ui/components/composer.tsx';
 import type { ExtensionDialog } from '../../../src/ui/apiTypes.ts';
 import { view } from '../../support/ui/fixtures.ts';
-import { staticUi } from '../../support/ui/render.tsx';
+import { renderUi, staticUi } from '../../support/ui/render.tsx';
 
 const controls: Omit<ComponentProps<typeof Composer>, 'view' | 'draft'> = {
   name: 'Travel planner',
@@ -20,6 +22,61 @@ const controls: Omit<ComponentProps<typeof Composer>, 'view' | 'draft'> = {
 it('renders an empty ready composer', () => {
   expect(staticUi(<Composer {...controls} view={view()} draft="" />)).toMatchSnapshot();
 });
+
+it.each(['settled', 'working'] as const)(
+  'expands and resets the %s composer fallback as the draft changes and sends',
+  async (status) => {
+    vi.stubGlobal('CSS', { supports: () => false });
+    const measuredHeights: Array<string> = [];
+    vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: HTMLTextAreaElement,
+    ) {
+      measuredHeights.push(this.style.height);
+      return this.value.includes('\n') ? 120 : 44;
+    });
+    const send = vi.fn();
+    const stop = vi.fn();
+    function Editor() {
+      const [draft, setDraft] = useState('');
+      return (
+        <Composer
+          {...controls}
+          view={view({ status })}
+          draft={draft}
+          setDraft={setDraft}
+          stop={stop}
+          send={() => {
+            send(draft);
+            setDraft('');
+          }}
+        />
+      );
+    }
+    renderUi(<Editor />);
+    const user = userEvent.setup();
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+    expect(input.rows).toBe(1);
+    expect(input.style.height).toBe('44px');
+    fireEvent.change(input, { target: { value: 'First line\nSecond line' } });
+    expect(input.style.height).toBe('120px');
+    fireEvent.change(input, { target: { value: '' } });
+    expect(input.style.height).toBe('44px');
+    fireEvent.change(input, { target: { value: 'First line\nSecond line' } });
+    const submit = screen.getByRole<HTMLButtonElement>('button', {
+      name: status === 'working' ? 'Queue follow-up' : 'Send',
+    });
+    await user.click(submit);
+    expect(send).toHaveBeenCalledExactlyOnceWith('First line\nSecond line');
+    expect(input.value).toBe('');
+    expect(input.style.height).toBe('44px');
+    expect(measuredHeights.every((height) => height === 'auto')).toBe(true);
+    if (status === 'working') {
+      await user.click(screen.getByRole('button', { name: 'Stop' }));
+      expect(stop).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('button', { name: 'Queue follow-up' })).toBeNull();
+    } else expect(submit.disabled).toBe(true);
+  },
+);
 
 it('renders a working composer with draft and queued turns', () => {
   const current = view({

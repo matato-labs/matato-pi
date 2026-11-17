@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react';
 
-import { Bot, Check, ChevronDown, ChevronRight, FolderPlus, X } from 'lucide-react';
+import { Bot, Check, FolderPlus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { api } from '../api.ts';
@@ -131,10 +131,10 @@ function BotSection({
     >
       {!main && (
         <Action
-          className="w-full justify-start"
+          className="!w-full !justify-start !px-2.5 [&>svg]:hidden [&>span]:!block"
           iconOnly={false}
           label={name}
-          icon={collapsed ? ChevronRight : ChevronDown}
+          icon={FolderPlus}
           aria-expanded={!collapsed}
           aria-controls={`bot-group-${destination}`}
           onClick={() => setCollapsed(!collapsed)}
@@ -187,16 +187,6 @@ export function BotList({ state }: { state: WorkspaceState }) {
 
   return (
     <nav id="bot-list" aria-label="Bots">
-      <div className="mb-3 flex flex-wrap items-center gap-1">
-        <CategoryCreator onCreated={state.refresh} />
-        <ActionLink
-          id="create-agent-link"
-          to="/agents/new"
-          label="Create a bot"
-          icon={Bot}
-          iconOnly
-        />
-      </div>
       {sections.map((section) => (
         <BotSection
           key={section.destination}
@@ -213,6 +203,22 @@ export function BotList({ state }: { state: WorkspaceState }) {
       ))}
       <Feedback error={action.error} />
     </nav>
+  );
+}
+
+/** Render creation controls at the top of the sidebar. */
+export function BotActions({ onCreated }: { onCreated: () => void }) {
+  return (
+    <div className="flex min-h-16 flex-wrap items-center justify-end gap-1 px-3 py-2">
+      <CategoryCreator onCreated={onCreated} />
+      <ActionLink
+        id="create-agent-link"
+        to="/agents/new"
+        label="Create a bot"
+        icon={Bot}
+        iconOnly
+      />
+    </div>
   );
 }
 

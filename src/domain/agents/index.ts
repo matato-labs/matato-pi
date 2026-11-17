@@ -1,3 +1,5 @@
+import { isValidAvatarReference } from '../../shared/avatars.ts';
+
 import {
   DomainError,
   textLength,
@@ -131,11 +133,7 @@ function attributes(
 
   if (textLength(normalized.name) > 120) errors.name = ['should be at most %{count} character(s)'];
 
-  if (
-    normalized.avatar_ref &&
-    (textLength(normalized.avatar_ref) > 3 || !/^[\p{L}\p{N}]+$/u.test(normalized.avatar_ref))
-  )
-    errors.avatar_ref = ['use up to three letters or numbers for avatar initials'];
+  if (!isValidAvatarReference(normalized.avatar_ref)) errors.avatar_ref = ['choose a valid avatar'];
 
   if (new TextEncoder().encode(normalized.instructions).byteLength > 65_536)
     errors.instructions = ['should be at most %{count} byte(s)'];

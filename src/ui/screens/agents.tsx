@@ -25,6 +25,7 @@ import {
 } from '../hooks/useFormDraft.ts';
 
 import { Action, ActionLink } from '../components/actions.tsx';
+import { AvatarPicker } from '../components/avatarPicker.tsx';
 import { useInvalidFocus } from '../hooks/useInvalidFocus.ts';
 
 const loadAgents = () => api.agents(true);
@@ -42,7 +43,7 @@ function restoreAgent(value: DraftValue): AgentInput | null {
     !draftFields(value) ||
     !draftString(value.name, 120) ||
     !draftString(value.instructions, 131072) ||
-    !nullableDraftString(value.avatar_ref, 3) ||
+    !nullableDraftString(value.avatar_ref, 64) ||
     !nullableDraftString(value.model, 512) ||
     !(
       value.thinking_level === null ||
@@ -69,7 +70,7 @@ function agentValidationError(value: AgentInput): string {
 const emptyAgent: AgentInput = {
   name: '',
   instructions: '',
-  avatar_ref: null,
+  avatar_ref: 'image:1',
   model: null,
   thinking_level: null,
 };
@@ -85,29 +86,26 @@ export function AgentsScreen() {
   const resource = useResource(loadAgents);
   const models = useResource(api.models);
   const profile = resource.value?.agents.find((agent) => String(agent.id) === id);
-  const creating = !id;
 
   return (
     <Page id="agent-settings" title="Bot settings">
-      {!creating && (
-        <div className="mb-6 flex justify-end">
-          <ActionLink id="new-agent-link" to="/agents/new" label="New bot" icon={Plus} />
-        </div>
-      )}
+      <div className="mb-6 flex justify-end">
+        <ActionLink
+          id="new-agent-link"
+          to="/agents/new"
+          state={{ backgroundLocation: location }}
+          label="New bot"
+          icon={Plus}
+        />
+      </div>
       <Feedback error={resource.error} />
       <Feedback error={navigation?.error} />
       {resource.error && <Action label="Retry" icon={RotateCw} onClick={resource.reload} />}
       {!resource.value ? (
         <>{!resource.error && <Loading label="Loading bots…" />}</>
       ) : (
-        <div
-          className={
-            creating
-              ? 'mx-auto max-w-2xl'
-              : 'grid min-w-0 gap-6 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-10 [&>*]:min-w-0'
-          }
-        >
-          {!creating && <AgentNavigation agents={resource.value.agents} selectedId={profile?.id} />}
+        <div className="grid min-w-0 gap-6 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-10 [&>*]:min-w-0">
+          <AgentNavigation agents={resource.value.agents} selectedId={profile?.id} />
           <SelectedAgent
             id={id}
             profile={profile}
@@ -122,7 +120,8 @@ export function AgentsScreen() {
 }
 
 function SelectedAgent({ id, ...props }: AgentFormProps & { id?: string }) {
-  if (id && !props.profile) return <MissingAgent />;
+  if (!id) return <p className="text-sm text-muted">Select a bot to edit, or create a new bot.</p>;
+  if (!props.profile) return <MissingAgent />;
 
   return <AgentForm key={id || 'new'} {...props} />;
 }
@@ -161,36 +160,28 @@ function MissingAgent() {
 }
 
 function AgentOverrides({
+  prefix,
   value,
   setValue,
   models,
   errors,
 }: {
+  prefix: string;
   value: AgentInput;
   setValue: (value: AgentInput) => void;
   models: Array<import('../apiTypes.ts').Model>;
   errors: Record<string, Array<string>>;
 }) {
   return (
-    <section className="py-4" aria-labelledby="agent-overrides-heading">
-      <h3 id="agent-overrides-heading" className="mb-5 text-sm font-medium text-muted">
-        Avatar and model overrides
+    <section className="py-4" aria-labelledby={`${prefix}-overrides-heading`}>
+      <h3 id={`${prefix}-overrides-heading`} className="mb-5 text-sm font-medium text-muted">
+        Model overrides
       </h3>
       <div className="flex flex-col gap-5">
-        <Field label="Avatar initials" errors={errors.avatar_ref}>
-          <input
-            aria-invalid={!!errors.avatar_ref}
-            id="agent-avatar"
-            value={value.avatar_ref || ''}
-            maxLength={3}
-            pattern="[\p{L}\p{N}]+"
-            onChange={(event) => setValue({ ...value, avatar_ref: event.target.value || null })}
-          />
-        </Field>
         <Field label="Model" errors={errors.model}>
           <select
             aria-invalid={!!errors.model}
-            id="agent-model"
+            id={`${prefix}-model`}
             value={value.model || ''}
             onChange={(event) => setValue({ ...value, model: event.target.value || null })}
           >
@@ -204,7 +195,7 @@ function AgentOverrides({
         <Field label="Thinking level" errors={errors.thinking_level}>
           <select
             aria-invalid={!!errors.thinking_level}
-            id="agent-thinking"
+            id={`${prefix}-thinking`}
             aria-label="Thinking level"
             value={value.thinking_level || ''}
             onChange={(event) =>
@@ -306,6 +297,7 @@ function DeleteAgent({
 }
 
 function AgentFields({
+  prefix,
   value,
   setValue,
   models,
@@ -318,16 +310,23 @@ function AgentFields({
   setValue: (value: AgentInput) => void;
   models: Array<import('../apiTypes.ts').Model>;
   errors: Record<string, Array<string>>;
+  prefix: string;
   inline: boolean;
   archived: boolean;
   children?: ReactNode;
 }) {
   return (
     <>
+      <AvatarPicker
+        name={value.name}
+        value={value.avatar_ref}
+        onChange={(avatar_ref) => setValue({ ...value, avatar_ref })}
+        errors={errors.avatar_ref}
+      />
       <Field label="Name" errors={errors.name}>
         <input
           aria-invalid={!!errors.name}
-          id="agent-name"
+          id={`${prefix}-name`}
           aria-label="Name"
           autoFocus={inline}
           name="name"
@@ -340,10 +339,10 @@ function AgentFields({
       <Field label="Instructions" errors={errors.instructions}>
         <textarea
           aria-invalid={!!errors.instructions}
-          id="agent-instructions"
+          id={`${prefix}-instructions`}
           aria-label="Instructions"
           name="instructions"
-          rows={7}
+          rows={inline ? 4 : 7}
           maxLength={131072}
           value={value.instructions}
           onChange={(event) => setValue({ ...value, instructions: event.target.value })}
@@ -352,15 +351,20 @@ function AgentFields({
       {children}
       <details
         open={
-          Object.keys(errors).some((field) =>
-            ['avatar_ref', 'model', 'thinking_level'].includes(field),
-          ) || undefined
+          Object.keys(errors).some((field) => ['model', 'thinking_level'].includes(field)) ||
+          undefined
         }
       >
         <summary className="min-h-11 cursor-pointer rounded py-3 text-sm font-medium">
-          Avatar and model overrides
+          Model overrides
         </summary>
-        <AgentOverrides value={value} setValue={setValue} models={models} errors={errors} />
+        <AgentOverrides
+          prefix={prefix}
+          value={value}
+          setValue={setValue}
+          models={models}
+          errors={errors}
+        />
       </details>
       {archived && (
         <p
@@ -382,6 +386,7 @@ interface AgentFormProps {
   onSaved?: () => void;
   onDeleted?: () => void;
   inline?: boolean;
+  onCancel?: () => void;
 }
 
 function agentInput(profile?: Agent): AgentInput {
@@ -453,6 +458,7 @@ export function AgentForm({
   onSaved,
   onDeleted,
   inline = false,
+  onCancel,
 }: AgentFormProps) {
   const draft = useFormDraft<AgentInput>(
     `bot:${profile?.id ?? 'new'}`,
@@ -463,18 +469,27 @@ export function AgentForm({
   const unsavedWithoutStorage = draft.dirty && !draft.available;
   useUnsavedFormWarning(unsavedWithoutStorage);
   const action = useAction();
-  useInvalidFocus(action.fields, 'agent-form');
+  const prefix = profile ? 'agent' : 'new-agent';
+  useInvalidFocus(action.fields, `${prefix}-form`);
   const navigate = useNavigate();
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   if (!draft.ready) return <Loading label="Loading bot draft…" />;
 
   return (
-    <section aria-labelledby="agent-form-title">
-      <h2 id="agent-form-title" className="mb-6 text-xl font-semibold">
+    <section aria-labelledby={`${prefix}-form-title`}>
+      <h2 id={`${prefix}-form-title`} className="mb-6 text-xl font-semibold">
         {profile ? `Edit ${profile.name}` : 'Create a bot'}
       </h2>
       <form
-        id="agent-form"
+        id={`${prefix}-form`}
         className="flex flex-col gap-5"
         onInvalidCapture={(event) => {
           if (event.target instanceof HTMLElement)
@@ -489,7 +504,7 @@ export function AgentForm({
           if (error) {
             action.setError(error);
             document
-              .getElementById(value.name.trim() ? 'agent-instructions' : 'agent-name')
+              .getElementById(`${prefix}-${value.name.trim() ? 'instructions' : 'name'}`)
               ?.focus();
             return;
           }
@@ -500,27 +515,20 @@ export function AgentForm({
               profile?.id,
             );
             draft.clear(value);
+            if (!mounted.current) return;
             if (onSaved) onSaved();
             else navigate(`/?agent=${agent.id}`);
           });
         }}
       >
         <Feedback error={action.error} notice={action.notice} />
-        {draft.recovered && (
-          <p role="status" className="text-sm text-muted">
-            Recovered your unsaved bot draft.
-          </p>
-        )}
-        {unsavedWithoutStorage && (
-          <p role="status" className="text-sm text-warning">
-            Draft storage is unavailable. Keep this form open until you save.
-          </p>
-        )}
+        <AgentDraftFeedback recovered={draft.recovered} unavailable={unsavedWithoutStorage} />
         <Feedback error={modelsError} />
         {action.pending && <p role="status">Saving changes…</p>}
         <fieldset disabled={action.pending} className="flex min-w-0 flex-col gap-5">
           <legend className="sr-only">Bot details</legend>
           <AgentFields
+            prefix={prefix}
             value={value}
             setValue={setValue}
             models={models}
@@ -534,6 +542,7 @@ export function AgentForm({
             profile={profile}
             action={action}
             reload={reload}
+            onCancel={onCancel}
             onDeleted={() => {
               draft.clear(value);
               onDeleted?.();
@@ -545,21 +554,46 @@ export function AgentForm({
   );
 }
 
+function AgentDraftFeedback({
+  recovered,
+  unavailable,
+}: {
+  recovered: boolean;
+  unavailable: boolean;
+}) {
+  return (
+    <>
+      {recovered && (
+        <p role="status" className="text-sm text-muted">
+          Recovered your unsaved bot draft.
+        </p>
+      )}
+      {unavailable && (
+        <p role="status" className="text-sm text-warning">
+          Draft storage is unavailable. Keep this form open until you save.
+        </p>
+      )}
+    </>
+  );
+}
+
 function AgentFormActions({
   profile,
   action,
   reload,
   onDeleted,
+  onCancel,
 }: {
   profile?: Agent;
   action: ReturnType<typeof useAction>;
   reload: () => void;
   onDeleted: () => void;
+  onCancel?: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3 pt-5">
       <Action
-        id="save-agent"
+        id={profile ? 'save-agent' : 'save-new-agent'}
         type="submit"
         label="Save bot"
         icon={Save}
@@ -568,6 +602,7 @@ function AgentFormActions({
         aria-busy={action.pending}
         disabled={action.pending}
       />
+      {onCancel && <Action label="Cancel" icon={X} onClick={onCancel} disabled={action.pending} />}
       {profile && (
         <DeleteAgent profile={profile} action={action} reload={reload} onDeleted={onDeleted} />
       )}

@@ -52,7 +52,7 @@ test.concurrent('bot edits, categories, and main-bot settings survive restart an
   ).toBe(204);
   const edits = {
     name: '  Berlin guide  ',
-    avatar_ref: 'image:12',
+    avatar_ref: 'image:9:teal',
     instructions: 'Use local transit.',
     model: '  mock/travel  ',
     thinking_level: 'high',
@@ -70,6 +70,12 @@ test.concurrent('bot edits, categories, and main-bot settings survive restart an
   expect((await bed.json<{ agents: Array<Agent> }>('/api/ui/agents')).agents).toEqual([
     expect.objectContaining({ id: agent.id, avatar_ref: 'abstract:9:teal' }),
   ]);
+
+  const { agent: retired } = await bed.json<{ agent: Agent }>(`/api/ui/agents/${agent.id}`, {
+    method: 'PATCH',
+    json: { avatar_ref: 'image:12' },
+  });
+  expect(retired.avatar_ref).toBe('image:12');
 
   // When the owner edits the bot and restarts the backend.
   const { agent: edited } = await bed.json<{ agent: Agent }>(`/api/ui/agents/${agent.id}`, {
@@ -156,6 +162,10 @@ test.concurrent('invalid bot and category changes leave the saved configuration 
     { field: 'avatar_ref', value: 'four' },
     { field: 'avatar_ref', value: '!' },
     { field: 'avatar_ref', value: 'image:13' },
+    { field: 'avatar_ref', value: 'image:11:blue' },
+    { field: 'avatar_ref', value: 'image:1:missing' },
+    { field: 'avatar_ref', value: 'image:1:' },
+    { field: 'avatar_ref', value: 'image:1:#ff0000' },
     { field: 'avatar_ref', value: 'image:0' },
     { field: 'avatar_ref', value: 'image:01' },
     { field: 'avatar_ref', value: 'image:../../secrets' },

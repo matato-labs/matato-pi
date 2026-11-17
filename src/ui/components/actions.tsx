@@ -24,7 +24,7 @@ function classes(
 ) {
   const colors = {
     quiet: 'bg-transparent text-muted hover:bg-base-content/5 hover:text-base-content',
-    primary: 'bg-base-200 text-base-content hover:bg-base-content/10',
+    primary: 'bg-primary text-primary-content hover:bg-primary/90',
     danger: 'bg-transparent text-error hover:bg-error/10',
   };
   return `inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 ${iconOnly ? `w-11 p-0 ${compact ? 'shrink-0' : 'min-[900px]:[@media(pointer:coarse)]:w-auto min-[900px]:[@media(pointer:coarse)]:px-3'}` : 'px-3 py-2'} max-[900px]:w-11 max-[900px]:shrink-0 max-[900px]:p-0 ${colors[appearance ?? 'quiet']} ${className ?? ''}`;

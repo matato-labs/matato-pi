@@ -1,11 +1,11 @@
-import { useContext, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 
-import { ChevronDown, Monitor, RotateCw, Settings } from 'lucide-react';
+import { ChevronDown, Monitor, RotateCw } from 'lucide-react';
 
 import type { WorkspaceState } from '../../shared/desktop.ts';
 
-import { Feedback, Field, useAction, useResource } from './common.tsx';
-import { Action, ActionLink, SidebarActionsContext } from './actions.tsx';
+import { Feedback, useAction, useResource } from './common.tsx';
+import { Action, SidebarActionsContext } from './actions.tsx';
 import { ActionTooltip, useActionTooltip } from './actionTooltip.tsx';
 
 const loadWorkspace = async (): Promise<WorkspaceState | null> =>
@@ -50,15 +50,27 @@ export function WorkspaceSelector() {
   const tip = useActionTooltip(compact, compact);
   const trigger = tip.anchor;
   const [connecting, setConnecting] = useState<string | null>(null);
+  const recoverFocus = useRef(false);
+
+  useEffect(() => {
+    if (!recoverFocus.current || connecting || action.pending || resource.value?.pendingId) return;
+    recoverFocus.current = false;
+    if (disclosure.current?.open && document.activeElement === document.body)
+      disclosure.current.querySelector<HTMLInputElement>('input:checked:not(:disabled)')?.focus();
+  }, [connecting, action.pending, resource.value?.pendingId]);
+
   if (!window.desktop) return null;
 
   const state = resource.value;
   const failed = resource.error || action.error || state?.error || '';
   const close = () => {
-    if (disclosure.current) disclosure.current.open = false;
-    trigger.current?.focus();
+    if (!disclosure.current?.open) return;
+    const focused = document.activeElement;
+    disclosure.current.open = false;
+    if (focused === document.body || disclosure.current.contains(focused)) trigger.current?.focus();
   };
   const connect = (id: string) => {
+    recoverFocus.current = true;
     setConnecting(id);
     void action
       .run(async () => {
@@ -96,7 +108,6 @@ export function WorkspaceSelector() {
           pending={action.pending}
           error={failed}
           connect={connect}
-          close={close}
         />
       </details>
       {tip.open && trigger.current && (
@@ -151,64 +162,39 @@ function WorkspaceMenu({
   pending,
   error,
   connect,
-  close,
 }: {
   resource: ReturnType<typeof useDesktopWorkspace>;
   pending: boolean;
   error: string;
   connect: (id: string) => void;
-  close: () => void;
 }) {
   const state = resource.value;
 
   return (
-    <div className="absolute left-0 bottom-full z-30 mb-2 w-60 max-w-full rounded-md bg-base-200 p-4 shadow-lg">
-      <p className="mb-3 text-sm text-muted">
-        Switch the workspace used for conversations, bots, and settings.
-      </p>
-      <Field label="Workspace">
-        <select
-          className="w-full min-w-0 rounded-lg bg-base-100 px-3 py-2 text-sm text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45 [&>option]:bg-base-100"
-          value={state?.loadedId ?? ''}
-          disabled={!state || pending || !!state.pendingId}
-          onChange={(event) => connect(event.target.value)}
-        >
-          {!state && <option value="">Loading workspaces…</option>}
-          {state?.targets.map((target) => (
-            <option key={target.id} value={target.id}>
-              {target.name}
-            </option>
-          ))}
-        </select>
-      </Field>
+    <div className="absolute left-0 bottom-full z-30 mb-2 w-60 max-w-[calc(100vw-5rem)] rounded-xl bg-base-200 p-2 shadow-lg">
+      <fieldset disabled={!state || pending || !!state.pendingId}>
+        <legend className="sr-only">Computers</legend>
+        {!state && !resource.error && <p role="status">Loading computers…</p>}
+        {state?.targets.map((target) => (
+          <label
+            key={target.id}
+            className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 hover:bg-base-content/5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary"
+          >
+            <input
+              type="radio"
+              name="computer"
+              value={target.id}
+              checked={state.loadedId === target.id}
+              onChange={() => connect(target.id)}
+            />
+            <span className="min-w-0 break-words">{target.name}</span>
+          </label>
+        ))}
+      </fieldset>
       <Feedback error={error} />
-      <ConnectionManagement state={state} close={close} />
       {resource.error && (
         <Action label="Retry workspace list" icon={RotateCw} onClick={resource.reload} />
       )}
     </div>
-  );
-}
-
-function ConnectionManagement({
-  state,
-  close,
-}: {
-  state: WorkspaceState | null;
-  close: () => void;
-}) {
-  if (!state) return null;
-  if (!state.local)
-    return (
-      <p className="mt-3 text-sm text-muted">Switch to Local to manage desktop connections.</p>
-    );
-
-  return (
-    <ActionLink
-      to="/settings?section=connections"
-      label="Manage connections"
-      icon={Settings}
-      onClick={close}
-    />
   );
 }

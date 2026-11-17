@@ -6,8 +6,8 @@ const storageKey = 'matato-pi-theme';
 
 const themes: Record<Theme, string> = {
   light:
-    '[color-scheme:light] [--canvas:#ffffff] [--panel:#ffffff] [--subtle:#f3f3f3] [--ink:#171717] [--muted:#626262] [--accent:#171717] [--accent-ink:#ffffff] [--danger:#b42332] [--caution:#835400] [--positive:#21633e]',
-  dark: '[color-scheme:dark] [--canvas:#111111] [--panel:#111111] [--subtle:#1e1e1e] [--ink:#ededed] [--muted:#a6a6a6] [--accent:#ededed] [--accent-ink:#111111] [--danger:#ff9ba9] [--caution:#f0cc7a] [--positive:#89d5b4]',
+    '[color-scheme:light] [--canvas:oklch(0.985_0.003_170)] [--panel:oklch(0.97_0.004_170)] [--subtle:oklch(0.94_0.004_170)] [--ink:oklch(0.23_0.008_170)] [--muted:oklch(0.46_0.008_170)] [--accent:oklch(0.506028_0.156627_262.579641)] [--accent-ink:oklch(0.99_0.003_170)] [--secondary:oklch(0.45_0.12_260)] [--danger:oklch(0.48_0.18_25)] [--caution:oklch(0.47_0.1_75)] [--positive:oklch(0.43_0.09_155)]',
+  dark: '[color-scheme:dark] [--canvas:oklch(0.22_0.004_170)] [--panel:oklch(0.18_0.004_170)] [--subtle:#1e1e1e] [--ink:oklch(0.94_0.004_170)] [--muted:oklch(0.7_0.008_170)] [--accent:oklch(0.754128_0.101731_260.572377)] [--accent-ink:oklch(0.19_0.018_175)] [--secondary:oklch(0.76_0.1_260)] [--danger:oklch(0.77_0.13_25)] [--caution:oklch(0.8_0.12_75)] [--positive:oklch(0.77_0.1_155)]',
 };
 
 function isTheme(value: string | null): value is Theme {
@@ -30,7 +30,7 @@ const controls = [
   '[:where(&)_button]:cursor-pointer [:where(&)_button:disabled]:cursor-not-allowed [:where(&)_button:disabled]:opacity-45 [:where(&)_summary]:cursor-pointer',
   '[:where(&)_a]:transition-colors [:where(&)_button]:transition-colors motion-reduce:[:where(&)_button]:transition-none',
   '[:where(&)_:focus-visible]:outline-2 [:where(&)_:focus-visible]:outline-offset-3 [:where(&)_:focus-visible]:outline-primary',
-  '[:where(&)_:where(input:not([type=checkbox]))]:w-full [:where(&)_:where(input:not([type=checkbox]))]:min-w-0 [:where(&)_:where(input:not([type=checkbox]))]:rounded-lg [:where(&)_:where(input:not([type=checkbox]))]:bg-base-200 [:where(&)_:where(input:not([type=checkbox]))]:px-3 [:where(&)_:where(input:not([type=checkbox]))]:py-2.5',
+  '[:where(&)_:where(input:not([type=checkbox]):not([type=radio]))]:w-full [:where(&)_:where(input:not([type=checkbox]):not([type=radio]))]:min-w-0 [:where(&)_:where(input:not([type=checkbox]):not([type=radio]))]:rounded-lg [:where(&)_:where(input:not([type=checkbox]):not([type=radio]))]:bg-base-200 [:where(&)_:where(input:not([type=checkbox]):not([type=radio]))]:px-3 [:where(&)_:where(input:not([type=checkbox]):not([type=radio]))]:py-2.5',
   '[:where(&)_select]:min-h-11 [:where(&)_select]:w-full [:where(&)_select]:min-w-0 [:where(&)_select]:rounded-lg [:where(&)_select]:bg-base-200 [:where(&)_select]:px-3 [:where(&)_select]:py-2',
   '[:where(&)_textarea]:w-full [:where(&)_textarea]:min-w-0 [:where(&)_textarea]:rounded-lg [:where(&)_textarea]:bg-base-200 [:where(&)_textarea]:px-3 [:where(&)_textarea]:py-2.5',
   '[:where(&)_input]:accent-primary [:where(&)_input]:caret-primary [:where(&)_textarea]:caret-primary [:where(&)_input]:placeholder:text-muted [:where(&)_textarea]:placeholder:text-muted',
@@ -55,7 +55,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     <ThemeContext.Provider value={{ theme, setTheme }}>
       <div
         data-theme={theme}
-        className={`${themes[theme]} ${controls} min-h-dvh min-w-80 bg-base-300 font-sans text-sm leading-relaxed text-base-content antialiased selection:bg-primary/20 [--radius-lg:0.375rem] [--radius-xl:0.375rem] [--radius-2xl:0.375rem] [--radius-3xl:0.5rem]`}
+        className={`${themes[theme]} ${controls} min-h-dvh min-w-80 bg-base-300 font-sans text-sm leading-relaxed text-base-content antialiased selection:bg-primary/20 [--radius-lg:0.375rem] [--radius-xl:0.375rem] [--radius-2xl:1.25rem] [--radius-3xl:1.75rem]`}
       >
         {children}
       </div>

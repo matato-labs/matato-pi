@@ -15,12 +15,32 @@ it('renders user messages, markdown replies, images and code blocks', () => {
   current.messages[0] = {
     role: 'user',
     content: [
-      { type: 'text', text: 'Plan a weekend in Berlin.' },
+      {
+        type: 'text',
+        text: 'Plan a weekend in [Berlin](https://example.com/berlin) with `train` travel.\n\n> Read the [rail guide](https://example.com/rail) with `quoted code`.\n\n```sh\necho itinerary\n```',
+      },
       { type: 'image', data: 'dHJpcA==', mimeType: 'image/png' },
     ],
   };
   current.messages.push({ role: 'assistant', content: '\n\n```sh\necho Berlin\n```' });
   expect(staticUi(<Transcript view={current} />)).toMatchSnapshot();
+
+  const { getByRole, getByText } = renderUi(<Transcript view={current} />);
+  const link = getByRole('link', { name: 'Berlin' });
+  const article = link.closest('article');
+  const markdown = article?.firstElementChild;
+
+  expect(link.getAttribute('href')).toBe('https://example.com/berlin');
+  expect(article?.classList.contains('bg-primary')).toBe(true);
+  expect(article?.classList.contains('[&_a]:text-inherit!')).toBe(true);
+  expect(markdown?.classList.contains('[&_a]:underline')).toBe(true);
+  expect(markdown?.classList.contains('[&_code]:text-base-content')).toBe(true);
+  expect(markdown?.classList.contains('[&_:not(pre)>code]:bg-base-200')).toBe(true);
+  expect(markdown?.classList.contains('[&_pre]:bg-base-200')).toBe(true);
+  expect(getByRole('link', { name: 'rail guide' }).closest('blockquote')).not.toBeNull();
+  expect(getByText('quoted code').closest('blockquote')).not.toBeNull();
+  expect(getByText('train').tagName).toBe('CODE');
+  expect(getByText('echo itinerary').closest('pre')).not.toBeNull();
 });
 
 it('renders safe HTML but removes executable markup and unsafe links', () => {
@@ -45,6 +65,11 @@ it('renders safe HTML but removes executable markup and unsafe links', () => {
   expect(getByText('Unsafe link').getAttribute('href')).toBeNull();
   expect(getByText('Safe link').getAttribute('href')).toBe('https://example.com');
   expect(getByText('Safe link').getAttribute('rel')).toBe('noopener noreferrer');
+  expect(
+    getByText('Safe link')
+      .closest('article')
+      ?.firstElementChild?.classList.contains('[&_a]:text-secondary'),
+  ).toBe(true);
   expect(getByText('Encoded unsafe link').getAttribute('href')).toBeNull();
   expect(getByText('Clobber label').id).toBe('user-content-sentinelClobber');
   expect(container.querySelector('form, [name="attributes"], a[xlink\\:href]')).toBeNull();

@@ -7,7 +7,7 @@ import { type Automation } from '../apiTypes.ts';
 import type { WorkspaceState } from '../hooks/useWorkspace.ts';
 import { Feedback, useAction } from './common.tsx';
 import { Action, ActionLink, SidebarActionsContext } from './actions.tsx';
-import { BotList } from './botNavigation.tsx';
+import { BotActions, BotList } from './botNavigation.tsx';
 import { WorkspaceSelector } from './workspaceSelector.tsx';
 import { AutomationEditor } from './automationEditor.tsx';
 import { scheduleDescription } from './automationSchedule.tsx';
@@ -252,9 +252,7 @@ export function SessionSidebar({ state }: { state: WorkspaceState }) {
         data-open={state.drawer.open}
         aria-label="Sessions"
       >
-        <div className="flex h-16 shrink-0 items-center justify-between px-4 font-semibold tracking-tight">
-          <span>Matato Pi</span>
-        </div>
+        <BotActions onCreated={state.refresh} />
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-4">
           <Feedback error={state.catalog.error} />
           <BotList state={state} />

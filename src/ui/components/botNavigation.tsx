@@ -114,7 +114,7 @@ function BotSection({
 
   return (
     <section
-      className="mb-3.5 rounded-lg outline outline-transparent data-[drop-target=true]:bg-base-content/8 data-[drop-target=true]:outline-muted"
+      className={`${main && !agents.length ? '' : 'mb-3.5'} rounded-lg outline outline-transparent data-[drop-target=true]:bg-base-content/8 data-[drop-target=true]:outline-muted`}
       data-drop-target={dragOver}
       aria-label={name}
       onDragOver={(event) => {
@@ -140,11 +140,7 @@ function BotSection({
           onClick={() => setCollapsed(!collapsed)}
         />
       )}
-      <div
-        id={`bot-group-${destination}`}
-        className={main ? 'min-h-12' : undefined}
-        hidden={!main && collapsed}
-      >
+      <div id={`bot-group-${destination}`} hidden={!main && collapsed}>
         {agents.map((agent) => (
           <BotRow
             key={agent.id}

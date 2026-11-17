@@ -36,4 +36,9 @@ it('renders empty categories', () => {
   const state = workspace({ selected: undefined, selectedId: null });
   state.catalog.agents = [];
   expect(staticUi(<BotList state={state} />)).toMatchSnapshot();
+  renderUi(<BotList state={state} />);
+  const main = screen.getByRole('region', { name: 'Main Bots' });
+  expect(main.classList.contains('mb-3.5')).toBe(false);
+  expect(main.querySelector('#bot-group-main')?.classList.contains('min-h-12')).toBe(false);
+  expect(main.textContent).toBe('');
 });

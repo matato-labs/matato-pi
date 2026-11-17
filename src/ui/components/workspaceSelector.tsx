@@ -1,4 +1,4 @@
-import { useContext, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 
 import { ChevronDown, Monitor, RotateCw } from 'lucide-react';
 
@@ -50,15 +50,27 @@ export function WorkspaceSelector() {
   const tip = useActionTooltip(compact, compact);
   const trigger = tip.anchor;
   const [connecting, setConnecting] = useState<string | null>(null);
+  const recoverFocus = useRef(false);
+
+  useEffect(() => {
+    if (!recoverFocus.current || connecting || action.pending || resource.value?.pendingId) return;
+    recoverFocus.current = false;
+    if (disclosure.current?.open && document.activeElement === document.body)
+      disclosure.current.querySelector<HTMLInputElement>('input:checked:not(:disabled)')?.focus();
+  }, [connecting, action.pending, resource.value?.pendingId]);
+
   if (!window.desktop) return null;
 
   const state = resource.value;
   const failed = resource.error || action.error || state?.error || '';
   const close = () => {
-    if (disclosure.current) disclosure.current.open = false;
-    trigger.current?.focus();
+    if (!disclosure.current?.open) return;
+    const focused = document.activeElement;
+    disclosure.current.open = false;
+    if (focused === document.body || disclosure.current.contains(focused)) trigger.current?.focus();
   };
   const connect = (id: string) => {
+    recoverFocus.current = true;
     setConnecting(id);
     void action
       .run(async () => {

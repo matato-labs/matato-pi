@@ -61,6 +61,18 @@ it.each(['settled', 'working'] as const)(
     expect(input.style.height).toBe('120px');
     fireEvent.change(input, { target: { value: '' } });
     expect(input.style.height).toBe('44px');
+
+    fireEvent.change(input, { target: { value: '   ' } });
+    if (status === 'working') {
+      expect(screen.queryByRole('button', { name: 'Queue follow-up' })).toBeNull();
+    } else {
+      const sendButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Send' });
+      expect(sendButton.disabled).toBe(true);
+      await user.click(sendButton);
+    }
+    expect(send).not.toHaveBeenCalled();
+    expect(input.value).toBe('   ');
+
     fireEvent.change(input, { target: { value: 'First line\nSecond line' } });
     const submit = screen.getByRole<HTMLButtonElement>('button', {
       name: status === 'working' ? 'Queue follow-up' : 'Send',

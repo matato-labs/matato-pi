@@ -289,7 +289,7 @@ function TextMessage({ item }: { item: TextItem }) {
       <article
         className={
           item.role === 'user'
-            ? 'w-fit min-w-0 max-w-[min(92%,70ch)] rounded-2xl bg-primary text-primary-content [&_a]:text-primary-content! px-[0.9rem] py-[0.65rem]'
+            ? 'w-fit min-w-0 max-w-[min(92%,70ch)] rounded-2xl bg-primary text-primary-content [&_a]:text-inherit! px-[0.9rem] py-[0.65rem]'
             : 'w-fit min-w-0 max-w-[min(92%,70ch)] rounded-2xl bg-base-200 px-[0.9rem] py-[0.65rem]'
         }
       >

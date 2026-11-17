@@ -177,7 +177,7 @@ The compact steps are intentional, context-specific exceptions: 11px for archive
 
 ## Layout
 
-The workspace fills the dynamic viewport. Desktop uses 17rem navigation, a fluid conversation column, and optional details starting at 320px. Details resize from 280px to 560px, limited to leave 320px for the conversation. Full-height side panels have subtle vertical dividers. Drag the right divider or use its arrow keys, Home, and End to resize. The header is 4rem high. Settings pages use a centered `max-w-5xl` container with responsive padding.
+The workspace fills the dynamic viewport. Desktop uses 17rem navigation, a fluid conversation column, and optional details starting at 320px. Details resize from 280px to 560px, limited to leave 320px for the conversation. Full-height side panels have subtle vertical dividers. Drag the right divider or use its arrow keys, Home, and End to resize. Workspace controls float above the conversation without a header strip. Details stays icon-only at the upper right; the transcript starts with a 4rem top inset to clear the controls. Settings pages use a centered `max-w-5xl` container with responsive padding.
 
 JavaScript uses `window.innerWidth >= 900` for desktop. Tailwind `max-[900px]` applies below 900px, so both paths agree at the boundary. Below 900px, navigation and details become fixed drawers with backdrops; conversation remains one column. Drawers cap at `min(17rem,calc(100vw - 3rem))` and `min(20rem,calc(100vw - 3rem))`. Preserve focus management and Escape dismissal.
 

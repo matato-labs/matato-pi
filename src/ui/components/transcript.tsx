@@ -467,7 +467,7 @@ export function Transcript({
     <section
       ref={ref}
       id="transcript"
-      className="relative min-h-0 flex-1 overflow-y-auto px-3 py-5 [overflow-anchor:none] sm:px-5 sm:py-6 lg:p-8"
+      className="relative min-h-0 flex-1 overflow-y-auto px-3 pt-16 pb-5 [overflow-anchor:none] sm:px-5 sm:pb-6 lg:px-8 lg:pb-8"
       aria-label="Conversation transcript"
       onLoadCapture={restore}
       onScroll={() => {

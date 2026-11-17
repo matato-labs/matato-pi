@@ -12,8 +12,6 @@ import { WorkspaceSelector } from './workspaceSelector.tsx';
 import { AutomationEditor } from './automationEditor.tsx';
 import { scheduleDescription } from './automationSchedule.tsx';
 
-export { agentInitials } from './botNavigation.tsx';
-
 function InlineDelete({
   id,
   label,

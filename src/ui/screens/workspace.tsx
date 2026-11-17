@@ -2,6 +2,8 @@ import { Menu, PanelRight, Plus, RotateCw } from 'lucide-react';
 
 import { useState, type CSSProperties } from 'react';
 
+import { useLocation } from 'react-router-dom';
+
 import { Action, ActionLink } from '../components/actions.tsx';
 
 import { Feedback, Loading } from '../components/common.tsx';
@@ -52,6 +54,7 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
 }
 
 function EmptyWorkspaceContent({ state }: { state: WorkspaceState }) {
+  const location = useLocation();
   if (state.catalog.initialLoading) return <Loading label="Loading bots…" />;
   if (state.catalog.error || state.error) {
     return (
@@ -77,6 +80,7 @@ function EmptyWorkspaceContent({ state }: { state: WorkspaceState }) {
       <ActionLink
         id="start-agent-link"
         to="/agents/new"
+        state={{ backgroundLocation: location }}
         label="Create a bot"
         icon={Plus}
         appearance="primary"
@@ -123,8 +127,8 @@ function SidebarBackdrops({ state }: { state: WorkspaceState }) {
  * Compose conversation navigation, the active session, and responsive agent details.
  * @returns The workspace shell with focus handling for narrow-screen panels.
  */
-export function Workspace() {
-  const state = useWorkspace();
+export function Workspace({ pauseNavigation = false }: { pauseNavigation?: boolean }) {
+  const state = useWorkspace(pauseNavigation);
   const [detailsWidth, setDetailsWidth] = useState(320);
   const panel = state.drawer.open
     ? 'session-sidebar'

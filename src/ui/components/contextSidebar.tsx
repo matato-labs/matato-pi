@@ -13,7 +13,8 @@ import { Feedback, useResource } from './common.tsx';
 import { DetailsResize } from './detailsResize.tsx';
 import { Webhooks } from './webhooks.tsx';
 
-import { agentInitials, Automations } from './navigation.tsx';
+import { Automations } from './navigation.tsx';
+import { BotAvatar } from './botAvatar.tsx';
 
 function AgentProfile({
   agent,
@@ -26,12 +27,11 @@ function AgentProfile({
 }) {
   return (
     <section className="flex items-center gap-3 px-2 pt-2 pb-6" aria-label="Bot profile">
-      <span
-        className="grid size-10 shrink-0 place-items-center rounded-md bg-base-200 text-sm font-semibold text-primary"
-        aria-hidden="true"
-      >
-        {agent ? agentInitials(agent) : <MessageSquare size={28} />}
-      </span>
+      {agent ? (
+        <BotAvatar agent={agent} className="size-10" />
+      ) : (
+        <MessageSquare size={28} aria-hidden="true" />
+      )}
       <div className="min-w-0 flex-1">
         <h3 className="text-base font-semibold wrap-anywhere">
           {agent?.name || 'No bot selected'}

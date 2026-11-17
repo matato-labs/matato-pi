@@ -21,7 +21,7 @@ test.concurrent('bot edits, categories, and main-bot settings survive restart an
   ).toBe(204);
   const edits = {
     name: '  Berlin guide  ',
-    avatar_ref: 'BG',
+    avatar_ref: 'abstract:12:teal',
     instructions: 'Use local transit.',
     model: '  mock/travel  ',
     thinking_level: 'high',
@@ -113,6 +113,10 @@ test.concurrent('invalid bot and category changes leave the saved configuration 
     { field: 'name', value: '🧭'.repeat(121) },
     { field: 'avatar_ref', value: 'four' },
     { field: 'avatar_ref', value: '!' },
+    { field: 'avatar_ref', value: 'abstract:13:teal' },
+    { field: 'avatar_ref', value: 'abstract:0:teal' },
+    { field: 'avatar_ref', value: 'abstract:1:missing' },
+    { field: 'avatar_ref', value: 'abstract:01:blue' },
     { field: 'instructions', value: 'é'.repeat(32_769) },
     { field: 'model', value: 'm'.repeat(241) },
     { field: 'thinking_level', value: 'turbo' },

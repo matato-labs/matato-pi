@@ -139,7 +139,7 @@ function usePanels() {
  * @returns Workspace records, loading feedback, refresh and metadata callbacks,
  * and responsive drawer and details controls.
  */
-export function useWorkspace() {
+export function useWorkspace(pauseNavigation = false) {
   const { id } = useParams();
   const [query] = useSearchParams();
   const navigate = useNavigate();
@@ -172,7 +172,7 @@ export function useWorkspace() {
   const onMetadata = useCallback((metadata: SessionRecord) => setRecord(metadata), []);
 
   useEffect(() => {
-    if (id || !selectedId) return;
+    if (pauseNavigation || id || !selectedId) return;
 
     let cancelled = false;
     setOpening(true);
@@ -195,7 +195,7 @@ export function useWorkspace() {
     return () => {
       cancelled = true;
     };
-  }, [id, selectedId, revision, navigate]);
+  }, [id, selectedId, revision, navigate, pauseNavigation]);
 
   return {
     id,

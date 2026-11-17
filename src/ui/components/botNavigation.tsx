@@ -1,29 +1,14 @@
 import { useState, type DragEvent } from 'react';
 
 import { Bot, Check, ChevronDown, ChevronRight, FolderPlus, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import { api } from '../api.ts';
 import { type Agent } from '../apiTypes.ts';
 import type { WorkspaceState } from '../hooks/useWorkspace.ts';
 import { Action, ActionLink } from './actions.tsx';
 import { Feedback, useAction } from './common.tsx';
-
-/** Return an explicit avatar label or up to two initials from the agent name. */
-export function agentInitials(agent: Pick<Agent, 'name' | 'avatar_ref'>): string {
-  if (agent.avatar_ref) return agent.avatar_ref.toUpperCase();
-
-  const words = agent.name.trim().split(/\s+/);
-
-  return (
-    words.length === 1
-      ? words[0]!.slice(0, 2)
-      : words
-          .slice(0, 2)
-          .map((word) => word[0])
-          .join('')
-  ).toUpperCase();
-}
+import { BotAvatar } from './botAvatar.tsx';
 
 const dragType = 'application/x-matato-pi';
 
@@ -41,12 +26,7 @@ function BotLink({ agent, selected }: { agent: Agent; selected: boolean }) {
       data-unread={agent.has_unread}
       draggable={false}
     >
-      <span
-        className="grid size-8 shrink-0 place-items-center rounded-md text-xs font-semibold text-primary"
-        aria-hidden="true"
-      >
-        {agentInitials(agent)}
-      </span>
+      <BotAvatar agent={agent} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium text-base-content">{agent.name}</span>
         {agent.archived_at && <span className="truncate text-[11px] text-muted">Archived</span>}
@@ -165,6 +145,7 @@ function BotSection({
 
 /** Render persistent bot categories, main bots, and inline category creation. */
 export function BotList({ state }: { state: WorkspaceState }) {
+  const location = useLocation();
   const action = useAction();
   const move = (id: number, destination: string) =>
     void action.run(async () => {
@@ -192,6 +173,7 @@ export function BotList({ state }: { state: WorkspaceState }) {
         <ActionLink
           id="create-agent-link"
           to="/agents/new"
+          state={{ backgroundLocation: location }}
           label="Create a bot"
           icon={Bot}
           iconOnly

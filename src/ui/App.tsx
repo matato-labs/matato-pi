@@ -1,8 +1,9 @@
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Route, Routes, useLocation, type Location } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { ActionLink } from './components/actions.tsx';
 
 import { AgentsScreen } from './screens/agents.tsx';
+import { CreateBotModal } from './components/createBotModal.tsx';
 
 import { ChannelsScreen } from './screens/channels.tsx';
 
@@ -17,36 +18,50 @@ import { Workspace } from './screens/workspace.tsx';
  * @returns Application routes, including the not-found fallback.
  */
 export function App() {
-  const navigation = useLocation().state as { resetWorkspace?: boolean } | null;
+  const location = useLocation();
+  const navigation = location.state as {
+    resetWorkspace?: boolean;
+    backgroundLocation?: Location;
+  } | null;
+  const creating = location.pathname === '/agents/new';
 
   return (
-    <Routes>
-      <Route
-        path="/"
-        element={<Workspace key={navigation?.resetWorkspace ? 'home' : undefined} />}
-      />
-      <Route path="/sessions/:id" element={<Workspace />} />
-      <Route path="/agents" element={<AgentsScreen />} />
-      <Route path="/agents/new" element={<AgentsScreen />} />
-      <Route path="/agents/:id/edit" element={<AgentsScreen />} />
-      <Route path="/settings" element={<SettingsScreen />} />
-      <Route path="/settings/channels" element={<ChannelsScreen />} />
-      <Route path="/dashboard/*" element={<DiagnosticsScreen />} />
-      <Route path="/dev/dashboard/*" element={<DiagnosticsScreen />} />
-      <Route
-        path="*"
-        element={
-          <main className="mx-auto flex min-h-dvh max-w-3xl flex-col items-start justify-center gap-6 p-8">
-            <h1>Page not found</h1>
-            <ActionLink
-              label="Return to conversations"
-              icon={ArrowLeft}
-              to="/"
-              appearance="primary"
-            />
-          </main>
-        }
-      />
-    </Routes>
+    <>
+      <div className="contents" inert={creating}>
+        <Routes location={creating ? (navigation?.backgroundLocation ?? '/') : location}>
+          <Route
+            path="/"
+            element={
+              <Workspace
+                key={navigation?.resetWorkspace ? 'home' : undefined}
+                pauseNavigation={creating}
+              />
+            }
+          />
+          <Route path="/sessions/:id" element={<Workspace pauseNavigation={creating} />} />
+          <Route path="/agents" element={<AgentsScreen />} />
+          <Route path="/agents/:id/edit" element={<AgentsScreen />} />
+          <Route path="/settings" element={<SettingsScreen />} />
+          <Route path="/settings/channels" element={<ChannelsScreen />} />
+          <Route path="/dashboard/*" element={<DiagnosticsScreen />} />
+          <Route path="/dev/dashboard/*" element={<DiagnosticsScreen />} />
+          <Route
+            path="*"
+            element={
+              <main className="mx-auto flex min-h-dvh max-w-3xl flex-col items-start justify-center gap-6 p-8">
+                <h1>Page not found</h1>
+                <ActionLink
+                  label="Return to conversations"
+                  icon={ArrowLeft}
+                  to="/"
+                  appearance="primary"
+                />
+              </main>
+            }
+          />
+        </Routes>
+      </div>
+      {creating && <CreateBotModal />}
+    </>
   );
 }

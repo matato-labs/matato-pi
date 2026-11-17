@@ -46,9 +46,13 @@ it('renders available and unavailable model choices', () => {
   ).toMatchSnapshot();
 });
 
-it.each(['available', 'missing', 'denied'] as const)(
+it.each([
+  ['available', undefined],
+  ['missing', 'Copy webhook secret'],
+  ['denied', 'Copy endpoint for Travel alerts'],
+] as const)(
   'copies to the browser clipboard when the Clipboard API is %s',
-  async (availability) => {
+  async (availability, label) => {
     let clipboard = '';
     const writeText = vi.fn(async (text: string) => {
       if (availability === 'denied') throw new Error('Permission denied');
@@ -68,9 +72,13 @@ it.each(['available', 'missing', 'denied'] as const)(
     Object.defineProperty(document, 'execCommand', { configurable: true, value: execCommand });
 
     try {
-      renderUi(<CopyButton text="A useful reply" />);
-      fireEvent.click(screen.getByRole('button', { name: 'Copy message' }));
+      renderUi(<CopyButton text="A useful reply" label={label} />);
+      const button = screen.getByRole('button', { name: label ?? 'Copy message' });
+      expect(button.textContent).toBe('');
+      fireEvent.click(button);
       expect(await screen.findByText('Copied')).toBeTruthy();
+      expect(button.textContent).toBe('');
+      expect(screen.getByRole('button', { name: label ?? 'Copy message' })).toBe(button);
       expect(clipboard).toBe('A useful reply');
       if (availability !== 'available') {
         expect(document.activeElement).toBe(input);

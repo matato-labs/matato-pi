@@ -323,7 +323,8 @@ export function CopyButton({ text, label = 'Copy message' }: { text: string; lab
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-muted">
       <Action
-        label={label}
+        label=""
+        aria-label={label}
         icon={state === 'copied' ? Check : Copy}
         iconOnly
         onClick={() => {

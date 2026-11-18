@@ -4,7 +4,7 @@ import { useState, type CSSProperties } from 'react';
 
 import { useLocation } from 'react-router-dom';
 
-import { Action, ActionLink } from '../components/actions.tsx';
+import { Action, ActionLink, SidebarActionsContext } from '../components/actions.tsx';
 
 import { Feedback, Loading } from '../components/common.tsx';
 
@@ -18,16 +18,13 @@ import { usePanelFocus } from '../hooks/usePanelFocus.ts';
 
 import { Conversation } from './conversation.tsx';
 
-function ChatHeader({ state }: { state: WorkspaceState }) {
+function WorkspaceControls({ state }: { state: WorkspaceState }) {
   const current = state.record?.id === state.id ? state.record : null;
 
   return (
-    <header
-      id="chat-header"
-      className="flex min-h-16 shrink-0 items-center bg-base-100 px-6 max-[900px]:px-3"
-    >
+    <SidebarActionsContext value={true}>
       <h1 className="sr-only">{current?.name || state.selected?.name || 'Matato Pi'}</h1>
-      <div className="flex flex-1 items-center justify-end gap-2 max-[900px]:justify-between">
+      <div className="pointer-events-none absolute inset-x-6 top-2.5 z-10 flex items-center justify-end gap-2 max-[900px]:inset-x-3 max-[900px]:justify-between [&_button]:pointer-events-auto">
         <Action
           id="mobile-menu-button"
           className="min-[900px]:hidden"
@@ -49,7 +46,7 @@ function ChatHeader({ state }: { state: WorkspaceState }) {
           onClick={state.details.toggle}
         />
       </div>
-    </header>
+    </SidebarActionsContext>
   );
 }
 
@@ -149,12 +146,12 @@ export function Workspace({ pauseNavigation = false }: { pauseNavigation?: boole
       <SessionSidebar state={state} />
       <SidebarBackdrops state={state} />
       <main
-        className="col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden max-[900px]:col-start-1"
+        className="relative col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden pt-16 max-[900px]:col-start-1"
         aria-hidden={covered}
       >
-        <ChatHeader state={state} />
+        <WorkspaceControls state={state} />
         {state.id && state.catalog.error && (
-          <div className="px-6 py-2">
+          <div className="px-6 pb-2">
             <Feedback error={state.catalog.error} />
             <Action label="Retry loading bots" icon={RotateCw} onClick={state.refresh} />
           </div>

@@ -8,6 +8,7 @@ export class WorkspaceWindow {
   constructor(
     private readonly preload: string,
     private readonly failed: () => void,
+    private readonly recover: () => void,
   ) {}
 
   get contents() {
@@ -112,6 +113,20 @@ export class WorkspaceWindow {
       void this.openExternal(url);
 
       return { action: 'deny' };
+    });
+    window.webContents.on('before-input-event', (event, input) => {
+      if (
+        input.type !== 'keyDown' ||
+        input.isAutoRepeat ||
+        input.key.toLowerCase() !== 'l' ||
+        !input.shift ||
+        input.alt ||
+        input.control === input.meta
+      )
+        return;
+
+      event.preventDefault();
+      this.recover();
     });
     window.webContents.on('render-process-gone', () => this.failed());
     window.on('closed', () => {

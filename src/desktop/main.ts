@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, dialog, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, Menu, dialog } from 'electron';
 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,44 +49,10 @@ function canConnect() {
   return !shutdownRequested && !changingConnections && !confirming;
 }
 
-function refreshMenu() {
-  const targetItems: Array<MenuItemConstructorOptions> = state().targets.map((target) => ({
-    label: target.name,
-    type: 'radio',
-    checked: loadedId === target.id,
-    enabled: canConnect() && (!registryError || target.id === 'local'),
-    click: () => void connect(target.id),
-  }));
-
-  Menu.setApplicationMenu(
-    Menu.buildFromTemplate([
-      ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
-      { role: 'editMenu' },
-      { role: 'viewMenu' },
-      { role: 'windowMenu' },
-      {
-        label: 'Workspace',
-        submenu: [
-          ...targetItems,
-          { type: 'separator' },
-          { label: 'Local connection settings…', click: () => void connect('local', true) },
-          {
-            label: 'Retry selected connection',
-            enabled: canConnect() && !registryError,
-            click: () => void connect(connections.value.activeId),
-          },
-        ],
-      },
-      { label: 'File', submenu: [{ role: 'quit' }] },
-    ]),
-  );
-}
-
 async function confirmSwitch(id: string) {
   if (!canConnect()) return false;
   if (!loadedId || id === loadedId) return true;
   confirming = true;
-  refreshMenu();
   try {
     const result = await dialog.showMessageBox({
       type: 'question',
@@ -100,7 +66,6 @@ async function confirmSwitch(id: string) {
     return result.response === 1;
   } finally {
     confirming = false;
-    refreshMenu();
   }
 }
 
@@ -115,7 +80,6 @@ async function loadTarget(id: string, attempt: number, settings = false) {
   const current = () => isCurrent(attempt);
   if (!current()) return;
   loadedId = null;
-  refreshMenu();
   await workspace.load(
     remote?.origin ?? backend.url,
     remote?.name ?? 'Local',
@@ -131,10 +95,7 @@ async function recoverLocal(attempt: number) {
   } catch {
     if (!isCurrent(attempt)) return;
     workspace.focus();
-    dialog.showErrorBox(
-      'Workspace unavailable',
-      'Use the Workspace menu to retry Local or quit Matato Pi.',
-    );
+    dialog.showErrorBox('Workspace unavailable', 'Restart Matato Pi to retry the Local workspace.');
   }
 }
 
@@ -156,7 +117,6 @@ async function connect(id: string, settings = false): Promise<WorkspaceState> {
   } finally {
     if (isCurrent(attempt)) {
       pendingId = null;
-      refreshMenu();
     }
   }
 
@@ -168,12 +128,10 @@ async function changeConnections(change: () => Promise<RemotePreferences>) {
   if (pendingId || changingConnections || confirming)
     throw new Error('Wait for the current operation to finish.');
   changingConnections = true;
-  refreshMenu();
   try {
     return await change();
   } finally {
     changingConnections = false;
-    refreshMenu();
   }
 }
 
@@ -192,6 +150,7 @@ function desktopBridge(): Pick<DesktopBridge, 'workspaces' | 'connections'> {
 }
 
 async function startDesktop() {
+  Menu.setApplicationMenu(null);
   if (process.argv.includes('--tailscale')) configureTailscale();
   application = createApplication({
     port: Number(process.env.PORT ?? 4000),
@@ -207,21 +166,25 @@ async function startDesktop() {
       'Local connection records could not be read. Restore the Local database before editing connections.';
   }
   if (shutdownRequested) return;
-  workspace = new WorkspaceWindow(join(directory, 'preload.cjs'), () => {
-    if (shutdownRequested) return;
-    const attempt = ++generation;
-    pendingId = null;
-    loadedId = null;
-    error = 'The workspace stopped. Retry the connection from the Workspace menu.';
-    void recoverLocal(attempt).finally(refreshMenu);
-  });
+  workspace = new WorkspaceWindow(
+    join(directory, 'preload.cjs'),
+    () => {
+      if (shutdownRequested) return;
+      const attempt = ++generation;
+      pendingId = null;
+      loadedId = null;
+      error =
+        'The workspace stopped. Retry from the sidebar workspace switcher or press Ctrl/Cmd+Shift+L for Local connection settings.';
+      void recoverLocal(attempt);
+    },
+    () => void connect('local', true),
+  );
   registerWorkspaceIpc(
     () => workspace.contents,
     () => workspace.targetOrigin,
     backend.url,
     desktopBridge(),
   );
-  refreshMenu();
   await connect(registryError ? 'local' : connections.value.activeId);
 }
 
@@ -241,7 +204,7 @@ function requestQuit(event: Electron.Event) {
       closing = false;
       dialog.showErrorBox(
         'Shutdown not confirmed',
-        'Matato Pi has not quit: a worker may still be running. Choose Quit again to retry cleanup. Do not restart or reuse the data directory until cleanup succeeds.',
+        'Matato Pi has not quit: a worker may still be running. Try quitting again to retry cleanup. Do not restart or reuse the data directory until cleanup succeeds.',
       );
     },
   );
@@ -270,7 +233,7 @@ if (!app.requestSingleInstanceLock()) {
       dialog.showErrorBox(
         'Matato Pi could not start',
         application
-          ? 'Local startup failed. Choose Quit to clean up before restarting.'
+          ? 'Local startup failed. Quit Matato Pi to clean up before restarting.'
           : error.message,
       );
     });

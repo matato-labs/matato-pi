@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
 import { api } from '../../../src/ui/api.ts';
@@ -17,6 +18,20 @@ it('renders the populated production workspace after catalog and conversation da
       throw new Error('Bot selection is not ready');
   });
   expect(markup(container)).toMatchSnapshot();
+
+  const user = userEvent.setup();
+  const details = screen.getByRole('button', { name: 'Bot details and automations' });
+  expect(details.getAttribute('aria-expanded')).toBe('true');
+  await user.click(details);
+  expect(details.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.getByRole('complementary', { name: 'Bot details' }).getAttribute('data-open')).toBe(
+    'false',
+  );
+  await user.click(details);
+  expect(details.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('complementary', { name: 'Bot details' }).getAttribute('data-open')).toBe(
+    'true',
+  );
 });
 
 it('renders first-bot guidance after an empty catalog loads', async () => {

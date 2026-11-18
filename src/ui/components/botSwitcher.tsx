@@ -68,7 +68,7 @@ function SwitcherDialog({ close }: { close: () => void }) {
             aria-controls={listId}
             aria-activedescendant={selected && botOptionId(listId, selected)}
             placeholder="Find a bot…"
-            className="w-full rounded-lg bg-base-200 py-2.5 pr-3 pl-9"
+            className="w-full rounded-lg bg-base-200 py-2.5 pr-3 pl-9 focus-visible:bg-base-content/10 focus-visible:outline-none forced-colors:focus-visible:outline-solid"
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);

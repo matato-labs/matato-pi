@@ -12,6 +12,28 @@ export type BrowserRuntimeOptions = {
   available?(session: Session): boolean;
 };
 
+type IngressHeaders = {
+  forwarded?: string;
+  'x-forwarded-host'?: string | Array<string>;
+  'x-forwarded-proto'?: string | Array<string>;
+  'x-forwarded-for'?: string | Array<string>;
+  'x-real-ip'?: string | Array<string>;
+};
+
+function unsupportedIngress(headers: IngressHeaders, externalOrigin?: string): boolean {
+  const host = headers['x-forwarded-host'];
+  const configured = externalOrigin ? new URL(externalOrigin).host : undefined;
+  // Reject unclassified proxies instead of assuming their public names are denied.
+  return (
+    headers.forwarded !== undefined ||
+    (host !== undefined && (typeof host !== 'string' || host !== configured)) ||
+    ([headers['x-forwarded-proto'], headers['x-forwarded-for'], headers['x-real-ip']].some(
+      (value) => value !== undefined,
+    ) &&
+      !configured)
+  );
+}
+
 export function createBrowserRuntime(options: BrowserRuntimeOptions) {
   let blocked = false;
   const extraHosts =
@@ -42,24 +64,8 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions) {
     },
   });
 
-  function inspectIngress(headers: {
-    forwarded?: string;
-    'x-forwarded-host'?: string | Array<string>;
-    'x-forwarded-proto'?: string | Array<string>;
-    'x-forwarded-for'?: string | Array<string>;
-    'x-real-ip'?: string | Array<string>;
-  }): void {
-    const host = headers['x-forwarded-host'];
-    const configured = options.externalOrigin ? new URL(options.externalOrigin).host : undefined;
-    // Reject unclassified proxies instead of assuming their public names are denied.
-    const unsupported =
-      headers.forwarded !== undefined ||
-      (host !== undefined && (typeof host !== 'string' || host !== configured)) ||
-      ([headers['x-forwarded-proto'], headers['x-forwarded-for'], headers['x-real-ip']].some(
-        (value) => value !== undefined,
-      ) &&
-        !configured);
-    if (!unsupported || blocked) return;
+  function inspectIngress(headers: IngressHeaders): void {
+    if (!unsupportedIngress(headers, options.externalOrigin) || blocked) return;
     blocked = true;
     void browser.revokeAll().catch(() => {});
   }

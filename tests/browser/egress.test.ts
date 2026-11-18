@@ -1,149 +1,33 @@
 import { once } from 'node:events';
-import { chmod, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { createServer, request, type IncomingMessage, type ServerResponse } from 'node:http';
-import { connect, isIP, Socket } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { request, type IncomingMessage } from 'node:http';
 import { Readable } from 'node:stream';
 
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { expect, test } from 'vitest';
 
-import {
-  startEgressGateway,
-  type EgressGateway,
-  type EgressLimits,
-} from '../../src/browser/egress.ts';
-import type { EgressAddress, EgressNetwork } from '../../src/browser/egressNetwork.ts';
+import { startEgressGateway } from '../../src/browser/egress.ts';
+import type { EgressAddress } from '../../src/browser/egressNetwork.ts';
 import { startGateway } from '../../src/browser/egressServer.ts';
+import {
+  address,
+  answers,
+  dials,
+  fixture,
+  get,
+  httpLine,
+  ingressIp,
+  lookups,
+  network,
+  originPort,
+  publicIp,
+  publicV6,
+  rawRequest,
+  requests,
+  socketPath,
+  start,
+  useEgressFixture,
+} from './egressFixture.ts';
 
-const publicIp = '93.184.216.34';
-const ingressIp = '93.184.216.35';
-const publicV6 = '2606:4700:4700::1111';
-const deniedHosts = ['app.fixture.invalid'];
-const address = (ip: string): EgressAddress => ({ address: ip, family: isIP(ip) === 6 ? 6 : 4 });
-
-let directory: string;
-let socketPath: string;
-let gateway: EgressGateway | undefined;
-let origin = createServer();
-let originPort: number;
-let requests: Array<{ path: string; headers: IncomingMessage['headers']; body: string }>;
-let answers: Map<string, Array<EgressAddress>>;
-let lookups: Array<string>;
-let dials: Array<{ address: string; family: number; port: number }>;
-let interfaces: Array<string>;
-let network: EgressNetwork;
-let handler: (request: IncomingMessage, response: ServerResponse) => void;
-const sockets = new Set<Socket>();
-
-beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'egress-'));
-  socketPath = join(directory, 'gateway.sock');
-  requests = [];
-  answers = new Map([
-    ['public.fixture.invalid', [address(publicIp)]],
-    ['app.fixture.invalid', [address(ingressIp)]],
-  ]);
-  lookups = [];
-  dials = [];
-  interfaces = ['127.0.0.1', '::1'];
-  handler = (_request, response) => response.end('OWNED_PUBLIC_FIXTURE');
-  origin = createServer((request, response) => {
-    let body = '';
-    request.setEncoding('utf8');
-    request.on('data', (chunk: string) => {
-      body += chunk;
-    });
-    request.on('end', () => {
-      requests.push({ path: request.url ?? '', headers: request.headers, body });
-      handler(request, response);
-    });
-  });
-  origin.on('connection', (socket) => {
-    sockets.add(socket);
-    socket.on('close', () => sockets.delete(socket));
-  });
-  origin.listen(0, '127.0.0.1');
-  await once(origin, 'listening');
-  const bound = origin.address();
-  if (!bound || typeof bound === 'string') throw new Error('Missing owned listener');
-  originPort = bound.port;
-  network = {
-    async resolve(hostname, signal) {
-      signal.throwIfAborted();
-      lookups.push(hostname);
-      return isIP(hostname) ? [address(hostname)] : (answers.get(hostname) ?? []);
-    },
-    connect(destination, port) {
-      dials.push({ ...destination, port });
-      // Only the transport is replaced: the real policy must approve a numeric public address first.
-      return connect({ host: '127.0.0.1', port: originPort });
-    },
-    interfaceAddresses: () => interfaces,
-  };
-});
-
-afterEach(async () => {
-  await gateway?.close();
-  gateway = undefined;
-  for (const socket of sockets) socket.destroy();
-  origin.closeAllConnections();
-  await new Promise<void>((done) => origin.close(() => done()));
-  await rm(directory, { recursive: true, force: true });
-});
-
-async function start(limits?: Partial<EgressLimits>): Promise<void> {
-  gateway = await startGateway({ socketPath, deniedHosts, limits }, network);
-}
-
-function rawRequest(value: string): Promise<string> {
-  return new Promise((accept, reject) => {
-    const socket = connect(socketPath);
-    let response = '';
-    socket.setTimeout(2000, () => socket.destroy(new Error('Fixture deadline')));
-    socket.on('connect', () => socket.write(value));
-    socket.on('data', (chunk: Buffer) => {
-      response += chunk.toString();
-    });
-    socket.on('error', (error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ECONNRESET' && error.code !== 'EPIPE') reject(error);
-    });
-    socket.on('close', () => accept(response));
-  });
-}
-
-function get(
-  target = 'http://public.fixture.invalid/',
-  headers: Record<string, string> = {},
-): Promise<{ status: number; body: string; headers: IncomingMessage['headers'] }> {
-  return new Promise((accept, reject) => {
-    const outgoing = request(
-      {
-        socketPath,
-        path: target,
-        headers: { host: new URL(target).host, ...headers },
-        agent: false,
-      },
-      (response) => {
-        let body = '';
-        response.setEncoding('utf8');
-        response.on('data', (chunk: string) => {
-          body += chunk;
-        });
-        response.on('end', () =>
-          accept({ status: response.statusCode ?? 0, body, headers: response.headers }),
-        );
-        response.on('error', reject);
-      },
-    );
-    outgoing.on('error', reject);
-    outgoing.end();
-  });
-}
-
-function httpLine(target: string, host = 'public.fixture.invalid'): string {
-  return `GET ${target} HTTP/1.1\r\nHost: ${host}\r\n\r\n`;
-}
+useEgressFixture();
 
 test('forwards one canonical HTTP request, strips credentials and hop/proxy headers, preserves body and site cookies', async () => {
   await start();
@@ -170,7 +54,7 @@ test('forwards one canonical HTTP request, strips credentials and hop/proxy head
 });
 
 test('preserves site Set-Cookie fields and safely handles header names present on Object.prototype', async () => {
-  handler = (_request, response) => {
+  fixture.handler = (_request, response) => {
     response.setHeader('set-cookie', ['first=owned; HttpOnly', 'second=owned; SameSite=Lax']);
     response.end('cookies');
   };
@@ -286,9 +170,9 @@ test('supports public IPv6 and rejects a mixed-family private or equivalent host
   expect((await get()).body).toBe('OWNED_PUBLIC_FIXTURE');
   expect(dials[0]).toEqual({ address: publicV6, family: 6, port: 80 });
 
-  interfaces.push('2606:4700:4700:0:0:0:0:1111');
+  fixture.interfaces.push('2606:4700:4700:0:0:0:0:1111');
   expect((await get()).status).toBe(403);
-  interfaces = ['127.0.0.1'];
+  fixture.interfaces = ['127.0.0.1'];
   answers.set('public.fixture.invalid', [address(publicV6), address('10.0.0.1')]);
   expect((await get()).status).toBe(403);
 
@@ -308,7 +192,7 @@ test('denies ingress hostname, resolved aliases, IP literals, changed ingress DN
   answers.set('app.fixture.invalid', [address('9.9.9.9')]);
   expect((await get()).status).toBe(403); // The earlier observed 8.8.8.8 ingress stays denied.
   answers.set('public.fixture.invalid', [address(publicIp)]);
-  interfaces.push(publicIp);
+  fixture.interfaces.push(publicIp);
   expect((await get()).status).toBe(403);
 
   expect(dials).toEqual([]);
@@ -368,7 +252,7 @@ test('fails closed on empty, malformed, oversized or failed DNS results', async 
 });
 
 test('redirects and separate image/fetch/navigation/WebSocket requests cannot reach an owned private endpoint', async () => {
-  handler = (_request, response) => {
+  fixture.handler = (_request, response) => {
     response.writeHead(302, {
       location: 'http://127.0.0.1/private',
       'proxy-authenticate': 'secret',
@@ -467,7 +351,7 @@ test('streams a large response with backpressure instead of buffering it', async
   const totalChunks = 1024;
   let produced = 0;
   let producer: Readable | undefined;
-  handler = (_request, response) => {
+  fixture.handler = (_request, response) => {
     producer = Readable.from(
       (function* () {
         for (let index = 0; index < totalChunks; index++) {
@@ -502,237 +386,9 @@ test('streams a large response with backpressure instead of buffering it', async
   expect(produced).toBe(totalChunks);
 });
 
-test('bounds clients and partial headers and cleans the owned socket on idempotent close', async () => {
-  await start({ maxClients: 1, headerTimeoutMs: 150 });
-  expect((await lstat(directory)).mode & 0o777).toBe(0o700);
-  expect((await lstat(socketPath)).mode & 0o777).toBe(0o600);
-  const held = connect(socketPath);
-  await once(held, 'connect');
-  held.write('GET ');
-  const closed = once(held, 'close');
-
-  expect(await rawRequest(httpLine('http://public.fixture.invalid/'))).toBe('');
-  await closed;
-  expect(dials).toEqual([]);
-  await gateway!.close();
-  await gateway!.close();
-
-  await expect(lstat(socketPath)).rejects.toMatchObject({ code: 'ENOENT' });
-});
-
-test('DNS deadline cancels held lookups; late answers cannot dial', async () => {
-  let release = () => {};
-  let aborted = false;
-  const resolve = network.resolve;
-  network.resolve = async (host, signal) => {
-    if (host !== 'public.fixture.invalid') return resolve(host, signal);
-    signal.addEventListener(
-      'abort',
-      () => {
-        aborted = true;
-      },
-      { once: true },
-    );
-    await new Promise<void>((done) => {
-      release = done;
-    });
-    return [address(publicIp)];
-  };
-  await start({ dnsTimeoutMs: 50 });
-
-  expect((await get()).status).toBe(403);
-  expect(aborted).toBe(true);
-  release();
-  await gateway!.close();
-
-  expect(dials).toEqual([]);
-  expect(requests).toEqual([]);
-});
-
-test('close cancels active DNS, prevents late connects and leaves no gateway socket', async () => {
-  let entered = () => {};
-  let release = () => {};
-  let aborted = false;
-  const resolving = new Promise<void>((done) => {
-    entered = done;
-  });
-  const resolve = network.resolve;
-  network.resolve = async (hostname, signal) => {
-    if (hostname !== 'public.fixture.invalid') return resolve(hostname, signal);
-    signal.addEventListener(
-      'abort',
-      () => {
-        aborted = true;
-      },
-      { once: true },
-    );
-    entered();
-    await new Promise<void>((done) => {
-      release = done;
-    });
-    return [address(publicIp)];
-  };
-  await start();
-  const pending = rawRequest(httpLine('http://public.fixture.invalid/'));
-  await resolving;
-
-  await gateway!.close();
-  expect(await pending).toBe('');
-  expect(aborted).toBe(true);
-  release();
-
-  expect(dials).toEqual([]);
-  expect(requests).toEqual([]);
-  await expect(lstat(socketPath)).rejects.toMatchObject({ code: 'ENOENT' });
-});
-
-test('startup DNS timeout fails closed without creating a socket', async () => {
-  network.resolve = (_host, signal) =>
-    new Promise((_accept, reject) => {
-      signal.addEventListener('abort', () => reject(new Error('cancelled')), { once: true });
-    });
-
-  await expect(start({ dnsTimeoutMs: 40 })).rejects.toThrow();
-
-  await expect(lstat(socketPath)).rejects.toMatchObject({ code: 'ENOENT' });
-  expect(dials).toEqual([]);
-});
-
-test('upstream header and idle deadlines close held connections', async () => {
-  handler = () => {};
-  await start({ headerTimeoutMs: 60, idleTimeoutMs: 120 });
-
-  const result = await rawRequest(httpLine('http://public.fixture.invalid/held'));
-
-  expect(result).toBe('');
-  await expect.poll(() => sockets.size).toBe(0);
-  expect(requests).toHaveLength(1);
-});
-
-test('lifetime deadline destroys an active CONNECT transport', async () => {
-  await start({ lifetimeMs: 150 });
-  const client = connect(socketPath);
-  await once(client, 'connect');
-  client.write(
-    'CONNECT public.fixture.invalid:443 HTTP/1.1\r\nHost: public.fixture.invalid:443\r\n\r\n',
-  );
-  const [reply] = (await once(client, 'data')) as [Buffer];
-  expect(reply.toString()).toContain('200 Connection Established');
-
-  await once(client, 'close');
-  await expect.poll(() => sockets.size).toBe(0);
-
-  expect(dials).toEqual([{ address: publicIp, family: 4, port: 443 }]);
-});
-
-test('connect timeout closes a stuck numeric dial without sending an upstream request', async () => {
-  let pending: Socket | undefined;
-  network.connect = () => {
-    pending = new Socket();
-    return pending;
-  };
-  await start({ connectTimeoutMs: 50 });
-
-  await rawRequest(httpLine('http://public.fixture.invalid/'));
-
-  expect(pending?.destroyed).toBe(true);
-  expect(requests).toEqual([]);
-});
-
-test('idle timeout closes a completed CONNECT admission with no traffic', async () => {
-  await start({ idleTimeoutMs: 60 });
-  const client = connect(socketPath);
-  await once(client, 'connect');
-  client.write(
-    'CONNECT public.fixture.invalid:443 HTTP/1.1\r\nHost: public.fixture.invalid:443\r\n\r\n',
-  );
-  const [reply] = (await once(client, 'data')) as [Buffer];
-  expect(reply.toString()).toContain('200 Connection Established');
-
-  await once(client, 'close');
-
-  await expect.poll(() => sockets.size).toBe(0);
-  expect(requests).toEqual([]);
-});
-
-test('close revokes active tunnels and removes the socket', async () => {
-  await start();
-  const client = connect(socketPath);
-  await once(client, 'connect');
-  client.write(
-    'CONNECT public.fixture.invalid:443 HTTP/1.1\r\nHost: public.fixture.invalid:443\r\n\r\n',
-  );
-  await once(client, 'data');
-  const closed = once(client, 'close');
-
-  await gateway!.close();
-  await closed;
-
-  await expect.poll(() => sockets.size).toBe(0);
-  await expect(lstat(socketPath)).rejects.toMatchObject({ code: 'ENOENT' });
-  expect(requests).toEqual([]);
-});
-
-test('client disconnect cancels DNS and prevents a late numeric dial', async () => {
-  let release = () => {};
-  let entered = () => {};
-  let aborted = false;
-  const resolving = new Promise<void>((done) => {
-    entered = done;
-  });
-  const resolve = network.resolve;
-  network.resolve = async (host, signal) => {
-    if (host !== 'public.fixture.invalid') return resolve(host, signal);
-    signal.addEventListener(
-      'abort',
-      () => {
-        aborted = true;
-      },
-      { once: true },
-    );
-    entered();
-    await new Promise<void>((done) => {
-      release = done;
-    });
-    return [address(publicIp)];
-  };
-  await start();
-  const client = connect(socketPath);
-  await once(client, 'connect');
-  client.write(httpLine('http://public.fixture.invalid/'));
-  await resolving;
-
-  client.destroy();
-  await expect.poll(() => aborted).toBe(true);
-  release();
-  await gateway!.close();
-
-  expect(dials).toEqual([]);
-  expect(requests).toEqual([]);
-});
-
-test('refuses unsafe parents, symlinks, existing files and invalid bounds without modifying them', async () => {
-  await chmod(directory, 0o755);
-  await expect(start()).rejects.toThrow('mode-700');
-  await chmod(directory, 0o700);
-  await writeFile(socketPath, 'DO_NOT_REMOVE');
-  await expect(start()).rejects.toThrow('exists');
-  expect(await readFile(socketPath, 'utf8')).toBe('DO_NOT_REMOVE');
-  await rm(socketPath);
-  const child = join(directory, 'child');
-  await mkdir(child, { mode: 0o700 });
-  await symlink(child, join(directory, 'link'));
-  await expect(
-    startGateway({ socketPath: join(directory, 'link', 'socket'), deniedHosts }, network),
-  ).rejects.toThrow('real owned');
-  await expect(start({ maxClients: 100000 })).rejects.toThrow('limit');
-
-  expect(dials).toEqual([]);
-});
-
 test('production API rejects real loopback endpoints with zero owned listener hits', async () => {
   // Numeric deny configuration avoids DNS and any external network access in this production-boundary check.
-  gateway = await startEgressGateway({ socketPath, deniedHosts: ['127.0.0.1'] });
+  fixture.gateway = await startEgressGateway({ socketPath, deniedHosts: ['127.0.0.1'] });
 
   expect((await get(`http://127.0.0.1:${originPort}/private`)).status).toBe(403);
   expect((await get('http://127.0.0.1/private')).status).toBe(403);

@@ -17,6 +17,7 @@ import {
   resolveTarget,
   withDeadline,
   type EgressNetwork,
+  type TargetResolutionContext,
 } from './egressNetwork.ts';
 import { canonicalHost, forwardHeaders, parseTarget, type EgressTarget } from './egressPolicy.ts';
 
@@ -37,10 +38,7 @@ interface Client {
   upstream?: Socket;
 }
 
-interface GatewayContext {
-  network: EgressNetwork;
-  deniedHosts: Array<string>;
-  initialIngress: Set<string>;
+interface GatewayContext extends TargetResolutionContext {
   limits: EgressLimits;
 }
 
@@ -69,6 +67,10 @@ async function validateDirectory(socketPath: string): Promise<void> {
     (await realpath(directory)) !== directory
   )
     throw new Error('Egress socket parent must be a real owned mode-700 directory');
+  await requireUnusedSocketPath(socketPath);
+}
+
+async function requireUnusedSocketPath(socketPath: string): Promise<void> {
   // Never unlink a pre-existing path, including stale sockets or symlinks.
   try {
     await lstat(socketPath);
@@ -112,9 +114,9 @@ async function openUpstream(
   client: Client,
   context: GatewayContext,
 ): Promise<Socket> {
-  const { limits, network, deniedHosts, initialIngress } = context;
+  const { limits, network } = context;
   const address = await withDeadline(limits.dnsTimeoutMs, client.controller.signal, (signal) =>
-    resolveTarget(target.hostname, deniedHosts, initialIngress, network, signal),
+    resolveTarget(target.hostname, context, signal),
   );
   client.controller.signal.throwIfAborted();
   return withDeadline(
@@ -155,13 +157,12 @@ function rejectResponse(response: ServerResponse): void {
 }
 
 function relayHttp(
-  request: IncomingMessage,
   response: ServerResponse,
   target: EgressTarget,
   upstream: Socket,
-  client: Client,
-  limits: EgressLimits,
+  headerTimeoutMs: number,
 ): void {
+  const request = response.req;
   const headers = forwardHeaders(request, true);
   headers.host = target.authority;
   const agent = new Agent({ keepAlive: false, maxSockets: 1 });
@@ -177,9 +178,9 @@ function relayHttp(
   });
   const headerTimer = setTimeout(
     () => outgoing.destroy(new Error('Upstream header deadline')),
-    limits.headerTimeoutMs,
+    headerTimeoutMs,
   );
-  client.socket.once('close', () => {
+  request.socket.once('close', () => {
     clearTimeout(headerTimer);
     outgoing.destroy();
     agent.destroy();
@@ -217,7 +218,7 @@ async function handleHttp(
     const target = parseTarget(request, false);
     const upstream = await openUpstream(target, client, context);
     client.controller.signal.throwIfAborted();
-    relayHttp(request, response, target, upstream, client, context.limits);
+    relayHttp(response, target, upstream, context.limits.headerTimeoutMs);
   } catch {
     rejectResponse(response);
   }
@@ -304,12 +305,12 @@ export async function startGateway(
     throw new Error('Matato ingress deny hosts are required');
   const deniedHosts = [...new Set(options.deniedHosts.map(canonicalHost))];
   await validateDirectory(options.socketPath);
-  const initialIngress = await withDeadline(
+  const knownIngress = await withDeadline(
     limits.dnsTimeoutMs,
     new AbortController().signal,
     (signal) => ingressAddresses(deniedHosts, network, signal),
   );
-  const context: GatewayContext = { limits, deniedHosts, initialIngress, network };
+  const context: GatewayContext = { limits, deniedHosts, knownIngress, network };
   const clients = new Map<Duplex, Client>();
   const server = gatewayServer(context, clients);
   let ready = false;

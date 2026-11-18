@@ -85,6 +85,31 @@ export function ContextSidebar({ state, width, onResize, embedded = false }: Con
   );
 }
 
+function BotDetailsContent({ state, editing }: { state: WorkspaceState; editing: boolean }) {
+  const agent = state.selected;
+
+  return (
+    <>
+      <Feedback error={state.catalog.error} />
+      {state.catalog.error && (
+        <Action label="Retry bot details" icon={RotateCw} onClick={state.refresh} />
+      )}
+      {agent && (
+        <>
+          {!editing && <BotInstructions agent={agent} />}
+          <Automations state={state} />
+          <Webhooks agentId={agent.id} archived={!!agent.archived_at} />
+        </>
+      )}
+      {!agent && !state.catalog.error && (
+        <p className="px-2 py-4 text-xs text-muted">
+          Select a bot to see its instructions, automations, and webhooks.
+        </p>
+      )}
+    </>
+  );
+}
+
 function BotDetails({ state, width, onResize, embedded }: ContextSidebarProps) {
   const agent = state.selected;
   const [editing, setEditing] = useState(false);
@@ -110,12 +135,14 @@ function BotDetails({ state, width, onResize, embedded }: ContextSidebarProps) {
       data-open={state.details.open}
       aria-label="Bot details"
     >
-      {!embedded && <DetailsResize width={width} onResize={onResize} />}
       {!embedded && (
-        <header className="flex h-16 shrink-0 items-center justify-between px-4">
-          <h2 className="m-0 text-xs font-semibold text-muted">Bot details</h2>
-          <Action label="Close bot details" icon={X} onClick={state.details.close} />
-        </header>
+        <>
+          <DetailsResize width={width} onResize={onResize} />
+          <header className="flex h-16 shrink-0 items-center justify-between px-4">
+            <h2 className="m-0 text-xs font-semibold text-muted">Bot details</h2>
+            <Action label="Close bot details" icon={X} onClick={state.details.close} />
+          </header>
+        </>
       )}
       <div className="min-h-0 overflow-y-auto px-4 py-6">
         {editing && agent ? (
@@ -136,22 +163,7 @@ function BotDetails({ state, width, onResize, embedded }: ContextSidebarProps) {
         ) : (
           <AgentProfile agent={agent} editButton={editButton} onEdit={() => setEditing(true)} />
         )}
-        <Feedback error={state.catalog.error} />
-        {state.catalog.error && (
-          <Action label="Retry bot details" icon={RotateCw} onClick={state.refresh} />
-        )}
-        {agent && (
-          <>
-            {!editing && <BotInstructions agent={agent} />}
-            <Automations state={state} />
-            <Webhooks agentId={agent.id} archived={!!agent.archived_at} />
-          </>
-        )}
-        {!agent && !state.catalog.error && (
-          <p className="px-2 py-4 text-xs text-muted">
-            Select a bot to see its instructions, automations, and webhooks.
-          </p>
-        )}
+        <BotDetailsContent state={state} editing={editing} />
       </div>
     </Container>
   );

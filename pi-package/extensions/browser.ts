@@ -51,6 +51,14 @@ lines.on("line", (line) => { void forward(line); });
 lines.on("close", () => process.exit(0));
 `;
 
+function matchesBrowserIntegrationFormat(base: string, token: string, session: string): boolean {
+  return (
+    /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]+)?\/?(?![\s\S])/.test(base) &&
+    /^[A-Za-z0-9_-]{1,512}(?![\s\S])/.test(token) &&
+    /^[A-Za-z0-9_-]{1,200}(?![\s\S])/.test(session)
+  );
+}
+
 export function browserConfig(environment: NodeJS.ProcessEnv): McpServerConfig | undefined {
   const {
     WEB_APP_URL: base,
@@ -58,15 +66,9 @@ export function browserConfig(environment: NodeJS.ProcessEnv): McpServerConfig |
     MATATO_PI_SESSION_ID: session,
   } = environment;
 
-  if (base === undefined && token === undefined && session === undefined) return;
-  if (
-    !base ||
-    !/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]+)?\/?(?![\s\S])/.test(base) ||
-    !token ||
-    !/^[A-Za-z0-9_-]{1,512}(?![\s\S])/.test(token) ||
-    !session ||
-    !/^[A-Za-z0-9_-]{1,200}(?![\s\S])/.test(session)
-  ) {
+  if ([base, token, session].every((value) => value === undefined)) return;
+
+  if (!base || !token || !session || !matchesBrowserIntegrationFormat(base, token, session)) {
     throw new Error(
       "Browser requires a loopback host URL and valid bridge credentials and session.",
     );

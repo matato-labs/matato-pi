@@ -252,18 +252,22 @@ export class ManagedBrowserDriver implements BrowserDriver {
       if (this.captures.has(targetId)) continue;
       const page = this.pages.get(targetId);
       if (!page || page.isClosed()) continue;
-      try {
-        const cdp = await this.context.newCDPSession(page);
-        const capture = new BrowserCapture(cdp, targetId, sink, () => {
-          if (!page.isClosed()) this.failed = true;
-        });
-        this.captures.set(targetId, capture);
-        await capture.start();
-      } catch (error) {
-        if (!page.isClosed()) throw error;
-        await this.captures.get(targetId)?.close();
-        this.captures.delete(targetId);
-      }
+      await this.startCapture(targetId, page, sink);
+    }
+  }
+
+  private async startCapture(targetId: string, page: Page, sink: FrameSink): Promise<void> {
+    try {
+      const cdp = await this.context.newCDPSession(page);
+      const capture = new BrowserCapture(cdp, targetId, sink, () => {
+        if (!page.isClosed()) this.failed = true;
+      });
+      this.captures.set(targetId, capture);
+      await capture.start();
+    } catch (error) {
+      if (!page.isClosed()) throw error;
+      await this.captures.get(targetId)?.close();
+      this.captures.delete(targetId);
     }
   }
 

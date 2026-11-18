@@ -59,30 +59,37 @@ const bodySchema = {
 
 type RpcRequest = { jsonrpc: '2.0'; id?: string | number; method: string; params?: JsonObject };
 
+function isCurrentSession(
+  services: ApiServices,
+  scope: { sessionId: string; agentId: number; generation: string },
+): boolean {
+  const peer = services.sessions.peerContext(scope.sessionId);
+  const agent = services.agents.get(scope.agentId);
+  const session = services.sessions.get(scope.sessionId);
+  return Boolean(
+    session &&
+    !session.archived_at &&
+    agent &&
+    !agent.archived_at &&
+    !agent.deleted_at &&
+    peer.status !== 'stopped' &&
+    peer.agent_id === scope.agentId &&
+    peer.generation === scope.generation,
+  );
+}
+
 function credential(request: FastifyRequest, services: ApiServices) {
   const scope = services.bridge.scope(request.headers.authorization);
   if (!scope) throw new ApiError(401, 'unauthorized');
-  if (request.headers['x-matato-pi-session'] !== scope.sessionId || scope.agentId === null)
+  const { sessionId, agentId, generation } = scope;
+  if (request.headers['x-matato-pi-session'] !== sessionId || agentId === null)
     throw new ApiError(403, 'invalid_session_context');
   try {
-    const peer = services.sessions.peerContext(scope.sessionId);
-    const agent = services.agents.get(scope.agentId);
-    const session = services.sessions.get(scope.sessionId);
-    if (
-      !session ||
-      session.archived_at ||
-      !agent ||
-      agent.archived_at ||
-      agent.deleted_at ||
-      peer.status === 'stopped' ||
-      peer.agent_id !== scope.agentId ||
-      peer.generation !== scope.generation
-    )
-      throw new Error('stale');
+    if (!isCurrentSession(services, { sessionId, agentId, generation })) throw new Error('stale');
   } catch {
     throw new ApiError(403, 'invalid_session_context');
   }
-  return { sessionId: scope.sessionId, generation: scope.generation };
+  return { sessionId, generation };
 }
 
 export function registerBrowserMcp(app: FastifyInstance, services: ApiServices): void {

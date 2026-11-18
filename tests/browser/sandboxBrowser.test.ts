@@ -108,7 +108,11 @@ async function ownedPids(directory: string): Promise<Array<number>> {
   );
   for (const pid of pids) {
     const children = await fs.readFile(`/proc/${pid}/task/${pid}/children`, 'utf8').catch(() => '');
-    for (const child of children.trim().split(/\s+/).filter(Boolean)) pids.add(Number(child));
+    children
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .forEach((child) => pids.add(Number(child)));
   }
   return [...pids];
 }

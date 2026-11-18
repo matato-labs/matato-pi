@@ -192,24 +192,24 @@ test("browser broker redirects and errors never leak credentials or repeat uncer
 
   try {
     await fixture.connection.getClient();
-    for (const status of [302, 307, 308, 401, 403, 500]) {
-      fixture.state.status = status;
-      for (const location of [fixture.foreignUrl, `${fixture.base}/redirected`]) {
-        fixture.state.location = location;
-        const before = fixture.state.calls.length;
+    const locations = [fixture.foreignUrl, `${fixture.base}/redirected`];
+    const cases = [302, 307, 308, 401, 403, 500].flatMap((status) =>
+      locations.map((location) => ({ status, location })),
+    );
 
-        await assert.rejects(
-          fixture.connection.callTool("browser_click", {}, {}),
-          (error: Error) => {
-            assert.match(error.message, /no retry was made/);
-            assert(!error.message.includes(token));
-            assert(!error.message.includes(session));
-            return true;
-          },
-        );
-        assert.equal(fixture.state.calls.length, before + 1);
-        assert.equal(fixture.state.redirected, 0);
-      }
+    for (const { status, location } of cases) {
+      fixture.state.status = status;
+      fixture.state.location = location;
+      const before = fixture.state.calls.length;
+
+      await assert.rejects(fixture.connection.callTool("browser_click", {}, {}), (error: Error) => {
+        assert.match(error.message, /no retry was made/);
+        assert(!error.message.includes(token));
+        assert(!error.message.includes(session));
+        return true;
+      });
+      assert.equal(fixture.state.calls.length, before + 1);
+      assert.equal(fixture.state.redirected, 0);
     }
   } finally {
     await fixture.dispose();

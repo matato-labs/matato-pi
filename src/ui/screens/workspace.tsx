@@ -20,7 +20,9 @@ import { Conversation } from './conversation.tsx';
 
 import { BackgroundBrowserStatus } from '../components/backgroundBrowserStatus.tsx';
 
-function WorkspaceControls({ state }: { state: ReturnType<typeof useWorkspace> }) {
+type State = ReturnType<typeof useWorkspace>;
+
+function WorkspaceControls({ state }: { state: State }) {
   const current = state.record?.id === state.id ? state.record : null;
 
   return (
@@ -135,6 +137,50 @@ function SidebarBackdrops({ state }: { state: WorkspaceState }) {
   );
 }
 
+function WorkspaceMain({ state, covered }: { state: State; covered: boolean }) {
+  return (
+    <main
+      className="relative col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden pt-16 max-[900px]:col-start-1"
+      aria-hidden={covered}
+    >
+      <WorkspaceControls state={state} />
+      {state.id && state.catalog.error && (
+        <div className="px-6 pb-2">
+          <Feedback error={state.catalog.error} />
+          <Action label="Retry loading bots" icon={RotateCw} onClick={state.refresh} />
+        </div>
+      )}
+      {state.id ? (
+        <Conversation
+          key={state.id}
+          id={state.id}
+          name={state.selected?.name}
+          readOnly={!!state.selected?.archived_at}
+          visible={!covered}
+          onRead={state.refresh}
+          onMetadata={state.onMetadata}
+        />
+      ) : (
+        <EmptyWorkspace state={state} />
+      )}
+    </main>
+  );
+}
+
+function narrowWorkspacePanel(state: State) {
+  if (!state.narrow) return null;
+  if (state.drawer.open) return 'session-sidebar';
+  return state.utility.open ? 'utility-panel' : null;
+}
+
+function useWorkspacePanelFocus(state: State, browserExpanded: boolean) {
+  const panel = browserExpanded ? 'utility-panel' : narrowWorkspacePanel(state);
+
+  usePanelFocus(panel, browserExpanded || state.narrow || !state.utility.automatic);
+
+  return !!panel;
+}
+
 /**
  * Compose conversation navigation, the active session, and responsive agent details.
  * @returns The workspace shell with focus handling for narrow-screen panels.
@@ -146,14 +192,7 @@ export function Workspace({ pauseNavigation = false }: { pauseNavigation?: boole
     Math.max(320, Math.min((window.innerWidth - 272) * 0.45, window.innerWidth - 272 - 320)),
   );
   const browserExpanded = state.utility.browserOpen && state.utility.expanded;
-  const panel = state.drawer.open ? 'session-sidebar' : state.utility.open ? 'utility-panel' : null;
-
-  const covered = (state.narrow && !!panel) || browserExpanded;
-
-  usePanelFocus(
-    browserExpanded ? 'utility-panel' : state.narrow ? panel : null,
-    browserExpanded || state.narrow || !state.utility.automatic,
-  );
+  const covered = useWorkspacePanelFocus(state, browserExpanded);
 
   return (
     <div
@@ -167,31 +206,7 @@ export function Workspace({ pauseNavigation = false }: { pauseNavigation?: boole
     >
       <SessionSidebar state={state} covered={browserExpanded} />
       <SidebarBackdrops state={state} />
-      <main
-        className="relative col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden pt-16 max-[900px]:col-start-1"
-        aria-hidden={covered}
-      >
-        <WorkspaceControls state={state} />
-        {state.id && state.catalog.error && (
-          <div className="px-6 pb-2">
-            <Feedback error={state.catalog.error} />
-            <Action label="Retry loading bots" icon={RotateCw} onClick={state.refresh} />
-          </div>
-        )}
-        {state.id ? (
-          <Conversation
-            key={state.id}
-            id={state.id}
-            name={state.selected?.name}
-            readOnly={!!state.selected?.archived_at}
-            visible={!covered}
-            onRead={state.refresh}
-            onMetadata={state.onMetadata}
-          />
-        ) : (
-          <EmptyWorkspace state={state} />
-        )}
-      </main>
+      <WorkspaceMain state={state} covered={covered} />
       <UtilityPanel
         state={state}
         detailsWidth={{ value: detailsWidth, set: setDetailsWidth }}

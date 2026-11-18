@@ -25,6 +25,25 @@ const login =
     <button type="submit">Sign in to fixture</button>
   </form><nav><a href="/popup" target="_blank">Open fixture tab</a><a href="/dialog">Dialog fixture</a></nav>`);
 
+function fixturePage(path: string, cookie: string | undefined) {
+  if (path === '/account' && cookie?.includes('fixture=owned-session')) {
+    return page(
+      '<h1>Signed in to the fixture</h1><p>The human completed this step in the same browser. The bot can now continue.</p><p>MATATO-FIXTURE · Session cookie confirmed</p>',
+    );
+  }
+  if (path === '/popup') {
+    return page(
+      '<h1>A separate fixture tab</h1><p>Viewing this tab must not change the bot’s active tab.</p>',
+    );
+  }
+  if (path === '/dialog') {
+    return page(
+      "<h1>Supported JavaScript dialog</h1><button onclick=\"document.querySelector('p').textContent=confirm('Confirm the synthetic fixture step?')?'Confirmed':'Dismissed'\">Open dialog</button><p>No decision yet</p>",
+    );
+  }
+  return login;
+}
+
 export async function createBrowserFixture() {
   const sockets = new Set<Socket>();
   const paths: Array<string> = [];
@@ -57,31 +76,7 @@ export async function createBrowserFixture() {
         .end();
       return;
     }
-    if (path === '/account' && request.headers.cookie?.includes('fixture=owned-session')) {
-      response.end(
-        page(
-          '<h1>Signed in to the fixture</h1><p>The human completed this step in the same browser. The bot can now continue.</p><p>MATATO-FIXTURE · Session cookie confirmed</p>',
-        ),
-      );
-      return;
-    }
-    if (path === '/popup') {
-      response.end(
-        page(
-          '<h1>A separate fixture tab</h1><p>Viewing this tab must not change the bot’s active tab.</p>',
-        ),
-      );
-      return;
-    }
-    if (path === '/dialog') {
-      response.end(
-        page(
-          "<h1>Supported JavaScript dialog</h1><button onclick=\"document.querySelector('p').textContent=confirm('Confirm the synthetic fixture step?')?'Confirmed':'Dismissed'\">Open dialog</button><p>No decision yet</p>",
-        ),
-      );
-      return;
-    }
-    response.end(login);
+    response.end(fixturePage(path, request.headers.cookie));
   });
   server.on('connection', (socket) => {
     sockets.add(socket);

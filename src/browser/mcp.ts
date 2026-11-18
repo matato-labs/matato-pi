@@ -121,6 +121,20 @@ export async function createRestrictedMcp(
     throw error;
   }
 
+  function confirmToolResult(result: JsonValue): void {
+    if (
+      !result ||
+      typeof result !== 'object' ||
+      Array.isArray(result) ||
+      !Array.isArray(result.content) ||
+      result.isError
+    ) {
+      rpc.fail();
+      throw new Error('Uncertain browser tool failure; no replay');
+    }
+    rpc.assertReady();
+  }
+
   return {
     async list() {
       rpc.assertReady();
@@ -139,17 +153,7 @@ export async function createRestrictedMcp(
         };
       }
       const result = await rpc.request('tools/call', { name, arguments: input });
-      if (
-        !result ||
-        typeof result !== 'object' ||
-        Array.isArray(result) ||
-        !Array.isArray(result.content) ||
-        result.isError
-      ) {
-        rpc.fail();
-        throw new Error('Uncertain browser tool failure; no replay');
-      }
-      rpc.assertReady();
+      confirmToolResult(result);
       if (name === 'browser_tabs' && input.action === 'select')
         selectedPage = context.pages()[input.index as number];
       if (name === 'browser_navigate')

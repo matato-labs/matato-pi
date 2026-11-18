@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 
 import { useLocation } from 'react-router-dom';
 
+import type { BrowserState } from '../../shared/browser.ts';
+
 import { browserApi } from '../browserApi.ts';
 
 function useBrowserDiscovery(
@@ -15,6 +17,19 @@ function useBrowserDiscovery(
     if (!sessionId) return;
     const request = new AbortController();
     let pending = false;
+    const acceptState = (state: BrowserState) => {
+      if (
+        request.signal.aborted ||
+        document.hidden ||
+        state.sessionId !== sessionId ||
+        dismissed.current.has(sessionId)
+      )
+        return;
+      if (state.status === 'not-started') return;
+      seen.current.add(sessionId);
+      if (['starting', 'watching'].includes(state.status)) open();
+    };
+
     const load = async () => {
       if (
         document.hidden ||
@@ -25,17 +40,7 @@ function useBrowserDiscovery(
         return;
       pending = true;
       try {
-        const state = await browserApi.state(sessionId, request.signal);
-        if (
-          request.signal.aborted ||
-          document.hidden ||
-          state.sessionId !== sessionId ||
-          dismissed.current.has(sessionId)
-        )
-          return;
-        if (state.status === 'not-started') return;
-        seen.current.add(sessionId);
-        if (['starting', 'watching'].includes(state.status)) open();
+        acceptState(await browserApi.state(sessionId, request.signal));
       } catch {
         // Discovery is passive; opening Browser exposes connection feedback.
       } finally {

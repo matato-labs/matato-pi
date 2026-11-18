@@ -21,6 +21,14 @@ const phases: Record<string, BrowserStatus> = {
   revoked: 'ended',
 };
 
+function browserStatus(owner: BrowserOwner): BrowserStatus {
+  const { status } = owner;
+  if (owner.closed || ['not-started', 'starting', 'unsupported', 'crashed'].includes(status))
+    return status;
+  if (owner.admission.state === 'human' && !owner.lease?.ready) return 'waiting-for-control';
+  return phases[owner.admission.state] ?? 'uncertain';
+}
+
 export class BrowserService {
   private readonly owners = new Map<string, BrowserOwner>();
   private readonly resources = new Set<BrowserOwner>();
@@ -151,16 +159,7 @@ export class BrowserService {
       sessionId,
       generation: owner.generation,
       browserId: owner.scope.browserId,
-      status:
-        owner.status === 'not-started' ||
-        owner.status === 'starting' ||
-        owner.status === 'unsupported' ||
-        owner.status === 'crashed' ||
-        owner.closed
-          ? owner.status
-          : owner.admission.state === 'human' && !owner.lease?.ready
-            ? 'waiting-for-control'
-            : (phases[owner.admission.state] ?? 'uncertain'),
+      status: browserStatus(owner),
       ...(owner.capacityBlocked ? { unavailableReason: 'capacity' as const } : {}),
       tabs: owner.tabs.map((tab) => ({ ...tab })),
       viewport,

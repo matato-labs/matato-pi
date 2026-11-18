@@ -75,11 +75,15 @@ export async function ingressAddresses(
   );
 }
 
+export interface TargetResolutionContext {
+  deniedHosts: Array<string>;
+  knownIngress: Set<string>;
+  network: EgressNetwork;
+}
+
 export async function resolveTarget(
   hostname: string,
-  deniedHosts: Array<string>,
-  knownIngress: Set<string>,
-  network: EgressNetwork,
+  { deniedHosts, knownIngress, network }: TargetResolutionContext,
   signal: AbortSignal,
 ): Promise<EgressAddress> {
   if (deniedHosts.includes(hostname)) throw new Error('Denied ingress host');

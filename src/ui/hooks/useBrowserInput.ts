@@ -12,6 +12,15 @@ function point(rect: DOMRect, clientX: number, clientY: number) {
   };
 }
 
+function isCompositionKey(event: KeyboardEvent<HTMLImageElement>) {
+  return (
+    event.nativeEvent.isComposing ||
+    event.key === 'Process' ||
+    event.key.length > 20 ||
+    /[^\x20-\x7e]/.test(event.key)
+  );
+}
+
 function useBrowserWheel(
   viewer: BrowserViewer,
   image: RefObject<HTMLImageElement | null>,
@@ -66,21 +75,8 @@ export function useBrowserInput(
   const cancelPointer = (event: PointerEvent<HTMLImageElement>) =>
     viewer.pointerUp(event.pointerId, event.currentTarget.getBoundingClientRect());
 
-  const key = (event: KeyboardEvent<HTMLImageElement>, action: 'down' | 'up') => {
-    if (!(action === 'up' ? viewer.canEdit() : viewer.canInput())) return;
-    event.stopPropagation();
-    const code = event.code || event.key;
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (action === 'up') {
-      viewer.keyUp(code, rect);
-      return;
-    }
-    if (
-      event.nativeEvent.isComposing ||
-      event.key === 'Process' ||
-      event.key.length > 20 ||
-      /[^\x20-\x7e]/.test(event.key)
-    ) {
+  const keyDown = (event: KeyboardEvent<HTMLImageElement>, code: string, rect: DOMRect) => {
+    if (isCompositionKey(event)) {
       event.preventDefault();
       composition();
       return;
@@ -90,6 +86,16 @@ export function useBrowserInput(
     const key = event.key === ' ' ? 'Space' : event.key;
     if (isBrowserKey(key)) viewer.keyDown(code, key, rect);
   };
+
+  const key = (event: KeyboardEvent<HTMLImageElement>, action: 'down' | 'up') => {
+    if (!(action === 'up' ? viewer.canEdit() : viewer.canInput())) return;
+    event.stopPropagation();
+    const code = event.code || event.key;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (action === 'up') viewer.keyUp(code, rect);
+    else keyDown(event, code, rect);
+  };
+
   useBrowserWheel(viewer, image, blocked);
 
   return { pointer, cancelPointer, key, composition, notice };

@@ -44,6 +44,16 @@ function scope(frame: BrowserFrame): BrowserFrameScope {
   return { generation, browserId, targetId, sequence };
 }
 
+function isTerminal(state: BrowserState) {
+  return ['ended', 'crashed', 'unsupported'].includes(state.status);
+}
+
+function fitsFrameLimits(frame: BrowserFrame) {
+  if (frame.width !== 1280 || frame.height !== 720 || frame.jpeg.length > 666668) return false;
+  const padding = frame.jpeg.endsWith('==') ? 2 : frame.jpeg.endsWith('=') ? 1 : 0;
+  return !((frame.jpeg.length / 4) * 3 - padding > 500000);
+}
+
 export class BrowserViewer {
   private view = initialView();
   private readonly listeners = new Set<() => void>();
@@ -54,7 +64,7 @@ export class BrowserViewer {
   private alive = false;
   private attempt = 0;
   private inputLease = '';
-  private displayedFrame: (BrowserFrameScope & { receivedAt: number }) | null = null;
+  private displayedFrame: BrowserFrameScope | null = null;
   private receivedAt = 0;
   private readonly pressedKeys = new Map<string, string>();
   private readonly pressedButtons = new Map<number, 'left' | 'right'>();
@@ -137,44 +147,54 @@ export class BrowserViewer {
     const request = new AbortController();
     this.request = request;
     try {
-      const state = await browserApi.state(this.sessionId, request.signal);
-      if (request.signal.aborted || !this.alive) return;
-      this.acceptState(state);
-      if (
-        !state.browserId ||
-        !state.tabs.length ||
-        ['ended', 'crashed', 'unsupported'].includes(state.status)
-      ) {
-        this.update({ connection: 'ended' });
-        this.schedule(2000);
-        return;
-      }
-      const admission = await browserApi.admission(this.sessionId, request.signal);
-      if (request.signal.aborted || !this.alive || document.hidden) return;
-      const socket = new WebSocket(browserViewUrl(this.sessionId));
-      this.socket = socket;
-      socket.onopen = () => {
-        if (this.socket !== socket) return;
-        this.send({ type: 'admit', token: admission.token });
-      };
-      socket.onmessage = (event: MessageEvent<string>) => {
-        if (this.socket !== socket || !this.alive) return;
-        try {
-          this.receive(JSON.parse(event.data) as BrowserServerMessage);
-        } catch {
-          this.update({ error: 'Browser update unavailable. No action was retried.' });
-        }
-      };
-      socket.onclose = () => this.disconnected(socket);
-      socket.onerror = () => {
-        socket.close();
-        this.disconnected(socket);
-      };
+      await this.connectViewer(request.signal);
     } catch {
-      if (request.signal.aborted || !this.alive) return;
+      if (this.stopped(request.signal)) return;
       this.update({ connection: 'reconnecting', error: 'Browser connection unavailable.' });
       this.schedule(Math.min(8000, 500 * 2 ** this.attempt++));
     }
+  }
+
+  private stopped(signal: AbortSignal) {
+    return signal.aborted || !this.alive;
+  }
+
+  private async connectViewer(signal: AbortSignal) {
+    const state = await browserApi.state(this.sessionId, signal);
+    if (this.stopped(signal)) return;
+
+    this.acceptState(state);
+    if (!state.browserId || !state.tabs.length || isTerminal(state)) {
+      this.update({ connection: 'ended' });
+      this.schedule(2000);
+      return;
+    }
+
+    const admission = await browserApi.admission(this.sessionId, signal);
+    if (this.stopped(signal) || document.hidden) return;
+    this.openSocket(admission.token);
+  }
+
+  private openSocket(token: string) {
+    const socket = new WebSocket(browserViewUrl(this.sessionId));
+    this.socket = socket;
+    socket.onopen = () => {
+      if (this.socket !== socket) return;
+      this.send({ type: 'admit', token });
+    };
+    socket.onmessage = (event: MessageEvent<string>) => {
+      if (this.socket !== socket || !this.alive) return;
+      try {
+        this.receive(JSON.parse(event.data) as BrowserServerMessage);
+      } catch {
+        this.update({ error: 'Browser update unavailable. No action was retried.' });
+      }
+    };
+    socket.onclose = () => this.disconnected(socket);
+    socket.onerror = () => {
+      socket.close();
+      this.disconnected(socket);
+    };
   }
 
   private disconnected(socket: WebSocket) {
@@ -196,59 +216,72 @@ export class BrowserViewer {
 
   private acceptState(state: BrowserState, targetId?: string) {
     if (state.sessionId !== this.sessionId || this.retired.has(this.key(state))) return false;
-    const changed = this.key(state) !== this.key();
-    if (changed && this.view.state) {
-      this.retired.add(this.key());
-      leases.delete(this.key());
-      this.inputLease = '';
-    }
-    const clear =
-      changed ||
-      (targetId !== undefined && targetId !== this.view.targetId) ||
-      !state.tabs.some((tab) => tab.targetId === (targetId ?? this.view.targetId)) ||
-      ['ended', 'crashed', 'unsupported'].includes(state.status);
-    if (clear) {
+    if (this.retirePreviousState(state) || this.shouldClearFrame(state, targetId)) {
       this.clearPressed();
       this.displayedFrame = null;
       this.update({ frame: null, displayed: null, liveFrame: false, controller: false, age: 0 });
     }
     this.update({ state, ...(targetId !== undefined ? { targetId } : {}) });
-    if (state.status === 'watching' || ['ended', 'crashed', 'unsupported'].includes(state.status)) {
+    if (state.status === 'watching' || isTerminal(state)) {
       leases.delete(this.key());
       this.inputLease = '';
     }
     return true;
   }
 
-  private receive(message: BrowserServerMessage) {
-    if (message.type === 'state') {
-      const restoreTarget =
-        this.view.connection !== 'connected' && this.key(message.state) === this.key()
-          ? this.view.targetId
-          : '';
-      if (
-        this.pendingTarget &&
-        message.targetId !== this.pendingTarget &&
-        this.key(message.state) === this.key() &&
-        message.state.tabs.some((tab) => tab.targetId === this.pendingTarget)
-      )
-        return;
-      if (!this.acceptState(message.state, message.targetId)) return;
-      this.pendingTarget = '';
-      if (!message.controller) this.clearPressed();
-      this.attempt = 0;
-      this.update({
-        connection: 'connected',
-        controller: message.controller,
-        pending: false,
-        error: '',
-      });
-      const cached = leases.get(this.key());
-      const target =
-        cached && message.state.status === 'disconnected' ? cached.targetId : restoreTarget;
-      if (target && target !== message.targetId) this.select(target);
-      return;
+  private retirePreviousState(state: BrowserState) {
+    const previousKey = this.key();
+    if (this.key(state) === previousKey) return false;
+    if (this.view.state) {
+      this.retired.add(previousKey);
+      leases.delete(previousKey);
+      this.inputLease = '';
     }
+    return true;
+  }
+
+  private shouldClearFrame(state: BrowserState, targetId?: string) {
+    return (
+      (targetId !== undefined && targetId !== this.view.targetId) ||
+      !state.tabs.some((tab) => tab.targetId === (targetId ?? this.view.targetId)) ||
+      isTerminal(state)
+    );
+  }
+
+  private awaitingTarget(state: BrowserState, targetId: string) {
+    return (
+      this.pendingTarget &&
+      targetId !== this.pendingTarget &&
+      this.key(state) === this.key() &&
+      state.tabs.some((tab) => tab.targetId === this.pendingTarget)
+    );
+  }
+
+  private restoreTarget(state: BrowserState, targetId: string, previousTarget: string) {
+    const cached = leases.get(this.key());
+    const target = cached && state.status === 'disconnected' ? cached.targetId : previousTarget;
+    if (target && target !== targetId) this.select(target);
+  }
+
+  private receiveState({
+    state,
+    targetId,
+    controller,
+  }: Extract<BrowserServerMessage, { type: 'state' }>) {
+    const previousTarget =
+      this.view.connection !== 'connected' && this.key(state) === this.key()
+        ? this.view.targetId
+        : '';
+    if (this.awaitingTarget(state, targetId) || !this.acceptState(state, targetId)) return;
+    this.pendingTarget = '';
+    if (!controller) this.clearPressed();
+    this.attempt = 0;
+    this.update({ connection: 'connected', controller, pending: false, error: '' });
+    this.restoreTarget(state, targetId, previousTarget);
+  }
+
+  private receive(message: BrowserServerMessage) {
+    if (message.type === 'state') return this.receiveState(message);
     if (message.type === 'frame') return this.acceptFrame(message);
     if (message.type === 'lease') {
       if (!this.taking || message.targetId !== this.view.targetId) return;
@@ -276,18 +309,19 @@ export class BrowserViewer {
     this.update({ pending: false, error: 'Browser action was not confirmed. It was not retried.' });
   }
 
+  private matchesFrameScope(frame: BrowserFrame) {
+    return (
+      this.view.connection === 'connected' &&
+      frame.generation === this.view.state?.generation &&
+      frame.browserId === this.view.state?.browserId &&
+      frame.targetId === this.view.targetId
+    );
+  }
+
   private acceptFrame(frame: BrowserFrame) {
     if (
-      this.view.connection !== 'connected' ||
-      frame.generation !== this.view.state?.generation ||
-      frame.browserId !== this.view.state?.browserId ||
-      frame.targetId !== this.view.targetId ||
-      frame.width !== 1280 ||
-      frame.height !== 720 ||
-      frame.jpeg.length > 666668 ||
-      (frame.jpeg.length / 4) * 3 -
-        (frame.jpeg.endsWith('==') ? 2 : frame.jpeg.endsWith('=') ? 1 : 0) >
-        500000 ||
+      !this.matchesFrameScope(frame) ||
+      !fitsFrameLimits(frame) ||
       !Number.isFinite(frame.capturedAt) ||
       !Number.isSafeInteger(frame.sequence) ||
       frame.sequence <= (this.view.frame?.sequence ?? 0)
@@ -310,7 +344,7 @@ export class BrowserViewer {
   readonly displayed = (frame: BrowserFrame) => {
     if (this.view.frame !== frame || this.view.connection !== 'connected') return;
     if (this.send({ type: 'displayed', ...scope(frame) })) {
-      this.displayedFrame = { ...scope(frame), receivedAt: this.receivedAt };
+      this.displayedFrame = scope(frame);
       this.update({ displayed: frame.sequence });
     }
   };
@@ -424,21 +458,27 @@ export class BrowserViewer {
     for (const id of this.pressedButtons.keys()) this.pointerUp(id, rect);
   };
 
+  private canSendInput(
+    rect: DOMRect,
+    usesDisplayedFrame: boolean,
+    dialogDecision: boolean,
+    receivedAt: number,
+  ) {
+    if (!this.canEdit()) return false;
+    if (!usesDisplayedFrame && !this.canInput()) return false;
+    if (dialogDecision && !this.canDecideDialog()) return false;
+    if (rect.width <= 0) return false;
+    return usesDisplayedFrame || !(performance.now() - receivedAt > 3000);
+  }
+
   readonly input = (input: BrowserInput, rect: DOMRect) => {
     const release = isBrowserRelease(input);
     const dialogDecision = input.kind === 'dialog';
-    const frame = release || dialogDecision ? this.displayedFrame : this.view.frame;
-    const receivedAt =
-      release || dialogDecision ? (this.displayedFrame?.receivedAt ?? 0) : this.receivedAt;
-    if (
-      !frame ||
-      !this.canEdit() ||
-      (!release && !dialogDecision && !this.canInput()) ||
-      (dialogDecision && !this.canDecideDialog()) ||
-      rect.width <= 0 ||
-      (!release && !dialogDecision && performance.now() - receivedAt > 3000)
-    )
+    const usesDisplayedFrame = release || dialogDecision;
+    const frame = usesDisplayedFrame ? this.displayedFrame : this.view.frame;
+    if (!frame || !this.canSendInput(rect, usesDisplayedFrame, dialogDecision, this.receivedAt))
       return false;
+
     const { generation, browserId, targetId, sequence } = frame;
     const sent = this.send({
       type: 'input',

@@ -80,39 +80,22 @@ function socketViewer(socket: WebSocket, sessionId: string, services: BrowserSer
         drain();
       });
   };
-  socket.on('close', disconnect);
-  socket.on('error', disconnect);
-  socket.on('message', (data, binary) => {
-    if (ended) return;
-    if (Date.now() - window >= 1000) {
-      window = Date.now();
-      received = 0;
-    }
-    if (binary || !(data instanceof Buffer) || data.length > 16_384 || ++received > 120) {
+
+  const admit = (message: BrowserClientMessage) => {
+    if (message.type !== 'admit') {
       close(1008);
       return;
     }
-    let message;
     try {
-      message = parseBrowserMessage(data.toString());
+      viewer = services.browser.connect(sessionId, message.token, send, () => close(1001));
+      clearTimeout(timer);
     } catch {
-      send({ type: 'error', code: 'invalid_message' });
       close(1008);
-      return;
     }
-    if (!viewer) {
-      if (message.type !== 'admit') {
-        close(1008);
-        return;
-      }
-      try {
-        viewer = services.browser.connect(sessionId, message.token, send, () => close(1001));
-        clearTimeout(timer);
-      } catch {
-        close(1008);
-      }
-      return;
-    }
+  };
+
+  const dispatch = (message: BrowserClientMessage) => {
+    if (!viewer) return admit(message);
     if (message.type === 'admit') {
       close(1008);
       return;
@@ -136,6 +119,29 @@ function socketViewer(socket: WebSocket, sessionId: string, services: BrowserSer
     }
     pending.push(message);
     drain();
+  };
+
+  socket.on('close', disconnect);
+  socket.on('error', disconnect);
+  socket.on('message', (data, binary) => {
+    if (ended) return;
+    if (Date.now() - window >= 1000) {
+      window = Date.now();
+      received = 0;
+    }
+    if (binary || !(data instanceof Buffer) || data.length > 16_384 || ++received > 120) {
+      close(1008);
+      return;
+    }
+    let message;
+    try {
+      message = parseBrowserMessage(data.toString());
+    } catch {
+      send({ type: 'error', code: 'invalid_message' });
+      close(1008);
+      return;
+    }
+    dispatch(message);
   });
 }
 

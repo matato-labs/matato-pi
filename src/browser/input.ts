@@ -21,8 +21,24 @@ async function boundedInput<T>(operation: Promise<T>): Promise<T> {
   }
 }
 
+type HeldInput = { keys: Set<string>; buttons: Set<'left' | 'right'> };
+
+type PointerInput = Extract<BrowserInput, { kind: 'pointer' }>;
+type ScrollInput = Extract<BrowserInput, { kind: 'scroll' }>;
+
+function isUnheldRelease(input: BrowserInput, held: HeldInput): boolean {
+  if (!isBrowserRelease(input)) return false;
+  if (input.kind === 'key') return !held.keys.has(input.key);
+  return input.kind === 'pointer' && !held.buttons.has(input.button);
+}
+
+function validateCoordinates({ x, y }: PointerInput | ScrollInput): void {
+  if (![x, y].every(Number.isFinite) || x < 0 || x >= 1280 || y < 0 || y >= 720)
+    throw new Error('Browser coordinates invalid');
+}
+
 export class BrowserInputs {
-  private readonly pressed = new Map<Page, { keys: Set<string>; buttons: Set<'left' | 'right'> }>();
+  private readonly pressed = new Map<Page, HeldInput>();
   private readonly dialogs = new Map<Page, { id: number; dialog: Dialog }>();
   private dialogSequence = 0;
   private readonly pending = new Map<Page, Set<Promise<void>>>();
@@ -90,58 +106,79 @@ export class BrowserInputs {
       buttons: new Set<'left' | 'right'>(),
     };
     this.pressed.set(page, held);
-    if (input.kind === 'key' && input.action === 'up' && !held.keys.has(input.key)) return;
-    if (input.kind === 'pointer' && isBrowserRelease(input) && !held.buttons.has(input.button))
-      return;
+    if (isUnheldRelease(input, held)) return;
     if (input.kind === 'dialog') {
-      const entry = this.dialogs.get(page);
-      if (!entry || entry.id !== input.dialogId || (input.text?.length ?? 0) > 4096)
-        throw new Error('Browser dialog unavailable');
-      if (input.accept) await entry.dialog.accept(input.text);
-      else await entry.dialog.dismiss();
-      if (this.dialogs.get(page) === entry) this.dialogs.delete(page);
+      await this.resolveDialog(page, input);
       return;
     }
+    this.assertDialogAllowsInput(page, input);
+
+    switch (input.kind) {
+      case 'pointer':
+        await this.pointer(page, input, held.buttons);
+        break;
+      case 'scroll':
+        await this.scroll(page, input);
+        break;
+      case 'key':
+        await this.key(page, input, held.keys);
+        break;
+      case 'text':
+        if (input.text.length > 4096) throw new Error('Browser text too long');
+        await page.keyboard.insertText(input.text);
+        break;
+    }
+  }
+
+  private assertDialogAllowsInput(page: Page, input: BrowserInput): void {
     if (this.dialogs.has(page) && !isBrowserRelease(input))
       throw new Error('Resolve the browser dialog first');
-    if (input.kind === 'pointer' || input.kind === 'scroll') {
-      if (
-        ![input.x, input.y].every(Number.isFinite) ||
-        input.x < 0 ||
-        input.x >= 1280 ||
-        input.y < 0 ||
-        input.y >= 720
+  }
+
+  private async resolveDialog(
+    page: Page,
+    input: Extract<BrowserInput, { kind: 'dialog' }>,
+  ): Promise<void> {
+    const entry = this.dialogs.get(page);
+    if (!entry || entry.id !== input.dialogId || (input.text?.length ?? 0) > 4096)
+      throw new Error('Browser dialog unavailable');
+    if (input.accept) await entry.dialog.accept(input.text);
+    else await entry.dialog.dismiss();
+    if (this.dialogs.get(page) === entry) this.dialogs.delete(page);
+  }
+
+  private async pointer(
+    page: Page,
+    input: PointerInput,
+    held: HeldInput['buttons'],
+  ): Promise<void> {
+    validateCoordinates(input);
+    if (input.action === 'cancel') await this.moveOutside(page);
+    else await page.mouse.move(input.x, input.y);
+
+    if (input.action === 'move') return;
+    if (input.action === 'down') {
+      held.add(input.button);
+      await page.mouse.down({ button: input.button });
+    } else {
+      await page.mouse.up({
+        button: input.button,
+        clickCount: input.action === 'cancel' ? 0 : 1,
+      });
+      held.delete(input.button);
+    }
+  }
+
+  private async scroll(page: Page, input: ScrollInput): Promise<void> {
+    validateCoordinates(input);
+    await page.mouse.move(input.x, input.y);
+    if (
+      ![input.deltaX, input.deltaY].every(
+        (value) => Number.isFinite(value) && Math.abs(value) <= 1440,
       )
-        throw new Error('Browser coordinates invalid');
-      if (input.kind === 'pointer' && input.action === 'cancel') await this.moveOutside(page);
-      else await page.mouse.move(input.x, input.y);
-    }
-    if (input.kind === 'pointer' && input.action !== 'move') {
-      if (input.action === 'down') {
-        held.buttons.add(input.button);
-        await page.mouse.down({ button: input.button });
-      } else {
-        await page.mouse.up({
-          button: input.button,
-          clickCount: input.action === 'cancel' ? 0 : 1,
-        });
-        held.buttons.delete(input.button);
-      }
-    }
-    if (input.kind === 'scroll') {
-      if (
-        ![input.deltaX, input.deltaY].every(
-          (value) => Number.isFinite(value) && Math.abs(value) <= 1440,
-        )
-      )
-        throw new Error('Browser scroll invalid');
-      await page.mouse.wheel(input.deltaX, input.deltaY);
-    }
-    if (input.kind === 'key') await this.key(page, input, held.keys);
-    if (input.kind === 'text') {
-      if (input.text.length > 4096) throw new Error('Browser text too long');
-      await page.keyboard.insertText(input.text);
-    }
+    )
+      throw new Error('Browser scroll invalid');
+    await page.mouse.wheel(input.deltaX, input.deltaY);
   }
 
   private async moveOutside(page: Page): Promise<void> {

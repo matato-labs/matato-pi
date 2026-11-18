@@ -63,7 +63,10 @@ export function isPublicAddress(address: string): boolean {
     return !ipv4Denied.some(([base, bits]) => inPrefix(value, ipv4Number(base), bits, 32));
   }
   if (isIP(address) !== 6 || address.includes('.') || address.includes('%')) return false;
-  const value = ipv6Number(address);
+  return isPublicIpv6(ipv6Number(address));
+}
+
+function isPublicIpv6(value: bigint): boolean {
   // Only ordinary global unicast is supported; translation, mapped and transition ranges fail closed.
   return (
     inPrefix(value, ipv6Number('2000::'), 3, 128) &&
@@ -82,6 +85,10 @@ export function canonicalHost(input: string): string {
     return new URL(`http://${input}`).hostname.slice(1, -1);
   }
   if (isIP(input) === 4) return input;
+  return canonicalDnsHost(input);
+}
+
+function canonicalDnsHost(input: string): string {
   const host = input.toLowerCase();
   const labels = host.split('.');
   if (labels.length < 2 || /^[0-9.]+$/.test(host) || !/^[a-z]/i.test(labels.at(-1) ?? ''))
@@ -104,32 +111,46 @@ export function parseTarget(request: IncomingMessage, tunnel: boolean): EgressTa
   const url = request.url ?? '';
   if (request.httpVersion !== '1.1' || /[^\x21-\x7e]|[\\#]/.test(url))
     throw new Error('Invalid request target');
-  const match = /^http:\/\/([^/?]+)([/?].*)?$/.exec(url);
-  if (
-    !tunnel &&
-    (!match || !/^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(request.method ?? ''))
-  )
-    throw new Error('Unsupported request');
-  const target = authority(tunnel ? url : match![1], tunnel ? 443 : 80, tunnel);
-  const path = match?.[2] ?? '/';
-  target.path = path.startsWith('?') ? `/${path}` : path;
+  const target = tunnel ? authority(url, 443, true) : parseHttpTarget(url, request.method);
   validateHeaders(request);
+  validateTargetHeaders(request, target, tunnel);
+  return target;
+}
+
+function parseHttpTarget(url: string, method: string | undefined): EgressTarget {
+  const match = /^http:\/\/([^/?]+)([/?].*)?$/.exec(url);
+  if (!match || !/^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(method ?? ''))
+    throw new Error('Unsupported request');
+  const target = authority(match[1], 80, false);
+  const path = match[2] ?? '/';
+  target.path = path.startsWith('?') ? `/${path}` : path;
+  return target;
+}
+
+function validateTargetHeaders(
+  request: IncomingMessage,
+  target: EgressTarget,
+  tunnel: boolean,
+): void {
   const host = request.headers.host;
   if (!host || authority(host, target.port, tunnel).hostname !== target.hostname)
     throw new Error('Host mismatch');
   if (tunnel && (request.headers['content-length'] || request.headers['transfer-encoding']))
     throw new Error('CONNECT body');
-  return target;
 }
 
-function validateHeaders(request: IncomingMessage): void {
-  if (request.rawHeaders.length > 200) throw new Error('Too many headers');
+function validateHeaderNames(rawHeaders: Array<string>): void {
+  if (rawHeaders.length > 200) throw new Error('Too many headers');
   const names = new Set<string>();
-  for (let index = 0; index < request.rawHeaders.length; index += 2) {
-    const name = request.rawHeaders[index].toLowerCase();
+  for (let index = 0; index < rawHeaders.length; index += 2) {
+    const name = rawHeaders[index].toLowerCase();
     if (names.has(name)) throw new Error('Duplicate header');
     names.add(name);
   }
+}
+
+function validateHeaders(request: IncomingMessage): void {
+  validateHeaderNames(request.rawHeaders);
   if (request.headers.expect || request.headers.upgrade || request.headers.trailer)
     throw new Error('Unsupported header');
   if (request.headers['transfer-encoding'] && request.headers['transfer-encoding'] !== 'chunked')
@@ -140,6 +161,15 @@ function validateHeaders(request: IncomingMessage): void {
     .map((name) => name.trim());
   if (connection.some((name) => ['host', 'content-length', 'transfer-encoding'].includes(name)))
     throw new Error('Ambiguous framing');
+}
+
+function shouldBlockHeader(name: string, blocked: Set<string>, request: boolean): boolean {
+  return (
+    blocked.has(name) ||
+    name.startsWith('proxy-') ||
+    name.startsWith('x-forwarded-') ||
+    (request && name === 'authorization')
+  );
 }
 
 export function forwardHeaders(message: IncomingMessage, request: boolean): OutgoingHttpHeaders {
@@ -159,13 +189,7 @@ export function forwardHeaders(message: IncomingMessage, request: boolean): Outg
   const result: OutgoingHttpHeaders = Object.create(null);
   for (let index = 0; index < message.rawHeaders.length; index += 2) {
     const name = message.rawHeaders[index].toLowerCase();
-    if (
-      blocked.has(name) ||
-      name.startsWith('proxy-') ||
-      name.startsWith('x-forwarded-') ||
-      (request && name === 'authorization')
-    )
-      continue;
+    if (shouldBlockHeader(name, blocked, request)) continue;
     const value = message.rawHeaders[index + 1];
     const previous = result[name];
     result[name] =

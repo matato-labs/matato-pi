@@ -2,6 +2,7 @@ import {
   isBrowserRelease,
   type BrowserClientMessage,
   type BrowserFrame,
+  type BrowserInput,
   type BrowserServerMessage,
 } from '../../shared/browser.ts';
 import type {
@@ -10,6 +11,34 @@ import type {
   BrowserOwner,
   BrowserViewer,
 } from './types.ts';
+
+type InputMessage = Extract<BrowserClientMessage, { type: 'input' }>;
+
+function assertMapping(viewer: BrowserViewer, message: InputMessage): void {
+  if (
+    viewer.displayed !== message.sequence ||
+    !Number.isFinite(message.scale) ||
+    message.scale <= 0 ||
+    !Number.isFinite(message.offsetX) ||
+    !Number.isFinite(message.offsetY) ||
+    Math.abs(message.offsetX) > 100000 ||
+    Math.abs(message.offsetY) > 100000
+  )
+    throw new Error('Browser frame mapping invalid');
+}
+
+function assertDialog(
+  viewer: BrowserViewer,
+  operation: Extract<BrowserInput, { kind: 'dialog' }>,
+): void {
+  const { owner, targetId } = viewer;
+  const dialog = owner.tabs.find((tab) => tab.targetId === targetId)?.dialog;
+  if (
+    dialog?.id !== operation.dialogId ||
+    operation.dialogId <= (owner.answeredDialogs?.get(targetId) ?? 0)
+  )
+    throw new Error('Stale browser dialog');
+}
 
 export class BrowserViewers {
   private readonly tokens = new Map<
@@ -90,47 +119,72 @@ export class BrowserViewers {
     viewer: BrowserViewer,
     message: Exclude<BrowserClientMessage, { type: 'admit' }>,
   ): Promise<void> {
-    const owner = viewer.owner;
+    const owner = this.requireOwner(viewer);
+    this.expire(owner);
+    switch (message.type) {
+      case 'visible':
+        return this.setVisible(viewer, message.visible);
+      case 'select':
+        this.select(viewer, message.targetId);
+        break;
+      case 'displayed':
+        this.displayed(viewer, message);
+        break;
+      case 'take':
+        await this.take(viewer);
+        break;
+      case 'return':
+        await this.return(viewer, message.lease);
+        break;
+      case 'input':
+        await this.input(viewer, message);
+        break;
+    }
+    this.changed(owner);
+  }
+
+  private requireOwner(viewer: BrowserViewer): BrowserOwner {
+    const { owner } = viewer;
     if (owner.closed || !owner.driver || owner.viewers.get(viewer.id) !== viewer)
       throw new Error('Stale browser viewer');
-    this.expire(owner);
-    if (message.type === 'visible') {
-      viewer.visible = message.visible;
-      this.clearFrame(viewer);
-      try {
-        if (
-          !message.visible &&
-          owner.lease?.viewerId === viewer.id &&
-          !['disconnected', 'revoked'].includes(owner.admission.state)
-        )
-          await owner.admission.disconnect(owner.lease.controller);
-      } finally {
-        this.changed(owner);
-      }
-      return;
-    }
-    if (message.type === 'select') {
+    return owner;
+  }
+
+  private async setVisible(viewer: BrowserViewer, visible: boolean): Promise<void> {
+    const { owner } = viewer;
+    viewer.visible = visible;
+    this.clearFrame(viewer);
+    try {
       if (
-        owner.lease?.viewerId === viewer.id ||
-        !owner.tabs.some((tab) => tab.targetId === message.targetId)
+        !visible &&
+        owner.lease?.viewerId === viewer.id &&
+        !['disconnected', 'revoked'].includes(owner.admission.state)
       )
-        throw new Error('Browser target unavailable');
-      viewer.targetId = message.targetId;
-      this.clearFrame(viewer);
+        await owner.admission.disconnect(owner.lease.controller);
+    } finally {
+      this.changed(owner);
     }
-    if (message.type === 'displayed') {
-      const frame = viewer.sentFrames.get(message.sequence) ?? viewer.displayedFrame;
-      this.assertFrame(viewer, message, frame);
-      if (message.sequence < (viewer.displayed ?? 0)) throw new Error('Stale displayed frame');
-      viewer.displayed = message.sequence;
-      viewer.displayedFrame = frame;
-      for (const sequence of viewer.sentFrames.keys())
-        if (sequence <= message.sequence) viewer.sentFrames.delete(sequence);
-    }
-    if (message.type === 'take') await this.take(viewer);
-    if (message.type === 'return') await this.return(viewer, message.lease);
-    if (message.type === 'input') await this.input(viewer, message);
-    this.changed(owner);
+  }
+
+  private select(viewer: BrowserViewer, targetId: string): void {
+    const { owner } = viewer;
+    if (owner.lease?.viewerId === viewer.id || !owner.tabs.some((tab) => tab.targetId === targetId))
+      throw new Error('Browser target unavailable');
+    viewer.targetId = targetId;
+    this.clearFrame(viewer);
+  }
+
+  private displayed(
+    viewer: BrowserViewer,
+    message: Extract<BrowserClientMessage, { type: 'displayed' }>,
+  ): void {
+    const frame = viewer.sentFrames.get(message.sequence) ?? viewer.displayedFrame;
+    this.assertFrame(viewer, message, frame);
+    if (message.sequence < (viewer.displayed ?? 0)) throw new Error('Stale displayed frame');
+    viewer.displayed = message.sequence;
+    viewer.displayedFrame = frame;
+    for (const sequence of viewer.sentFrames.keys())
+      if (sequence <= message.sequence) viewer.sentFrames.delete(sequence);
   }
 
   private async take(viewer: BrowserViewer): Promise<void> {
@@ -155,8 +209,7 @@ export class BrowserViewers {
       // Close MCP's passive page listeners before accepting any human input.
       await owner.admission.input(controller, () => owner.driver!.detachBot());
       owner.admission.assertController(controller);
-      if (owner.viewers.get(viewer.id) !== viewer || !viewer.visible)
-        throw new Error('Viewer disconnected');
+      this.assertVisibleViewer(viewer);
       lease.ready = true;
       // shortcut: a lease lost before delivery needs session stop; add authenticated owner recovery if needed.
       viewer.send({ type: 'lease', lease: lease.secret, targetId: viewer.targetId });
@@ -164,6 +217,11 @@ export class BrowserViewers {
       if (owner.admission.state === 'human') await owner.admission.disconnect(controller);
       throw new Error('Browser control unavailable');
     }
+  }
+
+  private assertVisibleViewer(viewer: BrowserViewer): void {
+    if (viewer.owner.viewers.get(viewer.id) !== viewer || !viewer.visible)
+      throw new Error('Viewer disconnected');
   }
 
   private async return(viewer: BrowserViewer, secret: string): Promise<void> {
@@ -180,40 +238,21 @@ export class BrowserViewers {
     owner.lease = undefined;
   }
 
-  private async input(
-    viewer: BrowserViewer,
-    message: Extract<BrowserClientMessage, { type: 'input' }>,
-  ): Promise<void> {
+  private async input(viewer: BrowserViewer, message: InputMessage): Promise<void> {
     const { owner } = viewer;
     const lease = owner.lease;
     if (!lease || lease.viewerId !== viewer.id || lease.secret !== message.lease || !viewer.visible)
       throw new Error('Browser controller unavailable');
     const operation = message.input;
     const dialogDecision = operation.kind === 'dialog';
-    if (dialogDecision) {
-      const dialog = owner.tabs.find((tab) => tab.targetId === viewer.targetId)?.dialog;
-      if (
-        dialog?.id !== operation.dialogId ||
-        operation.dialogId <= (owner.answeredDialogs?.get(viewer.targetId) ?? 0)
-      )
-        throw new Error('Stale browser dialog');
-    }
+    if (dialogDecision) assertDialog(viewer, operation);
     this.assertFrame(
       viewer,
       message,
       viewer.displayedFrame,
       isBrowserRelease(operation) || dialogDecision,
     );
-    if (
-      viewer.displayed !== message.sequence ||
-      !Number.isFinite(message.scale) ||
-      message.scale <= 0 ||
-      !Number.isFinite(message.offsetX) ||
-      !Number.isFinite(message.offsetY) ||
-      Math.abs(message.offsetX) > 100000 ||
-      Math.abs(message.offsetY) > 100000
-    )
-      throw new Error('Browser frame mapping invalid');
+    assertMapping(viewer, message);
     lease.expiresAt = this.ports.now() + 120_000;
     await owner.admission.input(lease.controller, async () => {
       // A tab inspection can still report the dialog while its response is in flight.
@@ -256,15 +295,17 @@ export class BrowserViewers {
       browserId: owner.scope.browserId,
       sequence: ++owner.sequence,
     };
-    for (const viewer of owner.viewers.values()) {
-      if (!viewer.visible || viewer.targetId !== frame.targetId) continue;
-      if (!viewer.send({ type: 'frame', ...next })) continue;
-      viewer.frame = next;
-      const { jpeg: _jpeg, width: _width, height: _height, ...metadata } = next;
-      viewer.sentFrames.set(next.sequence, metadata);
-      if (viewer.sentFrames.size > 32)
-        viewer.sentFrames.delete(viewer.sentFrames.keys().next().value!);
-    }
+    for (const viewer of owner.viewers.values()) this.sendFrame(viewer, next);
+  }
+
+  private sendFrame(viewer: BrowserViewer, frame: BrowserFrame): void {
+    if (!viewer.visible || viewer.targetId !== frame.targetId) return;
+    if (!viewer.send({ type: 'frame', ...frame })) return;
+    viewer.frame = frame;
+    const { jpeg: _jpeg, width: _width, height: _height, ...metadata } = frame;
+    viewer.sentFrames.set(frame.sequence, metadata);
+    if (viewer.sentFrames.size > 32)
+      viewer.sentFrames.delete(viewer.sentFrames.keys().next().value!);
   }
 
   private expire(owner: BrowserOwner): void {

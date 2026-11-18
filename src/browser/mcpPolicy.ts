@@ -100,21 +100,23 @@ export function restrictedTools(): JsonValue {
   return structuredClone({ tools });
 }
 
+function validateNavigation(value: string): void {
+  try {
+    const url = new URL(value);
+    if (!['http:', 'https:', 'about:'].includes(url.protocol) || url.username || url.password)
+      throw new Error();
+  } catch {
+    throw new Error('Browser navigation denied');
+  }
+}
+
 export function validateCall(name: string, args: JsonValue): JsonObject {
   const validate = validators.get(name);
   if (!validate) throw new Error('Browser tool denied');
   if (!validate(args)) throw new Error('Browser tool arguments denied');
   const input = args as JsonObject;
 
-  if (name === 'browser_navigate') {
-    try {
-      const url = new URL(input.url as string);
-      if (!['http:', 'https:', 'about:'].includes(url.protocol) || url.username || url.password)
-        throw new Error();
-    } catch {
-      throw new Error('Browser navigation denied');
-    }
-  }
+  if (name === 'browser_navigate') validateNavigation(input.url as string);
   if (name === 'browser_tabs' && (input.action === 'select') !== 'index' in input) {
     throw new Error('Browser tab arguments denied');
   }

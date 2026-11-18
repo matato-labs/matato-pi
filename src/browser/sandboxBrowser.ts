@@ -25,11 +25,7 @@ export interface SandboxBrowserOptions {
   gatewaySocket: string;
 }
 
-async function prerequisites(gatewaySocket: string): Promise<string> {
-  if (platform() !== 'linux' || !process.getuid || process.getuid() === 0) {
-    throw new SandboxUnsupportedError('requires non-root Linux with user namespaces');
-  }
-
+async function checkHostLayout(): Promise<void> {
   try {
     for (const executable of ['/usr/bin/bwrap', '/usr/bin/socat', '/usr/bin/chromium']) {
       await access(executable, constants.X_OK);
@@ -50,15 +46,21 @@ async function prerequisites(gatewaySocket: string): Promise<string> {
       'requires bwrap, socat, Chromium, fonts, CA roots and the reference merged-/usr layout',
     );
   }
+}
 
+async function checkGatewaySocket(gatewaySocket: string): Promise<string> {
   try {
     const socket = await lstat(gatewaySocket);
     const canonical = await realpath(gatewaySocket);
     const parent = await lstat(dirname(canonical));
-    if (!socket.isSocket() || socket.uid !== process.getuid() || (socket.mode & 0o777) !== 0o600) {
+    if (
+      !socket.isSocket() ||
+      socket.uid !== process.getuid?.() ||
+      (socket.mode & 0o777) !== 0o600
+    ) {
       throw new Error('Invalid socket');
     }
-    if (!parent.isDirectory() || parent.uid !== process.getuid() || (parent.mode & 0o077) !== 0) {
+    if (!parent.isDirectory() || parent.uid !== process.getuid?.() || (parent.mode & 0o077) !== 0) {
       throw new Error('Gateway directory must be private');
     }
     return canonical;
@@ -67,6 +69,14 @@ async function prerequisites(gatewaySocket: string): Promise<string> {
       'requires an owned mode-600 gateway socket in a private directory',
     );
   }
+}
+
+async function prerequisites(gatewaySocket: string): Promise<string> {
+  if (platform() !== 'linux' || !process.getuid || process.getuid() === 0) {
+    throw new SandboxUnsupportedError('requires non-root Linux with user namespaces');
+  }
+  await checkHostLayout();
+  return checkGatewaySocket(gatewaySocket);
 }
 
 function quote(value: string): string {

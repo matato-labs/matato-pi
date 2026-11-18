@@ -73,6 +73,19 @@ function UtilityTabs({ state }: { state: State }) {
   );
 }
 
+function CloseUtility({ state }: { state: State }) {
+  const browser = state.utility.tab === 'browser';
+
+  return (
+    <Action
+      label={browser ? (state.narrow ? 'Return to chat' : 'Close browser') : 'Close bot details'}
+      icon={browser && state.narrow ? ArrowLeft : X}
+      iconOnly
+      onClick={state.utility.close}
+    />
+  );
+}
+
 function UtilityHeader({ state, children }: { state: State; children?: ReactNode }) {
   const { utility } = state;
   const browser = utility.tab === 'browser';
@@ -100,17 +113,41 @@ function UtilityHeader({ state, children }: { state: State; children?: ReactNode
               onClick={utility.toggleExpanded}
             />
           )}
-          <Action
-            label={
-              browser ? (state.narrow ? 'Return to chat' : 'Close browser') : 'Close bot details'
-            }
-            icon={browser && state.narrow ? ArrowLeft : X}
-            iconOnly
-            onClick={utility.close}
-          />
+          <CloseUtility state={state} />
         </div>
       </header>
     </SidebarActionsContext>
+  );
+}
+
+function UtilityBrowserContent({ state }: { state: State }) {
+  const { browserOpen } = state.utility;
+
+  if (browserOpen && state.id)
+    return (
+      <BrowserPanel
+        key={state.id}
+        sessionId={state.id}
+        renderHeader={(controls) => <UtilityHeader state={state}>{controls}</UtilityHeader>}
+      />
+    );
+
+  return (
+    <>
+      <UtilityHeader state={state} />
+      <section
+        id="browser-panel"
+        role="tabpanel"
+        aria-labelledby="utility-browser-tab"
+        hidden={!browserOpen}
+      >
+        {browserOpen && (
+          <p className="p-4 text-sm text-muted">
+            Select a bot, then ask this bot to browse a website.
+          </p>
+        )}
+      </section>
+    </>
   );
 }
 
@@ -144,24 +181,7 @@ export function UtilityPanel({
           onResize={width.set}
         />
       )}
-      {(!utility.browserOpen || !state.id) && <UtilityHeader state={state} />}
-      {utility.browserOpen &&
-        (state.id ? (
-          <BrowserPanel
-            key={state.id}
-            sessionId={state.id}
-            renderHeader={(controls) => <UtilityHeader state={state}>{controls}</UtilityHeader>}
-          />
-        ) : (
-          <section id="browser-panel" role="tabpanel" aria-labelledby="utility-browser-tab">
-            <p className="p-4 text-sm text-muted">
-              Select a bot, then ask this bot to browse a website.
-            </p>
-          </section>
-        ))}
-      {!utility.browserOpen && (
-        <section id="browser-panel" role="tabpanel" aria-labelledby="utility-browser-tab" hidden />
-      )}
+      <UtilityBrowserContent state={state} />
       <ContextSidebar
         state={state}
         width={detailsWidth.value}

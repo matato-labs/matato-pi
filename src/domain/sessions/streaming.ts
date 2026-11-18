@@ -23,6 +23,11 @@ export class SessionStreaming {
     this.baselines.delete(id);
   }
 
+  /** Discard display hints from the archived conversation. */
+  clearHints(id: string): void {
+    this.hints.delete(id);
+  }
+
   /** Include authoritative metadata only when it changes. */
   metadata(id: string, record: SessionRecord | null): SessionRecord | undefined {
     const baseline = this.baselines.get(id);

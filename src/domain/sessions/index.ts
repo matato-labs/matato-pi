@@ -200,7 +200,7 @@ function runtimeApi(service: SessionsService) {
      * @param id - The session ID.
      * @throws An error if missing, already stopping, or shutdown is not confirmed.
      */
-    stop: (id: string) => service.stop(id),
+    stop: service.stop,
 
     /** Stop the standing conversation and archive its transcript without changing its identity. */
     resetForAgent: service.resetForAgent,

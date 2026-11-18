@@ -4,7 +4,7 @@ import { needsSessionRotation } from './tokenUsage.ts';
 
 import type { SessionsService } from './service.ts';
 
-import type { Session, TranscriptsPort, TurnInput } from './types.ts';
+import type { Session, SessionsRepository, TranscriptsPort, TurnInput } from './types.ts';
 
 /** Replace only the Pi session so bot routes and queued turn identities remain stable. */
 export async function rotateSession(
@@ -34,54 +34,51 @@ export async function rotateSession(
   await service.open(id);
 }
 
-/** Replace the standing transcript without opening or reading it. */
-export async function resetForAgent(
-  service: SessionsService,
-  transcripts: TranscriptsPort,
-  agentId: number,
-): Promise<void> {
-  service.assertOpen();
-
-  const session = service.repo.forAgent(agentId);
-
-  if (!session) throw new Error('Session not found');
-  service.profileFor(session);
-
-  await service.stop(session.id, () => {
-    const prior = service.required(session.id);
-
-    if (prior.session_file) replaceTranscript(service, transcripts, prior);
-    service.offlineFeedback.delete(session.id);
-  });
-}
-
 function replaceTranscript(
   service: SessionsService,
   transcripts: TranscriptsPort,
   prior: Session,
 ): void {
-  const id = prior.id;
-  const historyId = randomBytes(9).toString('base64url');
   const piId = randomUUID();
-  const file = transcripts.create(historyId, piId);
+  const file = transcripts.create(randomBytes(9).toString('base64url'), piId);
 
   try {
-    service.repo.transaction(() => {
-      if (service.required(id).session_file !== prior.session_file)
-        throw new Error('Session changed during rotation');
-
-      service.repo.update(id, { session_file: file, pi_session_id: piId, status: 'idle' });
-      service.repo.insert({
-        ...prior,
-        id: historyId,
-        source: 'history',
-        status: 'stopped',
-        pinned_at: null,
-        archived_at: service.now(),
-      });
-    });
+    archiveTranscript(service.repo, prior, service.now(), { file, piId });
   } catch (error) {
     transcripts.removeCreated(file);
     throw error;
   }
+}
+
+/** Preserve the transcript by transferring its metadata to an archived session. */
+export function archiveTranscript(
+  repo: SessionsRepository,
+  prior: Session,
+  archivedAt: string,
+  replacement: { file: string; piId: string } | null,
+): void {
+  const id = prior.id;
+
+  repo.transaction(() => {
+    const current = repo.get(id);
+
+    if (!current || current.session_file !== prior.session_file)
+      throw new Error('Session transcript changed');
+
+    repo.update(id, {
+      session_file: replacement?.file ?? null,
+      pi_session_id: replacement?.piId ?? null,
+      status: replacement ? 'idle' : 'stopped',
+    });
+    repo.insert({
+      ...prior,
+      id: randomBytes(9).toString('base64url'),
+      source: 'history',
+      status: 'stopped',
+      pinned_at: null,
+      archived_at: archivedAt,
+    });
+
+    if (!replacement && current.unread_turn_ids.length) repo.markRead(id, current.unread_turn_ids);
+  });
 }

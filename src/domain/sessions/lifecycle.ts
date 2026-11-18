@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import { hydrate, newView } from './state.ts';
 
@@ -162,6 +162,8 @@ export class SessionLifecycle {
   };
 
   private async start(id: string, options: { identity?: string }): Promise<Snapshot> {
+    if (this.stopping.has(id)) throw new Error('Session is stopping');
+
     const original = this.hooks.required(id);
     const profile = this.hooks.profileFor(original);
     const { metadata, saved } = this.prepareTranscript(original);
@@ -205,7 +207,8 @@ export class SessionLifecycle {
 
   private createTranscript(id: string): Session {
     const piId = randomUUID();
-    const file = this.dependencies.transcripts.create(id, piId);
+    // The original filename can still belong to an archived transcript after reset.
+    const file = this.dependencies.transcripts.create(randomBytes(9).toString('base64url'), piId);
 
     try {
       return this.dependencies.repository.update(id, { session_file: file, pi_session_id: piId });

@@ -77,9 +77,16 @@ it('switches chats by keyboard and sends a selected mention in the new chat', as
   dialog = screen.getByRole('dialog', { name: 'Switch bot' });
   search = within(dialog).getByRole('combobox', { name: 'Find a bot' });
   await within(dialog).findByRole('option', { name: 'Matato' });
+  await user.type(search, 'not a bot');
+  await within(dialog).findByText('No bots match.');
+  expect(markup(dialog)).toMatchSnapshot('bot switcher with no matches');
+
+  await user.clear(search);
   await user.type(search, 'mati');
   expect(within(dialog).queryByRole('option', { name: 'Matato' })).toBeNull();
-  await user.keyboard('{ArrowDown}{Enter}');
+  await user.keyboard('{ArrowDown}');
+  expect(markup(dialog)).toMatchSnapshot('filtered bot switcher with a keyboard selection');
+  await user.keyboard('{Enter}');
   expect(await screen.findByRole('heading', { name: 'Matis Support', level: 1 })).toBeTruthy();
   expect(screen.queryByRole('dialog', { name: 'Switch bot' })).toBeNull();
 
@@ -98,7 +105,9 @@ it('switches chats by keyboard and sends a selected mention in the new chat', as
       .getAllByRole('option')
       .map((option) => option.textContent),
   ).toEqual(['Matato', 'Matis Research']);
-  await user.keyboard('{ArrowDown}{Enter}');
+  await user.keyboard('{ArrowDown}');
+  expect(markup(mentions)).toMatchSnapshot('inline bot mention picker with a keyboard selection');
+  await user.keyboard('{Enter}');
   expect(message.value).toBe('Ask @"Matis Research" ');
   expect(request).not.toHaveBeenCalled();
   await user.type(message, 'for opening hours.{Enter}');

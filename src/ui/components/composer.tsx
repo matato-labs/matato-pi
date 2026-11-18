@@ -2,9 +2,16 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject }
 
 import { ArrowUp, Check, ListPlus, LoaderCircle, Pencil, Square, X } from 'lucide-react';
 
-import type { ExtensionDialog, DialogResponse, SessionView, SlashCommand } from '../apiTypes.ts';
+import type {
+  Agent,
+  ExtensionDialog,
+  DialogResponse,
+  SessionView,
+  SlashCommand,
+} from '../apiTypes.ts';
 
 import { Action } from './actions.tsx';
+import { BotPicker, botOptionId, matchingBots } from './botPicker.tsx';
 import { activeStatus } from './transcript.tsx';
 
 /**
@@ -52,6 +59,7 @@ export function matchingCommands(
 interface ComposerProps {
   view: SessionView;
   name?: string;
+  bots?: Array<Agent>;
   draft: string;
   /**
    * Replace the editor text.
@@ -82,15 +90,17 @@ interface ComposerProps {
   removeQueued: (turnId: string, edit: boolean) => Promise<boolean>;
 }
 
-interface PickerState {
+const mentionId = 'bot-mention-picker';
+
+interface PickerState<T> {
   open: boolean;
-  options: Array<SlashCommand>;
+  options: Array<T>;
   index: number;
-  select: (command: string) => void;
+  select: (option: T) => void;
   move: (index: number) => void;
 }
 
-function pickerKey(event: KeyboardEvent<HTMLTextAreaElement>, picker: PickerState): boolean {
+function pickerKey<T>(event: KeyboardEvent<HTMLTextAreaElement>, picker: PickerState<T>): boolean {
   if (!picker.open || !picker.options.length) return false;
 
   if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
@@ -105,7 +115,7 @@ function pickerKey(event: KeyboardEvent<HTMLTextAreaElement>, picker: PickerStat
   if (event.shiftKey || !['Enter', 'Tab'].includes(event.key)) return false;
 
   event.preventDefault();
-  picker.select(picker.options[picker.index]!.name);
+  picker.select(picker.options[picker.index]!);
 
   return true;
 }
@@ -124,25 +134,49 @@ function useComposerKeyboard(props: ComposerProps, input: RefObject<HTMLTextArea
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
   const options = matchingCommands(props.view.commands ?? [], props.draft);
-  const open = props.draft.startsWith('/') && dismissed !== props.draft;
-  const select = (command: string) => {
-    const next = props.draft.replace(/^\/\S*/, `/${command}`);
+  const [caret, setCaret] = useState(props.draft.length);
+  const restoreCaret = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const position = restoreCaret.current;
+    if (position === null) return;
+
+    restoreCaret.current = null;
+    input.current?.focus();
+    input.current?.setSelectionRange(position, position);
+  });
+  const slash = props.draft.startsWith('/') && dismissed !== props.draft;
+  const query = props.draft.slice(0, caret).match(/(?:^|[\s([{])@([\p{L}\p{M}\p{N}_-]*)$/u)?.[1];
+  const bots = matchingBots(props.bots ?? [], query ?? '');
+  const replace = (next: string, position: number) => {
+    restoreCaret.current = position;
     props.setDraft(next);
     setDismissed(next);
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.setSelectionRange(command.length + 1, command.length + 1);
-    });
+    setCaret(position);
   };
-  const picker: PickerState = {
-    open,
+  const picker: PickerState<SlashCommand> = {
+    open: slash,
     options,
     index: Math.min(index, Math.max(options.length - 1, 0)),
-    select,
+    select: (command) =>
+      replace(props.draft.replace(/^\/\S*/, `/${command.name}`), command.name.length + 1),
+    move: setIndex,
+  };
+  const mentions: PickerState<Agent> = {
+    open: !slash && query !== undefined && dismissed !== props.draft,
+    options: bots,
+    index: Math.min(index, Math.max(bots.length - 1, 0)),
+    select: (bot) => {
+      const before = props.draft.slice(0, caret - (query?.length ?? 0) - 1);
+      const after = props.draft.slice(caret).replace(/^[\p{L}\p{M}\p{N}_-]*/u, '');
+      const name = /^[\p{L}\p{M}\p{N}_-]+$/u.test(bot.name) ? bot.name : JSON.stringify(bot.name);
+      const prefix = `${before}@${name}${after ? '' : ' '}`;
+      replace(prefix + after, prefix.length);
+    },
     move: setIndex,
   };
   const escape = () => {
-    if (open) {
+    if (slash || mentions.open) {
       setDismissed(props.draft);
 
       return;
@@ -151,7 +185,8 @@ function useComposerKeyboard(props: ComposerProps, input: RefObject<HTMLTextArea
     if (activeStatus(props.view.status) && !props.pending) props.abort();
   };
   const keydown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.nativeEvent.isComposing || pickerKey(event, picker)) return;
+    if (event.nativeEvent.isComposing || pickerKey(event, picker) || pickerKey(event, mentions))
+      return;
 
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -165,15 +200,28 @@ function useComposerKeyboard(props: ComposerProps, input: RefObject<HTMLTextArea
 
   return {
     picker,
+    mentions,
     keydown,
-    change: (text: string) => {
-      props.setDraft(text);
+    moveCaret: (position: number) => {
+      if (position !== caret) setIndex(0);
+      setCaret(position);
+    },
+    change: (field: HTMLTextAreaElement) => {
+      props.setDraft(field.value);
+      setCaret(field.selectionStart);
+      setDismissed(null);
       setIndex(0);
     },
   };
 }
 
-function CommandPicker({ picker, pending }: { picker: PickerState; pending: boolean }) {
+function CommandPicker({
+  picker,
+  pending,
+}: {
+  picker: PickerState<SlashCommand>;
+  pending: boolean;
+}) {
   if (!picker.open) return null;
 
   return (
@@ -192,7 +240,7 @@ function CommandPicker({ picker, pending }: { picker: PickerState; pending: bool
           aria-selected={picker.index === index}
           title={command.sourceInfo?.path}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => picker.select(command.name)}
+          onClick={() => picker.select(command)}
         >
           <strong className="font-mono text-primary">/{command.name}</strong>
           <span>
@@ -307,6 +355,26 @@ function ComposerToolbar({ props }: { props: ComposerProps }) {
   );
 }
 
+function pickerAccessibility(picker: PickerState<SlashCommand>, mentions: PickerState<Agent>) {
+  if (mentions.open) {
+    const bot = mentions.options[mentions.index];
+
+    return {
+      'aria-controls': mentionId,
+      'aria-expanded': true,
+      'aria-activedescendant': bot && botOptionId(mentionId, bot),
+    };
+  }
+
+  const command = picker.options[picker.index];
+
+  return {
+    'aria-controls': picker.open ? 'slash-command-picker' : undefined,
+    'aria-expanded': picker.open,
+    'aria-activedescendant': picker.open && command ? `slash-command-${command.name}` : undefined,
+  };
+}
+
 /**
  * Render the message editor, command picker, queue, and session controls.
  * @param props - Session state, draft, and action callbacks.
@@ -314,9 +382,8 @@ function ComposerToolbar({ props }: { props: ComposerProps }) {
  */
 export function Composer(props: ComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
-  const { picker, keydown, change } = useComposerKeyboard(props, input);
+  const { picker, mentions, keydown, moveCaret, change } = useComposerKeyboard(props, input);
   const active = activeStatus(props.view.status);
-  const selected = picker.options[picker.index];
 
   useLayoutEffect(() => {
     if (!input.current || globalThis.CSS?.supports?.('field-sizing', 'content')) return;
@@ -345,6 +412,16 @@ export function Composer(props: ComposerProps) {
           }}
         >
           <CommandPicker picker={picker} pending={props.pending} />
+          {mentions.open && (
+            <BotPicker
+              id={mentionId}
+              label="Bot mentions"
+              bots={mentions.options}
+              index={mentions.index}
+              select={mentions.select}
+              className="absolute inset-x-0 bottom-[calc(100%+0.5rem)] z-15 shadow-[0_12px_24px_#0000004d]"
+            />
+          )}
           <div
             id="composer-box"
             className="flex items-end gap-2 rounded-3xl border border-base-content/15 bg-base-300 p-1.5 pl-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary"
@@ -355,15 +432,12 @@ export function Composer(props: ComposerProps) {
               className="min-h-11 max-h-[min(20rem,40dvh)] min-w-0 flex-1 [field-sizing:content] resize-none overflow-y-auto border-0 bg-transparent px-0 py-2.5 leading-6 focus-visible:outline-none"
               name="message"
               aria-label={props.view.dialog ? 'Queue follow-up' : 'Message'}
-              aria-controls={picker.open ? 'slash-command-picker' : undefined}
-              aria-expanded={picker.open}
-              aria-activedescendant={
-                picker.open && selected ? `slash-command-${selected.name}` : undefined
-              }
+              {...pickerAccessibility(picker, mentions)}
               rows={1}
               placeholder={`Message ${props.name || 'Pi'}…`}
               value={props.draft}
-              onChange={(event) => change(event.target.value)}
+              onChange={(event) => change(event.currentTarget)}
+              onSelect={(event) => moveCaret(event.currentTarget.selectionStart)}
               onKeyDown={keydown}
             />
             <ComposerToolbar props={props} />

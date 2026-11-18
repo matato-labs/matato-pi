@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
+import { App } from '../../../src/ui/App.tsx';
 import { api } from '../../../src/ui/api.ts';
 import { Workspace } from '../../../src/ui/screens/workspace.tsx';
+import { agent, session, snapshot, timestamp, view } from '../../support/ui/fixtures.ts';
 import { markup, renderUi } from '../../support/ui/render.tsx';
 import { seedSession } from '../../support/ui/socket.ts';
 
@@ -32,6 +34,94 @@ it('renders the populated production workspace after catalog and conversation da
   expect(screen.getByRole('complementary', { name: 'Bot details' }).getAttribute('data-open')).toBe(
     'true',
   );
+});
+
+it('switches chats by keyboard and sends a selected mention in the new chat', async () => {
+  const bots = [
+    agent({ name: 'Matato' }),
+    agent({ id: 2, name: 'Matis Research' }),
+    agent({ id: 3, name: 'Matis Support' }),
+    agent({ id: 4, name: 'Matis Archive', archived_at: timestamp }),
+  ];
+  const target = session({ id: 'matis-support', agent_id: 3, name: 'Matis Support' });
+  vi.mocked(api.agents).mockResolvedValue({ agents: bots });
+  vi.mocked(api.createSession).mockResolvedValue({ session: target });
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  seedSession({
+    type: 'snapshot',
+    ...snapshot({
+      metadata: target,
+      view: view({ commands: [{ name: 'skill:travel' }] }),
+    }),
+  });
+  const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', request);
+  renderUi(<App />, '/missing');
+  const user = userEvent.setup();
+  const back = screen.getByRole('link', { name: 'Return to conversations' });
+  back.focus();
+
+  await user.keyboard('{Meta>}k{/Meta}');
+  let dialog = screen.getByRole('dialog', { name: 'Switch bot' });
+  let search = within(dialog).getByRole('combobox', { name: 'Find a bot' });
+  expect(document.activeElement).toBe(search);
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  expect(document.activeElement).toBe(back);
+
+  await user.keyboard('{Meta>}k{/Meta}');
+  dialog = screen.getByRole('dialog', { name: 'Switch bot' });
+  search = within(dialog).getByRole('combobox', { name: 'Find a bot' });
+  await within(dialog).findByRole('option', { name: 'Matato' });
+  await user.type(search, 'not a bot');
+  await within(dialog).findByText('No bots match.');
+  expect(markup(dialog)).toMatchSnapshot('bot switcher with no matches');
+
+  await user.clear(search);
+  await user.type(search, 'mati');
+  expect(within(dialog).queryByRole('option', { name: 'Matato' })).toBeNull();
+  await user.keyboard('{ArrowDown}');
+  expect(markup(dialog)).toMatchSnapshot('filtered bot switcher with a keyboard selection');
+  await user.keyboard('{Enter}');
+  expect(await screen.findByRole('heading', { name: 'Matis Support', level: 1 })).toBeTruthy();
+  expect(screen.queryByRole('dialog', { name: 'Switch bot' })).toBeNull();
+
+  const message = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  await user.type(message, 'Email contact@example.com');
+  expect(screen.queryByRole('listbox', { name: 'Bot mentions' })).toBeNull();
+  await user.clear(message);
+  await user.type(message, '/travel');
+  expect(screen.getByRole('option', { name: /skill:travel/ })).toBeTruthy();
+  await user.keyboard('{Escape}');
+  await user.clear(message);
+  await user.type(message, 'Ask @mat');
+  const mentions = screen.getByRole('listbox', { name: 'Bot mentions' });
+  expect(
+    within(mentions)
+      .getAllByRole('option')
+      .map((option) => option.textContent),
+  ).toEqual(['Matato', 'Matis Research']);
+  await user.keyboard('{ArrowDown}');
+  expect(markup(mentions)).toMatchSnapshot('inline bot mention picker with a keyboard selection');
+  await user.keyboard('{Enter}');
+  expect(message.value).toBe('Ask @"Matis Research" ');
+  expect(request).not.toHaveBeenCalled();
+  await user.type(message, 'for opening hours.{Enter}');
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith(
+      '/api/ui/sessions/matis-support/command',
+      expect.objectContaining({
+        body: JSON.stringify({
+          type: 'prompt',
+          message: 'Ask @"Matis Research" for opening hours.',
+        }),
+      }),
+    );
+  });
 });
 
 it('renders first-bot guidance after an empty catalog loads', async () => {

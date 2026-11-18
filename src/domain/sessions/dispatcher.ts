@@ -63,6 +63,8 @@ export class SessionTurnDispatcher {
 
     try {
       await this.service.open(id);
+      if (this.dispatchBlocked(id)) return;
+
       await this.service.prepareTurn(id, next.input);
       this.service.profileFor(this.service.required(id));
     } catch (error) {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { SessionCatalog } from './catalog.ts';
 
-import { rotateSession } from './rotation.ts';
+import { resetForAgent, rotateSession } from './rotation.ts';
 
 import { runAutomationResult } from './automationRuns.ts';
 
@@ -44,6 +44,8 @@ export class SessionsService {
 
   prepareTurn = (id: string, input: TurnInput) =>
     rotateSession(this, this.dependencies.transcripts, id, input);
+
+  resetForAgent = (agentId: number) => resetForAgent(this, this.dependencies.transcripts, agentId);
 
   private timer?: ReturnType<typeof setInterval>;
 
@@ -363,11 +365,12 @@ export class SessionsService {
   };
 
   /**
-   * Stop the runtime, cancel unfinished work, and persist the stopped status.
+   * Stop the runtime and cancel unfinished work before releasing the admission barrier.
    * @param id - The session ID.
+   * @param afterStop - Optional synchronous update before notifying session readers.
    * @throws An error if missing, already stopping, or shutdown is not confirmed.
    */
-  stop = async (id: string): Promise<void> => {
+  stop = async (id: string, afterStop?: () => void): Promise<void> => {
     this.required(id);
     if (this.stopping.has(id)) throw new Error('Session is stopping');
 
@@ -385,6 +388,7 @@ export class SessionsService {
           );
 
       this.repo.update(id, { status: 'stopped' });
+      afterStop?.();
       this.publish(id, { type: 'resync' });
       this.changed();
     } catch (error) {

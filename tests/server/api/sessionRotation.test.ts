@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 import {
   confirmTurn,
@@ -95,4 +95,70 @@ test('context rotation preserves the old transcript and executes queued turns on
   expect(retainedData(bed, agent.id)).toEqual(retained);
   expect(readFileSync(oldFile, 'utf8')).toBe(oldTranscript);
   expect(promptsFor(bed, session.id)).toHaveLength(3);
+});
+
+test('reset replaces an unreadable standing transcript without losing it', async ({
+  bed,
+  expect,
+}) => {
+  // Given a saved transcript that prevents the bot from opening.
+  const { agent, session } = await createConversation(bed);
+  const oldFile = retainedData(bed, agent.id).sessions[0]!.session_file!;
+  expect(
+    (await bed.request(`/api/ui/sessions/${session.id}/stop`, { method: 'POST' })).status,
+  ).toBe(204);
+  const corrupt = 'Invalid transcript header\n';
+  writeFileSync(oldFile, corrupt);
+  expect((await bed.request(`/api/ui/sessions/${session.id}/open`, { method: 'POST' })).ok).toBe(
+    false,
+  );
+
+  // When an operator resets the session and sends a new prompt.
+  bed.pi.configure({ turns: [{ text: 'Fresh answer.' }] });
+  const response = await bed.request(`/api/ui/agents/${agent.id}/reset-session`, {
+    method: 'POST',
+  });
+  expect(response.status).toBe(204);
+  expect((await snapshot(bed, session.id)).view.messages).toEqual([]);
+  await submitPrompt(bed, session.id, 'Start again.');
+
+  // Then the same bot and session answer using the fresh transcript.
+  await expect
+    .poll(async () => (await snapshot(bed, session.id)).view.messages)
+    .toEqual([
+      { role: 'user', content: webPrompt('Start again.') },
+      expect.objectContaining({ content: [{ type: 'text', text: 'Fresh answer.' }] }),
+    ]);
+  const retained = retainedData(bed, agent.id).sessions;
+  expect(retained.find((row) => row.id === session.id)?.session_file).not.toBe(oldFile);
+  const history = await bed.json<{ sessions: Array<typeof session> }>(
+    `/api/ui/sessions?agent_id=${agent.id}&archived=true`,
+  );
+  expect(history.sessions).toHaveLength(1);
+  expect(retained.find((row) => row.id === history.sessions[0]!.id)?.session_file).toBe(oldFile);
+  expect(readFileSync(oldFile, 'utf8')).toBe(corrupt);
+});
+
+test('reset cancels the current turn and queued prompts', async ({ bed, expect }) => {
+  // Given a waiting turn and another turn queued behind it.
+  bed.pi.configure({ turns: [holdForConfirmation('Old answer.')] });
+  const { agent, session } = await createConversation(bed);
+  await submitPrompt(bed, session.id, 'Old prompt.');
+  await expect
+    .poll(async () => (await snapshot(bed, session.id)).view.dialog)
+    .toMatchObject({ id: 'hold' });
+  await submitPrompt(bed, session.id, 'Do not replay.');
+
+  // When the operator resets the session.
+  const response = await bed.request(`/api/ui/agents/${agent.id}/reset-session`, {
+    method: 'POST',
+  });
+
+  // Then both turns are cancelled and the standing conversation is empty.
+  expect(response.status).toBe(204);
+  expect(retainedData(bed, agent.id).turns.map((turn) => turn.status)).toEqual([
+    'cancelled',
+    'cancelled',
+  ]);
+  expect((await snapshot(bed, session.id)).view).toMatchObject({ messages: [], queued_turns: [] });
 });

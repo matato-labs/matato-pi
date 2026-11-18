@@ -34,6 +34,27 @@ export async function rotateSession(
   await service.open(id);
 }
 
+/** Replace the standing transcript without opening or reading it. */
+export async function resetForAgent(
+  service: SessionsService,
+  transcripts: TranscriptsPort,
+  agentId: number,
+): Promise<void> {
+  service.assertOpen();
+
+  const session = service.repo.forAgent(agentId);
+
+  if (!session) throw new Error('Session not found');
+  service.profileFor(session);
+
+  await service.stop(session.id, () => {
+    const prior = service.required(session.id);
+
+    if (prior.session_file) replaceTranscript(service, transcripts, prior);
+    service.offlineFeedback.delete(session.id);
+  });
+}
+
 function replaceTranscript(
   service: SessionsService,
   transcripts: TranscriptsPort,

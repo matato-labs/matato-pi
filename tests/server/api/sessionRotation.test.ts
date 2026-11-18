@@ -103,6 +103,9 @@ test('reset replaces an unreadable standing transcript without losing it', async
 }) => {
   // Given a saved transcript that prevents the bot from opening.
   const { agent, session } = await createConversation(bed);
+  expect(
+    (await bed.request(`/api/ui/sessions/${session.id}/open`, { method: 'POST' })).status,
+  ).toBe(204);
   const oldFile = retainedData(bed, agent.id).sessions[0]!.session_file!;
   expect(
     (await bed.request(`/api/ui/sessions/${session.id}/stop`, { method: 'POST' })).status,

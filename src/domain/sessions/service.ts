@@ -4,6 +4,8 @@ import { SessionCatalog } from './catalog.ts';
 
 import { rotateSession } from './rotation.ts';
 
+import { stopConversation } from './stopConversation.ts';
+
 import { runAutomationResult } from './automationRuns.ts';
 
 import { deleteSession } from './deletion.ts';
@@ -18,12 +20,7 @@ import { SessionStreaming } from './streaming.ts';
 
 import { SessionNotifications } from './notifications.ts';
 
-import {
-  admittedStatuses,
-  cancelQueuedWebTurn,
-  unfinishedStatuses,
-  validateTurn,
-} from './turns.ts';
+import { admittedStatuses, cancelQueuedWebTurn, validateTurn } from './turns.ts';
 
 import type {
   CreateSessionOptions,
@@ -363,36 +360,22 @@ export class SessionsService {
   };
 
   /**
-   * Stop the runtime, cancel unfinished work, and persist the stopped status.
+   * Stop the runtime and cancel unfinished work before releasing the admission barrier.
    * @param id - The session ID.
    * @throws An error if missing, already stopping, or shutdown is not confirmed.
    */
-  stop = async (id: string): Promise<void> => {
-    this.required(id);
-    if (this.stopping.has(id)) throw new Error('Session is stopping');
+  stop = (id: string): Promise<void> => stopConversation(this, id, 'stop');
 
-    this.stopping.add(id);
+  /** Stop the standing conversation and archive its transcript without reading it. */
+  resetForAgent = async (agentId: number): Promise<void> => {
+    this.assertOpen();
 
-    try {
-      await this.stopRuntime(id);
+    const session = this.repo.forAgent(agentId);
 
-      for (const turn of this.repo.pendingTurns(id))
-        if (unfinishedStatuses.includes(turn.status))
-          this.changeTurn(
-            turn.id,
-            { status: 'cancelled', error: 'Session stopped' },
-            unfinishedStatuses,
-          );
+    if (!session) throw new Error('Session not found');
+    this.profileFor(session);
 
-      this.repo.update(id, { status: 'stopped' });
-      this.publish(id, { type: 'resync' });
-      this.changed();
-    } catch (error) {
-      this.interruptSession(id);
-      throw error;
-    } finally {
-      this.stopping.delete(id);
-    }
+    await stopConversation(this, session.id, 'reset');
   };
 
   /**

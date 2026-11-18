@@ -199,4 +199,10 @@ input.on('line', (line) => {
   }
   void handle(command).catch(failWorker);
 });
-input.on('close', () => process.exit(0));
+input.on('close', () => {
+  if (!active?.finishOnClose) process.exit(0);
+
+  void finish(active)
+    .then(() => process.stdout.write('', () => process.exit(0)))
+    .catch(failWorker);
+});

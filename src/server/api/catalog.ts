@@ -158,6 +158,16 @@ export function registerAgents(app: FastifyInstance, services: ApiServices): voi
     }),
   );
 
+  app.post<{ Params: Id }>(
+    '/api/ui/agents/:id/reset-session',
+    { schema: { params: idParams } },
+    async (request, reply) => {
+      await services.sessions.resetForAgent(numericId(request.params.id, 'Agent'));
+
+      return reply.code(204).send();
+    },
+  );
+
   app.delete<{ Params: Id }>(
     '/api/ui/agents/:id',
     { schema: { params: idParams } },

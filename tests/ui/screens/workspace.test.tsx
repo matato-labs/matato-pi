@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
-import { screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
+import { Link } from 'react-router-dom';
+
+import type { BrowserState } from '../../../src/shared/browser.ts';
+import { browserApi } from '../../../src/ui/browserApi.ts';
+import { browserFrame, browserState, controlBrowser, loadBrowserImage } from '../browserFixture.ts';
 
 import { api } from '../../../src/ui/api.ts';
 import { Workspace } from '../../../src/ui/screens/workspace.tsx';
@@ -46,4 +51,180 @@ it('renders catalog failure and retry without an active conversation', async () 
   const { container } = renderUi(<Workspace />);
   await screen.findByRole('button', { name: 'Retry loading bots' });
   expect(markup(container)).toMatchSnapshot();
+});
+
+it('opens the current browser once without replacing the draft, transcript, focus, or selected conversation', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+  let discover: (state: BrowserState) => void = () => {};
+  const metadata = new Promise<BrowserState>((resolve) => {
+    discover = resolve;
+  });
+  const read = vi
+    .spyOn(browserApi, 'state')
+    .mockImplementation((id) =>
+      id === 'trip' ? metadata : Promise.resolve(browserState({ sessionId: id })),
+    );
+  vi.spyOn(browserApi, 'admission').mockResolvedValue({
+    token: 'viewer-admission',
+    expiresAt: Date.now() + 30000,
+  });
+  seedSession();
+  controlBrowser();
+  const user = userEvent.setup();
+  renderUi(
+    <>
+      <Link to="/sessions/other">Other conversation</Link>
+      <Link to="/sessions/trip">Original conversation</Link>
+      <Workspace />
+    </>,
+    '/sessions/trip',
+    '/sessions/:id',
+  );
+  const draft = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  await user.type(draft, 'Keep my draft');
+  const transcript = screen.getByRole('region', { name: 'Conversation transcript' });
+  transcript.scrollTop = 87;
+
+  await act(async () => {
+    discover(browserState({ status: 'starting' }));
+  });
+  expect(screen.getByRole('tab', { name: 'Browser' }).getAttribute('aria-selected')).toBe('true');
+  expect(document.activeElement).toBe(draft);
+  expect(screen.getByRole('textbox', { name: 'Message' })).toBe(draft);
+  expect(draft.value).toBe('Keep my draft');
+  expect(screen.getByRole('region', { name: 'Conversation transcript' })).toBe(transcript);
+  expect(transcript.scrollTop).toBe(87);
+  expect(read.mock.calls.every(([id]) => id === 'trip')).toBe(true);
+
+  await user.click(screen.getByRole('button', { name: 'Close browser' }));
+  act(() => vi.advanceTimersByTime(6000));
+  expect(screen.getByRole('button', { name: 'Open browser' }).getAttribute('aria-expanded')).toBe(
+    'false',
+  );
+  await user.click(screen.getByRole('link', { name: 'Other conversation' }));
+  await waitFor(() =>
+    expect(screen.getByRole('tab', { name: 'Browser' }).getAttribute('aria-selected')).toBe('true'),
+  );
+  expect(read.mock.calls.some(([id]) => id === 'other')).toBe(true);
+  await user.click(screen.getByRole('button', { name: 'Close browser' }));
+  await user.click(screen.getByRole('link', { name: 'Original conversation' }));
+  act(() => vi.advanceTimersByTime(6000));
+  expect(screen.getByRole('button', { name: 'Open browser' }).getAttribute('aria-expanded')).toBe(
+    'false',
+  );
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' }).value).toBe(
+    'Keep my draft',
+  );
+});
+
+it('keeps separate Browser and Details widths and supports keyboard tabs, expand, and Escape focus return', async () => {
+  vi.stubGlobal('innerWidth', 1600);
+  vi.spyOn(browserApi, 'state').mockResolvedValue(
+    browserState({ status: 'not-started', browserId: null, generation: null, tabs: [] }),
+  );
+  seedSession();
+  const user = userEvent.setup();
+  const { container } = renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
+  await screen.findByRole('textbox', { name: 'Message' });
+  const details = screen.getByRole('separator', { name: 'Resize bot details' });
+  fireEvent.keyDown(details, { key: 'End' });
+  expect(details.getAttribute('aria-valuenow')).toBe('560');
+
+  await user.click(screen.getByRole('button', { name: 'Open browser' }));
+  const browser = screen.getByRole('separator', { name: 'Resize browser' });
+  expect(Number(browser.getAttribute('aria-valuenow'))).toBeCloseTo(597.6);
+  fireEvent.keyDown(browser, { key: 'End' });
+  expect(browser.getAttribute('aria-valuenow')).toBe('1008');
+  const browserTab = screen.getByRole('tab', { name: 'Browser' });
+  browserTab.focus();
+  await user.keyboard('{ArrowRight}');
+  expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Details' }));
+  expect(
+    screen.getByRole('separator', { name: 'Resize bot details' }).getAttribute('aria-valuenow'),
+  ).toBe('560');
+  await user.keyboard('{ArrowLeft}');
+  expect(
+    screen.getByRole('separator', { name: 'Resize browser' }).getAttribute('aria-valuenow'),
+  ).toBe('1008');
+
+  await user.click(screen.getByRole('button', { name: 'Expand browser' }));
+  expect(container.querySelector('#utility-panel')?.getAttribute('data-expanded')).toBe('true');
+  expect(container.querySelector('main')?.getAttribute('aria-hidden')).toBe('true');
+  await user.click(screen.getByRole('button', { name: 'Restore browser panel' }));
+  expect(container.querySelector('main')?.getAttribute('aria-hidden')).toBe('false');
+  await user.keyboard('{Escape}');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open browser' }));
+  expect(container.querySelector('#utility-panel')?.getAttribute('data-open')).toBe('false');
+});
+
+it.each([899, 900])(
+  'provides an expanded browser and return focus at width %s without changing the Details drawer',
+  async (width) => {
+    vi.stubGlobal('innerWidth', width);
+    vi.spyOn(browserApi, 'state').mockResolvedValue(
+      browserState({ status: 'not-started', browserId: null, generation: null, tabs: [] }),
+    );
+    seedSession();
+    const user = userEvent.setup();
+    const { container } = renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
+    const draft = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+    await user.type(draft, 'Mobile draft');
+    await user.click(screen.getByRole('button', { name: 'Open browser' }));
+    expect(container.querySelector('#utility-panel')?.getAttribute('data-expanded')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Browser' }).getAttribute('aria-selected')).toBe('true');
+    await user.click(
+      screen.getByRole('button', { name: width < 900 ? 'Return to chat' : 'Close browser' }),
+    );
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open browser' }));
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' }).value).toBe(
+      'Mobile draft',
+    );
+    await user.click(screen.getByRole('button', { name: 'Bot details and automations' }));
+    expect(container.querySelector('#utility-panel')?.getAttribute('data-browser')).toBe('false');
+    expect(container.querySelector('#utility-panel')?.getAttribute('data-expanded')).toBe('false');
+  },
+);
+
+it('sends Escape to the human-controlled page without closing Browser and returns focus when Escape closes the panel', async () => {
+  vi.spyOn(browserApi, 'state').mockResolvedValue(browserState());
+  vi.spyOn(browserApi, 'admission').mockResolvedValue({
+    token: 'workspace-admission',
+    expiresAt: Date.now() + 30000,
+  });
+  seedSession();
+  const sockets = controlBrowser();
+  const user = userEvent.setup();
+  const { container } = renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  const socket = sockets[0]!;
+  act(() => {
+    socket.state();
+    socket.frame();
+  });
+  const image = screen.getByRole<HTMLImageElement>('img', { name: 'Bot browser viewport' });
+  act(() => loadBrowserImage(image));
+  vi.spyOn(image, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 30, 640, 360));
+  await user.click(screen.getByRole('button', { name: 'Take control' }));
+  act(() => {
+    socket.emit({ type: 'lease', lease: 'workspace-lease', targetId: 'tab-one' });
+    socket.state(browserState({ status: 'human-control' }), 'tab-one', true);
+  });
+  image.focus();
+  fireEvent.keyDown(image, { key: 'Escape' });
+  expect(socket.sent.at(-1)).toMatchObject({
+    type: 'input',
+    input: { kind: 'key', key: 'Escape' },
+  });
+  expect(container.querySelector('#utility-panel')?.getAttribute('data-open')).toBe('true');
+  fireEvent.keyUp(image, { key: 'Escape' });
+  act(() => socket.frame(browserFrame({ sequence: 2, jpeg: 'cGVuZGluZw==' })));
+  fireEvent.keyDown(image, { key: 'Escape' });
+  expect(container.querySelector('#utility-panel')?.getAttribute('data-open')).toBe('true');
+
+  const tab = screen.getByRole('tab', { name: 'Browser' });
+  tab.focus();
+  fireEvent.keyDown(tab, { key: 'Escape' });
+  expect(container.querySelector('#utility-panel')?.getAttribute('data-open')).toBe('false');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open browser' }));
+  expect(socket.sent.at(-1)).toEqual({ type: 'visible', visible: false });
 });

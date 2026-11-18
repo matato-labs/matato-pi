@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
@@ -8,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { discoverAndLoadExtensions } from "@earendil-works/pi-coding-agent";
 
-import { callTool, loadTools, resultText } from "./toolFixture.ts";
+import { callTool, loadTools, resultText, setEnvironment } from "./toolFixture.ts";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const expectedTools: Record<string, Array<string>> = {
@@ -49,16 +48,15 @@ const expectedTools: Record<string, Array<string>> = {
 
 test("SDK loads seven extensions and browser MCP", { concurrency: false }, async () => {
   const root = await mkdtemp(join(tmpdir(), "matato-pi-extension-smoke-"));
-  const browserEnvironment = Object.entries(process.env).filter(
-    ([key]) =>
-      key.startsWith("MATATO_PI_BROWSER_") ||
-      key.startsWith("PLAYWRIGHT_MCP_") ||
-      key === "MATATO_PI_PROCESS_OWNER_ID",
-  );
+  const restoreEnvironment = setEnvironment({
+    WEB_APP_URL: "http://127.0.0.1:43210",
+    MATATO_PI_BRIDGE_TOKEN: "disposableBridgeToken",
+    MATATO_PI_SESSION_ID: "disposableSession",
+    PLAYWRIGHT_MCP_CDP_ENDPOINT: "http://untrusted.invalid",
+    MATATO_PI_BROWSER_EXECUTABLE: "/untrusted/browser",
+  });
 
   try {
-    for (const [key] of browserEnvironment) delete process.env[key];
-
     const cwd = join(root, "cwd");
     const agentDir = join(root, "agent");
 
@@ -91,16 +89,14 @@ test("SDK loads seven extensions and browser MCP", { concurrency: false }, async
 
     assert("command" in config);
     assert.equal(config.command, "node");
-    assert(config.args);
-    assert.match(config.args[0], /@playwright\/mcp\/cli\.js$/);
-    assert(existsSync(config.args[0]));
-    assert(config.args.includes("--user-data-dir"));
-    assert(config.args.includes("--sandbox"));
-    assert(!config.args.includes("--executable-path"));
     assert.equal(config.exposure, "deferred");
-    assert.deepEqual(config.env, { PLAYWRIGHT_MCP_HEADLESS: "false" });
+    assert.deepEqual(config.env, {
+      WEB_APP_URL: "http://127.0.0.1:43210",
+      MATATO_PI_BRIDGE_TOKEN: "disposableBridgeToken",
+      MATATO_PI_SESSION_ID: "disposableSession",
+    });
   } finally {
-    for (const [key, value] of browserEnvironment) process.env[key] = value;
+    restoreEnvironment();
     await rm(root, { recursive: true, force: true });
   }
 });

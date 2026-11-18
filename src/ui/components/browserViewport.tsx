@@ -1,0 +1,90 @@
+import { useLayoutEffect, useRef } from 'react';
+
+import type { BrowserDialog, BrowserFrame } from '../../shared/browser.ts';
+
+import type { BrowserViewer } from '../hooks/browserViewer.ts';
+import { useBrowserInput } from '../hooks/useBrowserInput.ts';
+
+import { BrowserDialogControls, BrowserText } from './browserControls.tsx';
+
+export function BrowserViewport({
+  viewer,
+  frame,
+  dialog,
+  enabled,
+}: {
+  viewer: BrowserViewer;
+  frame: BrowserFrame;
+  dialog?: BrowserDialog;
+  enabled: boolean;
+}) {
+  const image = useRef<HTMLImageElement>(null);
+  const input = useBrowserInput(viewer, image, !!dialog);
+  const src = `data:image/jpeg;base64,${frame.jpeg}`;
+  const loaded = () => {
+    const node = image.current;
+    if (
+      node?.complete &&
+      node.currentSrc === src &&
+      node.naturalWidth === 1280 &&
+      node.naturalHeight === 720
+    )
+      viewer.displayed(frame);
+  };
+
+  // Identical still frames reuse the loaded image and do not dispatch another load event.
+  useLayoutEffect(loaded, [frame, viewer]);
+
+  return (
+    <>
+      <div className="px-4 py-3">
+        <img
+          ref={image}
+          src={src}
+          width={1280}
+          height={720}
+          alt="Bot browser viewport"
+          draggable={false}
+          tabIndex={enabled ? 0 : -1}
+          data-browser-input="true"
+          className={`block h-auto w-full rounded-md bg-base-200 focus-visible:outline-2 focus-visible:outline-primary ${enabled ? 'touch-none cursor-crosshair' : ''} ${dialog ? 'pointer-events-none' : ''}`}
+          onLoad={loaded}
+          onPointerDown={(event) => {
+            if (!dialog) input.pointer(event, 'down');
+          }}
+          onPointerUp={(event) => input.pointer(event, 'up')}
+          onContextMenu={(event) => event.preventDefault()}
+          onKeyDown={(event) => {
+            if (!dialog) input.key(event, 'down');
+          }}
+          onKeyUp={(event) => input.key(event, 'up')}
+          onBlur={(event) => viewer.releaseHeld(event.currentTarget.getBoundingClientRect())}
+          onCompositionStart={input.composition}
+          onPaste={(event) => {
+            if (dialog || !viewer.canInput()) return;
+            event.preventDefault();
+            viewer.input(
+              { kind: 'text', text: event.clipboardData.getData('text/plain').slice(0, 4096) },
+              event.currentTarget.getBoundingClientRect(),
+            );
+          }}
+        />
+      </div>
+      {dialog && (
+        <BrowserDialogControls
+          key={`${frame.targetId}:${dialog.type}:${dialog.message}`}
+          dialog={dialog}
+          viewer={viewer}
+          image={image}
+          enabled={enabled}
+        />
+      )}
+      <BrowserText viewer={viewer} image={image} enabled={enabled && !dialog} />
+      {input.notice && (
+        <p role="status" className="px-4 text-xs text-warning">
+          {input.notice}
+        </p>
+      )}
+    </>
+  );
+}

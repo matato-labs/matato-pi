@@ -18,6 +18,7 @@ const defaultFiles = [
   'storage/index.ts',
   'pi/index.ts',
   'channel/index.ts',
+  'browser/index.ts',
   'server/index.ts',
   'server/view.tsx',
   'desktop/index.ts',

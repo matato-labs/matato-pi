@@ -1,8 +1,6 @@
 import { build } from 'esbuild';
 
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { basename, dirname, join } from 'node:path';
 
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -21,6 +19,7 @@ await build({
   sourcemap: true,
 });
 await cp('src/storage/migrations', 'dist/storage/migrations', { recursive: true });
+await rm('dist/piPackage', { recursive: true, force: true });
 await mkdir('dist/piPackage', { recursive: true });
 await build({
   entryPoints: [
@@ -40,15 +39,6 @@ await build({
   format: 'esm',
   target: 'node22',
 });
-// External Pi workers cannot resolve dependencies inside Electron's ASAR archive.
-const mcpRequire = createRequire(import.meta.resolve('@playwright/mcp'));
-for (const name of ['@playwright/mcp', 'playwright', 'playwright-core']) {
-  await cp(
-    dirname(mcpRequire.resolve(`${name}/package.json`)),
-    join('dist/piPackage/node_modules', name),
-    { recursive: true, filter: (source) => basename(source) !== 'node_modules' },
-  );
-}
 await cp('pi-package/skills', 'dist/piPackage/skills', { recursive: true });
 await writeFile(
   'dist/piPackage/package.json',
@@ -57,7 +47,6 @@ await writeFile(
     version,
     private: true,
     type: 'module',
-    dependencies: { '@playwright/mcp': '0.0.84' },
     pi: {
       extensions: [
         './extensions/automations.js',

@@ -241,11 +241,13 @@ export function Automations({ state }: { state: WorkspaceState }) {
   );
 }
 
-export function SessionSidebar({ state }: { state: WorkspaceState }) {
+export function SessionSidebar({ state, covered }: { state: WorkspaceState; covered?: boolean }) {
   return (
     <SidebarActionsContext value={true}>
       <aside
         id="session-sidebar"
+        aria-hidden={covered || undefined}
+        inert={covered || undefined}
         className="col-start-1 row-start-1 flex min-h-0 flex-col border-r border-base-content/15 bg-base-100 max-[900px]:fixed max-[900px]:inset-y-0 max-[900px]:left-0 max-[900px]:z-30 max-[900px]:w-[min(17rem,calc(100vw-3rem))] max-[900px]:data-[open=false]:hidden"
         data-open={state.drawer.open}
         aria-label="Sessions"

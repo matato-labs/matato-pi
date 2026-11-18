@@ -1,0 +1,95 @@
+import { useEffect, useState, type RefObject, type KeyboardEvent, type PointerEvent } from 'react';
+
+import { isBrowserKey } from '../../shared/browser.ts';
+
+import type { BrowserViewer } from './browserViewer.ts';
+
+function point(rect: DOMRect, clientX: number, clientY: number) {
+  const scale = rect.width / 1280;
+  return {
+    x: Math.max(0, Math.min(1279, (clientX - rect.left) / scale)),
+    y: Math.max(0, Math.min(719, (clientY - rect.top) / scale)),
+  };
+}
+
+function useBrowserWheel(
+  viewer: BrowserViewer,
+  image: RefObject<HTMLImageElement | null>,
+  blocked: boolean,
+) {
+  useEffect(() => {
+    const node = image.current;
+    if (!node) return;
+    const scroll = (event: WheelEvent) => {
+      if (blocked || !viewer.canInput()) return;
+      event.preventDefault();
+      const rect = node.getBoundingClientRect();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 720 : 1;
+      viewer.input(
+        {
+          kind: 'scroll',
+          ...point(rect, event.clientX, event.clientY),
+          deltaX: Math.max(-1440, Math.min(1440, event.deltaX * unit)),
+          deltaY: Math.max(-1440, Math.min(1440, event.deltaY * unit)),
+        },
+        rect,
+      );
+    };
+    node.addEventListener('wheel', scroll, { passive: false });
+    return () => node.removeEventListener('wheel', scroll);
+  }, [viewer, image, blocked]);
+}
+
+export function useBrowserInput(
+  viewer: BrowserViewer,
+  image: RefObject<HTMLImageElement | null>,
+  blocked = false,
+) {
+  const [notice, setNotice] = useState('');
+  const composition = () =>
+    setNotice('IME and composed keyboard input are not supported. Use plain text.');
+  const pointer = (event: PointerEvent<HTMLImageElement>, action: 'down' | 'up') => {
+    if (!(action === 'up' ? viewer.canEdit() : viewer.canInput()) || ![0, 2].includes(event.button))
+      return;
+    event.preventDefault();
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (action === 'down') {
+      event.currentTarget.focus();
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    viewer.input(
+      {
+        kind: 'pointer',
+        action,
+        ...point(rect, event.clientX, event.clientY),
+        button: event.button === 2 ? 'right' : 'left',
+      },
+      rect,
+    );
+    if (action === 'up') event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+  const key = (event: KeyboardEvent<HTMLImageElement>, action: 'down' | 'up') => {
+    if (!(action === 'up' ? viewer.canEdit() : viewer.canInput())) return;
+    event.stopPropagation();
+    if (
+      event.nativeEvent.isComposing ||
+      event.key === 'Process' ||
+      event.key.length > 20 ||
+      /[^\x20-\x7e]/.test(event.key)
+    ) {
+      event.preventDefault();
+      composition();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') return;
+    event.preventDefault();
+    if (!isBrowserKey(event.key === ' ' ? 'Space' : event.key)) return;
+    viewer.input(
+      { kind: 'key', action, key: event.key === ' ' ? 'Space' : event.key },
+      event.currentTarget.getBoundingClientRect(),
+    );
+  };
+  useBrowserWheel(viewer, image, blocked);
+
+  return { pointer, key, composition, notice };
+}

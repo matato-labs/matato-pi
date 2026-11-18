@@ -28,9 +28,26 @@ function violations(config: string): Array<string> {
 }
 
 test('rejects forbidden layer, implementation, and cross-domain dependencies', () => {
-  const layers = ['domain/orders', 'storage', 'pi', 'channel', 'server', 'desktop', 'cli', 'ui'];
+  const layers = [
+    'domain/orders',
+    'storage',
+    'pi',
+    'channel',
+    'browser',
+    'server',
+    'desktop',
+    'cli',
+    'ui',
+  ];
   const targets = (names: Array<string>) => names.map((name) => `src/${name}/index.ts`);
-  const hostPackages = ['better-sqlite3', 'fastify', '@napi-rs/keyring'];
+  const hostPackages = [
+    'better-sqlite3',
+    'fastify',
+    '@napi-rs/keyring',
+    '@playwright/mcp',
+    'playwright',
+    'playwright-core',
+  ];
   const cases: Array<ImportCase> = [
     [
       'src/shared/consumer.ts',
@@ -68,21 +85,27 @@ test('rejects forbidden layer, implementation, and cross-domain dependencies', (
         'react',
         'electron',
         'proper-lockfile',
+        '@playwright/mcp',
+        'playwright',
+        'playwright-core',
       ],
     ],
-    ...['storage', 'pi', 'channel'].map((layer): ImportCase => [
+    ...['storage', 'pi', 'channel', 'browser'].map((layer): ImportCase => [
       `src/${layer}/consumer.ts`,
       targets(['server', 'desktop', 'cli', 'ui']),
     ]),
     [
       'src/server/api/consumer.ts',
       [
-        ...targets(['storage', 'pi']),
+        ...targets(['storage', 'pi', 'browser']),
         'node:fs',
         'fs/promises',
         'better-sqlite3',
         'drizzle-orm',
         '@napi-rs/keyring',
+        '@playwright/mcp',
+        'playwright',
+        'playwright-core',
       ],
     ],
   ];
@@ -119,6 +142,16 @@ test('allows business helpers, injected ports, domain internals, and composition
     ['src/storage/consumer.ts', ['src/domain/orders/index.ts', 'src/channel/index.ts']],
     ['src/pi/consumer.ts', ['src/domain/sessions/index.ts', 'src/storage/index.ts']],
     ['src/channel/consumer.ts', ['src/domain/orders/index.ts', 'src/pi/index.ts']],
+    [
+      'src/browser/consumer.ts',
+      [
+        'src/domain/orders/index.ts',
+        'src/pi/index.ts',
+        '@playwright/mcp',
+        'playwright',
+        'node:net',
+      ],
+    ],
     ['src/server/api/frameworks.ts', ['src/domain/sessions/index.ts', 'fastify', 'ws', 'ajv']],
     [
       'src/server/composition.ts',
@@ -126,6 +159,7 @@ test('allows business helpers, injected ports, domain internals, and composition
         'src/domain/orders/index.ts',
         'src/channel/index.ts',
         'src/pi/index.ts',
+        'src/browser/index.ts',
         'src/storage/index.ts',
         'src/shared/types.ts',
         'node:fs',

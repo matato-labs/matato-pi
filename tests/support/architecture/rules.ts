@@ -2,14 +2,15 @@ import { isBuiltin } from 'node:module';
 
 import { runtimeCycles, type ModuleEdge, type SourceGraph } from './graph.ts';
 
-const backend = /^src\/(domain|storage|pi|channel|server|desktop|cli)\//;
+const backend = /^src\/(domain|storage|pi|channel|browser|server|desktop|cli)\//;
 const entrypoints = /^src\/(server|desktop|cli|ui)\//;
-const outer = /^src\/(storage|pi|channel|server|desktop|cli|ui)\//;
+const outer = /^src\/(storage|pi|channel|browser|server|desktop|cli|ui)\//;
 const filesystem = /^(?:node:)?fs(?:\/|$)|^proper-lockfile(?:\/|$)/;
 const database = /^(?:node:sqlite|better-sqlite3|drizzle-orm|drizzle-kit)(?:\/|$)/;
 const nativeSecrets = /^@napi-rs\/keyring(?:\/|$)/;
 const processNetwork =
   /^(?:node:)?(?:child_process|process|cluster|worker_threads|http2?|https|net|tls|dns|dgram|inspector)(?:\/|$)|^(?:undici|ws)(?:\/|$)/;
+const browserImplementation = /^(?:@playwright\/mcp|playwright|playwright-core)(?:\/|$)/;
 const framework =
   /^(?:electron|fastify|react|react-dom|react-router-dom)(?:\/|$)|^@(?:electron|fastify)\//;
 
@@ -18,7 +19,9 @@ function hostImplementation(target: string): boolean {
     isBuiltin(target) ||
     target.startsWith('node:') ||
     /^(?:electron|fastify)(?:\/|$)|^@(?:electron|fastify)\//.test(target) ||
-    [filesystem, database, processNetwork, nativeSecrets].some((pattern) => pattern.test(target))
+    [filesystem, database, processNetwork, nativeSecrets, browserImplementation].some((pattern) =>
+      pattern.test(target),
+    )
   );
 }
 
@@ -49,21 +52,23 @@ const rules: Array<{ name: string; source: RegExp; forbidden: (edge: ModuleEdge)
     source: /^src\/domain\//,
     forbidden: ({ target }) =>
       outer.test(target) ||
-      [filesystem, database, processNetwork, framework, nativeSecrets].some((pattern) =>
-        pattern.test(target),
+      [filesystem, database, processNetwork, framework, nativeSecrets, browserImplementation].some(
+        (pattern) => pattern.test(target),
       ),
   },
   {
     name: 'adapters stay independent of entrypoints and UI',
-    source: /^src\/(storage|pi|channel)\//,
+    source: /^src\/(storage|pi|channel|browser)\//,
     forbidden: ({ target }) => entrypoints.test(target),
   },
   {
-    name: 'server API uses services, not storage/Pi or filesystem/database/native-secret implementations',
+    name: 'server API uses services, not storage/Pi/browser or filesystem/database/native-secret implementations',
     source: /^src\/server\/api\//,
     forbidden: ({ target }) =>
-      /^src\/(storage|pi)\//.test(target) ||
-      [filesystem, database, nativeSecrets].some((pattern) => pattern.test(target)),
+      /^src\/(storage|pi|browser)\//.test(target) ||
+      [filesystem, database, nativeSecrets, browserImplementation].some((pattern) =>
+        pattern.test(target),
+      ),
   },
   {
     name: 'domain consumers use public root index.ts exports',

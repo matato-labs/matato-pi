@@ -1,4 +1,4 @@
-import { Menu, PanelRight, Plus, RotateCw } from 'lucide-react';
+import { Globe2, Menu, PanelRight, Plus, RotateCw } from 'lucide-react';
 
 import { useState, type CSSProperties } from 'react';
 
@@ -10,7 +10,7 @@ import { Feedback, Loading } from '../components/common.tsx';
 
 import { SessionSidebar } from '../components/navigation.tsx';
 
-import { ContextSidebar } from '../components/contextSidebar.tsx';
+import { UtilityPanel } from '../components/utilityPanel.tsx';
 
 import { useWorkspace, type WorkspaceState } from '../hooks/useWorkspace.ts';
 
@@ -18,7 +18,7 @@ import { usePanelFocus } from '../hooks/usePanelFocus.ts';
 
 import { Conversation } from './conversation.tsx';
 
-function WorkspaceControls({ state }: { state: WorkspaceState }) {
+function WorkspaceControls({ state }: { state: ReturnType<typeof useWorkspace> }) {
   const current = state.record?.id === state.id ? state.record : null;
 
   return (
@@ -35,16 +35,28 @@ function WorkspaceControls({ state }: { state: WorkspaceState }) {
           icon={Menu}
           onClick={state.drawer.toggle}
         />
-        <Action
-          id="details-button"
-          className="aria-expanded:bg-base-content/5"
-          aria-controls="context-sidebar"
-          aria-expanded={state.details.open}
-          label="Details"
-          aria-label="Bot details and automations"
-          icon={PanelRight}
-          onClick={state.details.toggle}
-        />
+        <div className="flex gap-2">
+          <Action
+            id="browser-button"
+            label="Browser"
+            aria-label="Open browser"
+            icon={Globe2}
+            aria-controls="utility-panel"
+            aria-expanded={state.utility.browserOpen}
+            className="aria-expanded:bg-base-content/5"
+            onClick={state.utility.openBrowser}
+          />
+          <Action
+            id="details-button"
+            className="aria-expanded:bg-base-content/5"
+            aria-controls="context-sidebar"
+            aria-expanded={state.details.open}
+            label="Details"
+            aria-label="Bot details and automations"
+            icon={PanelRight}
+            onClick={state.details.toggle}
+          />
+        </div>
       </div>
     </SidebarActionsContext>
   );
@@ -127,23 +139,30 @@ function SidebarBackdrops({ state }: { state: WorkspaceState }) {
 export function Workspace({ pauseNavigation = false }: { pauseNavigation?: boolean }) {
   const state = useWorkspace(pauseNavigation);
   const [detailsWidth, setDetailsWidth] = useState(320);
-  const panel = state.drawer.open
-    ? 'session-sidebar'
-    : state.details.open
-      ? 'context-sidebar'
-      : null;
+  const [browserWidth, setBrowserWidth] = useState(() =>
+    Math.max(320, Math.min((window.innerWidth - 272) * 0.45, window.innerWidth - 272 - 320)),
+  );
+  const browserExpanded = state.utility.browserOpen && state.utility.expanded;
+  const panel = state.drawer.open ? 'session-sidebar' : state.utility.open ? 'utility-panel' : null;
 
-  const covered = state.narrow && !!panel;
+  const covered = (state.narrow && !!panel) || browserExpanded;
 
-  usePanelFocus(state.narrow ? panel : null);
+  usePanelFocus(
+    browserExpanded ? 'utility-panel' : state.narrow ? panel : null,
+    browserExpanded || state.narrow || !state.utility.automatic,
+  );
 
   return (
     <div
       className="grid h-dvh grid-cols-[17rem_minmax(0,1fr)] overflow-hidden bg-base-300 text-base-content data-[details=true]:grid-cols-[17rem_minmax(0,1fr)_var(--details-width)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:data-[details=true]:grid-cols-[minmax(0,1fr)]"
-      data-details={state.details.open}
-      style={{ '--details-width': `${detailsWidth}px` } as CSSProperties}
+      data-details={state.utility.open && !browserExpanded}
+      style={
+        {
+          '--details-width': `${state.utility.browserOpen ? browserWidth : detailsWidth}px`,
+        } as CSSProperties
+      }
     >
-      <SessionSidebar state={state} />
+      <SessionSidebar state={state} covered={browserExpanded} />
       <SidebarBackdrops state={state} />
       <main
         className="relative col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden pt-16 max-[900px]:col-start-1"
@@ -170,7 +189,11 @@ export function Workspace({ pauseNavigation = false }: { pauseNavigation?: boole
           <EmptyWorkspace state={state} />
         )}
       </main>
-      <ContextSidebar state={state} width={detailsWidth} onResize={setDetailsWidth} />
+      <UtilityPanel
+        state={state}
+        detailsWidth={{ value: detailsWidth, set: setDetailsWidth }}
+        browserWidth={{ value: browserWidth, set: setBrowserWidth }}
+      />
     </div>
   );
 }

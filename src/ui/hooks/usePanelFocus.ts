@@ -22,7 +22,7 @@ function visibleControl(element: HTMLElement, panel: HTMLElement): boolean {
 }
 
 /** Trap Tab inside visible panel controls while the narrow-screen overlay is active. */
-export function usePanelFocus(panelId: string | null) {
+export function usePanelFocus(panelId: string | null, initialFocus = true) {
   useEffect(() => {
     if (!panelId) return;
 
@@ -32,10 +32,10 @@ export function usePanelFocus(panelId: string | null) {
     const controls = () =>
       Array.from(
         panel.querySelectorAll<HTMLElement>(
-          ':is(a[href], button, input, select, textarea, summary):not(:disabled)',
+          ':is(a[href], button, input, select, textarea, summary, [data-browser-input]):not(:disabled)',
         ),
       ).filter((element) => visibleControl(element, panel));
-    controls()[0]?.focus();
+    if (initialFocus) controls()[0]?.focus();
 
     const trap = (event: KeyboardEvent) => {
       if (event.key !== 'Tab') return;
@@ -43,10 +43,16 @@ export function usePanelFocus(panelId: string | null) {
       const elements = controls();
       const first = elements[0];
       const last = elements.at(-1);
-      if (event.shiftKey && document.activeElement === first) {
+      if (
+        event.shiftKey &&
+        (document.activeElement === first || !panel.contains(document.activeElement))
+      ) {
         event.preventDefault();
         last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (
+        !event.shiftKey &&
+        (document.activeElement === last || !panel.contains(document.activeElement))
+      ) {
         event.preventDefault();
         first?.focus();
       }
@@ -54,5 +60,5 @@ export function usePanelFocus(panelId: string | null) {
     panel.addEventListener('keydown', trap);
 
     return () => panel.removeEventListener('keydown', trap);
-  }, [panelId]);
+  }, [panelId, initialFocus]);
 }

@@ -94,7 +94,7 @@ prove that forbidden dependencies fail and valid wiring passes.
 ```text
 UI -> shared contracts
 API routes -> domain/channel services
-server/runtime -> domain services + storage/Pi/channel adapters
+server/runtime -> domain services + storage/Pi/channel/browser adapters
 adapters -> domain ports
 ```
 
@@ -102,8 +102,10 @@ Shared contracts and UI cannot import backend or Node/Electron modules, includin
 direct database, native-secret, and server-framework packages. Domains cannot
 import adapters, entrypoints, UI, or filesystem/process/network/database/native-secret
 implementations. Pure helpers such as `node:crypto`, Ajv, and Cron remain allowed.
-Storage, Pi, and channel adapters cannot import entrypoints or UI. API routes
-cannot import storage, Pi, or filesystem/database/native-secret implementations directly.
+Storage, Pi, channel, and browser adapters cannot import entrypoints or UI. API routes
+cannot import storage, Pi, browser, or filesystem/database/native-secret implementations directly.
+Playwright, Playwright Core, and MCP are external implementation dependencies; shared,
+UI, domain, and API route imports of these packages fail the architecture checks.
 
 Cross-domain imports use the target domain's root `index.ts`, including types.
 Other consumers also use that public entry for runtime imports. Non-domain
@@ -181,4 +183,35 @@ checks. The suite is not a replacement for all deleted coverage. Exhaustive tool
 schema matrices, messaging limits, adversarial process-tree failures, and
 desktop/operations remain outside this scope. Live providers and real OS keyrings
 remain unverified. Database-upgrade tests remain excluded.
-Production code and package scripts remain unchanged.
+
+## Browser safety fixtures
+
+`tests/browser/` exercises the real gateway policy and transport, restricted MCP,
+and the namespace launcher. Chromium cases require the reference Linux prerequisites
+in `docs/embeddedBrowser.md`; missing prerequisites are not a passing security proof.
+All profiles, sockets, listeners, and databases are disposable. Network-boundary
+fixtures map approved synthetic public addresses to owned listeners; the production
+gateway entrypoint exposes no override. Keep actual DNS/TLS egress evidence separate
+from those deterministic fixtures. Never point fixtures at the installed app, live
+data, a personal browser, real credentials, or a purchase.
+
+`tests/domain/browser/` covers admission, generation, and control races without
+Playwright or process imports. The independent integrated security tests must pass
+before exposing a viewer. Passing adapter tests does not establish Electron/private-web
+UI acceptance or performance targets.
+
+The isolated app flows run separately:
+
+```sh
+npm run build
+npm run test:electron -- embeddedBrowser.test.ts
+```
+
+These flows require the reference Linux browser prerequisites and existing Brave
+for the private-web client. They use the actual desktop owner, a disposable CLI bed,
+Pi mock, temporary HOME/XDG directories, and an owned HTTP fixture. A test-only
+network boundary maps synthetic public destinations to that fixture; it is never
+shipped. Electron sandbox assertions use the owned renderer's Linux `/proc` status;
+Electron's `ProcessMetric.sandboxed` is not available on Linux. Set
+`MATATO_BROWSER_EVIDENCE_DIR` to retain explicit synthetic PNG captures. Public DNS/TLS
+egress and packaged AppImage compatibility require separate evidence.

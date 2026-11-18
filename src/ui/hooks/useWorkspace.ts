@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { api } from '../api.ts';
+
+import { useWorkspacePanels } from './useWorkspacePanels.ts';
 import { type Agent, type BotGroup, type Automation, type SessionRecord } from '../apiTypes.ts';
 
 function useCatalog(revision: number) {
@@ -45,100 +47,6 @@ function useCatalog(revision: number) {
   return { agents, automations, groups, error, initialLoading };
 }
 
-function usePanels() {
-  const location = useLocation();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [wide, setWide] = useState(window.innerWidth >= 900);
-  const [detailsOpen, setDetailsOpen] = useState(wide);
-
-  /**
-   * Close navigation and return focus to its trigger.
-   * @returns Nothing.
-   */
-  const closeMenu = () => {
-    setMenuOpen(false);
-    document.getElementById('mobile-menu-button')?.focus();
-  };
-
-  /**
-   * Close agent details and return focus to its trigger.
-   * @returns Nothing.
-   */
-  const closeDetails = () => {
-    setDetailsOpen(false);
-    document.getElementById('details-button')?.focus();
-  };
-
-  useEffect(() => {
-    setMenuOpen(false);
-
-    if (window.innerWidth < 900) setDetailsOpen(false);
-  }, [location]);
-
-  useEffect(() => {
-    const resize = () => {
-      const nextWide = window.innerWidth >= 900;
-
-      if (wide === nextWide) return;
-
-      setWide(nextWide);
-      setMenuOpen(false);
-      setDetailsOpen(nextWide);
-    };
-    window.addEventListener('resize', resize);
-
-    return () => window.removeEventListener('resize', resize);
-  }, [wide]);
-
-  useEffect(() => {
-    const close = (event: KeyboardEvent) => {
-      if (
-        event.key !== 'Escape' ||
-        event.defaultPrevented ||
-        document.querySelector('dialog[open]')
-      )
-        return;
-
-      if (menuOpen) closeMenu();
-      else if (detailsOpen) closeDetails();
-    };
-    document.addEventListener('keydown', close);
-
-    return () => document.removeEventListener('keydown', close);
-  }, [menuOpen, detailsOpen]);
-
-  return {
-    narrow: !wide,
-    drawer: {
-      open: menuOpen,
-      close: closeMenu,
-
-      /**
-       * Toggle navigation and hide details on narrow screens.
-       * @returns Nothing.
-       */
-      toggle: () => {
-        setMenuOpen((open) => !open);
-
-        if (window.innerWidth < 900) setDetailsOpen(false);
-      },
-    },
-    details: {
-      open: detailsOpen,
-      close: closeDetails,
-
-      /**
-       * Toggle details and close navigation.
-       * @returns Nothing.
-       */
-      toggle: () => {
-        setDetailsOpen((open) => !open);
-        setMenuOpen(false);
-      },
-    },
-  };
-}
-
 /**
  * Coordinate route selection, polled catalogs, canonical conversations, and panels.
  * @returns Workspace records, loading feedback, refresh and metadata callbacks,
@@ -158,7 +66,7 @@ export function useWorkspace(pauseNavigation = false) {
       ? record.agent_id
       : null
     : (requestedAgent ?? defaultAgent?.id ?? null);
-  const { drawer, details, narrow } = usePanels();
+  const { drawer, details, narrow, utility } = useWorkspacePanels(id);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState('');
   const selected = catalog.agents.find((agent) => agent.id === selectedId);
@@ -213,9 +121,10 @@ export function useWorkspace(pauseNavigation = false) {
     drawer,
     details,
     narrow,
+    utility,
     refresh,
     onMetadata,
   };
 }
 
-export type WorkspaceState = ReturnType<typeof useWorkspace>;
+export type WorkspaceState = Omit<ReturnType<typeof useWorkspace>, 'utility'>;

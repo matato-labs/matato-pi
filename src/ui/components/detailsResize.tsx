@@ -1,38 +1,45 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 
-function maximumWidth() {
-  return Math.max(280, Math.min(560, window.innerWidth - 272 - 320));
+function maximumWidth(variant: 'details' | 'browser') {
+  return Math.max(
+    variant === 'browser' ? 320 : 280,
+    Math.min(variant === 'browser' ? Infinity : 560, window.innerWidth - 272 - 320),
+  );
 }
 
 export function DetailsResize({
   width,
   onResize,
+  variant = 'details',
 }: {
   width: number;
   onResize: Dispatch<SetStateAction<number>>;
+  variant?: 'details' | 'browser';
 }) {
   const drag = useRef<{ x: number; width: number } | null>(null);
-  const maximum = maximumWidth();
-  const resize = (value: number) => onResize(Math.max(280, Math.min(maximum, value)));
+  const minimum = variant === 'browser' ? 320 : 280;
+  const maximum = maximumWidth(variant);
+  const resize = (value: number) => onResize(Math.max(minimum, Math.min(maximum, value)));
 
   useEffect(() => {
     const constrain = () => {
-      if (window.innerWidth >= 900) onResize((current) => Math.min(current, maximumWidth()));
+      if (window.innerWidth >= 900)
+        onResize((current) => Math.max(minimum, Math.min(current, maximumWidth(variant))));
     };
     constrain();
     window.addEventListener('resize', constrain);
 
     return () => window.removeEventListener('resize', constrain);
-  }, [onResize]);
+  }, [onResize, variant, minimum]);
 
   return (
     <div
       role="separator"
       tabIndex={0}
-      aria-label="Resize bot details"
-      aria-controls="context-sidebar"
+      aria-label={variant === 'browser' ? 'Resize browser' : 'Resize bot details'}
+      aria-controls={variant === 'browser' ? 'browser-panel' : 'context-sidebar'}
       aria-orientation="vertical"
-      aria-valuemin={280}
+      aria-valuemin={minimum}
       aria-valuemax={maximum}
       aria-valuenow={Math.min(width, maximum)}
       aria-valuetext={`${Math.min(width, maximum)} pixels`}
@@ -60,7 +67,7 @@ export function DetailsResize({
 
         event.preventDefault();
         const current = Math.min(width, maximum);
-        if (event.key === 'Home') resize(280);
+        if (event.key === 'Home') resize(minimum);
         else if (event.key === 'End') resize(maximum);
         else resize(current + (event.key === 'ArrowLeft' ? 16 : -16));
       }}

@@ -6,12 +6,7 @@ The application is TypeScript: one Fastify/WebSocket backend and React UI serve 
 
 ## Internal references
 
-The `.agents/` directory contains extra information about how the system works and how to use it. Read only the documents you need for the current task.
-
-- [Delivery worker contract](.agents/contract.md): worker integration and behavior.
-- [Matato worker provenance](.agents/PROVENANCE.md): scheduler and watcher source and adaptations.
-- [Sessions API](.agents/API.md): session integration and usage.
-- [Testing guide](.agents/testing.md): test layout, rules, and commands.
+Read the [testing guide](.agents/testing.md) only when you need details on test layout, rules, or commands.
 
 ## Pull requests and releases
 

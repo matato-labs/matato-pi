@@ -15,6 +15,8 @@ const defaultFiles = [
   'domain/inventory/nested/index.ts',
   'domain/sessions/index.ts',
   'domain/sessions/types.ts',
+  'domain/browser/index.ts',
+  'domain/browser/types.ts',
   'storage/index.ts',
   'pi/index.ts',
   'channel/index.ts',

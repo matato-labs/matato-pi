@@ -49,28 +49,32 @@ export function useBrowserInput(
   const composition = () =>
     setNotice('IME and composed keyboard input are not supported. Use plain text.');
   const pointer = (event: PointerEvent<HTMLImageElement>, action: 'down' | 'up') => {
-    if (!(action === 'up' ? viewer.canEdit() : viewer.canInput()) || ![0, 2].includes(event.button))
-      return;
-    event.preventDefault();
+    if (!(action === 'up' ? viewer.canEdit() : viewer.canInput())) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    if (action === 'down') {
-      event.currentTarget.focus();
-      event.currentTarget.setPointerCapture(event.pointerId);
+    const location = point(rect, event.clientX, event.clientY);
+    if (action === 'up') {
+      event.preventDefault();
+      viewer.pointerUp(event.pointerId, rect, location);
+      return;
     }
-    viewer.input(
-      {
-        kind: 'pointer',
-        action,
-        ...point(rect, event.clientX, event.clientY),
-        button: event.button === 2 ? 'right' : 'left',
-      },
-      rect,
-    );
-    if (action === 'up') event.currentTarget.releasePointerCapture(event.pointerId);
+    if (event.button !== 0 && event.button !== 2) return;
+    event.preventDefault();
+    event.currentTarget.focus();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    viewer.pointerDown(event.pointerId, event.button === 2 ? 'right' : 'left', location, rect);
   };
+  const cancelPointer = (event: PointerEvent<HTMLImageElement>) =>
+    viewer.pointerUp(event.pointerId, event.currentTarget.getBoundingClientRect());
+
   const key = (event: KeyboardEvent<HTMLImageElement>, action: 'down' | 'up') => {
     if (!(action === 'up' ? viewer.canEdit() : viewer.canInput())) return;
     event.stopPropagation();
+    const code = event.code || event.key;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (action === 'up') {
+      viewer.keyUp(code, rect);
+      return;
+    }
     if (
       event.nativeEvent.isComposing ||
       event.key === 'Process' ||
@@ -83,13 +87,10 @@ export function useBrowserInput(
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') return;
     event.preventDefault();
-    if (!isBrowserKey(event.key === ' ' ? 'Space' : event.key)) return;
-    viewer.input(
-      { kind: 'key', action, key: event.key === ' ' ? 'Space' : event.key },
-      event.currentTarget.getBoundingClientRect(),
-    );
+    const key = event.key === ' ' ? 'Space' : event.key;
+    if (isBrowserKey(key)) viewer.keyDown(code, key, rect);
   };
   useBrowserWheel(viewer, image, blocked);
 
-  return { pointer, key, composition, notice };
+  return { pointer, cancelPointer, key, composition, notice };
 }

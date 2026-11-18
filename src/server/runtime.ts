@@ -260,7 +260,7 @@ function runtimeBrowser(
       baseUrl: options.baseUrl,
       timezone: () => settings.get().timezone,
     });
-  return { browserRuntime, pi: withBrowserRuntime(rawPi, browserRuntime.browser) };
+  return { browserRuntime, pi: withBrowserRuntime(rawPi, browserRuntime.browser, options.onError) };
 }
 
 function runtimeProviders(

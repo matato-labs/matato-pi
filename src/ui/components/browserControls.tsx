@@ -1,6 +1,6 @@
 import { Check, Send, X } from 'lucide-react';
 
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import type { BrowserDialog, BrowserInput } from '../../shared/browser.ts';
 
@@ -65,13 +65,18 @@ export function BrowserDialogControls({
   enabled,
 }: InputProps & { dialog: BrowserDialog }) {
   const prompt = useRef<HTMLInputElement>(null);
+  const submitted = useRef(false);
+  const [answered, setAnswered] = useState(false);
+
   const answer = (accept: boolean) => {
     const rect = image.current?.getBoundingClientRect();
-    if (!rect || !viewer.canDecideDialog()) return;
+    if (submitted.current || !rect || rect.width <= 0 || !viewer.canDecideDialog()) return;
+    submitted.current = true;
+    setAnswered(true);
     const input: BrowserInput =
       dialog.type === 'prompt' && accept
-        ? { kind: 'dialog', accept, text: prompt.current?.value ?? '' }
-        : { kind: 'dialog', accept };
+        ? { kind: 'dialog', dialogId: dialog.id, accept, text: prompt.current?.value ?? '' }
+        : { kind: 'dialog', dialogId: dialog.id, accept };
     if (prompt.current) prompt.current.value = '';
     viewer.input(input, rect);
   };
@@ -93,7 +98,7 @@ export function BrowserDialogControls({
             defaultValue={dialog.defaultValue}
             maxLength={4096}
             autoComplete="off"
-            disabled={!enabled}
+            disabled={!enabled || answered}
             className="mt-1 min-h-11 w-full rounded-md bg-base-100 px-3 text-base-content"
           />
         </label>
@@ -102,13 +107,13 @@ export function BrowserDialogControls({
         <Action
           label="Accept website dialog"
           icon={Check}
-          disabled={!viewer.canDecideDialog()}
+          disabled={answered || !viewer.canDecideDialog()}
           onClick={() => answer(true)}
         />
         <Action
           label="Dismiss website dialog"
           icon={X}
-          disabled={!viewer.canDecideDialog()}
+          disabled={answered || !viewer.canDecideDialog()}
           onClick={() => answer(false)}
         />
       </div>

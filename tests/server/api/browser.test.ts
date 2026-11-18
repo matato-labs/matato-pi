@@ -164,12 +164,15 @@ test(
         { path, method: 'POST', json: { jsonrpc: '2.0', id: 7, method: 'tools/list' } },
       ],
     });
+    const activeBrowsers = '/api/ui/browser/status';
+    expect(await bed.json(activeBrowsers)).toEqual({ sessions: [] });
     await submitPrompt(bed, session.id, 'Open the scoped browser.');
     await expect.poll(() => httpResults(bed, session.id), { timeout: 20_000 }).toHaveLength(1);
     expect(httpResults(bed, session.id)[0]).toMatchObject({
       status: 200,
       body: { id: 7, result: { tools: expect.any(Array) } },
     });
+    expect(await bed.json(activeBrowsers)).toEqual({ sessions: [session.id] });
     const browserPath = `/api/ui/sessions/${session.id}/browser`;
     expect(await bed.json<BrowserState>(browserPath)).toMatchObject({
       status: 'watching',
@@ -237,6 +240,7 @@ test(
       ).status,
     ).toBe(200);
     expect(await bed.json<BrowserState>(browserPath)).toMatchObject({ status: 'ended', tabs: [] });
+    expect(await bed.json(activeBrowsers)).toEqual({ sessions: [] });
     expect(
       (await bed.request(`${browserPath}/admission`, { method: 'POST', json: {} })).status,
     ).toBe(409);

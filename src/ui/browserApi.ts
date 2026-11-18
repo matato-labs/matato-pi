@@ -9,6 +9,8 @@ import { request } from './apiRequest.ts';
 export const browserPath = (id: string) => `/api/ui/sessions/${encodeURIComponent(id)}/browser`;
 
 export const browserApi = {
+  status: (signal?: AbortSignal) =>
+    request<{ sessions: Array<string> }>('/api/ui/browser/status', 'GET', undefined, { signal }),
   state: (id: string, signal?: AbortSignal) =>
     request<BrowserState>(browserPath(id), 'GET', undefined, { signal }),
   end: (id: string, scope: BrowserRuntimeScope) =>

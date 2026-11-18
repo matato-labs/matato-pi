@@ -117,6 +117,36 @@ it('opens the current browser once without replacing the draft, transcript, focu
   );
 });
 
+it('shows a background browser without opening a viewer or disturbing the current draft', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+  const status = vi.spyOn(browserApi, 'status').mockResolvedValue({ sessions: [] });
+  vi.spyOn(browserApi, 'state').mockResolvedValue(
+    browserState({ status: 'not-started', browserId: null, generation: null, tabs: [] }),
+  );
+  const admission = vi.spyOn(browserApi, 'admission');
+  seedSession();
+  const user = userEvent.setup();
+  renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
+  const draft = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  await user.type(draft, 'Keep my current draft');
+
+  status.mockResolvedValue({ sessions: ['other'] });
+  await act(async () => vi.advanceTimersByTime(2000));
+  expect(screen.getByText('1 background browser active').getAttribute('role')).toBe('status');
+  expect(screen.getByRole('heading', { name: 'Berlin weekend', level: 2 })).toBeTruthy();
+  expect(screen.getByRole('textbox', { name: 'Message' })).toBe(draft);
+  expect(draft.value).toBe('Keep my current draft');
+  expect(document.activeElement).toBe(draft);
+  expect(screen.getByRole('button', { name: 'Open browser' }).getAttribute('aria-expanded')).toBe(
+    'false',
+  );
+  expect(admission).not.toHaveBeenCalled();
+
+  status.mockResolvedValue({ sessions: ['trip'] });
+  await act(async () => vi.advanceTimersByTime(2000));
+  expect(screen.queryByText('1 background browser active')).toBeNull();
+});
+
 it('keeps separate Browser and Details widths and supports keyboard tabs, expand, and Escape focus return', async () => {
   vi.stubGlobal('innerWidth', 1600);
   vi.spyOn(browserApi, 'state').mockResolvedValue(

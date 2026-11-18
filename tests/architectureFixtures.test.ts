@@ -94,9 +94,11 @@ test('rejects forbidden layer, implementation, and cross-domain dependencies', (
       `src/${layer}/consumer.ts`,
       targets(['server', 'desktop', 'cli', 'ui']),
     ]),
+    ['src/server/browserRuntime.ts', ['src/domain/sessions/types.ts']],
     [
       'src/server/api/consumer.ts',
       [
+        'src/domain/browser/types.ts',
         ...targets(['storage', 'pi', 'browser']),
         'node:fs',
         'fs/promises',
@@ -181,10 +183,8 @@ test('allows business helpers, injected ports, domain internals, and composition
     ...imports(cases),
     ...imports(
       [
-        ['src/pi/index.ts', ['src/domain/sessions/types.ts']],
-        ['src/pi/process.ts', ['src/domain/sessions/types.ts']],
-        ['src/pi/protocol.ts', ['src/domain/sessions/types.ts']],
-        ['src/server/api/sessions.ts', ['src/domain/sessions/types.ts']],
+        ['src/server/browserRuntime.ts', ['src/domain/sessions/index.ts']],
+        ['src/server/api/browser.ts', ['src/domain/browser/index.ts']],
       ],
       true,
     ),

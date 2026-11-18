@@ -179,6 +179,11 @@ export function BrowserPanel({
             </select>
           </label>
           <p className="mt-2 text-xs text-muted wrap-anywhere">{tab?.url}</p>
+          {view.connection === 'connected' && tab?.loading && (
+            <p role="status" className="mt-1 text-xs text-muted">
+              Loading page…
+            </p>
+          )}
           <p className="mt-1 text-xs text-muted">
             Viewing a tab does not change the bot's selected tab.
           </p>
@@ -201,7 +206,11 @@ export function BrowserPanel({
       ) : (
         view.state?.browserId &&
         !['ended', 'crashed', 'unsupported'].includes(view.state.status) && (
-          <p className="px-4 py-8 text-sm text-muted">Waiting for the current tab image…</p>
+          <p className="px-4 py-8 text-sm text-muted">
+            {view.controller && !tab
+              ? 'The controlled tab closed. Return control to the bot to continue.'
+              : 'Waiting for the current tab image…'}
+          </p>
         )
       )}
       <div className="flex flex-wrap gap-2 px-4 py-3">

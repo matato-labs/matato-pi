@@ -18,6 +18,8 @@ import { usePanelFocus } from '../hooks/usePanelFocus.ts';
 
 import { Conversation } from './conversation.tsx';
 
+import { BackgroundBrowserStatus } from '../components/backgroundBrowserStatus.tsx';
+
 function WorkspaceControls({ state }: { state: ReturnType<typeof useWorkspace> }) {
   const current = state.record?.id === state.id ? state.record : null;
 
@@ -36,6 +38,7 @@ function WorkspaceControls({ state }: { state: ReturnType<typeof useWorkspace> }
           onClick={state.drawer.toggle}
         />
         <div className="flex gap-2">
+          {state.id && <BackgroundBrowserStatus sessionId={state.id} />}
           <Action
             id="browser-button"
             label="Browser"

@@ -1,7 +1,8 @@
-import type {
-  BrowserClientMessage,
-  BrowserFrame,
-  BrowserServerMessage,
+import {
+  isBrowserRelease,
+  type BrowserClientMessage,
+  type BrowserFrame,
+  type BrowserServerMessage,
 } from '../../shared/browser.ts';
 import type {
   BrowserDependencies,
@@ -188,12 +189,21 @@ export class BrowserViewers {
     if (!lease || lease.viewerId !== viewer.id || lease.secret !== message.lease || !viewer.visible)
       throw new Error('Browser controller unavailable');
     const operation = message.input;
-    const releasing =
-      (operation.kind === 'key' || operation.kind === 'pointer') && operation.action === 'up';
-    const dialogDecision =
-      operation.kind === 'dialog' &&
-      owner.tabs.some((tab) => tab.targetId === viewer.targetId && tab.dialog);
-    this.assertFrame(viewer, message, viewer.displayedFrame, releasing || dialogDecision);
+    const dialogDecision = operation.kind === 'dialog';
+    if (dialogDecision) {
+      const dialog = owner.tabs.find((tab) => tab.targetId === viewer.targetId)?.dialog;
+      if (
+        dialog?.id !== operation.dialogId ||
+        operation.dialogId <= (owner.answeredDialogs?.get(viewer.targetId) ?? 0)
+      )
+        throw new Error('Stale browser dialog');
+    }
+    this.assertFrame(
+      viewer,
+      message,
+      viewer.displayedFrame,
+      isBrowserRelease(operation) || dialogDecision,
+    );
     if (
       viewer.displayed !== message.sequence ||
       !Number.isFinite(message.scale) ||
@@ -206,7 +216,10 @@ export class BrowserViewers {
       throw new Error('Browser frame mapping invalid');
     lease.expiresAt = this.ports.now() + 120_000;
     await owner.admission.input(lease.controller, async () => {
-      await owner.driver!.input(viewer.targetId, message.input);
+      // A tab inspection can still report the dialog while its response is in flight.
+      if (dialogDecision)
+        (owner.answeredDialogs ??= new Map()).set(viewer.targetId, operation.dialogId);
+      await owner.driver!.input(viewer.targetId, operation);
       // A modal can stop frames. Publish its metadata without waiting for another frame.
       const tabs = await owner.driver!.tabs();
       if (!owner.closed) owner.tabs = tabs;
@@ -275,7 +288,14 @@ export class BrowserViewers {
     state: Extract<BrowserServerMessage, { type: 'state' }>['state'],
   ): void {
     this.expire(owner);
-    for (const viewer of owner.viewers.values())
+    for (const viewer of owner.viewers.values()) {
+      const targetExists = owner.tabs.some((tab) => tab.targetId === viewer.targetId);
+      if (!targetExists) this.clearFrame(viewer);
+      // Keep the controller bound to its original target until explicit return.
+      if (!targetExists && owner.lease?.viewerId !== viewer.id) {
+        const fallback = owner.tabs.find((tab) => tab.botSelected) ?? owner.tabs[0];
+        viewer.targetId = fallback?.targetId ?? '';
+      }
       viewer.send({
         type: 'state',
         state,
@@ -286,5 +306,6 @@ export class BrowserViewers {
           owner.lease.ready &&
           owner.admission.state === 'human',
       });
+    }
   }
 }

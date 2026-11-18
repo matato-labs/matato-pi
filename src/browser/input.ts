@@ -1,6 +1,11 @@
 import type { Dialog, Page } from 'playwright';
 
-import { isBrowserKey, type BrowserDialog, type BrowserInput } from '../shared/browser.ts';
+import {
+  isBrowserKey,
+  isBrowserRelease,
+  type BrowserDialog,
+  type BrowserInput,
+} from '../shared/browser.ts';
 
 async function boundedInput<T>(operation: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -18,12 +23,13 @@ async function boundedInput<T>(operation: Promise<T>): Promise<T> {
 
 export class BrowserInputs {
   private readonly pressed = new Map<Page, { keys: Set<string>; buttons: Set<'left' | 'right'> }>();
-  private readonly dialogs = new Map<Page, Dialog>();
+  private readonly dialogs = new Map<Page, { id: number; dialog: Dialog }>();
+  private dialogSequence = 0;
   private readonly pending = new Map<Page, Set<Promise<void>>>();
   private readonly failed = new Set<Page>();
 
   observe(page: Page): void {
-    page.on('dialog', (dialog) => this.dialogs.set(page, dialog));
+    page.on('dialog', (dialog) => this.dialogs.set(page, { id: ++this.dialogSequence, dialog }));
     page.on('close', () => {
       this.dialogs.delete(page);
       this.pressed.delete(page);
@@ -33,11 +39,13 @@ export class BrowserInputs {
   }
 
   dialog(page: Page): BrowserDialog | undefined {
-    const dialog = this.dialogs.get(page);
-    if (!dialog) return undefined;
+    const entry = this.dialogs.get(page);
+    if (!entry) return undefined;
+    const { id, dialog } = entry;
     const type = dialog.type();
     if (!['alert', 'beforeunload', 'confirm', 'prompt'].includes(type)) return undefined;
     return {
+      id,
       type: type as BrowserDialog['type'],
       message: dialog.message().slice(0, 1024),
       defaultValue: dialog.defaultValue().slice(0, 4096),
@@ -48,8 +56,7 @@ export class BrowserInputs {
     if (this.failed.has(page)) throw new Error('Uncertain browser input; no replay');
     if (input.kind === 'dialog') return boundedInput(this.perform(page, input));
     const dialogOpen = this.dialogs.has(page);
-    const releasing = (input.kind === 'key' || input.kind === 'pointer') && input.action === 'up';
-    if (dialogOpen && !releasing) throw new Error('Resolve the browser dialog first');
+    if (dialogOpen && !isBrowserRelease(input)) throw new Error('Resolve the browser dialog first');
     if (!dialogOpen) await this.drain(page);
     if ((this.pending.get(page)?.size ?? 0) >= 16)
       throw new Error('Browser input capacity reached');
@@ -84,19 +91,19 @@ export class BrowserInputs {
     };
     this.pressed.set(page, held);
     if (input.kind === 'key' && input.action === 'up' && !held.keys.has(input.key)) return;
-    if (input.kind === 'pointer' && input.action === 'up' && !held.buttons.has(input.button))
+    if (input.kind === 'pointer' && isBrowserRelease(input) && !held.buttons.has(input.button))
       return;
     if (input.kind === 'dialog') {
-      const dialog = this.dialogs.get(page);
-      if (!dialog || (input.text?.length ?? 0) > 4096)
+      const entry = this.dialogs.get(page);
+      if (!entry || entry.id !== input.dialogId || (input.text?.length ?? 0) > 4096)
         throw new Error('Browser dialog unavailable');
-      if (input.accept) await dialog.accept(input.text);
-      else await dialog.dismiss();
-      if (this.dialogs.get(page) === dialog) this.dialogs.delete(page);
+      if (input.accept) await entry.dialog.accept(input.text);
+      else await entry.dialog.dismiss();
+      if (this.dialogs.get(page) === entry) this.dialogs.delete(page);
       return;
     }
-    const releasing = (input.kind === 'key' || input.kind === 'pointer') && input.action === 'up';
-    if (this.dialogs.has(page) && !releasing) throw new Error('Resolve the browser dialog first');
+    if (this.dialogs.has(page) && !isBrowserRelease(input))
+      throw new Error('Resolve the browser dialog first');
     if (input.kind === 'pointer' || input.kind === 'scroll') {
       if (
         ![input.x, input.y].every(Number.isFinite) ||
@@ -106,14 +113,18 @@ export class BrowserInputs {
         input.y >= 720
       )
         throw new Error('Browser coordinates invalid');
-      await page.mouse.move(input.x, input.y);
+      if (input.kind === 'pointer' && input.action === 'cancel') await this.moveOutside(page);
+      else await page.mouse.move(input.x, input.y);
     }
     if (input.kind === 'pointer' && input.action !== 'move') {
       if (input.action === 'down') {
         held.buttons.add(input.button);
         await page.mouse.down({ button: input.button });
       } else {
-        await page.mouse.up({ button: input.button });
+        await page.mouse.up({
+          button: input.button,
+          clickCount: input.action === 'cancel' ? 0 : 1,
+        });
         held.buttons.delete(input.button);
       }
     }
@@ -130,6 +141,22 @@ export class BrowserInputs {
     if (input.kind === 'text') {
       if (input.text.length > 4096) throw new Error('Browser text too long');
       await page.keyboard.insertText(input.text);
+    }
+  }
+
+  private async moveOutside(page: Page): Promise<void> {
+    await page.mouse.move(-1, -1);
+    // An unpressed move clears site pointer capture without clicking; Playwright still tracks the held button.
+    const session = await page.context().newCDPSession(page);
+    try {
+      await session.send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: -1,
+        y: -1,
+        buttons: 0,
+      });
+    } finally {
+      await session.detach();
     }
   }
 
@@ -166,14 +193,14 @@ export class BrowserInputs {
     if (page.isClosed()) return;
     const dialog = this.dialogs.get(page);
     if (dialog) {
-      await dialog.dismiss();
+      await dialog.dialog.dismiss();
       if (this.dialogs.get(page) === dialog) this.dialogs.delete(page);
     }
     await this.drain(page);
     const held = this.pressed.get(page);
     if (!held) return;
-    if (held.buttons.size) await page.mouse.move(-1, -1);
-    for (const button of held.buttons) await page.mouse.up({ button });
+    if (held.buttons.size) await this.moveOutside(page);
+    for (const button of held.buttons) await page.mouse.up({ button, clickCount: 0 });
     for (const key of held.keys) await page.keyboard.up(key);
     this.pressed.delete(page);
   }

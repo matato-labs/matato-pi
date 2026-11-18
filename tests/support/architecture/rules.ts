@@ -29,9 +29,7 @@ function privateDomain(edge: ModuleEdge): boolean {
   const source = /^src\/domain\/([^/]+)\//.exec(edge.source)?.[1];
   const target = /^src\/domain\/([^/]+)\//.exec(edge.target)?.[1];
 
-  if (!target || source === target || edge.target === `src/domain/${target}/index.ts`) return false;
-
-  return Boolean(source) || edge.runtime;
+  return Boolean(target && source !== target && edge.target !== `src/domain/${target}/index.ts`);
 }
 
 const rules: Array<{ name: string; source: RegExp; forbidden: (edge: ModuleEdge) => boolean }> = [

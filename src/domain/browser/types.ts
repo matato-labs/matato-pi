@@ -57,6 +57,7 @@ export type BrowserOwner = {
   cleanup?: Promise<void>;
   failedClose?: () => Promise<void>;
   tabs: Array<BrowserTab>;
+  answeredDialogs?: Map<string, number>;
   viewers: Map<string, BrowserViewer>;
   lease?: {
     secret: string;

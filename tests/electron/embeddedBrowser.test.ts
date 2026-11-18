@@ -16,7 +16,7 @@ import { expect, test, type TestInfo } from '@playwright/test';
 import { createBrowserFixture } from '../support/browser/fixture.ts';
 import { createEnvironment } from '../support/environment.ts';
 import { createMockPi } from '../support/pi/mockPi.ts';
-import type { PiScenario } from '../support/pi/scenario.ts';
+import type { MockLog, PiScenario } from '../support/pi/scenario.ts';
 import { createTestBed, type TestBed } from '../support/testBed.ts';
 
 const fixtureUrl = 'http://browser.fixture.invalid/';
@@ -137,6 +137,11 @@ async function openFixture(page: Page, base: string, sessionId: string) {
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await visible(page.getByRole('img', { name: 'Bot browser viewport', exact: true }));
   await visible(page.getByText('Watching', { exact: true }));
+  await visible(page.getByText(fixtureUrl, { exact: true }));
+  const tab = page.getByRole('combobox', { name: 'Viewed browser tab' });
+  await expect
+    .poll(() => tab.locator('option:checked').textContent())
+    .toBe('Synthetic browser fixture');
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Keep this unsent draft.');
 }
 
@@ -197,11 +202,28 @@ async function confirmDialog(page: Page, info: TestInfo) {
   await visible(page.getByText('The fixture dialog was confirmed.', { exact: true }));
 }
 
-function checkBotEvidence(logs: ReturnType<ReturnType<typeof createMockPi>['records']>) {
-  const snapshots = logs.filter((entry) => entry.type === 'http');
-  expect(JSON.stringify(snapshots)).toContain('Signed in to the fixture');
-  expect(JSON.stringify(snapshots)).toContain('http://browser.fixture.invalid/account');
-  expect(JSON.stringify(snapshots)).toContain('Session cookie confirmed');
+function browserReply(logs: Array<MockLog>, id: number) {
+  const reply = logs
+    .filter((entry) => entry.type === 'http')
+    .find(
+      ({ path, body }) =>
+        path === '/api/internal/browser/mcp' &&
+        body !== null &&
+        typeof body === 'object' &&
+        !Array.isArray(body) &&
+        body.id === id,
+    );
+  expect(reply).toMatchObject({ status: 200, body: { result: { content: expect.any(Array) } } });
+  expect(reply?.body).not.toMatchObject({ result: { isError: true } });
+  return JSON.stringify(reply?.body);
+}
+
+function checkBotEvidence(logs: Array<MockLog>) {
+  expect(browserReply(logs, 1)).toContain('One browser. Your next step.');
+  const resumed = browserReply(logs, 2);
+  expect(resumed).toContain('Signed in to the fixture');
+  expect(resumed).toContain('http://browser.fixture.invalid/account');
+  expect(resumed).toContain('Session cookie confirmed');
   expect(JSON.stringify(logs)).not.toContain('fixture-password');
   expect(JSON.stringify(logs)).not.toContain('fixture-user');
 }
@@ -238,9 +260,9 @@ test('private web watches and controls the same isolated browser in Light, Dark 
     await resume(page);
     checkBotEvidence(bed.pi.records());
     await confirmDialog(page, info);
-    expect(JSON.stringify(bed.pi.records().filter((record) => record.type === 'http'))).toContain(
-      'Confirmed',
-    );
+    const dialogSnapshot = browserReply(bed.pi.records(), 4);
+    expect(dialogSnapshot).toContain('http://browser.fixture.invalid/dialog');
+    expect(dialogSnapshot).toContain(': Confirmed\\n');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: 'Open browser', exact: true }).click();
     await visible(page.getByRole('button', { name: 'Return to chat', exact: true }));

@@ -53,11 +53,13 @@ class Driver implements BrowserDriver {
     this.events.push('call');
     return this.operation ?? {};
   }
+  pages = [
+    { targetId: 'target', title: 'Fixture', url: 'https://example.com/', botSelected: true },
+    { targetId: 'popup', title: 'Popup', url: 'https://example.com/popup' },
+  ];
+
   async tabs() {
-    return [
-      { targetId: 'target', title: 'Fixture', url: 'https://example.com/' },
-      { targetId: 'popup', title: 'Popup', url: 'https://example.com/popup' },
-    ];
+    return this.pages;
   }
   async detachBot() {
     this.events.push('detach');
@@ -174,17 +176,33 @@ test('dialog metadata and decisions work without fresh pixels, but ordinary inpu
   const displayed = frame(owner.messages);
   await service.message(owner.viewer, { type: 'displayed', ...displayed });
   await service.message(owner.viewer, { type: 'take' });
-  let open = true;
+  let dialogId = 1;
+  const answeringStarted = held<void>();
+  const response = held<void>();
   const tabs = driver.tabs.bind(driver);
   driver.tabs = async () =>
     (await tabs()).map((tab) =>
-      tab.targetId === 'target' && open
-        ? { ...tab, dialog: { type: 'confirm' as const, message: 'Fixture confirmation' } }
+      tab.targetId === 'target' && dialogId
+        ? {
+            ...tab,
+            dialog: {
+              id: dialogId,
+              type: 'confirm' as const,
+              message: 'Fixture confirmation',
+              defaultValue: '',
+            },
+          }
         : tab,
     );
   driver.input = async (_target, operation) => {
     driver.events.push(operation.kind);
-    if (operation.kind === 'dialog') open = false;
+    if (operation.kind !== 'dialog' || operation.dialogId !== dialogId)
+      throw new Error('No matching fixture dialog');
+    if (dialogId === 1) {
+      answeringStarted.resolve();
+      await response.promise;
+    }
+    dialogId = dialogId === 1 ? 2 : 0;
   };
   notify();
   await expect
@@ -197,7 +215,7 @@ test('dialog metadata and decisions work without fresh pixels, but ordinary inpu
   const decision = {
     ...input(displayed, lease(owner.messages)),
     offsetY: -100,
-    input: { kind: 'dialog' as const, accept: true },
+    input: { kind: 'dialog' as const, dialogId: 1, accept: true },
   };
   await expect(
     service.message(owner.viewer, input(displayed, lease(owner.messages))),
@@ -206,8 +224,28 @@ test('dialog metadata and decisions work without fresh pixels, but ordinary inpu
   await expect(service.message(owner.viewer, { ...decision, browserId: 'forged' })).rejects.toThrow(
     /Stale/,
   );
-  await service.message(owner.viewer, decision);
+  const answering = service.message(owner.viewer, decision);
+  await answeringStarted.promise;
+  await expect(service.message(owner.viewer, decision)).rejects.toThrow(/Stale browser dialog/);
+  response.resolve();
+  await answering;
+  expect(service.metadata('one').tabs[0]?.dialog?.id).toBe(2);
+  await expect(service.message(owner.viewer, decision)).rejects.toThrow(/Stale browser dialog/);
+  expect(service.metadata('one')).toMatchObject({
+    status: 'human-control',
+    tabs: [{ dialog: { id: 2 } }, {}],
+  });
+  await service.message(owner.viewer, { ...decision, input: { ...decision.input, dialogId: 2 } });
   expect(service.metadata('one').tabs[0]?.dialog).toBeUndefined();
+
+  driver.now += 4000;
+  driver.frame();
+  const latest = frame(owner.messages);
+  await service.message(owner.viewer, { type: 'displayed', ...latest });
+  await expect(
+    service.message(owner.viewer, { ...decision, sequence: latest.sequence }),
+  ).rejects.toThrow(/Stale browser dialog/);
+  expect(service.metadata('one').status).toBe('human-control');
   await expect(service.bot('one', 'g1', { type: 'list' })).rejects.toThrow(/paused/);
   await service.message(owner.viewer, { type: 'return', lease: decision.lease });
   await service.bot('one', 'g1', { type: 'list' });
@@ -385,6 +423,48 @@ test('view selection cannot change bot target and backpressure cannot authorize 
     service.message(watcher.viewer, { type: 'displayed', ...dropped }),
   ).rejects.toThrow();
   await expect(service.message(watcher.viewer, input(dropped, secret))).rejects.toThrow();
+  await service.close();
+});
+
+test('closing a watched popup falls back to the bot tab without ending the browser', async () => {
+  const { service, drivers } = fixture();
+  await service.bot('one', 'g1', { type: 'list' });
+  const driver = drivers[0]!;
+  const watcher = connect(service);
+  await service.message(watcher.viewer, { type: 'select', targetId: 'popup' });
+  driver.frame('popup');
+  expect(frame(watcher.messages).targetId).toBe('popup');
+
+  driver.pages = driver.pages.filter((page) => page.targetId !== 'popup');
+  expect((await service.inspect('one')).status).toBe('watching');
+  expect(watcher.messages.at(-1)).toMatchObject({ type: 'state', targetId: 'target' });
+  expect(driver.targets).toEqual(['target']);
+  driver.frame('target');
+  expect(frame(watcher.messages).targetId).toBe('target');
+  expect(watcher.ended()).toBe(false);
+  expect(driver.events).toEqual(['list']);
+  await service.close();
+});
+
+test('closing a controlled popup requires explicit return before the viewer follows the bot tab', async () => {
+  const { service, drivers } = fixture();
+  await service.bot('one', 'g1', { type: 'list' });
+  const driver = drivers[0]!;
+  const watcher = connect(service);
+  await service.message(watcher.viewer, { type: 'select', targetId: 'popup' });
+  driver.frame('popup');
+  await service.message(watcher.viewer, { type: 'displayed', ...frame(watcher.messages) });
+  await service.message(watcher.viewer, { type: 'take' });
+
+  driver.pages = driver.pages.filter((page) => page.targetId !== 'popup');
+  expect((await service.inspect('one')).status).toBe('human-control');
+  expect(watcher.messages.at(-1)).toMatchObject({ type: 'state', targetId: 'popup' });
+  expect(driver.targets).toEqual([]);
+
+  await service.message(watcher.viewer, { type: 'return', lease: lease(watcher.messages) });
+  expect(service.metadata('one').status).toBe('watching');
+  expect(watcher.messages.at(-1)).toMatchObject({ type: 'state', targetId: 'target' });
+  expect(driver.targets).toEqual(['target']);
   await service.close();
 });
 

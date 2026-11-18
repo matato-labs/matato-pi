@@ -1,10 +1,11 @@
-import type {
-  BrowserClientMessage,
-  BrowserFrame,
-  BrowserFrameScope,
-  BrowserInput,
-  BrowserServerMessage,
-  BrowserState,
+import {
+  isBrowserRelease,
+  type BrowserClientMessage,
+  type BrowserFrame,
+  type BrowserFrameScope,
+  type BrowserInput,
+  type BrowserServerMessage,
+  type BrowserState,
 } from '../../shared/browser.ts';
 
 import { browserApi, browserViewUrl } from '../browserApi.ts';
@@ -55,8 +56,8 @@ export class BrowserViewer {
   private inputLease = '';
   private displayedFrame: (BrowserFrameScope & { receivedAt: number }) | null = null;
   private receivedAt = 0;
-  private readonly pressedKeys = new Set<string>();
-  private readonly pressedButtons = new Set<'left' | 'right'>();
+  private readonly pressedKeys = new Map<string, string>();
+  private readonly pressedButtons = new Map<number, 'left' | 'right'>();
   private taking = false;
   private pendingTarget = '';
   private readonly retired = new Set<string>();
@@ -180,6 +181,7 @@ export class BrowserViewer {
     if (this.socket !== socket) return;
     this.socket = null;
     this.inputLease = '';
+    this.pendingTarget = '';
     this.clearPressed();
     this.taking = false;
     this.update({
@@ -192,7 +194,7 @@ export class BrowserViewer {
     this.schedule(Math.min(8000, 500 * 2 ** this.attempt++));
   }
 
-  private acceptState(state: BrowserState, targetId = '') {
+  private acceptState(state: BrowserState, targetId?: string) {
     if (state.sessionId !== this.sessionId || this.retired.has(this.key(state))) return false;
     const changed = this.key(state) !== this.key();
     if (changed && this.view.state) {
@@ -202,14 +204,15 @@ export class BrowserViewer {
     }
     const clear =
       changed ||
-      (!!targetId && targetId !== this.view.targetId) ||
+      (targetId !== undefined && targetId !== this.view.targetId) ||
+      !state.tabs.some((tab) => tab.targetId === (targetId ?? this.view.targetId)) ||
       ['ended', 'crashed', 'unsupported'].includes(state.status);
     if (clear) {
       this.clearPressed();
       this.displayedFrame = null;
       this.update({ frame: null, displayed: null, liveFrame: false, controller: false, age: 0 });
     }
-    this.update({ state, ...(targetId ? { targetId } : {}) });
+    this.update({ state, ...(targetId !== undefined ? { targetId } : {}) });
     if (state.status === 'watching' || ['ended', 'crashed', 'unsupported'].includes(state.status)) {
       leases.delete(this.key());
       this.inputLease = '';
@@ -226,11 +229,13 @@ export class BrowserViewer {
       if (
         this.pendingTarget &&
         message.targetId !== this.pendingTarget &&
-        this.key(message.state) === this.key()
+        this.key(message.state) === this.key() &&
+        message.state.tabs.some((tab) => tab.targetId === this.pendingTarget)
       )
         return;
       if (!this.acceptState(message.state, message.targetId)) return;
       this.pendingTarget = '';
+      if (!message.controller) this.clearPressed();
       this.attempt = 0;
       this.update({
         connection: 'connected',
@@ -254,6 +259,7 @@ export class BrowserViewer {
       return;
     }
     if (message.type === 'ended') {
+      this.clearPressed();
       leases.delete(this.key());
       this.inputLease = '';
       this.update({
@@ -367,8 +373,10 @@ export class BrowserViewer {
 
   readonly returnToBot = () => {
     const lease = leases.get(this.key());
-    if (lease && this.canReturn() && this.send({ type: 'return', lease: lease.secret }))
+    if (lease && this.canReturn() && this.send({ type: 'return', lease: lease.secret })) {
+      this.clearPressed();
       this.update({ pending: true });
+    }
   };
 
   private clearPressed() {
@@ -376,15 +384,48 @@ export class BrowserViewer {
     this.pressedButtons.clear();
   }
 
+  readonly keyDown = (code: string, key: string, rect: DOMRect) => {
+    const original = this.pressedKeys.get(code) ?? key;
+    if (this.input({ kind: 'key', action: 'down', key: original }, rect))
+      this.pressedKeys.set(code, original);
+  };
+
+  readonly keyUp = (code: string, rect: DOMRect) => {
+    const key = this.pressedKeys.get(code);
+    if (!key) return;
+    this.pressedKeys.delete(code);
+    if (![...this.pressedKeys.values()].includes(key))
+      this.input({ kind: 'key', action: 'up', key }, rect);
+  };
+
+  readonly pointerDown = (
+    id: number,
+    button: 'left' | 'right',
+    point: { x: number; y: number },
+    rect: DOMRect,
+  ) => {
+    if (this.pressedButtons.has(id) || [...this.pressedButtons.values()].includes(button)) return;
+    if (this.input({ kind: 'pointer', action: 'down', button, ...point }, rect))
+      this.pressedButtons.set(id, button);
+  };
+
+  readonly pointerUp = (id: number, rect: DOMRect, point?: { x: number; y: number }) => {
+    const button = this.pressedButtons.get(id);
+    if (!button) return;
+    this.pressedButtons.delete(id);
+    this.input(
+      { kind: 'pointer', action: point ? 'up' : 'cancel', button, ...(point ?? { x: 0, y: 0 }) },
+      rect,
+    );
+  };
+
   readonly releaseHeld = (rect: DOMRect) => {
-    for (const key of this.pressedKeys) this.input({ kind: 'key', action: 'up', key }, rect);
-    for (const button of this.pressedButtons)
-      this.input({ kind: 'pointer', action: 'up', button, x: 0, y: 0 }, rect);
-    this.clearPressed();
+    for (const code of this.pressedKeys.keys()) this.keyUp(code, rect);
+    for (const id of this.pressedButtons.keys()) this.pointerUp(id, rect);
   };
 
   readonly input = (input: BrowserInput, rect: DOMRect) => {
-    const release = (input.kind === 'pointer' || input.kind === 'key') && input.action === 'up';
+    const release = isBrowserRelease(input);
     const dialogDecision = input.kind === 'dialog';
     const frame = release || dialogDecision ? this.displayedFrame : this.view.frame;
     const receivedAt =
@@ -397,7 +438,7 @@ export class BrowserViewer {
       rect.width <= 0 ||
       (!release && !dialogDecision && performance.now() - receivedAt > 3000)
     )
-      return;
+      return false;
     const { generation, browserId, targetId, sequence } = frame;
     const sent = this.send({
       type: 'input',
@@ -411,15 +452,8 @@ export class BrowserViewer {
       offsetY: rect.top,
       input,
     });
-    if (sent && input.kind === 'key') {
-      if (input.action === 'down') this.pressedKeys.add(input.key);
-      else this.pressedKeys.delete(input.key);
-    }
-    if (sent && input.kind === 'pointer') {
-      if (input.action === 'down') this.pressedButtons.add(input.button);
-      if (input.action === 'up') this.pressedButtons.delete(input.button);
-    }
     if (!sent) {
+      this.clearPressed();
       this.inputLease = '';
       this.update({
         controller: false,
@@ -427,5 +461,6 @@ export class BrowserViewer {
       });
       this.socket?.close();
     }
+    return sent;
   };
 }

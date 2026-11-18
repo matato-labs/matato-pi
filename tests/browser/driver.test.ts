@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { chromium, type BrowserContext, type Page } from 'playwright';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { ManagedBrowserDriver } from '../../src/browser/driver.ts';
 import { BrowserCapture } from '../../src/browser/capture.ts';
@@ -119,6 +119,31 @@ test('viewer sees actual popup target without moving MCP selection; takeover det
   await popup.setContent(
     '<title>HUMAN_MARKER</title><button style="position:absolute;left:20px;top:20px;width:200px;height:50px" onclick="confirm(\'Fixture confirmation\')">Confirm</button>',
   );
+  await popup.locator('button').evaluate((button) => {
+    button.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (event instanceof PointerEvent) button.setPointerCapture(event.pointerId);
+      },
+      { once: true },
+    );
+  });
+  await driver.input(tabs[1]!.targetId, {
+    kind: 'pointer',
+    action: 'down',
+    x: 100,
+    y: 40,
+    button: 'left',
+  });
+  await driver.input(tabs[1]!.targetId, {
+    kind: 'pointer',
+    action: 'cancel',
+    x: 100,
+    y: 40,
+    button: 'left',
+  });
+  expect((await driver.tabs())[1]?.dialog).toBeUndefined();
+
   const shown = popup.waitForEvent('dialog');
   await driver.input(tabs[1]!.targetId, {
     kind: 'pointer',
@@ -139,7 +164,8 @@ test('viewer sees actual popup target without moving MCP selection; takeover det
   expect(changes).toBe(1);
   await expect.poll(async () => (await driver.tabs())[1]?.dialog?.type).toBe('confirm');
   await expect.poll(() => frames.length, { timeout: 2500 }).toBeGreaterThan(beforeDialog);
-  await driver.input(tabs[1]!.targetId, { kind: 'dialog', accept: true });
+  const dialogId = (await driver.tabs())[1]!.dialog!.id;
+  await driver.input(tabs[1]!.targetId, { kind: 'dialog', dialogId, accept: true });
   await assertUnmatchedReleaseIgnored(driver, popup, tabs[1]!.targetId);
   await driver.releaseInputs(tabs[1]!.targetId);
   await driver.refreshBot();
@@ -251,6 +277,131 @@ test('disconnect during a real MCP refresh detaches the provisional connection a
     ),
   ).toContain('SAME_RUNTIME');
   expect(service.metadata('one').status).toBe('watching');
+});
+
+test('reports a pending main document load on its own tab and clears it after load', async ({
+  onTestFinished,
+}) => {
+  const { context, directory, close } = await fixture();
+  onTestFinished(close);
+  const first = context.pages()[0]!;
+  const second = await context.newPage();
+  const driver = new ManagedBrowserDriver(context, join(directory, 'output'), close, () => {});
+  onTestFinished(() => driver.close());
+  await driver.initialize();
+
+  const [firstTab, secondTab] = await driver.tabs();
+  let finish = () => {};
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const url = 'https://example.test/loading';
+  await second.route(url, async (route) => {
+    await pending;
+    await route.fulfill({ contentType: 'text/html', body: '<title>Loaded fixture</title>' });
+  });
+  const navigation = second.goto(url);
+  void navigation.catch(() => {});
+  try {
+    await expect
+      .poll(
+        async () =>
+          (await driver.tabs()).find((tab) => tab.targetId === secondTab?.targetId)?.loading,
+      )
+      .toBe(true);
+    expect(
+      (await driver.tabs()).find((tab) => tab.targetId === firstTab?.targetId)?.loading,
+    ).toBeFalsy();
+    expect(first.url()).toBe('about:blank');
+  } finally {
+    finish();
+  }
+  await navigation;
+
+  await expect
+    .poll(async () => (await driver.tabs()).find((tab) => tab.targetId === secondTab?.targetId))
+    .toMatchObject({
+      url,
+      title: 'Loaded fixture',
+    });
+  expect(
+    (await driver.tabs()).find((tab) => tab.targetId === secondTab?.targetId)?.loading,
+  ).toBeFalsy();
+});
+
+test('reports a committed document that is still loading when the target is discovered', async ({
+  onTestFinished,
+}) => {
+  const { context, directory, close } = await fixture();
+  onTestFinished(close);
+  const page = context.pages()[0]!;
+  let finish = () => {};
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const url = 'https://example.test/loading';
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<img src="/pending">' }),
+  );
+  await page.route('https://example.test/pending', async (route) => {
+    await pending;
+    await route.fulfill({ body: '' });
+  });
+  const driver = new ManagedBrowserDriver(context, join(directory, 'output'), close, () => {});
+  onTestFinished(() => driver.close());
+
+  try {
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await driver.initialize();
+    await expect.poll(async () => (await driver.tabs())[0]?.loading).toBe(true);
+  } finally {
+    finish();
+  }
+  await page.waitForLoadState();
+  await expect.poll(async () => (await driver.tabs())[0]?.loading).toBeFalsy();
+});
+
+test('hiding the viewer skips obsolete tab captures after a stalled CDP session', async ({
+  onTestFinished,
+}) => {
+  const { context, directory, close } = await fixture();
+  onTestFinished(close);
+  const first = context.pages()[0]!;
+  const second = await context.newPage();
+  const driver = new ManagedBrowserDriver(context, join(directory, 'output'), close, () => {});
+  onTestFinished(() => driver.close());
+  await driver.initialize();
+  const [initial, obsolete] = await driver.tabs();
+
+  let unstall = () => {};
+  const stall = new Promise<void>((resolve) => {
+    unstall = resolve;
+  });
+  let markStarted = () => {};
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  const opened = new Array<Page | ReturnType<Page['mainFrame']>>();
+  const open = context.newCDPSession.bind(context);
+  vi.spyOn(context, 'newCDPSession').mockImplementation(async (target) => {
+    opened.push(target);
+    if (target === first) {
+      markStarted();
+      await stall;
+    }
+    return open(target);
+  });
+
+  const capture = driver.capture([initial!.targetId], () => {});
+  await started;
+  const select = driver.capture([obsolete!.targetId], () => {});
+  const hide = driver.capture([], () => {});
+  unstall();
+  await Promise.all([capture, select, hide]);
+
+  expect(opened).toContain(first);
+  expect(opened).not.toContain(second);
+  expect(second.isClosed()).toBe(false);
 });
 
 test('capture ACKs frames even when dimensions are rejected, bounds rate, and stops without closing the page', async ({

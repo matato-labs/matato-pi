@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { BrowserService, type BrowserDriver } from '../../src/domain/browser/index.ts';
-import type { PiPort, PiRuntime, RuntimeStart, Session } from '../../src/domain/sessions/types.ts';
+import type { PiPort, PiRuntime, RuntimeStart, Session } from '../../src/domain/sessions/index.ts';
 import { createBrowserRuntime, withBrowserRuntime } from '../../src/server/browserRuntime.ts';
 
 const session: Session = {
@@ -19,12 +19,15 @@ const session: Session = {
   updated_at: '',
 };
 
-function fixture(launchReady: Promise<void> = Promise.resolve()) {
+function fixture(launchReady: Promise<void> = Promise.resolve(), available = true) {
   const events: Array<string> = [];
   const callbacks: Array<RuntimeStart> = [];
+  const errors: Array<string> = [];
   let finishClose = () => {};
-  const closing = new Promise<void>((resolve) => {
+  let failClose = () => {};
+  const closing = new Promise<void>((resolve, reject) => {
     finishClose = resolve;
+    failClose = () => reject(new Error('Fixture cleanup failed'));
   });
   const driver: BrowserDriver = {
     list: async () => ({ tools: [] }),
@@ -45,6 +48,7 @@ function fixture(launchReady: Promise<void> = Promise.resolve()) {
   };
   const browser = new BrowserService({
     workspaceId: 'fixture',
+    available: () => available,
     now: Date.now,
     secret: () => crypto.randomUUID(),
     launch: async () => {
@@ -86,7 +90,16 @@ function fixture(launchReady: Promise<void> = Promise.resolve()) {
       events.push('failure');
     },
   });
-  return { browser, pi: withBrowserRuntime(pi, browser), options, callbacks, events, finishClose };
+  return {
+    browser,
+    pi: withBrowserRuntime(pi, browser, (error) => errors.push(error.message)),
+    options,
+    callbacks,
+    events,
+    errors,
+    finishClose,
+    failClose,
+  };
 }
 
 test('stop revokes viewer admission synchronously and waits for owned browser cleanup before Pi stop', async () => {
@@ -111,6 +124,25 @@ test('stop revokes viewer admission synchronously and waits for owned browser cl
   expect(events).toEqual(['browser.close', 'pi.stop']);
   await pi.close();
   expect(events.at(-1)).toBe('pi.close');
+});
+
+test('unconfirmed browser cleanup still stops Pi and reports failure', async () => {
+  const { browser, pi, options, callbacks, events, errors, failClose } = fixture();
+  const runtime = pi.start(options('g1'));
+  await browser.bot('fixture', 'g1', { type: 'list' });
+
+  const stopped = runtime.stop();
+  failClose();
+
+  await expect(stopped).rejects.toThrow(/browser cleanup unconfirmed/i);
+  expect(events).toEqual(['browser.close', 'pi.stop']);
+  expect(browser.metadata('fixture').status).toBe('uncertain');
+
+  await expect(pi.close()).rejects.toThrow(/browser cleanup unconfirmed/i);
+  expect(events.slice(2)).toEqual(['browser.close', 'pi.close']);
+
+  callbacks[0]!.onExit('Fixture exited');
+  await expect.poll(() => errors).toEqual(['Browser cleanup unconfirmed']);
 });
 
 test('turn credential changes retain the same browser, while failure/exit cannot revoke a newer runtime', async () => {
@@ -189,6 +221,18 @@ test('browser-only revocation does not prevent Pi turn credentials or ordinary c
   await expect(browser.bot('fixture', 'next-turn', { type: 'list' })).rejects.toThrow(
     /unavailable/,
   );
+  await pi.close();
+});
+
+test('a Pi runtime without a browser owner still advances its turn credentials', async () => {
+  const { browser, pi, options, events } = fixture(undefined, false);
+  const runtime = pi.start(options('runtime'));
+
+  runtime.setGeneration('next-turn');
+
+  expect(events).toEqual(['pi.generation']);
+  expect(browser.metadata('fixture').generation).toBeNull();
+  expect(await runtime.request({ type: 'get_state' })).toMatchObject({ success: true });
   await pi.close();
 });
 

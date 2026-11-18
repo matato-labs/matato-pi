@@ -12,6 +12,7 @@ export type BrowserStatus =
   | 'ended';
 
 export type BrowserDialog = {
+  id: number;
   type: 'alert' | 'beforeunload' | 'confirm' | 'prompt';
   message: string;
   defaultValue: string;
@@ -21,6 +22,7 @@ export type BrowserTab = {
   targetId: string;
   title: string;
   url: string;
+  loading?: boolean;
   botSelected?: boolean;
   dialog?: BrowserDialog;
 };
@@ -75,7 +77,7 @@ export function isBrowserKey(key: string): boolean {
 export type BrowserInput =
   | {
       kind: 'pointer';
-      action: 'move' | 'down' | 'up';
+      action: 'move' | 'down' | 'up' | 'cancel';
       x: number;
       y: number;
       button: 'left' | 'right';
@@ -83,7 +85,14 @@ export type BrowserInput =
   | { kind: 'scroll'; x: number; y: number; deltaX: number; deltaY: number }
   | { kind: 'key'; action: 'down' | 'up'; key: string }
   | { kind: 'text'; text: string }
-  | { kind: 'dialog'; accept: boolean; text?: string };
+  | { kind: 'dialog'; dialogId: number; accept: boolean; text?: string };
+
+export function isBrowserRelease(input: BrowserInput): boolean {
+  return (
+    (input.kind === 'key' && input.action === 'up') ||
+    (input.kind === 'pointer' && (input.action === 'up' || input.action === 'cancel'))
+  );
+}
 
 export type BrowserFrameScope = Pick<
   BrowserFrame,

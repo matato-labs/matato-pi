@@ -140,6 +140,16 @@ function socketViewer(socket: WebSocket, sessionId: string, services: BrowserSer
 }
 
 export function registerBrowser(app: FastifyInstance, services: BrowserServices): void {
+  app.get('/api/ui/browser/status', { schema: { querystring: empty } }, async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return {
+      sessions: services.browser.browsingSessions().filter((id) => {
+        const session = services.sessions.get(id);
+        return session && !session.archived_at;
+      }),
+    };
+  });
+
   const path = '/api/ui/sessions/:id/browser';
   app.get<BrowserRequest>(path, { schema }, async (request, reply) => {
     required(request, services);

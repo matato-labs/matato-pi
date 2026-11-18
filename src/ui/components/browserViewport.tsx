@@ -53,6 +53,8 @@ export function BrowserViewport({
             if (!dialog) input.pointer(event, 'down');
           }}
           onPointerUp={(event) => input.pointer(event, 'up')}
+          onPointerCancel={input.cancelPointer}
+          onLostPointerCapture={input.cancelPointer}
           onContextMenu={(event) => event.preventDefault()}
           onKeyDown={(event) => {
             if (!dialog) input.key(event, 'down');
@@ -72,7 +74,7 @@ export function BrowserViewport({
       </div>
       {dialog && (
         <BrowserDialogControls
-          key={`${frame.targetId}:${dialog.type}:${dialog.message}`}
+          key={`${frame.browserId}:${frame.generation}:${frame.targetId}:${dialog.id}`}
           dialog={dialog}
           viewer={viewer}
           image={image}

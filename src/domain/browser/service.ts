@@ -125,6 +125,17 @@ export class BrowserService {
     return owner.cleanup;
   }
 
+  browsingSessions(): Array<string> {
+    return [...this.resources]
+      .filter(
+        (owner) =>
+          !owner.closed &&
+          (owner.status === 'starting' ||
+            (owner.status === 'watching' && owner.admission.state === 'bot')),
+      )
+      .map((owner) => owner.session.id);
+  }
+
   metadata(sessionId: string): BrowserState {
     const owner = this.owners.get(sessionId);
     if (!owner)
@@ -278,7 +289,10 @@ export class BrowserService {
     const targets = [
       ...new Set(
         [...owner.viewers.values()]
-          .filter((viewer) => viewer.visible)
+          .filter(
+            (viewer) =>
+              viewer.visible && owner.tabs.some((tab) => tab.targetId === viewer.targetId),
+          )
           .map((viewer) => viewer.targetId),
       ),
     ];

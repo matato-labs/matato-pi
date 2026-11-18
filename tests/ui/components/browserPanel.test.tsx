@@ -65,7 +65,6 @@ it('reads metadata without launching and admits only through an empty same-origi
 
 it('fences input until safe handoff and loaded pixels, maps image coordinates, and sends secrets only to the scoped socket', async () => {
   const sockets = seedBrowser();
-  vi.stubGlobal('PointerEvent', MouseEvent);
   const user = userEvent.setup();
   renderUi(panel());
   await waitFor(() => expect(sockets).toHaveLength(1));
@@ -194,6 +193,28 @@ it('keeps reconnect read-only without replay and permits only explicit return wi
   act(() => reopened.state(browserState()));
 });
 
+it('shows loading only for the viewed tab, and clears it when that page loads', async () => {
+  const sockets = seedBrowser();
+  const user = userEvent.setup();
+  renderUi(panel());
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  const socket = sockets[0]!;
+  const state = browserState();
+  const pending = {
+    ...state,
+    tabs: state.tabs.map((tab) => (tab.targetId === 'tab-two' ? { ...tab, loading: true } : tab)),
+  };
+
+  act(() => socket.state(pending));
+  expect(screen.queryByText('Loading page…')).toBeNull();
+  await user.selectOptions(screen.getByLabelText('Viewed browser tab'), 'tab-two');
+  act(() => socket.state(pending, 'tab-two'));
+  expect(screen.getByText('Loading page…').getAttribute('role')).toBe('status');
+
+  act(() => socket.state(state, 'tab-two'));
+  expect(screen.queryByText('Loading page…')).toBeNull();
+});
+
 it('clears pixels synchronously for tab, browser, generation, and session changes and ignores late old frames', async () => {
   const sockets = seedBrowser();
   const user = userEvent.setup();
@@ -260,6 +281,31 @@ it('clears pixels synchronously for tab, browser, generation, and session change
   expect(screen.queryByRole('img', { name: 'Bot browser viewport' })).toBeNull();
 });
 
+it('shows a surviving tab when a popup closes during selection', async () => {
+  const sockets = seedBrowser();
+  const user = userEvent.setup();
+  renderUi(panel());
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  const socket = sockets[0]!;
+  act(() => {
+    socket.state();
+    socket.frame();
+  });
+  loadedImage();
+  const select = screen.getByLabelText<HTMLSelectElement>('Viewed browser tab');
+  await user.selectOptions(select, 'tab-two');
+
+  act(() => {
+    socket.state(browserState({ tabs: [browserState().tabs[0]!] }));
+    socket.frame(browserFrame({ sequence: 2, targetId: 'tab-two' }));
+  });
+  expect(select.value).toBe('tab-one');
+  expect(screen.queryByRole('img', { name: 'Bot browser viewport' })).toBeNull();
+  act(() => socket.frame(browserFrame({ sequence: 3 })));
+  loadedImage();
+  expect(socket.sent.at(-1)).toMatchObject({ type: 'displayed', sequence: 3, targetId: 'tab-one' });
+});
+
 it('acknowledges identical loaded stills but not old loads and pauses capture while the document is hidden', async () => {
   const sockets = seedBrowser();
   renderUi(panel());
@@ -286,6 +332,55 @@ it('acknowledges identical loaded stills but not old loads and pauses capture wh
   act(() => document.dispatchEvent(new Event('visibilitychange')));
   await waitFor(() => expect(sockets).toHaveLength(2));
   expect(sockets[1]!.sent).toEqual([{ type: 'admit', token: 'one-use-admission' }]);
+});
+
+it('releases canceled gestures and keys with their original physical identity', async () => {
+  const sockets = seedBrowser();
+  const user = userEvent.setup();
+  renderUi(panel());
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  const socket = sockets[0]!;
+  act(() => {
+    socket.state();
+    socket.frame();
+  });
+  const image = loadedImage();
+  await user.click(screen.getByRole('button', { name: 'Take control' }));
+  act(() => {
+    socket.emit({ type: 'lease', lease: 'gesture-control', targetId: 'tab-one' });
+    socket.state(browserState({ status: 'human-control' }), 'tab-one', true);
+  });
+
+  fireEvent.pointerDown(image, { pointerId: 1, button: 2, clientX: 340, clientY: 210 });
+  fireEvent.pointerCancel(image, { pointerId: 1 });
+  fireEvent.lostPointerCapture(image, { pointerId: 1 });
+  fireEvent.pointerDown(image, { pointerId: 2, button: 0, clientX: 340, clientY: 210 });
+  fireEvent.lostPointerCapture(image, { pointerId: 2 });
+  fireEvent.pointerUp(image, { pointerId: 2, button: 0, clientX: 340, clientY: 210 });
+
+  fireEvent.keyDown(image, { code: 'ShiftLeft', key: 'Shift' });
+  fireEvent.keyDown(image, { code: 'ShiftRight', key: 'Shift' });
+  fireEvent.keyUp(image, { code: 'ShiftLeft', key: 'Shift' });
+  fireEvent.keyDown(image, { code: 'KeyA', key: 'A' });
+  fireEvent.keyUp(image, { code: 'ShiftRight', key: 'Shift' });
+  fireEvent.keyUp(image, { code: 'KeyA', key: 'a' });
+  fireEvent.keyDown(image, { code: 'KeyB', key: 'B' });
+  fireEvent.blur(image);
+  fireEvent.keyUp(image, { code: 'KeyB', key: 'b' });
+
+  expect(socket.sent.filter((message) => message.type === 'input')).toMatchObject([
+    { input: { kind: 'pointer', action: 'down', button: 'right' } },
+    { input: { kind: 'pointer', action: 'cancel', button: 'right' } },
+    { input: { kind: 'pointer', action: 'down', button: 'left' } },
+    { input: { kind: 'pointer', action: 'cancel', button: 'left' } },
+    { input: { kind: 'key', action: 'down', key: 'Shift' } },
+    { input: { kind: 'key', action: 'down', key: 'Shift' } },
+    { input: { kind: 'key', action: 'down', key: 'A' } },
+    { input: { kind: 'key', action: 'up', key: 'Shift' } },
+    { input: { kind: 'key', action: 'up', key: 'A' } },
+    { input: { kind: 'key', action: 'down', key: 'B' } },
+    { input: { kind: 'key', action: 'up', key: 'B' } },
+  ]);
 });
 
 it('routes explicit keyboard, scroll, paste, and JavaScript dialog answers without accepting composition', async () => {
@@ -338,6 +433,7 @@ it('routes explicit keyboard, scroll, paste, and JavaScript dialog answers witho
   expect(document.activeElement?.id).toBe('utility-browser-tab');
   expect(socket.sent.filter((message) => message.type === 'input')).toHaveLength(6);
   state.tabs[0]!.dialog = {
+    id: 1,
     type: 'prompt',
     message: 'Disposable fixture prompt',
     defaultValue: '',
@@ -357,17 +453,23 @@ it('routes explicit keyboard, scroll, paste, and JavaScript dialog answers witho
   expect(document.activeElement?.id).toBe('utility-browser-tab');
   expect(socket.sent.filter((message) => message.type === 'input')).toHaveLength(6);
   fireEvent.change(response, { target: { value: 'disposable-answer' } });
-  await user.click(screen.getByRole('button', { name: 'Accept website dialog' }));
+  const beforeAnswer = socket.sent.length;
+  await user.dblClick(screen.getByRole('button', { name: 'Accept website dialog' }));
   expect(socket.sent.at(-1)).toMatchObject({
     type: 'input',
-    input: { kind: 'dialog', accept: true, text: 'disposable-answer' },
+    input: { kind: 'dialog', dialogId: 1, accept: true, text: 'disposable-answer' },
     offsetY: -100,
   });
   expect(response.value).toBe('');
   await user.click(screen.getByRole('button', { name: 'Dismiss website dialog' }));
+  expect(socket.sent).toHaveLength(beforeAnswer + 1);
+
+  state.tabs[0]!.dialog = { ...state.tabs[0]!.dialog!, id: 2 };
+  act(() => socket.state({ ...state, status: 'human-control' }, 'tab-one', true));
+  await user.click(screen.getByRole('button', { name: 'Dismiss website dialog' }));
   expect(socket.sent.at(-1)).toMatchObject({
     type: 'input',
-    input: { kind: 'dialog', accept: false },
+    input: { kind: 'dialog', dialogId: 2, accept: false },
   });
   act(() => socket.emit({ type: 'error', code: 'control_unavailable' }));
   expect(screen.getByRole('alert').textContent).toContain('not retried');

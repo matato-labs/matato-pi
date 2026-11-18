@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import { createManagedBrowser } from '../browser/managedBrowser.ts';
 import { BrowserService } from '../domain/browser/index.ts';
-import type { PiPort, PiRuntime, RuntimeStart, Session } from '../domain/sessions/types.ts';
+import type { PiPort, PiRuntime, RuntimeStart, Session } from '../domain/sessions/index.ts';
 
 export type BrowserRuntimeOptions = {
   workspaceId: string;
@@ -68,7 +68,13 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions) {
 }
 
 /** Revoke synchronously, then reap the browser before the existing Pi stop handle. */
-export function withBrowserRuntime(pi: PiPort, browser: BrowserService): PiPort {
+export function withBrowserRuntime(
+  pi: PiPort,
+  browser: BrowserService,
+  onError: (error: Error) => void,
+): PiPort {
+  const reportCleanupFailure = () => onError(new Error('Browser cleanup unconfirmed'));
+
   function start(options: RuntimeStart): PiRuntime {
     const runtimeGeneration = options.generation;
     browser.track(options.session, runtimeGeneration);
@@ -78,16 +84,16 @@ export function withBrowserRuntime(pi: PiPort, browser: BrowserService): PiPort 
       runtime = pi.start({
         ...options,
         onExit: (message) => {
-          void revoke().catch(() => {});
+          void revoke().catch(reportCleanupFailure);
           options.onExit(message);
         },
         onFailure: (message) => {
-          void revoke().catch(() => {});
+          void revoke().catch(reportCleanupFailure);
           options.onFailure?.(message);
         },
       });
     } catch (error) {
-      void revoke().catch(() => {});
+      void revoke().catch(reportCleanupFailure);
       throw error;
     }
     return {
@@ -95,12 +101,15 @@ export function withBrowserRuntime(pi: PiPort, browser: BrowserService): PiPort 
       respond: (response) => runtime.respond(response),
       setGeneration: (next) => {
         // Pi rotates this credential generation on every agent_start, not every process start.
-        if (browser.authorizeBotGeneration(options.session.id, runtimeGeneration, next))
-          runtime.setGeneration(next);
+        runtime.setGeneration(next);
+        browser.authorizeBotGeneration(options.session.id, runtimeGeneration, next);
       },
       stop: async () => {
-        await revoke();
-        await runtime.stop();
+        try {
+          await revoke();
+        } finally {
+          await runtime.stop();
+        }
       },
     };
   }
@@ -109,8 +118,11 @@ export function withBrowserRuntime(pi: PiPort, browser: BrowserService): PiPort 
     start,
     discoverModels: () => pi.discoverModels(),
     close: async () => {
-      await browser.close();
-      await pi.close();
+      try {
+        await browser.close();
+      } finally {
+        await pi.close();
+      }
     },
   };
 }

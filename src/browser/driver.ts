@@ -23,12 +23,15 @@ function displayUrl(value: string): string {
 
 export class ManagedBrowserDriver implements BrowserDriver {
   private readonly pages = new Map<string, Page>();
+  private readonly discoveries = new WeakMap<Page, Promise<string | undefined>>();
+  private readonly loading = new WeakSet<Page>();
   private browserCdp?: CDPSession;
   private readonly inputs = new BrowserInputs();
   private readonly captures = new Map<string, BrowserCapture>();
   private mcp?: RestrictedMcp;
   private botPage?: Page;
-  private captureTail: Promise<void> = Promise.resolve();
+  private capturePending?: { targets: Array<string>; sink: FrameSink };
+  private captureTail?: Promise<void>;
   private failed = false;
   private closed = false;
 
@@ -39,9 +42,13 @@ export class ManagedBrowserDriver implements BrowserDriver {
     private readonly changed: () => void,
   ) {
     context.pages().forEach((page) => this.observePage(page));
-    context.on('page', (page) => this.observePage(page));
+    context.on('page', (page) => {
+      this.observePage(page);
+      this.changed();
+    });
     context.on('close', () => {
       this.failed = true;
+      if (!this.closed) this.changed();
     });
     this.botPage = context.pages()[0];
   }
@@ -49,6 +56,7 @@ export class ManagedBrowserDriver implements BrowserDriver {
   private observePage(page: Page): void {
     this.inputs.observe(page);
     page.on('dialog', () => this.changed());
+    page.on('close', () => this.changed());
   }
 
   async initialize(): Promise<void> {
@@ -64,14 +72,13 @@ export class ManagedBrowserDriver implements BrowserDriver {
     for (const [id, page] of this.pages) if (page.isClosed()) this.pages.delete(id);
     for (const page of this.context.pages()) {
       if ([...this.pages.values()].includes(page)) continue;
-      const session = await this.context.newCDPSession(page);
-      try {
-        const info: { targetInfo: { targetId: string } } =
-          await session.send('Target.getTargetInfo');
-        this.pages.set(info.targetInfo.targetId, page);
-      } finally {
-        await session.detach();
+      let discovery = this.discoveries.get(page);
+      if (!discovery) {
+        discovery = this.discoverTarget(page);
+        this.discoveries.set(page, discovery);
       }
+      const id = await discovery;
+      if (id && !page.isClosed()) this.pages.set(id, page);
     }
     const targets: { targetInfos: Array<{ targetId: string; title: string; url: string }> } =
       await this.browserCdp!.send('Target.getTargets');
@@ -85,10 +92,71 @@ export class ManagedBrowserDriver implements BrowserDriver {
           title: target.title.slice(0, 512),
           url: displayUrl(target.url),
           botSelected: page === this.botPage,
+          ...(this.loading.has(page) ? { loading: true } : {}),
           ...(dialog ? { dialog } : {}),
         },
       ];
     });
+  }
+
+  private async discoverTarget(page: Page): Promise<string | undefined> {
+    let session: CDPSession | undefined;
+    try {
+      session = await this.context.newCDPSession(page);
+      const info: { targetInfo: { targetId: string } } = await session.send('Target.getTargetInfo');
+      // Keep page events independent of frame capture. Loading is best-effort metadata.
+      const observer = session;
+      session = undefined;
+      void this.observeLoading(page, observer).catch(() => observer.detach().catch(() => {}));
+      return info.targetInfo.targetId;
+    } catch (error) {
+      if (!page.isClosed()) throw error;
+    } finally {
+      await session?.detach().catch((error: Error) => {
+        if (!page.isClosed()) throw error;
+      });
+    }
+  }
+
+  private async observeLoading(page: Page, session: CDPSession): Promise<void> {
+    type Frame = { id: string; loaderId: string; parentId?: string };
+    type Lifecycle = { frameId: string; loaderId: string; name: string };
+
+    const tree: { frameTree: { frame: Frame } } = await session.send('Page.getFrameTree');
+    let mainFrame = tree.frameTree.frame;
+    const setLoading = (loading: boolean) => {
+      if (page.isClosed() || this.loading.has(page) === loading) return;
+      if (loading) this.loading.add(page);
+      else this.loading.delete(page);
+      this.changed();
+    };
+    let sawLoadingEvent = false;
+    const update = ({ frameId }: { frameId: string }, loading: boolean) => {
+      if (frameId !== mainFrame.id) return;
+      sawLoadingEvent = true;
+      setLoading(loading);
+    };
+    session.on('Page.frameStartedLoading', (event: { frameId: string }) => update(event, true));
+    session.on('Page.frameStoppedLoading', (event: { frameId: string }) => update(event, false));
+    session.on('Page.frameNavigated', ({ frame }: { frame: Frame }) => {
+      if (!frame.parentId) mainFrame = frame;
+    });
+    await session.send('Page.enable');
+
+    // Chromium replays the current document's lifecycle when enabled, including for new popups.
+    let committed: string | undefined;
+    let loaded: string | undefined;
+    const seed = ({ frameId, loaderId, name }: Lifecycle) => {
+      if (frameId !== mainFrame.id) return;
+      if (name === 'commit') committed = loaderId;
+      if (name === 'load') loaded = loaderId;
+    };
+    session.on('Page.lifecycleEvent', seed);
+    await session.send('Page.setLifecycleEventsEnabled', { enabled: true });
+    session.off('Page.lifecycleEvent', seed);
+    if (!sawLoadingEvent && committed === mainFrame.loaderId)
+      setLoading(loaded !== mainFrame.loaderId);
+    await session.send('Page.setLifecycleEventsEnabled', { enabled: false });
   }
 
   list(): Promise<JsonValue> {
@@ -154,8 +222,22 @@ export class ManagedBrowserDriver implements BrowserDriver {
   }
 
   capture(targetIds: Array<string>, sink: FrameSink): Promise<void> {
-    this.captureTail = this.captureTail.then(() => this.updateCapture(targetIds, sink));
-    return this.captureTail;
+    if (this.closed) return Promise.resolve();
+    this.capturePending = { targets: targetIds, sink };
+    return (this.captureTail ??= Promise.resolve().then(() => this.flushCapture()));
+  }
+
+  private async flushCapture(): Promise<void> {
+    try {
+      while (this.capturePending && !this.closed) {
+        const { targets, sink } = this.capturePending;
+        this.capturePending = undefined;
+        await this.updateCapture(targets, sink);
+      }
+    } finally {
+      this.capturePending = undefined;
+      this.captureTail = undefined;
+    }
   }
 
   private async updateCapture(targetIds: Array<string>, sink: FrameSink): Promise<void> {
@@ -168,12 +250,20 @@ export class ManagedBrowserDriver implements BrowserDriver {
     }
     for (const targetId of targetIds) {
       if (this.captures.has(targetId)) continue;
-      const cdp = await this.context.newCDPSession(this.page(targetId));
-      const capture = new BrowserCapture(cdp, targetId, sink, () => {
-        this.failed = true;
-      });
-      this.captures.set(targetId, capture);
-      await capture.start();
+      const page = this.pages.get(targetId);
+      if (!page || page.isClosed()) continue;
+      try {
+        const cdp = await this.context.newCDPSession(page);
+        const capture = new BrowserCapture(cdp, targetId, sink, () => {
+          if (!page.isClosed()) this.failed = true;
+        });
+        this.captures.set(targetId, capture);
+        await capture.start();
+      } catch (error) {
+        if (!page.isClosed()) throw error;
+        await this.captures.get(targetId)?.close();
+        this.captures.delete(targetId);
+      }
     }
   }
 
@@ -188,6 +278,6 @@ export class ManagedBrowserDriver implements BrowserDriver {
     this.mcp = undefined;
     // A modal can block page CDP. Terminate the owner before awaiting those channels.
     await this.dispose();
-    await Promise.all([this.captureTail.catch(() => {}), detached, ...captures]);
+    await Promise.all([this.captureTail?.catch(() => {}), detached, ...captures]);
   }
 }

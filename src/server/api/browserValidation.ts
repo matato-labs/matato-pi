@@ -28,7 +28,7 @@ const input = {
   oneOf: [
     object({
       kind: { const: 'pointer' },
-      action: { enum: ['move', 'down', 'up'] },
+      action: { enum: ['move', 'down', 'up', 'cancel'] },
       ...coordinates,
       button: { enum: ['left', 'right'] },
     }),
@@ -47,10 +47,11 @@ const input = {
     object(
       {
         kind: { const: 'dialog' },
+        dialogId: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
         accept: { type: 'boolean' },
         text: { type: 'string', maxLength: 4096 },
       },
-      ['kind', 'accept'],
+      ['kind', 'dialogId', 'accept'],
     ),
   ],
 };

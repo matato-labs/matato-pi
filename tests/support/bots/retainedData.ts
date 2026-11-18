@@ -7,6 +7,7 @@ import type { TestBed } from '../testBed.ts';
 interface RetainedSession {
   id: string;
   session_file: string | null;
+  pi_session_id: string | null;
 }
 
 interface RetainedTurn {
@@ -48,7 +49,7 @@ export function retainedData(bed: TestBed, agentId: number) {
         .get(agentId),
       sessions: sqlite
         .prepare<[number], RetainedSession>(
-          'SELECT id, session_file FROM remote_sessions WHERE agent_id = ? ORDER BY id',
+          'SELECT id, session_file, pi_session_id FROM remote_sessions WHERE agent_id = ? ORDER BY id',
         )
         .all(agentId),
       turns: sqlite

@@ -3,7 +3,7 @@ import { memo } from 'react';
 import { RotateCw, Square } from 'lucide-react';
 
 import { api } from '../api.ts';
-import { type SessionRecord, type SessionView } from '../apiTypes.ts';
+import { type Agent, type SessionRecord, type SessionView } from '../apiTypes.ts';
 
 import { Action } from '../components/actions.tsx';
 
@@ -84,9 +84,11 @@ function ConversationFeedback({ state }: { state: ReturnType<typeof useConversat
 function ConversationComposer({
   state,
   name,
+  bots,
 }: {
   state: ReturnType<typeof useConversation>;
   name?: string;
+  bots?: Array<Agent>;
 }) {
   const { view, draft, action } = state;
 
@@ -96,6 +98,7 @@ function ConversationComposer({
     <Composer
       view={view}
       name={name}
+      bots={bots}
       draft={draft.draft}
       setDraft={draft.setDraft}
       pending={action.pending}
@@ -148,6 +151,7 @@ function ConversationLoading({
 export function Conversation({
   id,
   name,
+  bots,
   readOnly = false,
   visible = true,
   onRead,
@@ -155,6 +159,7 @@ export function Conversation({
 }: {
   id: string;
   name?: string;
+  bots?: Array<Agent>;
   readOnly?: boolean;
   visible?: boolean;
   onRead?: () => void;
@@ -210,7 +215,7 @@ export function Conversation({
       {readOnly ? (
         <ArchivedConversationControls state={state} />
       ) : (
-        <ConversationComposer state={state} name={name} />
+        <ConversationComposer state={state} name={name} bots={bots} />
       )}
     </>
   );

@@ -4,6 +4,10 @@
 
 The application is TypeScript: one Fastify/WebSocket backend and React UI serve both Electron and the private web app.
 
+## Internal references
+
+Read the [testing guide](.agents/testing.md) only when you need details on test layout, rules, or commands.
+
 ## Pull requests and releases
 
 Every PR title must use Conventional Commits with a required component scope:

@@ -155,6 +155,9 @@ function WorkspaceMain({ state, covered }: { state: State; covered: boolean }) {
           key={state.id}
           id={state.id}
           name={state.selected?.name}
+          bots={state.catalog.agents.filter(
+            (bot) => bot.id !== state.selectedId && !bot.archived_at,
+          )}
           readOnly={!!state.selected?.archived_at}
           visible={!covered}
           onRead={state.refresh}

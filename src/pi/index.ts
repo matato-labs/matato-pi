@@ -151,6 +151,7 @@ function sessionInstructions(options: PiOptions, start: RuntimeStart): string {
     options.timezone &&
       `User timezone: ${options.timezone()}. Use this timezone for local dates, times, and schedules.`,
     'Bot messages: end your turn to report; results return automatically. After messaging children, end your turn without polling. Never message ancestors.',
+    'When the human asks you to contact an @mentioned bot, resolve its exact name (including @"Full name" for names with spaces or punctuation) with list_bots and use send_bot_message with the returned ID. A mention alone is not a request to send a message.',
     start.identity,
     start.profile?.instructions && `Agent ${start.profile.name}:\n${start.profile.instructions}`,
   ]

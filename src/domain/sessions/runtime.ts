@@ -73,7 +73,7 @@ export class SessionRuntimeController {
    * @param event - The original runtime event.
    */
   onEvent = (id: string, runtime: Runtime, event: PiEvent): void => {
-    if (this.service.runtimes.get(id) !== runtime) return;
+    if (this.service.runtimes.get(id) !== runtime || this.service.stopping.has(id)) return;
 
     if (runtime.turnId) this.applyTurnEvent(runtime, event);
 

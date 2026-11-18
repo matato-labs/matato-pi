@@ -1,6 +1,7 @@
 import { Route, Routes, useLocation, type Location } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { ActionLink } from './components/actions.tsx';
+import { BotSwitcher } from './components/botSwitcher.tsx';
 
 import { AgentsScreen } from './screens/agents.tsx';
 import { CreateBotModal } from './components/createBotModal.tsx';
@@ -61,6 +62,7 @@ export function App() {
           />
         </Routes>
       </div>
+      <BotSwitcher key={location.key} disabled={creating} />
       {creating && <CreateBotModal />}
     </>
   );

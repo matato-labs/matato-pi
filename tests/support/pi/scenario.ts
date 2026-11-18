@@ -21,6 +21,7 @@ export interface MockTurn {
   text?: string;
   events?: Array<PiEvent>;
   hold?: boolean;
+  finishOnClose?: boolean;
   error?: string;
   exitCode?: number;
   wire?: PiWire;

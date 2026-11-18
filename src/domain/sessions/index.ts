@@ -202,6 +202,9 @@ function runtimeApi(service: SessionsService) {
      */
     stop: service.stop,
 
+    /** Stop the standing conversation and archive its transcript without changing its identity. */
+    resetForAgent: service.resetForAgent,
+
     /** Stop owned runtimes and fence all new work through the deletion commit. */
     withAgentDeletion: (agentId: number, operation: () => Promise<void>) =>
       withAgentDeletion(service, agentId, operation),

@@ -226,7 +226,7 @@ test.concurrent(
     expect(bed.pi.runningPids()).toEqual([]);
     const retained = retainedData(bed, agent.id);
     expect(retained.agent).toMatchObject({ id: agent.id, deleted_at: expect.any(String) });
-    expect(retained.sessions).toEqual([{ id: session.id, session_file: file }]);
+    expect(retained.sessions).toMatchObject([{ id: session.id, session_file: file }]);
     expect(retained.turns.map((turn) => turn.status)).toEqual([
       'completed',
       'cancelled',

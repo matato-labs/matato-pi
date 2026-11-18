@@ -63,6 +63,8 @@ export class SessionTurnDispatcher {
 
     try {
       await this.service.open(id);
+      if (this.dispatchBlocked(id)) return;
+
       await this.service.prepareTurn(id, next.input);
       this.service.profileFor(this.service.required(id));
     } catch (error) {
@@ -90,6 +92,8 @@ export class SessionTurnDispatcher {
    * @param error - The admission failure description.
    */
   admissionFailed = (turn: Turn, error: string): void => {
+    if (this.dispatchBlocked(turn.session_id)) return;
+
     const failed = this.service.changeTurn(turn.id, { status: 'failed', error }, ['queued']);
 
     if (failed?.status !== 'failed' || turn.source_kind !== 'web') return;
@@ -173,7 +177,7 @@ export class SessionTurnDispatcher {
         type: 'prompt',
       });
 
-      this.turnResponse(runtime, turn, response);
+      if (!this.service.stopping.has(turn.session_id)) this.turnResponse(runtime, turn, response);
     } catch (error) {
       if (!this.service.stopping.has(turn.session_id))
         this.service.changeTurn(turn.id, {

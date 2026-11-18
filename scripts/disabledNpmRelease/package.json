@@ -1,0 +1,7 @@
+{
+  "name": "@semantic-release/npm",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Matato Pi publishes GitHub releases only; disable the unused npm publishing plugin and its bundled CLI.",
+  "main": "index.cjs"
+}

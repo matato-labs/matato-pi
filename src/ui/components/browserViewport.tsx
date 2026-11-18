@@ -37,7 +37,7 @@ export function BrowserViewport({
 
   return (
     <>
-      <div className="px-4 py-3">
+      <div className="flex min-h-36 flex-1 justify-center [container-type:size]">
         <img
           ref={image}
           src={src}
@@ -46,8 +46,9 @@ export function BrowserViewport({
           alt="Bot browser viewport"
           draggable={false}
           tabIndex={enabled ? 0 : -1}
+          aria-keyshortcuts="Shift+Escape"
           data-browser-input="true"
-          className={`block h-auto w-full rounded-md bg-base-200 focus-visible:outline-2 focus-visible:outline-primary ${enabled ? 'touch-none cursor-crosshair' : ''} ${dialog ? 'pointer-events-none' : ''}`}
+          className={`block h-auto w-[min(100%,177.777cqh)] self-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${enabled ? 'touch-none cursor-crosshair' : ''} ${dialog ? 'pointer-events-none' : ''}`}
           onLoad={loaded}
           onPointerDown={(event) => {
             if (!dialog) input.pointer(event, 'down');
@@ -81,7 +82,7 @@ export function BrowserViewport({
           enabled={enabled}
         />
       )}
-      <BrowserText viewer={viewer} image={image} enabled={enabled && !dialog} />
+      {enabled && !dialog && <BrowserText viewer={viewer} image={image} enabled={enabled} />}
       {input.notice && (
         <p role="status" className="px-4 text-xs text-warning">
           {input.notice}

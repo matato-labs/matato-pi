@@ -17,7 +17,7 @@ it('resizes Browser by keyboard beyond Details limits and constrains it after vi
   const separator = screen.getByRole('separator', { name: 'Resize browser' });
   expect(separator.getAttribute('aria-controls')).toBe('browser-panel');
   fireEvent.keyDown(separator, { key: 'End' });
-  expect(separator.getAttribute('aria-valuenow')).toBe('1008');
+  expect(separator.getAttribute('aria-valuenow')).toBe('1128');
   fireEvent.keyDown(separator, { key: 'Home' });
   expect(separator.getAttribute('aria-valuenow')).toBe('320');
   fireEvent.keyDown(separator, { key: 'ArrowLeft' });
@@ -28,8 +28,8 @@ it('resizes Browser by keyboard beyond Details limits and constrains it after vi
 
   vi.stubGlobal('innerWidth', 1000);
   act(() => window.dispatchEvent(new Event('resize')));
-  expect(separator.getAttribute('aria-valuenow')).toBe('408');
-  expect(separator.getAttribute('aria-valuemax')).toBe('408');
+  expect(separator.getAttribute('aria-valuenow')).toBe('528');
+  expect(separator.getAttribute('aria-valuemax')).toBe('528');
 });
 
 it.each([320, 900])('renders accessible resize bounds at width %s', (width) => {

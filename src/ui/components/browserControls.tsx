@@ -23,7 +23,7 @@ export function BrowserText({ viewer, image, enabled }: InputProps) {
 
   return (
     <form
-      className="flex items-end gap-2 px-4 py-3"
+      className="flex shrink-0 items-center gap-2 px-2 py-1"
       onSubmit={(event) => {
         event.preventDefault();
         const field = buffer.current;
@@ -34,8 +34,8 @@ export function BrowserText({ viewer, image, enabled }: InputProps) {
         viewer.input({ kind: 'text', text }, rect);
       }}
     >
-      <label className="min-w-0 flex-1 text-xs text-muted">
-        Text for the selected page field
+      <label className="min-w-0 flex-1">
+        <span className="sr-only">Text for the selected page field</span>
         <input
           ref={buffer}
           data-browser-input="true"
@@ -43,7 +43,8 @@ export function BrowserText({ viewer, image, enabled }: InputProps) {
           autoComplete="off"
           maxLength={4096}
           disabled={!enabled}
-          className="mt-1 min-h-11 w-full rounded-md bg-base-200 px-3 text-sm text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+          placeholder="Text for selected page field"
+          className="min-h-11 w-full rounded-md bg-base-200 px-3 text-sm text-base-content focus-visible:outline-2 focus-visible:outline-primary"
           onKeyDown={(event) => event.stopPropagation()}
           onCompositionStart={(event) => {
             event.currentTarget.value = '';
@@ -53,7 +54,13 @@ export function BrowserText({ viewer, image, enabled }: InputProps) {
           }}
         />
       </label>
-      <Action type="submit" label="Send text to page" icon={Send} disabled={!viewer.canInput()} />
+      <Action
+        type="submit"
+        label="Send text to page"
+        icon={Send}
+        iconOnly
+        disabled={!viewer.canInput()}
+      />
     </form>
   );
 }
@@ -86,7 +93,10 @@ export function BrowserDialogControls({
   }, [enabled]);
 
   return (
-    <section className="mx-4 rounded-md bg-base-200 p-3 text-sm" aria-label="Website dialog">
+    <section
+      className="max-h-[50%] shrink-0 overflow-y-auto border-t border-base-content/15 p-3 text-sm"
+      aria-label="Website dialog"
+    >
       <p className="whitespace-pre-wrap wrap-anywhere">{dialog.message}</p>
       {dialog.type === 'prompt' && (
         <label className="mt-2 block text-xs text-muted">

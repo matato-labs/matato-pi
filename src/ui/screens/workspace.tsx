@@ -157,7 +157,7 @@ export function Workspace({ pauseNavigation = false }: { pauseNavigation?: boole
 
   return (
     <div
-      className="grid h-dvh grid-cols-[17rem_minmax(0,1fr)] overflow-hidden bg-base-300 text-base-content data-[details=true]:grid-cols-[17rem_minmax(0,1fr)_var(--details-width)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:data-[details=true]:grid-cols-[minmax(0,1fr)]"
+      className={`grid h-dvh grid-cols-[17rem_minmax(0,1fr)] overflow-hidden bg-base-300 text-base-content data-[details=true]:grid-cols-[17rem_minmax(0,1fr)_var(--details-width)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:data-[details=true]:grid-cols-[minmax(0,1fr)]${state.utility.browserOpen && !browserExpanded ? ' min-[900px]:data-[details=true]:grid-cols-[clamp(184px,calc(100vw-var(--details-width)-288px),17rem)_minmax(0,1fr)_var(--details-width)]' : ''}`}
       data-details={state.utility.open && !browserExpanded}
       style={
         {

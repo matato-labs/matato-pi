@@ -138,10 +138,7 @@ async function openFixture(page: Page, base: string, sessionId: string) {
   await visible(page.getByRole('img', { name: 'Bot browser viewport', exact: true }));
   await visible(page.getByText('Watching', { exact: true }));
   await visible(page.getByText(fixtureUrl, { exact: true }));
-  const tab = page.getByRole('combobox', { name: 'Viewed browser tab' });
-  await expect
-    .poll(() => tab.locator('option:checked').textContent())
-    .toBe('Synthetic browser fixture');
+  expect(await page.getByRole('combobox', { name: 'Viewed browser tab' }).count()).toBe(0);
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Keep this unsent draft.');
 }
 
@@ -251,8 +248,35 @@ test('private web watches and controls the same isolated browser in Light, Dark 
     const id = await startConversation(bed.url);
     await openFixture(page, bed.url, id);
     await evidence(page, info, 'privateWebLightWatch.png');
+
+    const separator = page.getByRole('separator', { name: 'Resize browser' });
+    const bounds = (await separator.boundingBox())!;
+    const start = bounds.x + bounds.width / 2;
+    await page.mouse.move(start, 420);
+    await page.mouse.down();
+    await page.mouse.move(start - 600, 420, { steps: 12 });
+    await page.mouse.up();
+    await page.mouse.move(10, 820);
+
+    const panel = page.getByRole('complementary', { name: 'Browser', exact: true });
+    const image = panel.getByRole('img', { name: 'Bot browser viewport' });
+    await expect.poll(async () => (await panel.boundingBox())?.width).toBeGreaterThan(900);
+    expect((await image.boundingBox())!.width).toBeGreaterThan(900);
+    const chat = page.getByRole('main');
+    const composer = chat.getByRole('textbox', { name: 'Message' });
+    expect((await chat.boundingBox())!.width).toBeGreaterThanOrEqual(288);
+    await visible(composer);
+    await evidence(page, info, 'privateWebExpandedSidebar.png');
+
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect.poll(async () => (await panel.boundingBox())?.width).toBeLessThanOrEqual(552);
+    expect((await panel.boundingBox())!.x + (await panel.boundingBox())!.width).toBe(1024);
+    await visible(composer);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     await page.evaluate(() => localStorage.setItem('matato-pi-theme', 'dark'));
     await page.reload();
+    await page.getByRole('button', { name: 'Open browser', exact: true }).click();
     await visible(page.getByRole('img', { name: 'Bot browser viewport', exact: true }));
     await signIn(page);
     expect(fixture.signIns()).toBe(1);
@@ -281,6 +305,10 @@ test('private web watches and controls the same isolated browser in Light, Dark 
           .evaluate((image: HTMLImageElement) => image.naturalWidth),
       )
       .toBe(1280);
+    expect(await panel.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+    const mobileImage = (await image.boundingBox())!;
+    expect(mobileImage.x).toBe(0);
+    expect(mobileImage.width).toBe(390);
     await evidence(page, info, 'privateWebMobile.png');
     await page.getByRole('button', { name: 'Return to chat', exact: true }).click();
     await visible(page.getByRole('textbox', { name: 'Message', exact: true }));

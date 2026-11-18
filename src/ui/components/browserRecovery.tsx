@@ -18,47 +18,53 @@ export function BrowserRecovery({
   const action = useAction();
 
   return (
-    <div className="px-4 py-3">
-      {confirmation ? (
-        <>
-          <p className="text-sm text-warning">
-            End this runtime? This stops current bot work and closes its browser. Its temporary
-            sign-in will be lost. This does not undo submitted actions.
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Action
-              label="Confirm end runtime"
-              icon={Check}
-              appearance="danger"
-              aria-busy={action.pending}
-              onClick={() =>
-                void action.run(async () => {
-                  await browserApi.end(sessionId, confirmation);
-                  setConfirmation(null);
-                })
-              }
-            />
-            <Action
-              label="Cancel end runtime"
-              icon={X}
-              disabled={action.pending}
-              autoFocus
-              onClick={() => {
-                setConfirmation(null);
-                requestAnimationFrame(() => trigger.current?.focus());
-              }}
-            />
-          </div>
-        </>
-      ) : (
-        <Action
-          ref={trigger}
-          label="End runtime"
-          icon={Square}
-          onClick={() => setConfirmation({ ...scope })}
-        />
+    <>
+      {(confirmation || action.error) && (
+        <div className="absolute inset-x-0 top-full z-20 border-b border-base-content/15 bg-base-100 p-3">
+          <Feedback error={action.error} />
+          {confirmation && (
+            <>
+              <p className="text-sm text-warning">
+                End this runtime? This stops current bot work and closes its browser. Its temporary
+                sign-in will be lost. This does not undo submitted actions.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Action
+                  label="Confirm end runtime"
+                  icon={Check}
+                  appearance="danger"
+                  aria-busy={action.pending}
+                  onClick={() =>
+                    void action.run(async () => {
+                      await browserApi.end(sessionId, confirmation);
+                      setConfirmation(null);
+                    })
+                  }
+                />
+                <Action
+                  label="Cancel end runtime"
+                  icon={X}
+                  disabled={action.pending}
+                  autoFocus
+                  onClick={() => {
+                    setConfirmation(null);
+                    requestAnimationFrame(() => trigger.current?.focus());
+                  }}
+                />
+              </div>
+            </>
+          )}
+        </div>
       )}
-      <Feedback error={action.error} />
-    </div>
+      <Action
+        ref={trigger}
+        label="End runtime"
+        icon={Square}
+        iconOnly
+        disabled={!!confirmation}
+        aria-expanded={!!confirmation}
+        onClick={() => setConfirmation({ ...scope })}
+      />
+    </>
   );
 }

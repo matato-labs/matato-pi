@@ -1,6 +1,7 @@
 import { ArrowLeft, Globe2, Maximize2, Minimize2, PanelRight, X } from 'lucide-react';
 
-import type { Dispatch, SetStateAction } from 'react';
+import type { Dispatch, ReactNode, SetStateAction } from 'react';
+import { flushSync } from 'react-dom';
 
 import type { useWorkspace } from '../hooks/useWorkspace.ts';
 
@@ -14,6 +15,12 @@ type Width = { value: number; set: Dispatch<SetStateAction<number>> };
 
 function UtilityTabs({ state }: { state: State }) {
   const utility = state.utility;
+  const show = (tab: 'browser' | 'details') => {
+    if (tab === utility.tab) return;
+    flushSync(() => utility.show(tab));
+    document.getElementById(`utility-${tab}-tab`)?.focus();
+  };
+
   return (
     <div
       role="tablist"
@@ -35,47 +42,53 @@ function UtilityTabs({ state }: { state: State }) {
               : utility.tab === 'browser'
                 ? 'details'
                 : 'browser';
-        utility.show(tab);
-        document.getElementById(`utility-${tab}-tab`)?.focus();
+        show(tab);
       }}
     >
       <Action
         id="utility-browser-tab"
         role="tab"
         label="Browser"
-        iconOnly={false}
+        iconOnly={utility.tab === 'browser'}
         icon={Globe2}
         aria-selected={utility.tab === 'browser'}
         aria-controls="browser-panel"
         tabIndex={utility.tab === 'browser' ? 0 : -1}
         className="aria-selected:bg-base-content/5"
-        onClick={() => utility.show('browser')}
+        onClick={() => show('browser')}
       />
       <Action
         id="utility-details-tab"
         role="tab"
         label="Details"
-        iconOnly={false}
+        iconOnly={utility.tab === 'browser'}
         icon={PanelRight}
         aria-selected={utility.tab === 'details'}
         aria-controls="context-sidebar"
         tabIndex={utility.tab === 'details' ? 0 : -1}
         className="aria-selected:bg-base-content/5"
-        onClick={() => utility.show('details')}
+        onClick={() => show('details')}
       />
     </div>
   );
 }
 
-function UtilityHeader({ state }: { state: State }) {
+function UtilityHeader({ state, children }: { state: State; children?: ReactNode }) {
   const { utility } = state;
   const browser = utility.tab === 'browser';
   const expanded = browser && utility.expanded;
 
   return (
     <SidebarActionsContext value={true}>
-      <header className="flex min-h-16 shrink-0 items-center justify-between gap-1 px-3">
+      <header
+        className={
+          browser
+            ? 'relative z-10 flex shrink-0 items-center justify-between border-b border-base-content/15'
+            : 'flex min-h-16 shrink-0 items-center justify-between gap-1 px-3'
+        }
+      >
         <UtilityTabs state={state} />
+        {children}
         <div className="flex gap-1">
           {browser && (
             <Action
@@ -122,7 +135,7 @@ export function UtilityPanel({
       data-open={utility.open}
       data-expanded={expanded}
       data-browser={browser}
-      className="relative col-start-3 row-start-1 flex min-h-0 min-w-0 flex-col border-l border-base-content/15 bg-base-100 data-[open=false]:hidden data-[expanded=true]:fixed data-[expanded=true]:inset-0 data-[expanded=true]:z-30 max-[900px]:fixed max-[900px]:inset-y-0 max-[900px]:right-0 max-[900px]:z-30 max-[900px]:w-[min(20rem,calc(100vw-3rem))] max-[900px]:data-[browser=true]:inset-0 max-[900px]:data-[browser=true]:w-full"
+      className="relative col-start-3 row-start-1 flex min-h-0 min-w-0 flex-col border-l border-base-content/15 bg-base-100 data-[open=false]:hidden data-[expanded=true]:fixed data-[expanded=true]:inset-0 data-[expanded=true]:z-30 max-[900px]:fixed max-[900px]:inset-y-0 max-[900px]:right-0 max-[900px]:z-30 max-[900px]:data-[browser=false]:w-[min(20rem,calc(100vw-3rem))] data-[expanded=true]:w-full data-[expanded=true]:border-l-0"
     >
       {!expanded && (
         <DetailsResize
@@ -131,16 +144,13 @@ export function UtilityPanel({
           onResize={width.set}
         />
       )}
-      <UtilityHeader state={state} />
+      {(!utility.browserOpen || !state.id) && <UtilityHeader state={state} />}
       {utility.browserOpen &&
         (state.id ? (
           <BrowserPanel
             key={state.id}
             sessionId={state.id}
-            botName={state.selected?.name || 'Selected bot'}
-            sessionName={
-              state.record?.id === state.id ? state.record.name || 'Conversation' : 'Conversation'
-            }
+            renderHeader={(controls) => <UtilityHeader state={state}>{controls}</UtilityHeader>}
           />
         ) : (
           <section id="browser-panel" role="tabpanel" aria-labelledby="utility-browser-tab">

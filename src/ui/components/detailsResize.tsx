@@ -1,10 +1,9 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 
 function maximumWidth(variant: 'details' | 'browser') {
-  return Math.max(
-    variant === 'browser' ? 320 : 280,
-    Math.min(variant === 'browser' ? Infinity : 560, window.innerWidth - 272 - 320),
-  );
+  if (variant === 'browser') return Math.max(320, window.innerWidth - 184 - 288);
+
+  return Math.max(280, Math.min(560, window.innerWidth - 272 - 320));
 }
 
 export function DetailsResize({

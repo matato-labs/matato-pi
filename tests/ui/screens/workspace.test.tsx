@@ -164,7 +164,7 @@ it('keeps separate Browser and Details widths and supports keyboard tabs, expand
   const browser = screen.getByRole('separator', { name: 'Resize browser' });
   expect(Number(browser.getAttribute('aria-valuenow'))).toBeCloseTo(597.6);
   fireEvent.keyDown(browser, { key: 'End' });
-  expect(browser.getAttribute('aria-valuenow')).toBe('1008');
+  expect(browser.getAttribute('aria-valuenow')).toBe('1128');
   const browserTab = screen.getByRole('tab', { name: 'Browser' });
   browserTab.focus();
   await user.keyboard('{ArrowRight}');
@@ -175,7 +175,7 @@ it('keeps separate Browser and Details widths and supports keyboard tabs, expand
   await user.keyboard('{ArrowLeft}');
   expect(
     screen.getByRole('separator', { name: 'Resize browser' }).getAttribute('aria-valuenow'),
-  ).toBe('1008');
+  ).toBe('1128');
 
   await user.click(screen.getByRole('button', { name: 'Expand browser' }));
   expect(container.querySelector('#utility-panel')?.getAttribute('data-expanded')).toBe('true');

@@ -1,12 +1,12 @@
 import { Hand, Undo2 } from 'lucide-react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 
 import type { BrowserStatus } from '../../shared/browser.ts';
 
 import { useBrowserViewer } from '../hooks/useBrowserViewer.ts';
 import type { BrowserView } from '../hooks/browserViewer.ts';
 
-import { Action } from './actions.tsx';
+import { Action, SidebarActionsContext } from './actions.tsx';
 import { BrowserViewport } from './browserViewport.tsx';
 import { BrowserRecovery } from './browserRecovery.tsx';
 
@@ -47,7 +47,13 @@ function BrowserStatusMessage({ view }: { view: BrowserView }) {
     label = `${view.controller ? 'You control' : 'Another viewer controls'} · bot browser tools paused`;
 
   return (
-    <div className="px-4 py-3 text-sm">
+    <div
+      className={
+        status === 'watching' && view.frame && view.connection === 'connected' && !view.error
+          ? 'sr-only'
+          : 'shrink-0 px-3 py-2 text-sm'
+      }
+    >
       <p role="status" className="font-medium">
         {label}
       </p>
@@ -89,8 +95,8 @@ function BrowserStatusMessage({ view }: { view: BrowserView }) {
       )}
       {(status === 'human-control' || status === 'disconnected') && (
         <p className="mt-2 text-warning">
-          Navigate away from credential forms before returning. The bot can use authenticated state
-          and may read residual page data after return. A lost viewer does not resume the bot.
+          Leave credential forms before returning control. The bot can use your sign-in and read
+          data left on the page. Losing the viewer does not resume the bot.
         </p>
       )}
       {view.error && (
@@ -102,7 +108,7 @@ function BrowserStatusMessage({ view }: { view: BrowserView }) {
   );
 }
 
-function BrowserFooter({ sessionId, view }: { sessionId: string; view: BrowserView }) {
+function BrowserRuntimeAction({ sessionId, view }: { sessionId: string; view: BrowserView }) {
   const state = view.state;
   return (
     <>
@@ -121,113 +127,94 @@ function BrowserFooter({ sessionId, view }: { sessionId: string; view: BrowserVi
             scope={{ generation: state.generation, browserId: state.browserId }}
           />
         )}
-      <p className="mt-auto px-4 pt-3 pb-5 text-xs text-muted">
-        This is a pixel view, not a semantic accessibility tree. Basic pointer, scroll, keyboard,
-        plain text, and JavaScript dialogs are supported. IME, native passkeys, hardware keys,
-        desktop SSO, audio, and video are not supported. Press Shift+Escape to return focus to
-        Browser controls.
-      </p>
     </>
   );
 }
 
 export function BrowserPanel({
   sessionId,
-  botName,
-  sessionName,
+  renderHeader,
 }: {
   sessionId: string;
-  botName: string;
-  sessionName: string;
+  renderHeader: (controls: ReactNode) => ReactNode;
 }) {
   const { view, viewer } = useBrowserViewer(sessionId);
   const tab = view.state?.tabs.find((candidate) => candidate.targetId === view.targetId);
   const stale =
     !!view.frame && (!view.liveFrame || view.connection !== 'connected' || view.age > 3000);
   const enabled = viewer.canEdit();
+  const returning = view.controller || viewer.canReturn();
 
   return (
-    <section
-      id="browser-panel"
-      role="tabpanel"
-      aria-labelledby="utility-browser-tab"
-      onKeyDownCapture={returnBrowserFocus}
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto"
-    >
-      <div className="px-4 pt-3 text-xs text-muted">
-        <p className="font-medium text-base-content wrap-anywhere">{botName}</p>
-        <p className="wrap-anywhere">
-          {sessionName} · {sessionId}
-        </p>
-      </div>
-      <BrowserStatusMessage view={view} />
-      {!!view.state?.tabs.length && (
-        <div className="px-4">
-          <label className="block text-xs text-muted">
-            Viewed browser tab
-            <select
-              className="mt-1 min-h-11 w-full rounded-md bg-base-200 px-3 text-sm text-base-content focus-visible:outline-2 focus-visible:outline-primary"
-              value={view.targetId}
-              disabled={view.connection !== 'connected' || view.controller}
-              onChange={(event) => viewer.select(event.target.value)}
-            >
-              {view.state.tabs.map((candidate) => (
-                <option key={candidate.targetId} value={candidate.targetId}>
-                  {candidate.title || 'Untitled tab'}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="mt-2 text-xs text-muted wrap-anywhere">{tab?.url}</p>
-          {view.connection === 'connected' && tab?.loading && (
-            <p role="status" className="mt-1 text-xs text-muted">
-              Loading page…
+    <SidebarActionsContext value={true}>
+      {renderHeader(
+        <>
+          <span title={tab?.url} className="flex-1 truncate text-xs text-muted">
+            {tab?.url}
+          </span>
+          <Action
+            label={returning ? 'Return control to bot' : 'Take control'}
+            icon={returning ? Undo2 : Hand}
+            iconOnly
+            disabled={returning ? !viewer.canReturn() : !viewer.canTake()}
+            onClick={returning ? viewer.returnToBot : viewer.take}
+          />
+          <BrowserRuntimeAction sessionId={sessionId} view={view} />
+        </>,
+      )}
+      <section
+        id="browser-panel"
+        role="tabpanel"
+        aria-labelledby="utility-browser-tab"
+        onKeyDownCapture={returnBrowserFocus}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+      >
+        <BrowserStatusMessage view={view} />
+        {view.state && view.state.tabs.length > 1 && (
+          <select
+            aria-label="Viewed browser tab"
+            className="min-h-11 shrink-0 bg-base-100 px-3 text-sm text-base-content focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+            value={view.targetId}
+            disabled={view.connection !== 'connected' || view.controller}
+            onChange={(event) => viewer.select(event.target.value)}
+          >
+            {view.state.tabs.map((candidate) => (
+              <option key={candidate.targetId} value={candidate.targetId}>
+                {candidate.title || 'Untitled tab'}
+              </option>
+            ))}
+          </select>
+        )}
+        {view.connection === 'connected' && tab?.loading && (
+          <p role="status" className="px-3 py-1 text-xs text-muted">
+            Loading page…
+          </p>
+        )}
+        {stale && (
+          <p role="status" className="shrink-0 px-3 py-2 text-sm text-warning">
+            Stale image · {Math.floor(view.age / 1000)} seconds since last update. Page input is
+            disabled.
+            {tab?.dialog && ' Dialog decisions remain available.'}
+          </p>
+        )}
+        {view.frame ? (
+          <BrowserViewport
+            viewer={viewer}
+            frame={view.frame}
+            dialog={tab?.dialog}
+            enabled={enabled}
+          />
+        ) : (
+          view.state?.browserId &&
+          !['ended', 'crashed', 'unsupported'].includes(view.state.status) && (
+            <p className="px-4 py-8 text-sm text-muted">
+              {view.controller && !tab
+                ? 'The controlled tab closed. Return control to the bot to continue.'
+                : 'Waiting for the current tab image…'}
             </p>
-          )}
-          <p className="mt-1 text-xs text-muted">
-            Viewing a tab does not change the bot's selected tab.
-          </p>
-        </div>
-      )}
-      {stale && (
-        <p role="status" className="mx-4 mt-3 rounded-md bg-warning/10 p-3 text-sm text-warning">
-          Stale image · {Math.floor(view.age / 1000)} seconds since last update. Page input is
-          disabled.
-          {tab?.dialog && ' Dialog decisions remain available.'}
-        </p>
-      )}
-      {view.frame ? (
-        <BrowserViewport
-          viewer={viewer}
-          frame={view.frame}
-          dialog={tab?.dialog}
-          enabled={enabled}
-        />
-      ) : (
-        view.state?.browserId &&
-        !['ended', 'crashed', 'unsupported'].includes(view.state.status) && (
-          <p className="px-4 py-8 text-sm text-muted">
-            {view.controller && !tab
-              ? 'The controlled tab closed. Return control to the bot to continue.'
-              : 'Waiting for the current tab image…'}
-          </p>
-        )
-      )}
-      <div className="flex flex-wrap gap-2 px-4 py-3">
-        <Action
-          label="Take control"
-          icon={Hand}
-          disabled={!viewer.canTake()}
-          onClick={viewer.take}
-        />
-        <Action
-          label="Return control to bot"
-          icon={Undo2}
-          disabled={!viewer.canReturn()}
-          onClick={viewer.returnToBot}
-        />
-      </div>
-      <BrowserFooter sessionId={sessionId} view={view} />
-    </section>
+          )
+        )}
+      </section>
+    </SidebarActionsContext>
   );
 }

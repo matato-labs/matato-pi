@@ -18,9 +18,7 @@ function seedBrowser() {
 }
 
 function panel(sessionId = 'trip') {
-  return (
-    <BrowserPanel sessionId={sessionId} botName="Travel planner" sessionName="Berlin weekend" />
-  );
+  return <BrowserPanel sessionId={sessionId} renderHeader={(controls) => controls} />;
 }
 
 function loadedImage() {
@@ -184,9 +182,7 @@ it('keeps reconnect read-only without replay and permits only explicit return wi
     reopened.frame();
   });
   loadedImage();
-  expect((screen.getByRole('button', { name: 'Take control' }) as HTMLButtonElement).disabled).toBe(
-    true,
-  );
+  expect(screen.queryByRole('button', { name: 'Take control' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Return control to bot' }));
   expect(reopened.sent.at(-1)).toEqual({ type: 'return', lease: 'return-only-secret' });
   expect(reopened.sent.some((message) => message.type === 'input')).toBe(false);
@@ -299,7 +295,7 @@ it('shows a surviving tab when a popup closes during selection', async () => {
     socket.state(browserState({ tabs: [browserState().tabs[0]!] }));
     socket.frame(browserFrame({ sequence: 2, targetId: 'tab-two' }));
   });
-  expect(select.value).toBe('tab-one');
+  expect(screen.queryByRole('combobox', { name: 'Viewed browser tab' })).toBeNull();
   expect(screen.queryByRole('img', { name: 'Bot browser viewport' })).toBeNull();
   act(() => socket.frame(browserFrame({ sequence: 3 })));
   loadedImage();
@@ -495,9 +491,7 @@ it('leaves another human viewer read-only and presents uncertain and unsupported
   expect((screen.getByRole('button', { name: 'Take control' }) as HTMLButtonElement).disabled).toBe(
     true,
   );
-  expect(
-    (screen.getByRole('button', { name: 'Return control to bot' }) as HTMLButtonElement).disabled,
-  ).toBe(true);
+  expect(screen.queryByRole('button', { name: 'Return control to bot' })).toBeNull();
   expect(socket.sent.some((message) => ['input', 'take', 'return'].includes(message.type))).toBe(
     false,
   );

@@ -186,6 +186,10 @@ remain unverified. Database-upgrade tests remain excluded.
 
 ## Browser safety fixtures
 
+Run `npm test -- --project sandbox` for tests that need the reference host.
+CI runs this project in a pinned Arch Linux container; `npm test` still runs
+all projects locally.
+
 `tests/browser/` exercises the real gateway policy and transport, restricted MCP,
 and the namespace launcher. Chromium cases require the reference Linux prerequisites
 in `docs/embeddedBrowser.md`; missing prerequisites are not a passing security proof.

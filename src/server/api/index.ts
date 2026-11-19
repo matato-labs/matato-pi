@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { BrowserService } from '../../domain/browser/index.ts';
 import { registerBrowser } from './browser.ts';
-import { registerBrowserMcp } from './browserMcp.ts';
+import { registerBrowserTools } from './browserTools.ts';
 
 import type { WebhooksService } from '../../domain/webhooks/index.ts';
 import { registerWebhooks } from './webhooks.ts';
@@ -102,6 +102,6 @@ export async function registerApi(app: FastifyInstance, services: ApiServices): 
     await registerInternal(routes, services);
     registerEvents(routes, services, snapshots);
     registerBrowser(routes, services);
-    registerBrowserMcp(routes, services);
+    registerBrowserTools(routes, services);
   });
 }

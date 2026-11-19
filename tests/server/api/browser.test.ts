@@ -1,6 +1,5 @@
 import WebSocket from 'ws';
 
-import type { JsonObject } from '../../../src/domain/sessions/index.ts';
 import type {
   BrowserClientMessage,
   BrowserServerMessage,
@@ -12,72 +11,30 @@ import { createConversation, test } from '../../support/fixtures.ts';
 import { webSocketUpgrade } from '../../support/security/transport.ts';
 import { configureBridge } from '../../support/webhooks/bridge.ts';
 
-const path = '/api/internal/browser/mcp';
-const initialize: JsonObject = {
-  jsonrpc: '2.0',
-  id: 1,
-  method: 'initialize',
-  params: {
-    protocolVersion: '2024-11-05',
-    capabilities: {},
-    clientInfo: { name: 'fixture', version: '1' },
-  },
-};
+const path = '/api/internal/browser/tools';
+const call = { name: 'browser_snapshot', arguments: {} };
 
-test('browser MCP authenticates the real Pi bridge, rejects forged scope and strict payloads without launching a browser', async ({
+test('browser tools reject forged scope and invalid payloads without launching a browser', async ({
   bed,
   expect,
 }) => {
   const { session } = await createConversation(bed);
   configureBridge(bed, {
     [session.id]: [
-      { path, method: 'POST', json: initialize },
-      { path, method: 'POST', json: { jsonrpc: '2.0', id: 2, method: 'ping' } },
-      { path, method: 'POST', json: { jsonrpc: '2.0', method: 'notifications/initialized' } },
-      { path, method: 'POST', json: initialize, headers: { authorization: 'Bearer forged' } },
-      { path, method: 'POST', json: initialize, headers: { 'x-matato-pi-session': 'other' } },
-      {
-        path,
-        method: 'POST',
-        json: { jsonrpc: '2.0', id: 3, method: 'tools/list', params: { generation: 'forged' } },
-      },
-      {
-        path,
-        method: 'POST',
-        json: {
-          jsonrpc: '2.0',
-          id: 4,
-          method: 'tools/call',
-          params: { name: 'browser_snapshot', arguments: {}, extra: true },
-        },
-      },
-      { path, method: 'POST', json: { jsonrpc: '2.0', id: 5, method: 'tools/call' } },
-      { path: `${path}?generation=forged`, method: 'POST', json: initialize },
+      { path, method: 'POST', json: call, headers: { authorization: 'Bearer forged' } },
+      { path, method: 'POST', json: call, headers: { 'x-matato-pi-session': 'other' } },
+      { path, method: 'POST', json: { ...call, generation: 'forged' } },
+      { path, method: 'POST', json: { name: call.name } },
+      { path: `${path}?generation=forged`, method: 'POST', json: call },
       { path, method: 'GET' },
     ],
   });
 
-  await submitPrompt(bed, session.id, 'Check the browser handshake.');
-  await expect.poll(() => httpResults(bed, session.id)).toHaveLength(10);
+  await submitPrompt(bed, session.id, 'Check browser tool access.');
+  await expect.poll(() => httpResults(bed, session.id)).toHaveLength(6);
   const results = httpResults(bed, session.id);
 
-  expect(results.map((result) => result.status)).toEqual([
-    200, 200, 204, 401, 403, 422, 422, 422, 422, 404,
-  ]);
-  expect(results[0]).toMatchObject({
-    cacheControl: 'no-store',
-    body: {
-      jsonrpc: '2.0',
-      id: 1,
-      result: {
-        protocolVersion: '2024-11-05',
-        capabilities: { tools: {} },
-        serverInfo: { name: 'matato-browser', version: '1' },
-      },
-    },
-  });
-  expect(results[1].body).toEqual({ jsonrpc: '2.0', id: 2, result: {} });
-  expect(results[2].body).toBeNull();
+  expect(results.map((result) => result.status)).toEqual([401, 403, 422, 422, 422, 404]);
   const metadata = await bed.json<BrowserState>(`/api/ui/sessions/${session.id}/browser`);
   expect(metadata).toMatchObject({
     sessionId: session.id,
@@ -85,7 +42,7 @@ test('browser MCP authenticates the real Pi bridge, rejects forged scope and str
     tabs: [],
     generation: expect.any(String),
   });
-  expect((await bed.request(path, { method: 'POST', json: initialize })).status).toBe(401);
+  expect((await bed.request(path, { method: 'POST', json: call })).status).toBe(401);
 });
 
 test('viewers cannot start browsers, require exact Origin, and admit only a first-message capability', async ({
@@ -160,9 +117,7 @@ test(
   async ({ bed, expect, onTestFinished }) => {
     const { session } = await createConversation(bed);
     configureBridge(bed, {
-      [session.id]: [
-        { path, method: 'POST', json: { jsonrpc: '2.0', id: 7, method: 'tools/list' } },
-      ],
+      [session.id]: [{ path, method: 'POST', json: call }],
     });
     const activeBrowsers = '/api/ui/browser/status';
     expect(await bed.json(activeBrowsers)).toEqual({ sessions: [] });
@@ -170,7 +125,8 @@ test(
     await expect.poll(() => httpResults(bed, session.id), { timeout: 20_000 }).toHaveLength(1);
     expect(httpResults(bed, session.id)[0]).toMatchObject({
       status: 200,
-      body: { id: 7, result: { tools: expect.any(Array) } },
+      cacheControl: 'no-store',
+      body: { content: expect.any(Array) },
     });
     expect(await bed.json(activeBrowsers)).toEqual({ sessions: [session.id] });
     const browserPath = `/api/ui/sessions/${session.id}/browser`;

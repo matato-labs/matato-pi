@@ -37,7 +37,7 @@ beforeEach(() => {
   fixture.state.calls.length = 0;
 });
 
-const mutations: Array<Scenario & { advice: RegExp }> = [
+const mutations: Array<Scenario & { advice: RegExp; timeout?: number }> = [
   {
     name: "send_bot_message",
     args: { bot_ids: ["7"], message: "Review" },
@@ -60,6 +60,12 @@ const mutations: Array<Scenario & { advice: RegExp }> = [
     name: "create_bot",
     args: { name: "Reviewer" },
     advice: /Bot creation may have occurred; use list_bots/,
+  },
+  {
+    name: "browser_click",
+    args: { target: "e1" },
+    advice: /Delivery may be uncertain/,
+    timeout: 90_000,
   },
 ];
 
@@ -292,6 +298,27 @@ test("explicit messaging needs no session and preserves the verified threaded de
   }
 });
 
+test("native browser tools use the session bridge and report a pause without retrying", async () => {
+  fixture.state.response = JSON.stringify({
+    content: [{ type: "text", text: "Signed in to the fixture" }],
+  });
+
+  assert.equal(
+    resultText(await callTool(fixture.tools, "browser_snapshot", {})),
+    "Signed in to the fixture",
+  );
+  const request = fixture.state.calls[0];
+  assert.equal(request.path, "/api/internal/browser/tools");
+  assert.equal(request.headers.authorization, `Bearer ${token}`);
+  assert.equal(request.headers["x-matato-pi-session"], session);
+  assert.deepEqual(JSON.parse(request.body), { name: "browser_snapshot", arguments: {} });
+
+  fixture.state.status = 409;
+  const error = resultText(await callTool(fixture.tools, "browser_snapshot", {}), true);
+  assert.match(error, /paused.*no retry/);
+  assert.equal(fixture.state.calls.length, 2);
+});
+
 function assertRedacted(text: string) {
   assert(!text.includes(token), text);
   assert(!text.includes(session), text);
@@ -383,7 +410,7 @@ for (const scenario of mutations) {
         const timeout =
           mode === "timeout"
             ? context.mock.method(AbortSignal, "timeout", (milliseconds: number) => {
-                assert.equal(milliseconds, 15_000);
+                assert.equal(milliseconds, scenario.timeout ?? 15_000);
                 return controller.signal;
               })
             : undefined;

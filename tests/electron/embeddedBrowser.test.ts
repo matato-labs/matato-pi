@@ -20,19 +20,15 @@ import type { MockLog, PiScenario } from '../support/pi/scenario.ts';
 import { createTestBed, type TestBed } from '../support/testBed.ts';
 
 const fixtureUrl = 'http://browser.fixture.invalid/';
+const toolPath = '/api/internal/browser/tools';
 const scenario: PiScenario = {
   turns: [
     {
       requests: [
         {
-          path: '/api/internal/browser/mcp',
+          path: toolPath,
           method: 'POST',
-          json: {
-            jsonrpc: '2.0',
-            id: 1,
-            method: 'tools/call',
-            params: { name: 'browser_navigate', arguments: { url: fixtureUrl } },
-          },
+          json: { name: 'browser_navigate', arguments: { url: fixtureUrl } },
         },
       ],
       text: 'I opened the synthetic fixture. You can complete its disposable sign-in in Browser.',
@@ -40,24 +36,14 @@ const scenario: PiScenario = {
     {
       requests: [
         {
-          path: '/api/internal/browser/mcp',
+          path: toolPath,
           method: 'POST',
-          json: {
-            jsonrpc: '2.0',
-            id: 2,
-            method: 'tools/call',
-            params: { name: 'browser_snapshot', arguments: {} },
-          },
+          json: { name: 'browser_snapshot', arguments: {} },
         },
         {
-          path: '/api/internal/browser/mcp',
+          path: toolPath,
           method: 'POST',
-          json: {
-            jsonrpc: '2.0',
-            id: 3,
-            method: 'tools/call',
-            params: { name: 'browser_navigate', arguments: { url: `${fixtureUrl}dialog` } },
-          },
+          json: { name: 'browser_navigate', arguments: { url: `${fixtureUrl}dialog` } },
         },
       ],
       text: 'The bot can continue in the same fixture browser.',
@@ -65,14 +51,9 @@ const scenario: PiScenario = {
     {
       requests: [
         {
-          path: '/api/internal/browser/mcp',
+          path: toolPath,
           method: 'POST',
-          json: {
-            jsonrpc: '2.0',
-            id: 4,
-            method: 'tools/call',
-            params: { name: 'browser_snapshot', arguments: {} },
-          },
+          json: { name: 'browser_snapshot', arguments: {} },
         },
       ],
       text: 'The fixture dialog was confirmed.',
@@ -199,19 +180,12 @@ async function confirmDialog(page: Page, info: TestInfo) {
   await visible(page.getByText('The fixture dialog was confirmed.', { exact: true }));
 }
 
-function browserReply(logs: Array<MockLog>, id: number) {
-  const reply = logs
-    .filter((entry) => entry.type === 'http')
-    .find(
-      ({ path, body }) =>
-        path === '/api/internal/browser/mcp' &&
-        body !== null &&
-        typeof body === 'object' &&
-        !Array.isArray(body) &&
-        body.id === id,
-    );
-  expect(reply).toMatchObject({ status: 200, body: { result: { content: expect.any(Array) } } });
-  expect(reply?.body).not.toMatchObject({ result: { isError: true } });
+function browserReply(logs: Array<MockLog>, order: number) {
+  const reply = logs.filter((log) => log.type === 'http').filter((log) => log.path === toolPath)[
+    order - 1
+  ];
+  expect(reply).toMatchObject({ status: 200, body: { content: expect.any(Array) } });
+  expect(reply?.body).not.toMatchObject({ isError: true });
   return JSON.stringify(reply?.body);
 }
 

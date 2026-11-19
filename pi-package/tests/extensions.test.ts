@@ -34,7 +34,15 @@ const expectedTools: Record<string, Array<string>> = {
     "messageSend",
     "messageStatus",
   ],
-  "extensions/browser.ts": [],
+  "extensions/browser.ts": [
+    "browser_navigate",
+    "browser_snapshot",
+    "browser_take_screenshot",
+    "browser_click",
+    "browser_type",
+    "browser_press_key",
+    "browser_tabs",
+  ],
   "extensions/memory.ts": ["memoryMutate"],
   "extensions/secrets.ts": ["getSecret"],
   "extensions/webhooks.ts": [
@@ -46,14 +54,12 @@ const expectedTools: Record<string, Array<string>> = {
   ],
 };
 
-test("SDK loads seven extensions and browser MCP", { concurrency: false }, async () => {
+test("SDK loads seven extensions and native browser tools", { concurrency: false }, async () => {
   const root = await mkdtemp(join(tmpdir(), "matato-pi-extension-smoke-"));
   const restoreEnvironment = setEnvironment({
-    WEB_APP_URL: "http://127.0.0.1:43210",
+    PORT: "43210",
     MATATO_PI_BRIDGE_TOKEN: "disposableBridgeToken",
     MATATO_PI_SESSION_ID: "disposableSession",
-    PLAYWRIGHT_MCP_CDP_ENDPOINT: "http://untrusted.invalid",
-    MATATO_PI_BROWSER_EXECUTABLE: "/untrusted/browser",
   });
 
   try {
@@ -78,23 +84,7 @@ test("SDK loads seven extensions and browser MCP", { concurrency: false }, async
       expectedTools,
     );
 
-    const servers = loaded.runtime.mcpServers.list();
-
-    assert.deepEqual(
-      servers.map(({ name, extensionPath }) => ({ name, extensionPath })),
-      [{ name: "matato-pi-browser", extensionPath: join(packageRoot, "extensions/browser.ts") }],
-    );
-
-    const { config } = servers[0];
-
-    assert("command" in config);
-    assert.equal(config.command, "node");
-    assert.equal(config.exposure, "deferred");
-    assert.deepEqual(config.env, {
-      WEB_APP_URL: "http://127.0.0.1:43210",
-      MATATO_PI_BRIDGE_TOKEN: "disposableBridgeToken",
-      MATATO_PI_SESSION_ID: "disposableSession",
-    });
+    assert.deepEqual(loaded.runtime.mcpServers.list(), []);
   } finally {
     restoreEnvironment();
     await rm(root, { recursive: true, force: true });

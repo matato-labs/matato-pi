@@ -46,13 +46,6 @@ async function close(server: Server) {
 
 export async function bridgeFixture() {
   const root = await mkdtemp(join(tmpdir(), "registered-bridge-"));
-  const tools = await loadTools(root, [
-    "automations",
-    "bot-messages",
-    "channels",
-    "webhooks",
-    "secrets",
-  ]);
   const state = {
     calls: new Array<Call>(),
     attempts: 0,
@@ -93,6 +86,14 @@ export async function bridgeFixture() {
     MATATO_PI_AGENT_ID: "42",
     WEB_APP_URL: foreignUrl,
   });
+  const tools = await loadTools(root, [
+    "automations",
+    "bot-messages",
+    "channels",
+    "webhooks",
+    "secrets",
+    "browser",
+  ]);
   const originalFetch = globalThis.fetch;
 
   globalThis.fetch = (input, init) => {

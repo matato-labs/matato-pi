@@ -235,6 +235,9 @@ test('public Playwright context retains nested sandbox, private net, ephemeral c
   expect(bed.hostRequests()).toBe(0);
 
   const secondPids = await ownedPids(secondDirectory);
+  vi.spyOn(first.context, 'close').mockRejectedValueOnce(
+    new Error('browserContext.close: Target page, context or browser has been closed'),
+  );
   await Promise.all([first.close(), second.close(), first.close()]);
   await assertReaped([...pids, ...secondPids]);
   await expect(fs.stat(directory)).rejects.toMatchObject({ code: 'ENOENT' });

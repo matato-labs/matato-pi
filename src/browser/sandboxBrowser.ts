@@ -204,7 +204,15 @@ export async function createSandboxBrowser(
     closing ??= (async () => {
       // Confirm termination before deleting artifacts; failed ownership fencing retains them.
       await ownership.kill();
-      await context?.close();
+      await context?.close().catch((error) => {
+        // The kill can close Playwright's target before the close request reaches it.
+        if (
+          !(error instanceof Error) ||
+          error.message !== 'browserContext.close: Target page, context or browser has been closed'
+        ) {
+          throw error;
+        }
+      });
       await ownership.cleanArtifacts();
     })().catch((error: Error) => {
       closing = undefined;

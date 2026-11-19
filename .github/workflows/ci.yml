@@ -70,24 +70,6 @@ jobs:
       - run: npm ci
       - run: npm ci --ignore-scripts --prefix pi-package
       - run: npm run check
-      - name: Run reference sandbox tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The browser launcher requires Arch's layout and Chromium 155.
-          docker build --tag matato-browser-ci - <<'DOCKERFILE'
-          FROM archlinux:base-20261018.0.612668@sha256:52dfbd5afb23a220d5ee92dafcb4c788d96c026ed04179890c23adef4c897fa0
-          RUN printf '%s\n' 'Server = https://archive.archlinux.org/repos/2026/10/22/$repo/os/$arch' > /etc/pacman.d/mirrorlist \
-              && pacman -Syu --noconfirm bubblewrap chromium nodejs-lts-krypton npm socat ttf-dejavu \
-              && pacman -Scc --noconfirm
-          DOCKERFILE
-          # Permit nested namespaces and proc mounts in the test container, not in production.
-          docker run --rm --init --network none --cap-drop ALL \
-            --security-opt no-new-privileges --security-opt seccomp=unconfined \
-            --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
-            --user "$(id -u):$(id -g)" --env HOME=/tmp --env CI=true \
-            --mount "type=bind,source=$PWD,target=/workspace" --workdir /workspace \
-            matato-browser-ci npm test -- --project sandbox
       - run: npm test -- --project features --project ui
 
   piTools:

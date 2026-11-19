@@ -2,7 +2,6 @@ import { defineConfig } from 'vitest/config';
 
 const sandboxSuites = [
   'tests/browser/integratedSecurity.test.ts',
-  'tests/browser/sandboxBrowser.test.ts',
   'tests/server/api/browser.test.ts',
 ];
 

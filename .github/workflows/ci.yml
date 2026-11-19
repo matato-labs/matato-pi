@@ -70,7 +70,7 @@ jobs:
       - run: npm ci
       - run: npm ci --ignore-scripts --prefix pi-package
       - run: npm run check
-      - run: npm test -- --project features --project ui
+      - run: npm test
 
   piTools:
     runs-on: blacksmith-4vcpu-ubuntu-2404

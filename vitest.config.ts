@@ -1,10 +1,5 @@
 import { defineConfig } from 'vitest/config';
 
-const sandboxSuites = [
-  'tests/browser/integratedSecurity.test.ts',
-  'tests/server/api/browser.test.ts',
-];
-
 export default defineConfig({
   test: {
     maxWorkers: 2,
@@ -17,16 +12,7 @@ export default defineConfig({
           // Each test starts a backend and Pi processes; bound CPU use on CI runners.
           maxConcurrency: 1,
           include: ['tests/**/*.test.ts'],
-          exclude: ['tests/ui/**', 'tests/electron/**', ...sandboxSuites],
-          environment: 'node',
-          globalSetup: ['tests/support/buildUi.ts'],
-        },
-      },
-      {
-        test: {
-          name: 'sandbox',
-          maxConcurrency: 1,
-          include: sandboxSuites,
+          exclude: ['tests/ui/**', 'tests/electron/**'],
           environment: 'node',
           globalSetup: ['tests/support/buildUi.ts'],
         },

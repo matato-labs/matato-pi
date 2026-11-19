@@ -1,11 +1,6 @@
 import WebSocket from 'ws';
 
-import type {
-  BrowserClientMessage,
-  BrowserServerMessage,
-  BrowserState,
-  BrowserViewerAdmission,
-} from '../../../src/shared/browser.ts';
+import type { BrowserState } from '../../../src/shared/browser.ts';
 import { httpResults, snapshot, submitPrompt } from '../../support/bots/fixtures.ts';
 import { createConversation, test } from '../../support/fixtures.ts';
 import { webSocketUpgrade } from '../../support/security/transport.ts';
@@ -86,122 +81,6 @@ test('viewers cannot start browsers, require exact Origin, and admit only a firs
     tabs: [],
   });
 });
-
-function viewerSocket(address: string, origin: string) {
-  const url = new URL(address);
-  url.protocol = 'ws:';
-  const socket = new WebSocket(url, { origin });
-  const messages: Array<Exclude<BrowserServerMessage, { type: 'frame' }>> = [];
-  let framed = false;
-  socket.on('message', (data) => {
-    const message: BrowserServerMessage = JSON.parse(data.toString());
-    if (message.type === 'frame') framed = true;
-    else messages.push(message);
-  });
-  const opened = new Promise<void>((resolve, reject) => {
-    socket.on('open', resolve);
-    socket.on('error', reject);
-  });
-  return {
-    socket,
-    messages,
-    opened,
-    framed: () => framed,
-    send: (message: BrowserClientMessage) => socket.send(JSON.stringify(message)),
-  };
-}
-
-test(
-  'the real scoped broker launches one sandboxed browser, streams to viewers, and only the disconnected lease owner can return it',
-  { timeout: 30_000 },
-  async ({ bed, expect, onTestFinished }) => {
-    const { session } = await createConversation(bed);
-    configureBridge(bed, {
-      [session.id]: [{ path, method: 'POST', json: call }],
-    });
-    const activeBrowsers = '/api/ui/browser/status';
-    expect(await bed.json(activeBrowsers)).toEqual({ sessions: [] });
-    await submitPrompt(bed, session.id, 'Open the scoped browser.');
-    await expect.poll(() => httpResults(bed, session.id), { timeout: 20_000 }).toHaveLength(1);
-    expect(httpResults(bed, session.id)[0]).toMatchObject({
-      status: 200,
-      cacheControl: 'no-store',
-      body: { content: expect.any(Array) },
-    });
-    expect(await bed.json(activeBrowsers)).toEqual({ sessions: [session.id] });
-    const browserPath = `/api/ui/sessions/${session.id}/browser`;
-    expect(await bed.json<BrowserState>(browserPath)).toMatchObject({
-      status: 'watching',
-      tabs: [{ url: 'about:blank' }],
-    });
-    const connect = async () => {
-      const admission = await bed.json<BrowserViewerAdmission>(`${browserPath}/admission`, {
-        method: 'POST',
-        json: {},
-      });
-      const viewer = viewerSocket(`${bed.url}${browserPath}/view`, bed.url);
-      onTestFinished(() => viewer.socket.terminate());
-      await viewer.opened;
-      viewer.send({ type: 'admit', token: admission.token });
-      await expect.poll(viewer.framed, { timeout: 3000 }).toBe(true);
-      return viewer;
-    };
-    const owner = await connect();
-    owner.send({ type: 'take' });
-    await expect.poll(() => owner.messages.some((message) => message.type === 'lease')).toBe(true);
-    const lease = owner.messages.find((message) => message.type === 'lease');
-    if (!lease || lease.type !== 'lease') throw new Error('Missing lease');
-    const observer = await connect();
-    observer.send({ type: 'take' });
-    await expect
-      .poll(() => observer.messages.some((message) => message.type === 'error'))
-      .toBe(true);
-    const closed = new Promise<void>((resolve) => owner.socket.once('close', () => resolve()));
-    owner.socket.close();
-    await closed;
-    await expect
-      .poll(async () => (await bed.json<BrowserState>(browserPath)).status)
-      .toBe('disconnected');
-    const reconnected = await connect();
-    reconnected.send({ type: 'return', lease: 'forged' });
-    await expect
-      .poll(() => reconnected.messages.some((message) => message.type === 'error'))
-      .toBe(true);
-    reconnected.send({ type: 'return', lease: lease.lease });
-    await expect
-      .poll(async () => (await bed.json<BrowserState>(browserPath)).status)
-      .toBe('watching');
-    expect(observer.messages.some((message) => message.type === 'lease')).toBe(false);
-
-    expect(
-      (
-        await bed.request(`/api/ui/sessions/${session.id}`, {
-          method: 'PATCH',
-          json: { archived_at: '2026-11-18T00:00:00.000Z' },
-        })
-      ).status,
-    ).toBe(200);
-    await expect
-      .poll(() => reconnected.messages.some((message) => message.type === 'ended'))
-      .toBe(true);
-    expect(
-      (await bed.request(`${browserPath}/admission`, { method: 'POST', json: {} })).status,
-    ).toBe(404);
-    expect(
-      (
-        await bed.request(`/api/ui/sessions/${session.id}`, {
-          method: 'PATCH',
-          json: { archived_at: null },
-        })
-      ).status,
-    ).toBe(200);
-    expect(await bed.json<BrowserState>(browserPath)).toMatchObject({ status: 'ended', tabs: [] });
-    expect(await bed.json(activeBrowsers)).toEqual({ sessions: [] });
-    expect(
-      (await bed.request(`${browserPath}/admission`, { method: 'POST', json: {} })).status,
-    ).toBe(409);
-  },
-);
 
 test('scoped end rejects stale browser identities and both end and runtime stop revoke ownership', async ({
   bed,

@@ -70,7 +70,7 @@ jobs:
       - run: npm ci
       - run: npm ci --ignore-scripts --prefix pi-package
       - run: npm run check
-      - name: Run application and reference sandbox tests
+      - name: Run reference sandbox tests
         shell: bash
         run: |
           set -euo pipefail
@@ -82,7 +82,7 @@ jobs:
               && pacman -Scc --noconfirm
           DOCKERFILE
           # Permit nested namespaces and proc mounts in the test container, not in production.
-          docker run --rm --network none --cap-drop ALL \
+          docker run --rm --init --network none --cap-drop ALL \
             --security-opt no-new-privileges --security-opt seccomp=unconfined \
             --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
             --user "$(id -u):$(id -g)" --env HOME=/tmp --env CI=true \

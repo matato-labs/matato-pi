@@ -133,15 +133,23 @@ async function assertPrivateNamespaces(directory: string): Promise<void> {
       await fs.readlink(`/proc/self/ns/${namespace}`),
     );
   }
-  const interfaces = await fs.readFile(`/proc/${pid}/net/dev`, 'utf8');
-  const names = interfaces
-    .split('\n')
-    .filter((line) => line.includes(':'))
-    .map((line) => line.split(':')[0]!.trim());
-  // Some kernels add fallback tunnel devices even to a fresh network namespace.
-  expect(names.filter((name) => !['tunl0', 'sit0', 'ip6tnl0', 'ip6gre0'].includes(name))).toEqual([
-    'lo',
+  const interfaceNames = (devices: string) =>
+    devices
+      .split('\n')
+      .filter((line) => line.includes(':'))
+      .map((line) => line.split(':')[0]!.trim());
+  // Compare with a fresh namespace because fallback devices vary with loaded kernel modules.
+  const { stdout: baseline } = await execute('unshare', [
+    '--user',
+    '--map-root-user',
+    '--net',
+    '--',
+    '/usr/bin/cat',
+    '/proc/net/dev',
   ]);
+  const names = interfaceNames(await fs.readFile(`/proc/${pid}/net/dev`, 'utf8'));
+  expect(names).toContain('lo');
+  expect(interfaceNames(baseline)).toEqual(expect.arrayContaining(names));
   expect((await fs.readFile(`/proc/${pid}/net/route`, 'utf8')).trim().split('\n')).toHaveLength(1);
   const ipv6Routes = await fs.readFile(`/proc/${pid}/net/ipv6_route`, 'utf8');
   expect(ipv6Routes.split('\n').filter((line) => line && !line.trimEnd().endsWith(' lo'))).toEqual(

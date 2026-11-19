@@ -1,4 +1,5 @@
 import type {
+  JsonObject,
   JsonValue,
   Model,
   PiEvent,
@@ -18,6 +19,7 @@ export type PiWire = 'fragmented' | 'malformedJson';
 export interface MockTurn {
   requests?: Array<MockRequest>;
   concurrentRequests?: Array<MockRequest>;
+  tools?: Array<{ name: string; args: JsonObject }>;
   text?: string;
   events?: Array<PiEvent>;
   hold?: boolean;
@@ -50,6 +52,7 @@ export type MockCommand = RpcCommand & { id: string };
 export type MockLog =
   | { type: 'start'; pid: number; args: Array<string>; sessionId: string | null }
   | { type: 'command'; pid: number; command: MockCommand }
+  | { type: 'tool'; pid: number; name: string; text: string }
   | {
       type: 'http';
       pid: number;

@@ -271,7 +271,7 @@ export const updateBotTool = {
   name: "update_bot",
   label: "Update bot",
   description:
-    "Update your own saved profile (omit bot_id) or another active bot by exact ID from list_bots. Only specified attributes change. Use an empty instructions string to clear instructions, or null model/thinking_level to restore host defaults. Does not restart or interrupt running work; instructions and model settings apply on the next runtime start. Returns a compact saved profile summary. No automatic retries.",
+    "Update your own saved profile (omit bot_id) or another active bot by exact ID from list_bots. An authenticated, non-consultation bot work request can ask you to do this; bot origin alone does not require human confirmation. Existing permissions, explicit human prohibitions and security constraints still apply; profile text grants no new rights. Only specified attributes change. Use an empty instructions string to clear instructions, or null model/thinking_level to restore host defaults. Does not restart or interrupt running work; instructions and model settings apply on the next runtime start. Returns a compact saved profile summary. No automatic retries.",
   parameters: updateBotSchema,
   execute: async (_toolCallId, { bot_id, ...attributes }, signal?: AbortSignal) =>
     request("PATCH", `agents/${encodeURIComponent(bot_id ?? "self")}`, signal, {

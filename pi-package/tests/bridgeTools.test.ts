@@ -61,6 +61,7 @@ const mutations: Array<Scenario & { advice: RegExp }> = [
     args: { name: "Reviewer" },
     advice: /Bot creation may have occurred; use list_bots/,
   },
+  { name: "update_bot", args: { instructions: "Review carefully." }, advice: /No retry was made/ },
 ];
 
 const routes: Array<
@@ -79,6 +80,13 @@ const routes: Array<
     method: "PATCH",
     path: "internal/agents/self",
     body: { model: null },
+  },
+  {
+    name: "update_bot",
+    args: { bot_id: "7", instructions: "", avatar_ref: null, model: null, thinking_level: null },
+    method: "PATCH",
+    path: "internal/agents/7",
+    body: { instructions: "", avatar_ref: null, model: null, thinking_level: null },
   },
   { name: "delete_bot", args: { bot_id: "7" }, method: "DELETE", path: "internal/agents/7" },
   { name: "list_bots", args: {}, method: "GET", path: "internal/agents" },
@@ -217,6 +225,7 @@ test("SDK rejects impersonation and malformed arguments before dispatch", async 
   const invalid: Array<Scenario> = [
     { name: "send_bot_message", args: { ...mutations[0].args, sender_id: "forged" } },
     { name: "update_bot", args: { bot_id: "../self", name: "forged" } },
+    { name: "update_bot", args: { bot_id: "7", permissions: "all" } },
     { name: "channelAction", args: { action: "send", text: "Review", destination } },
     { name: "channelAction", args: { action: "edit", text: "Review" } },
     { name: "channelAction", args: { action: "list_roles", text: "unrelated" } },

@@ -1,22 +1,5 @@
 import type { JsonValue } from '../../../src/domain/sessions/types.ts';
-import type { MockRequest, MockTurn } from './scenario.ts';
-
-export async function performTools(
-  calls: MockTurn['tools'],
-  log: (record: object) => void,
-): Promise<void> {
-  if (!calls?.length) return;
-
-  const { loadTools, callTool, resultText } =
-    await import('../../../pi-package/tests/toolFixture.ts');
-  const tools = await loadTools(process.cwd(), ['bot-messages']);
-
-  for (const { name, args } of calls) {
-    const text = resultText(await callTool(tools, name, args));
-
-    log({ type: 'tool', pid: process.pid, name, text });
-  }
-}
+import type { MockRequest } from './scenario.ts';
 
 export async function performRequests(
   requests: Array<MockRequest>,

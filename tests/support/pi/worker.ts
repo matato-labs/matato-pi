@@ -11,7 +11,7 @@ import type {
   ThinkingLevel,
 } from '../../../src/domain/sessions/types.ts';
 import { mockModel, type MockCommand, type MockTurn, type PiScenario } from './scenario.ts';
-import { performRequests, performTools } from './requests.ts';
+import { performRequests } from './requests.ts';
 import { writeWire } from './wire.ts';
 
 function argument(name: string): string | undefined {
@@ -110,7 +110,6 @@ async function prompt(
   save(message);
   emit({ type: 'message_end', message });
   for (const event of turn.events ?? []) emit(event);
-  await performTools(turn.tools, log);
   if (turn.requests?.length) await performRequests(turn.requests, log);
   await Promise.all(
     (turn.concurrentRequests ?? []).map((request) => performRequests([request], log)),

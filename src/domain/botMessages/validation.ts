@@ -109,9 +109,7 @@ export function receipt(message: BotMessage): MessageReceipt {
  */
 export function content(params: SendMessageParams): string {
   return [
-    params.consult
-      ? 'Consultation only: answer from existing knowledge; take no actions.'
-      : 'Delegated work request: use your existing tools and permissions; no additional human message is required solely because the sender is a bot.',
+    params.consult && 'Consultation only: answer from existing knowledge; take no actions.',
     params.message,
     params.done_when && `Done when: ${params.done_when}`,
   ]

@@ -134,13 +134,19 @@ async function assertPrivateNamespaces(directory: string): Promise<void> {
     );
   }
   const interfaces = await fs.readFile(`/proc/${pid}/net/dev`, 'utf8');
-  expect(
-    interfaces
-      .split('\n')
-      .filter((line) => line.includes(':'))
-      .map((line) => line.split(':')[0]!.trim()),
-  ).toEqual(['lo']);
+  const names = interfaces
+    .split('\n')
+    .filter((line) => line.includes(':'))
+    .map((line) => line.split(':')[0]!.trim());
+  // Some kernels add fallback tunnel devices even to a fresh network namespace.
+  expect(names.filter((name) => !['tunl0', 'sit0', 'ip6tnl0', 'ip6gre0'].includes(name))).toEqual([
+    'lo',
+  ]);
   expect((await fs.readFile(`/proc/${pid}/net/route`, 'utf8')).trim().split('\n')).toHaveLength(1);
+  const ipv6Routes = await fs.readFile(`/proc/${pid}/net/ipv6_route`, 'utf8');
+  expect(ipv6Routes.split('\n').filter((line) => line && !line.trimEnd().endsWith(' lo'))).toEqual(
+    [],
+  );
   expect(await fs.readdir(`/proc/${pid}/root/home`)).toEqual(['browser']);
   expect(await fs.readdir(`/proc/${pid}/root/run`)).toEqual(['gateway.sock']);
   expect(await fs.readFile(`/proc/${pid}/mountinfo`, 'utf8')).toMatch(/ \/tmp [^\n]* - tmpfs /);

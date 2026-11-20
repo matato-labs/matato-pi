@@ -3,6 +3,7 @@ import Fastify from 'fastify';
 import WebSocket from 'ws';
 import { expect, test } from 'vitest';
 
+import { newView } from '../../../src/domain/sessions/state.ts';
 import { BrowserService, type BrowserDriver } from '../../../src/domain/browser/index.ts';
 import type { SessionRecord } from '../../../src/domain/sessions/index.ts';
 import type {
@@ -42,10 +43,15 @@ async function fixture() {
   const entered = held<void>();
   const applied: Array<string> = [];
   let released = false;
+  const tabs = [{ targetId: 'owned', title: 'Fixture', url: 'about:blank', botSelected: true }];
   const driver: BrowserDriver = {
     list: async () => ({ tools: [] }),
     call: async () => ({}),
-    tabs: async () => [{ targetId: 'owned', title: 'Fixture', url: 'about:blank' }],
+    tabs: async () => tabs,
+    openLink: async (url) => {
+      tabs.push({ targetId: 'link', title: 'Opened link', url: url.href, botSelected: false });
+      return 'link';
+    },
     close: async () => {},
     releaseInputs: async () => {
       released = true;
@@ -78,6 +84,7 @@ async function fixture() {
     browser,
     sessions: {
       get: () => session,
+      open: async () => ({ sequence: 0, view: newView() }),
       stop: async () => {
         await browser.revoke('queue', 'g1');
       },
@@ -86,6 +93,37 @@ async function fixture() {
   const url = await app.listen({ host: '127.0.0.1', port: 0 });
   return { browser, app, url, active, entered, applied, released: () => released };
 }
+
+test('opens an HTTP link alongside the bot tab and rejects unsupported URLs', async ({
+  onTestFinished,
+}) => {
+  const bed = await fixture();
+  onTestFinished(async () => {
+    await bed.app.close();
+    await bed.browser.close();
+  });
+  const path = `${bed.url}/api/ui/sessions/queue/browser`;
+  const openLink = (url: string) =>
+    fetch(`${path}/open`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    });
+
+  const opened = await openLink('https://example.com/docs');
+  expect(opened.status).toBe(200);
+  expect(await opened.json()).toEqual({ targetId: 'link' });
+  expect((await openLink('file:///etc/hosts')).status).toBe(400);
+  expect((await openLink('https://user:secret@example.com/')).status).toBe(400);
+
+  const state = await fetch(path);
+  expect(await state.json()).toMatchObject({
+    tabs: [
+      { targetId: 'owned', url: 'about:blank', botSelected: true },
+      { targetId: 'link', url: 'https://example.com/docs', botSelected: false },
+    ],
+  });
+});
 
 test('queue overflow closes the viewer before a delayed close handshake and never executes unstarted input', async ({
   onTestFinished,

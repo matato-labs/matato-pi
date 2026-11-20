@@ -58,6 +58,10 @@ class Driver implements BrowserDriver {
     { targetId: 'popup', title: 'Popup', url: 'https://example.com/popup' },
   ];
 
+  async openLink() {
+    return 'popup';
+  }
+
   async tabs() {
     return this.pages;
   }

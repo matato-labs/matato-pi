@@ -159,6 +159,21 @@ export class ManagedBrowserDriver implements BrowserDriver {
     await session.send('Page.setLifecycleEventsEnabled', { enabled: false });
   }
 
+  async openLink(url: URL): Promise<string> {
+    this.assertReady();
+    const page = await this.context.newPage();
+    try {
+      await page.goto(url.href, { waitUntil: 'commit', timeout: 7000 });
+      await this.tabs();
+      const targetId = [...this.pages].find(([, candidate]) => candidate === page)?.[0];
+      if (!targetId) throw new Error('Browser target unavailable');
+      return targetId;
+    } catch (error) {
+      await page.close();
+      throw error;
+    }
+  }
+
   list(): Promise<JsonValue> {
     this.assertReady();
     if (!this.mcp) throw new Error('Browser tool connection unavailable');

@@ -22,6 +22,7 @@ export interface BrowserDriver {
   list(): Promise<JsonValue>;
   call(name: string, args: JsonValue): Promise<JsonValue>;
   tabs(): Promise<Array<BrowserTab>>;
+  openLink(url: URL): Promise<string>;
   releaseInputs(targetId: string): Promise<void>;
   input(targetId: string, input: BrowserInput): Promise<void>;
   capture(

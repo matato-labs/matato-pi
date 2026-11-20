@@ -15,6 +15,8 @@ export const browserApi = {
     request<BrowserState>(browserPath(id), 'GET', undefined, { signal }),
   end: (id: string, scope: BrowserRuntimeScope) =>
     request<void>(`${browserPath(id)}/end`, 'POST', scope),
+  openLink: (id: string, url: string, signal: AbortSignal) =>
+    request<{ targetId: string }>(`${browserPath(id)}/open`, 'POST', { url }, { signal }),
   admission: (id: string, signal?: AbortSignal) =>
     request<BrowserViewerAdmission>(`${browserPath(id)}/admission`, 'POST', {}, { signal }),
 };

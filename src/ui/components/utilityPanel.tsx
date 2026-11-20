@@ -128,6 +128,7 @@ function UtilityBrowserContent({ state }: { state: State }) {
       <BrowserPanel
         key={state.id}
         sessionId={state.id}
+        linkTarget={state.utility.linkTarget}
         renderHeader={(controls) => <UtilityHeader state={state}>{controls}</UtilityHeader>}
       />
     );

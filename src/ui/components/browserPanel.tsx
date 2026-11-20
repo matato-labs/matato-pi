@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 import type { BrowserStatus } from '../../shared/browser.ts';
 
@@ -196,14 +196,29 @@ function BrowserImageStatus({ view, tab }: { view: BrowserView; tab: ViewedTab |
 
 export function BrowserPanel({
   sessionId,
+  linkTarget,
   renderHeader,
 }: {
   sessionId: string;
+  linkTarget?: string;
   renderHeader: (controls: ReactNode) => ReactNode;
 }) {
   const { view, viewer } = useBrowserViewer(sessionId);
   const tab = view.state?.tabs.find((candidate) => candidate.targetId === view.targetId);
   const enabled = viewer.canEdit();
+  const selectedLink = useRef<string>(undefined);
+
+  useEffect(() => {
+    if (
+      linkTarget &&
+      selectedLink.current !== linkTarget &&
+      view.connection === 'connected' &&
+      view.state?.tabs.some((candidate) => candidate.targetId === linkTarget)
+    ) {
+      selectedLink.current = linkTarget;
+      viewer.select(linkTarget);
+    }
+  }, [linkTarget, view.connection, view.state, viewer]);
 
   return (
     <SidebarActionsContext value={true}>

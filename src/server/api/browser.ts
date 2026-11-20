@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { WebSocket } from 'ws';
 
 import type { BrowserViewer } from '../../domain/browser/index.ts';
+import { webLink } from '../../shared/browser.ts';
 import type {
   BrowserClientMessage,
   BrowserRuntimeScope,
@@ -13,7 +14,7 @@ import { parseBrowserMessage } from './browserValidation.ts';
 
 type BrowserRequest = { Params: { id: string } };
 type BrowserServices = Pick<ApiServices, 'browser' | 'browserOrigin'> & {
-  sessions: Pick<ApiServices['sessions'], 'get' | 'stop'>;
+  sessions: Pick<ApiServices['sessions'], 'get' | 'open' | 'stop'>;
 };
 const empty = { type: 'object', properties: {}, additionalProperties: false };
 const schema = {
@@ -145,6 +146,35 @@ function socketViewer(socket: WebSocket, sessionId: string, services: BrowserSer
   });
 }
 
+function registerOpenLink(app: FastifyInstance, services: BrowserServices, path: string): void {
+  app.post<BrowserRequest & { Body: { url: string } }>(
+    `${path}/open`,
+    {
+      schema: {
+        ...schema,
+        body: {
+          ...empty,
+          properties: { url: { type: 'string', maxLength: 8192 } },
+          required: ['url'],
+        },
+      },
+      bodyLimit: 16_384,
+    },
+    async (request, reply) => {
+      required(request, services);
+      const url = webLink(request.body.url);
+      if (!url) throw new ApiError(400, 'Use an HTTP or HTTPS link without credentials');
+      reply.header('Cache-Control', 'no-store');
+      try {
+        await services.sessions.open(request.params.id);
+        return { targetId: await services.browser.openLink(request.params.id, url) };
+      } catch {
+        throw new ApiError(409, 'Could not open the link in the side browser');
+      }
+    },
+  );
+}
+
 export function registerBrowser(app: FastifyInstance, services: BrowserServices): void {
   app.get('/api/ui/browser/status', { schema: { querystring: empty } }, async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -162,6 +192,7 @@ export function registerBrowser(app: FastifyInstance, services: BrowserServices)
     reply.header('Cache-Control', 'no-store');
     return services.browser.inspect(request.params.id);
   });
+  registerOpenLink(app, services, path);
   app.post<BrowserRequest>(
     `${path}/admission`,
     { schema: { ...schema, body: empty }, bodyLimit: 128 },

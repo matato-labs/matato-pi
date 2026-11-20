@@ -166,6 +166,17 @@ export class BrowserService {
     return result;
   }
 
+  async openLink(sessionId: string, url: URL): Promise<string> {
+    const owner = this.required(sessionId);
+    const driver = await this.ensure(owner);
+    if (owner.closed || owner.status !== 'watching') throw new Error('Browser unavailable');
+    const targetId = await driver.openLink(url);
+    const state = await this.inspect(sessionId);
+    if (owner.closed || !state.tabs.some((tab) => tab.targetId === targetId))
+      throw new Error('Browser target unavailable');
+    return targetId;
+  }
+
   private async runBot(owner: BrowserOwner, run: () => Promise<JsonValue>): Promise<JsonValue> {
     if (owner.botWork) throw new Error('Browser operation already active');
     const work = Promise.resolve().then(run);

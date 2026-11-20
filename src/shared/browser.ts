@@ -1,3 +1,9 @@
+export function webLink(value: string): URL | null {
+  if (value.length > 8192 || !/^https?:\/\/[^\s]+$/i.test(value)) return null;
+  const url = URL.parse(value);
+  return url && !url.username && !url.password ? url : null;
+}
+
 export type BrowserStatus =
   | 'not-started'
   | 'starting'

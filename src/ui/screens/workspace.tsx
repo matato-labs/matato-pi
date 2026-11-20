@@ -8,6 +8,8 @@ import { Action, ActionLink, SidebarActionsContext } from '../components/actions
 
 import { Feedback, Loading } from '../components/common.tsx';
 
+import { ChatLinkContext } from '../components/richText.tsx';
+
 import { SessionSidebar } from '../components/navigation.tsx';
 
 import { UtilityPanel } from '../components/utilityPanel.tsx';
@@ -151,18 +153,25 @@ function WorkspaceMain({ state, covered }: { state: State; covered: boolean }) {
         </div>
       )}
       {state.id ? (
-        <Conversation
-          key={state.id}
-          id={state.id}
-          name={state.selected?.name}
-          bots={state.catalog.agents.filter(
-            (bot) => bot.id !== state.selectedId && !bot.archived_at,
+        <ChatLinkContext value={state.selected?.archived_at ? undefined : state.utility.openLink}>
+          {state.utility.linkError && (
+            <div className="px-6">
+              <Feedback error={state.utility.linkError} />
+            </div>
           )}
-          readOnly={!!state.selected?.archived_at}
-          visible={!covered}
-          onRead={state.refresh}
-          onMetadata={state.onMetadata}
-        />
+          <Conversation
+            key={state.id}
+            id={state.id}
+            name={state.selected?.name}
+            bots={state.catalog.agents.filter(
+              (bot) => bot.id !== state.selectedId && !bot.archived_at,
+            )}
+            readOnly={!!state.selected?.archived_at}
+            visible={!covered}
+            onRead={state.refresh}
+            onMetadata={state.onMetadata}
+          />
+        </ChatLinkContext>
       ) : (
         <EmptyWorkspace state={state} />
       )}

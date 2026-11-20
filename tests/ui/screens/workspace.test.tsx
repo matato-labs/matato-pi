@@ -208,6 +208,53 @@ it('opens the current browser once without replacing the draft, transcript, focu
   );
 });
 
+it('opens a chat link in the side browser and shows the requested tab', async () => {
+  const state = vi
+    .spyOn(browserApi, 'state')
+    .mockResolvedValue(
+      browserState({ status: 'not-started', browserId: null, generation: null, tabs: [] }),
+    );
+  const openLink = vi.spyOn(browserApi, 'openLink').mockImplementation(async () => {
+    state.mockResolvedValue(browserState());
+    return { targetId: 'tab-two' };
+  });
+  vi.spyOn(browserApi, 'admission').mockResolvedValue({
+    token: 'viewer-admission',
+    expiresAt: Date.now() + 30000,
+  });
+  seedSession({
+    type: 'snapshot',
+    ...snapshot({
+      view: view({
+        messages: [
+          {
+            role: 'assistant',
+            content: [{ type: 'text', text: '[Read the guide](https://fixture.example/popup)' }],
+          },
+        ],
+      }),
+    }),
+  });
+  const sockets = controlBrowser();
+  renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
+  const user = userEvent.setup();
+  const link = await screen.findByRole('link', { name: 'Read the guide' });
+  await user.click(link);
+  expect(openLink.mock.calls[0]?.slice(0, 2)).toEqual(['trip', 'https://fixture.example/popup']);
+  await waitFor(() =>
+    expect(screen.getByRole('tab', { name: 'Browser' }).getAttribute('aria-selected')).toBe('true'),
+  );
+
+  await waitFor(() =>
+    expect(sockets[0]?.sent).toContainEqual({ type: 'admit', token: 'viewer-admission' }),
+  );
+  act(() => sockets[0]?.state());
+  expect(sockets[0]?.sent).toContainEqual({ type: 'select', targetId: 'tab-two' });
+  act(() => sockets[0]?.state(browserState(), 'tab-two'));
+  expect(screen.getByText('https://fixture.example/popup')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Read the guide' })).toBe(link);
+});
+
 it('shows a background browser without opening a viewer or disturbing the current draft', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
   const status = vi.spyOn(browserApi, 'status').mockResolvedValue({ sessions: [] });

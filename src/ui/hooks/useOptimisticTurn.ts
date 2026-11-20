@@ -10,6 +10,7 @@ interface PendingTurn {
   baseline: Snapshot;
   followUp: boolean;
   recover: () => void;
+  confirm?: () => void;
 }
 
 function matchesPrompt(echo: string, prompt: string, raw = echo): boolean {
@@ -42,7 +43,8 @@ function confirmedTurn(snapshot: Snapshot, turn: PendingTurn): boolean {
 
   return !!snapshot.view.queued_turns?.some(
     (entry) =>
-      matchesPrompt(displayDocumentPrompt(entry.message), turn.message) && !previous.has(entry.id),
+      !previous.has(entry.id) &&
+      matchesPrompt(displayDocumentPrompt(entry.message), turn.message, entry.message),
   );
 }
 
@@ -71,7 +73,8 @@ function pendingView(view: SessionView, turn: PendingTurn): SessionView {
   const queued = view.queued_turns ?? [];
   const index = queued.findIndex(
     (entry) =>
-      !previous.has(entry.id) && matchesPrompt(displayDocumentPrompt(entry.message), turn.message),
+      !previous.has(entry.id) &&
+      matchesPrompt(displayDocumentPrompt(entry.message), turn.message, entry.message),
   );
   const followUp = view.queue?.followUp ?? [];
 
@@ -104,20 +107,22 @@ export function useOptimisticTurn(snapshot: Snapshot | null) {
 
   useEffect(() => {
     if (!turn || pending) return;
-    if (failed && !confirmed) turn.recover();
+    if (confirmed) turn.confirm?.();
+    else if (failed) turn.recover();
     setTurn(null);
   }, [turn, pending, failed, confirmed]);
 
   return {
     view,
     pending,
-    begin: (message: string, recover: () => void) => {
+    begin: (message: string, recover: () => void, confirm?: () => void) => {
       if (!snapshot) return;
       setTurn({
         message,
         baseline: snapshot,
         followUp: activeStatus(snapshot.view.status),
         recover,
+        confirm,
       });
     },
     cancel: () => setTurn(null),

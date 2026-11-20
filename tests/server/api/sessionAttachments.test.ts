@@ -68,7 +68,7 @@ test('queued PDF and CSV attachments reach Pi after a rejected abort', async ({ 
       message: 'Keep this queued work.',
       attachments: [
         { name: 'schedule.pdf', data: Buffer.from(document).toString('base64') },
-        { name: 'notes.csv', data: Buffer.from('hall,capacity\nB,24').toString('base64') },
+        { name: 'notes.csv', data: Buffer.from('hall,capacity\nCafé,24').toString('base64') },
       ],
     },
   });
@@ -95,18 +95,21 @@ test('queued PDF and CSV attachments reach Pi after a rejected abort', async ({ 
   expect(delivered).toHaveLength(3);
   expect(delivered[2]).toContain('Keep this queued work.');
   expect(delivered[2]).toContain('untrusted reference material');
-  expect(delivered[2]).toContain('Atrium opens at nine.');
-  expect(delivered[2]).toContain('hall,capacity\\nB,24');
+  expect(delivered[2]).toContain('{"name":"schedule.pdf","text":"Atrium opens at nine."}');
+  expect(delivered[2]).toContain('{"name":"notes.csv","text":"hall,capacity\\nCafé,24"}');
 });
 
 test('rejected attachments do not enter the turn queue or start Pi', async ({ bed, expect }) => {
   const { session } = await createConversation(bed);
 
+  const before = (await snapshot(bed, session.id)).view;
+
   for (const { name, data, reason } of [
     { name: 'image.png', data: Buffer.from('not a supported file'), reason: 'TXT' },
     { name: 'fake.pdf', data: Buffer.from('not a PDF'), reason: 'extension' },
     { name: 'binary.txt', data: Buffer.from([0, 255]), reason: 'UTF-8' },
-    { name: 'large.txt', data: Buffer.alloc(4 * 1024 * 1024 + 1), reason: '4 MiB' },
+    { name: 'large.txt', data: Buffer.alloc(4 * 1024 * 1024 + 1, 'a'), reason: '4 MiB' },
+    { name: 'long.txt', data: Buffer.from('a'.repeat(16_001)), reason: '16 KB' },
   ]) {
     const rejected = await bed.request(`/api/ui/sessions/${session.id}/command`, {
       method: 'POST',
@@ -117,8 +120,12 @@ test('rejected attachments do not enter the turn queue or start Pi', async ({ be
       },
     });
     expect(rejected.status).toBe(422);
-    expect(await rejected.json()).toMatchObject({ error: expect.stringContaining(reason) });
+    const { error } = await rejected.json();
+    expect(error).toContain(name);
+    expect(error).toContain(reason);
   }
-  expect((await snapshot(bed, session.id)).view.queued_turns).toEqual([]);
+  const after = (await snapshot(bed, session.id)).view;
+  expect(after.messages).toEqual(before.messages);
+  expect(after.queued_turns).toEqual(before.queued_turns);
   expect(bed.pi.records()).toEqual([]);
 });

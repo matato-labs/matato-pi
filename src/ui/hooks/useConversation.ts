@@ -76,14 +76,24 @@ function runActions(
           uploads.map(({ name }) => name),
         ),
       );
-      optimistic.begin(summary, () => draft.recover(original));
+      draft.expectAttachmentHint(uploads.length ? summary : null);
+      optimistic.begin(
+        summary,
+        () => draft.recover(original),
+        uploads.length
+          ? () => {
+              draft.expectAttachmentHint(null);
+              attachments.setFiles([]);
+            }
+          : undefined,
+      );
       draft.clear(original);
 
       try {
         await api.command(id, { type, message, ...(uploads.length && { attachments: uploads }) });
-        if (uploads.length) attachments.setFiles([]);
       } catch (error) {
         optimistic.cancel();
+        draft.expectAttachmentHint(null);
         draft.recover(original);
         throw error;
       }

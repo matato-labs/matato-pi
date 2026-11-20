@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
+import { documentPrompt } from '../../../src/shared/attachments.ts';
 import type { SessionView } from '../../../src/ui/apiTypes.ts';
 import { Conversation } from '../../../src/ui/screens/conversation.tsx';
 import { snapshot, view } from '../../support/ui/fixtures.ts';
@@ -296,6 +297,90 @@ it('shows a live Pi rejection after HTTP acceptance and lets the user retry', as
   expect(screen.getAllByText('Plan Berlin')).toHaveLength(1);
 });
 
+it.each(['HTTP first', 'Pi first'] as const)(
+  'retries a rejected attachment with clean text and the original file (%s)',
+  async (order) => {
+    const response = pendingResponse();
+    const socket = openConversation();
+    const user = userEvent.setup();
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+    const file = new File(['north'], 'notes.txt');
+    fireEvent.drop(input.closest('form')!, { dataTransfer: { files: [file] } });
+    await user.type(input, '  Plan Berlin  {Enter}');
+    await waitFor(() => expect(response.request).toHaveBeenCalledOnce());
+
+    const latest = order === 'Pi first' ? '  Plan Munich  ' : '';
+    if (latest) fireEvent.change(input, { target: { value: latest } });
+    const accept = () => act(async () => response.resolve(new Response(null, { status: 204 })));
+    if (order === 'HTTP first') await accept();
+
+    // The dispatcher publishes the command error and editor hint separately.
+    act(() =>
+      socket.emit({
+        type: 'change',
+        sequence: 2,
+        change: { fields: { error: 'Pi rejected the prompt' } },
+      }),
+    );
+    act(() =>
+      socket.emit({
+        type: 'change',
+        sequence: 3,
+        change: {
+          fields: {
+            editor_text: {
+              id: 'rejected',
+              text: documentPrompt('Plan Berlin', [{ name: 'notes.txt', text: 'north' }]),
+            },
+          },
+        },
+      }),
+    );
+    if (order === 'Pi first') await accept();
+
+    expect(screen.getByRole('alert').textContent).toContain('Pi rejected');
+    expect(input.value).toBe(latest || '  Plan Berlin  ');
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Remove notes.txt' }).disabled,
+    ).toBe(false);
+    act(() => window.dispatchEvent(new Event('pagehide')));
+    expect(localStorage.getItem('pi-draft:trip')).toBe(latest || '  Plan Berlin  ');
+
+    response.request.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(response.request).toHaveBeenCalledTimes(2));
+    const retried = order === 'Pi first' ? 'Plan Munich' : 'Plan Berlin';
+    expect(JSON.parse(String(response.request.mock.calls[1]?.[1]?.body))).toEqual({
+      type: 'prompt',
+      message: retried,
+      attachments: [{ name: 'notes.txt', data: 'bm9ydGg=' }],
+    });
+    act(() =>
+      socket.emit({
+        type: 'change',
+        sequence: 4,
+        change: {
+          fields: { status: 'working', error: null },
+          messages: [
+            {
+              role: 'user',
+              content: documentPrompt(retried, [{ name: 'notes.txt', text: 'north' }]),
+            },
+          ],
+        },
+      }),
+    );
+    expect(screen.queryByRole('button', { name: 'Remove notes.txt' })).toBeNull();
+    expect(screen.getAllByText('Attachment: notes.txt')).toHaveLength(1);
+    expect(within(screen.getByRole('log')).queryByText('north', { exact: false })).toBeNull();
+    expect(input.value).toBe('');
+    await user.type(input, 'Next request');
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Queue follow-up' }).disabled,
+    ).toBe(false);
+  },
+);
+
 it('reconciles a repeated prompt against new history, not an older identical message', async () => {
   const response = pendingResponse();
   const previous = [
@@ -323,12 +408,22 @@ it('reconciles a repeated prompt against new history, not an older identical mes
   expect(socket.sent).toEqual([]);
 });
 
+const restoredPrefix = `${documentPrompt('Visit museums', [
+  { name: 'hours.txt', text: 'Open at ten.' },
+])}\n\n`;
+
 it.each([
   { prompt: 'a'.repeat(25000), echo: 'a'.repeat(24000), status: 'settled' as const },
   { prompt: '🧪'.repeat(7000), echo: '🧪'.repeat(6000), status: 'working' as const },
+  {
+    prompt: restoredPrefix + 'a'.repeat(25000),
+    echo: restoredPrefix + 'a'.repeat(24000 - restoredPrefix.length),
+    status: 'working' as const,
+    visibleEcho: `Visit museums Attachment: hours.txt ${'a'.repeat(24000 - restoredPrefix.length)}`,
+  },
 ])(
   'accepts a capped echo for a long $status submission without blocking later sends',
-  async ({ prompt, echo, status }) => {
+  async ({ prompt, echo, status, visibleEcho = echo }) => {
     const response = pendingResponse();
     const socket = openConversation(view({ status }));
     const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
@@ -356,7 +451,7 @@ it.each([
               },
       }),
     );
-    expect(screen.getAllByText(echo)).toHaveLength(1);
+    expect(screen.getAllByText(visibleEcho)).toHaveLength(1);
     fireEvent.change(input, { target: { value: 'Next request' } });
     expect(
       screen.getByRole<HTMLButtonElement>('button', {
@@ -394,6 +489,44 @@ it('edits a queued turn through the API and returns focus to the latest draft', 
   );
   expect(document.activeElement).toBe(input);
   expect(screen.queryByRole('button', { name: 'Edit queued message' })).toBeNull();
+});
+
+it('shows added text when resending an edited queued message with an attachment', async () => {
+  const queued = documentPrompt('Visit museums', [{ name: 'hours.txt', text: 'Open at ten.' }]);
+  const request = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', request);
+  const socket = openConversation(
+    view({
+      status: 'working',
+      queue: { steering: [], followUp: [queued] },
+      queued_turns: [{ id: 'museum-trip', message: queued }],
+    }),
+  );
+  const user = userEvent.setup();
+  const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  await user.type(input, 'Leave before lunch.');
+  await user.click(screen.getByRole('button', { name: 'Edit queued message' }));
+  act(() => socket.emit({ type: 'snapshot', ...snapshot({ sequence: 2, view: view() }) }));
+  await user.click(screen.getByRole('button', { name: 'Send' }));
+  expect(request).toHaveBeenLastCalledWith(
+    '/api/ui/sessions/trip/command',
+    expect.objectContaining({
+      body: JSON.stringify({ type: 'prompt', message: `${queued}\n\nLeave before lunch.` }),
+    }),
+  );
+  const log = within(screen.getByRole('log'));
+  expect(log.getByText('Leave before lunch.')).toBeTruthy();
+  act(() =>
+    socket.emit({
+      type: 'change',
+      sequence: 3,
+      change: { messages: [{ role: 'user', content: `${queued}\n\nLeave before lunch.` }] },
+    }),
+  );
+  expect(log.getAllByText('Leave before lunch.')).toHaveLength(1);
+  expect(log.queryByText('Open at ten.', { exact: false })).toBeNull();
 });
 
 it('answers an extension dialog once and restores composer focus after refresh removes it', async () => {

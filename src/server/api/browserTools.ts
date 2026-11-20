@@ -68,7 +68,7 @@ export function registerBrowserTools(app: FastifyInstance, services: ApiServices
           arguments: request.body.arguments,
         });
       } catch {
-        throw new ApiError(409, 'Browser unavailable or paused; no retry of uncertain work');
+        throw new ApiError(409, 'Browser unavailable; no retry of uncertain work');
       }
     },
   );

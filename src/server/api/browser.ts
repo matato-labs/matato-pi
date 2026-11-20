@@ -73,7 +73,7 @@ function socketViewer(socket: WebSocket, sessionId: string, services: BrowserSer
     void services.browser
       .message(viewer, message)
       .catch(() => {
-        send({ type: 'error', code: 'control_unavailable' });
+        send({ type: 'error', code: 'action_unavailable' });
       })
       .finally(() => {
         busy = false;
@@ -105,7 +105,7 @@ function socketViewer(socket: WebSocket, sessionId: string, services: BrowserSer
       if (!message.visible) pending.length = 0;
       void services.browser
         .message(viewer, message)
-        .catch(() => send({ type: 'error', code: 'control_unavailable' }));
+        .catch(() => send({ type: 'error', code: 'action_unavailable' }));
       return;
     }
     if (message.type === 'displayed' && pending.at(-1)?.type === 'displayed') {

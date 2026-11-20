@@ -93,6 +93,9 @@ export function createMcpTransport(connection: McpConnection) {
     request,
     assertReady,
     fail,
+    failPending: () => {
+      if (pending) fail();
+    },
     initialized: () =>
       transport.onmessage?.({ jsonrpc: '2.0', method: 'notifications/initialized' }),
     async close() {

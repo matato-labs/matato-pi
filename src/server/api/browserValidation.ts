@@ -16,15 +16,8 @@ function object(properties: JsonObject, required = Object.keys(properties)): Jso
   return { type: 'object', properties, required, additionalProperties: false };
 }
 
-function message(
-  type: string,
-  properties: JsonObject = {},
-  optional: Array<string> = [],
-): JsonObject {
-  return object({ type: { const: type }, ...properties }, [
-    'type',
-    ...Object.keys(properties).filter((key) => !optional.includes(key)),
-  ]);
+function message(type: string, properties: JsonObject = {}): JsonObject {
+  return object({ type: { const: type }, ...properties });
 }
 
 const coordinates = {
@@ -73,20 +66,13 @@ const validate = new Ajv({
     message('visible', { visible: { type: 'boolean' } }),
     message('select', { targetId: text }),
     message('displayed', scope),
-    message('take'),
-    message('return', { lease: text }),
-    message(
-      'input',
-      {
-        ...scope,
-        lease: text,
-        scale: { type: 'number', exclusiveMinimum: 0, maximum: 100 },
-        offsetX: { ...number, minimum: -100000, maximum: 100000 },
-        offsetY: { ...number, minimum: -100000, maximum: 100000 },
-        input,
-      },
-      ['lease'],
-    ),
+    message('input', {
+      ...scope,
+      scale: { type: 'number', exclusiveMinimum: 0, maximum: 100 },
+      offsetX: { ...number, minimum: -100000, maximum: 100000 },
+      offsetY: { ...number, minimum: -100000, maximum: 100000 },
+      input,
+    }),
   ],
 });
 

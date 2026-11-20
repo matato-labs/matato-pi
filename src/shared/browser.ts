@@ -2,10 +2,6 @@ export type BrowserStatus =
   | 'not-started'
   | 'starting'
   | 'watching'
-  | 'waiting-for-control'
-  | 'human-control'
-  | 'disconnected'
-  | 'returning'
   | 'uncertain'
   | 'unsupported'
   | 'crashed'
@@ -106,11 +102,8 @@ export type BrowserClientMessage =
   | { type: 'visible'; visible: boolean }
   | { type: 'select'; targetId: string }
   | ({ type: 'displayed' } & BrowserFrameScope)
-  | { type: 'take' }
-  | { type: 'return'; lease: string }
   | ({
       type: 'input';
-      lease?: string;
       scale: number;
       offsetX: number;
       offsetY: number;
@@ -118,10 +111,9 @@ export type BrowserClientMessage =
     } & BrowserFrameScope);
 
 export type BrowserServerMessage =
-  | { type: 'state'; state: BrowserState; targetId: string; viewerId: string; controller: boolean }
+  | { type: 'state'; state: BrowserState; targetId: string }
   | ({ type: 'frame' } & BrowserFrame)
-  | { type: 'lease'; lease: string; targetId: string }
-  | { type: 'error'; code: 'browser_unavailable' | 'invalid_message' | 'control_unavailable' }
+  | { type: 'error'; code: 'browser_unavailable' | 'invalid_message' | 'action_unavailable' }
   | { type: 'ended' };
 
 // POST admission has an empty body. Tokens expire after 30 seconds and are used

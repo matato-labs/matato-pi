@@ -1,6 +1,5 @@
-import type { BrowserClientMessage, BrowserState, BrowserStatus } from '../../shared/browser.ts';
+import type { BrowserClientMessage, BrowserState } from '../../shared/browser.ts';
 import type { JsonValue, Session } from '../sessions/index.ts';
-import { BrowserAdmission } from './admission.ts';
 import {
   BrowserLaunchFailure,
   type BrowserDependencies,
@@ -11,23 +10,6 @@ import {
 import { BrowserViewers } from './viewers.ts';
 
 const viewport = { width: 1280, height: 720, deviceScaleFactor: 1 } as const;
-const phases: Record<string, BrowserStatus> = {
-  bot: 'watching',
-  draining: 'waiting-for-control',
-  human: 'human-control',
-  disconnected: 'disconnected',
-  returning: 'returning',
-  uncertain: 'uncertain',
-  revoked: 'ended',
-};
-
-function browserStatus(owner: BrowserOwner): BrowserStatus {
-  const { status } = owner;
-  if (owner.closed || ['not-started', 'starting', 'unsupported', 'crashed'].includes(status))
-    return status;
-  if (owner.admission.state === 'human' && !owner.lease?.ready) return 'waiting-for-control';
-  return phases[owner.admission.state] ?? 'uncertain';
-}
 
 export class BrowserService {
   private readonly owners = new Map<string, BrowserOwner>();
@@ -63,10 +45,6 @@ export class BrowserService {
       scope,
       status: 'not-started',
       tabs: [],
-      admission: new BrowserAdmission(scope, async (controller) => {
-        await owner.driver?.releaseInputs(controller.targetId);
-        await owner.driver?.detachBot();
-      }),
       viewers: new Map(),
       sequence: 0,
       closed: false,
@@ -110,19 +88,17 @@ export class BrowserService {
     owner.status = 'ended';
     owner.capacityBlocked = false;
     owner.tabs = [];
-    const drained = owner.admission.revoke();
     this.viewers.revoke(owner);
     owner.cleanup = (async () => {
       await owner.starting?.catch(() => {});
-      // Revocation is not a handoff: terminate first to unblock modal/uncertain work.
+      // Terminate first to unblock modal or uncertain work.
       await owner.driver?.close();
       await owner.failedClose?.();
-      await drained.catch(() => {});
+      await owner.botWork?.catch(() => {});
       owner.driver = undefined;
       owner.starting = undefined;
       owner.failedClose = undefined;
       owner.previousCleanup = undefined;
-      owner.lease = undefined;
       owner.tabs = [];
       this.resources.delete(owner);
     })().catch(() => {
@@ -135,12 +111,7 @@ export class BrowserService {
 
   browsingSessions(): Array<string> {
     return [...this.resources]
-      .filter(
-        (owner) =>
-          !owner.closed &&
-          (owner.status === 'starting' ||
-            (owner.status === 'watching' && owner.admission.state === 'bot')),
-      )
+      .filter((owner) => !owner.closed && ['starting', 'watching'].includes(owner.status))
       .map((owner) => owner.session.id);
   }
 
@@ -159,7 +130,7 @@ export class BrowserService {
       sessionId,
       generation: owner.generation,
       browserId: owner.scope.browserId,
-      status: browserStatus(owner),
+      status: owner.status,
       ...(owner.capacityBlocked ? { unavailableReason: 'capacity' as const } : {}),
       tabs: owner.tabs.map((tab) => ({ ...tab })),
       viewport,
@@ -181,8 +152,9 @@ export class BrowserService {
     const owner = this.required(sessionId);
     if (owner.botGeneration !== generation) throw new Error('Browser generation unavailable');
     const driver = await this.ensure(owner);
-    if (owner.botGeneration !== generation) throw new Error('Browser generation unavailable');
-    const result = await owner.admission.run(owner.scope, () =>
+    if (owner.closed || owner.botGeneration !== generation || owner.status !== 'watching')
+      throw new Error('Browser generation unavailable');
+    const result = await this.runBot(owner, () =>
       operation.type === 'list' ? driver.list() : driver.call(operation.name, operation.arguments),
     );
     if (owner.closed || this.owners.get(sessionId) !== owner)
@@ -192,6 +164,23 @@ export class BrowserService {
     owner.tabs = tabs;
     this.changed(owner);
     return result;
+  }
+
+  private async runBot(owner: BrowserOwner, run: () => Promise<JsonValue>): Promise<JsonValue> {
+    if (owner.botWork) throw new Error('Browser operation already active');
+    const work = Promise.resolve().then(run);
+    owner.botWork = work;
+    try {
+      return await work;
+    } catch (error) {
+      if (!owner.closed) {
+        owner.status = 'uncertain';
+        this.changed(owner);
+      }
+      throw error;
+    } finally {
+      owner.botWork = undefined;
+    }
   }
 
   private ensure(owner: BrowserOwner): Promise<BrowserDriver> {

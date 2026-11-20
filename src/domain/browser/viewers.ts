@@ -104,12 +104,7 @@ export class BrowserViewers {
     const owner = viewer.owner;
     owner.viewers.delete(viewer.id);
     try {
-      if (
-        owner.lease?.viewerId === viewer.id &&
-        !owner.closed &&
-        !['disconnected', 'revoked'].includes(owner.admission.state)
-      )
-        await owner.admission.disconnect(owner.lease.controller);
+      await this.release(viewer);
     } finally {
       this.changed(owner);
     }
@@ -120,21 +115,14 @@ export class BrowserViewers {
     message: Exclude<BrowserClientMessage, { type: 'admit' }>,
   ): Promise<void> {
     const owner = this.requireOwner(viewer);
-    this.expire(owner);
     switch (message.type) {
       case 'visible':
         return this.setVisible(viewer, message.visible);
       case 'select':
-        this.select(viewer, message.targetId);
+        await this.select(viewer, message.targetId);
         break;
       case 'displayed':
         this.displayed(viewer, message);
-        break;
-      case 'take':
-        await this.take(viewer);
-        break;
-      case 'return':
-        await this.return(viewer, message.lease);
         break;
       case 'input':
         await this.input(viewer, message);
@@ -151,27 +139,37 @@ export class BrowserViewers {
   }
 
   private async setVisible(viewer: BrowserViewer, visible: boolean): Promise<void> {
-    const { owner } = viewer;
     viewer.visible = visible;
     this.clearFrame(viewer);
     try {
-      if (
-        !visible &&
-        owner.lease?.viewerId === viewer.id &&
-        !['disconnected', 'revoked'].includes(owner.admission.state)
-      )
-        await owner.admission.disconnect(owner.lease.controller);
+      if (!visible) await this.release(viewer);
     } finally {
-      this.changed(owner);
+      this.changed(viewer.owner);
     }
   }
 
-  private select(viewer: BrowserViewer, targetId: string): void {
-    const { owner } = viewer;
-    if (owner.lease?.viewerId === viewer.id || !owner.tabs.some((tab) => tab.targetId === targetId))
+  private async select(viewer: BrowserViewer, targetId: string): Promise<void> {
+    if (!viewer.owner.tabs.some((tab) => tab.targetId === targetId))
       throw new Error('Browser target unavailable');
+    const release = this.release(viewer);
     viewer.targetId = targetId;
     this.clearFrame(viewer);
+    await release;
+  }
+
+  private async release(viewer: BrowserViewer): Promise<void> {
+    const { owner, targetId, inputWork } = viewer;
+    if (!viewer.sentInput) return;
+    viewer.sentInput = false;
+    await inputWork?.catch(() => {});
+    if (owner.closed) return;
+    if ([...owner.viewers.values()].some((peer) => peer.targetId === targetId && peer.sentInput))
+      return;
+    try {
+      await owner.driver?.releaseInputs(targetId);
+    } catch {
+      if (!owner.closed) owner.status = 'uncertain';
+    }
   }
 
   private displayed(
@@ -187,85 +185,26 @@ export class BrowserViewers {
       if (sequence <= message.sequence) viewer.sentFrames.delete(sequence);
   }
 
-  private async take(viewer: BrowserViewer, implicit = false): Promise<void> {
-    const owner = viewer.owner;
-    const admissionState = owner.admission.state;
-    if (!viewer.visible || !viewer.frame || owner.lease || admissionState !== 'bot')
-      throw new Error('Browser control unavailable');
-    this.assertFrame(viewer, viewer.frame);
-    const controller = { ...owner.scope, controllerId: viewer.id, targetId: viewer.targetId };
-    const lease = {
-      secret: this.ports.secret(),
-      viewerId: viewer.id,
-      controller,
-      expiresAt: this.ports.now() + 120_000,
-      ready: false,
-      implicit,
-    };
-    owner.lease = lease;
-    try {
-      const drain = owner.admission.take(controller);
-      this.changed(owner);
-      await drain;
-      // Close MCP's passive page listeners before accepting any human input.
-      await owner.admission.input(controller, () => owner.driver!.detachBot());
-      owner.admission.assertController(controller);
-      this.assertVisibleViewer(viewer);
-      lease.ready = true;
-      // shortcut: a lease lost before delivery needs session stop; add authenticated owner recovery if needed.
-      if (!implicit) viewer.send({ type: 'lease', lease: lease.secret, targetId: viewer.targetId });
-    } catch {
-      if (owner.admission.state === 'human') await owner.admission.disconnect(controller);
-      throw new Error('Browser control unavailable');
-    }
-  }
-
-  private assertVisibleViewer(viewer: BrowserViewer): void {
-    if (viewer.owner.viewers.get(viewer.id) !== viewer || !viewer.visible)
-      throw new Error('Viewer disconnected');
-  }
-
-  private async return(viewer: BrowserViewer, secret: string): Promise<void> {
-    const owner = viewer.owner;
-    const lease = owner.lease;
-    if (!lease || lease.secret !== secret || viewer.targetId !== lease.controller.targetId)
-      throw new Error('Browser lease unavailable');
-    // A disconnected owner can return with its old secret, never acquire input on a new socket.
-    if (lease.viewerId !== viewer.id && owner.admission.state !== 'disconnected')
-      throw new Error('Browser controller unavailable');
-    const work = owner.admission.return(lease.controller, () => owner.driver!.refreshBot());
-    this.changed(owner);
-    await work;
-    owner.lease = undefined;
-  }
-
   private async input(viewer: BrowserViewer, message: InputMessage): Promise<void> {
-    const { owner } = viewer;
-    this.assertVisibleViewer(viewer);
-    if (!owner.lease && message.lease === undefined && !isBrowserRelease(message.input)) {
-      this.assertInput(viewer, message);
-      await this.take(viewer, true);
-      this.assertVisibleViewer(viewer);
-    }
-    const lease = owner.lease;
-    if (
-      !lease?.ready ||
-      lease.viewerId !== viewer.id ||
-      (lease.implicit ? message.lease !== undefined : lease.secret !== message.lease)
-    )
-      throw new Error('Browser controller unavailable');
+    const { owner, targetId } = viewer;
+    if (!viewer.visible || owner.status !== 'watching')
+      throw new Error('Browser input unavailable');
     this.assertInput(viewer, message);
+    if (viewer.inputWork) throw new Error('Browser input already active');
     const operation = message.input;
-    lease.expiresAt = this.ports.now() + 120_000;
-    await owner.admission.input(lease.controller, async () => {
-      // A tab inspection can still report the dialog while its response is in flight.
-      if (operation.kind === 'dialog')
-        (owner.answeredDialogs ??= new Map()).set(viewer.targetId, operation.dialogId);
-      await owner.driver!.input(viewer.targetId, operation);
+    if (operation.kind === 'dialog')
+      (owner.answeredDialogs ??= new Map()).set(targetId, operation.dialogId);
+    viewer.sentInput = true;
+    const work = owner.driver!.input(targetId, operation);
+    viewer.inputWork = work;
+    try {
+      await work;
       // A modal can stop frames. Publish its metadata without waiting for another frame.
       const tabs = await owner.driver!.tabs();
       if (!owner.closed) owner.tabs = tabs;
-    });
+    } finally {
+      viewer.inputWork = undefined;
+    }
   }
 
   private assertInput(viewer: BrowserViewer, message: InputMessage): void {
@@ -304,7 +243,6 @@ export class BrowserViewers {
   ): void {
     if (owner.closed || frame.jpeg.length > 666668 || frame.width !== 1280 || frame.height !== 720)
       return;
-    this.expire(owner);
     const next: BrowserFrame = {
       ...frame,
       generation: owner.generation,
@@ -324,15 +262,6 @@ export class BrowserViewers {
       viewer.sentFrames.delete(viewer.sentFrames.keys().next().value!);
   }
 
-  private expire(owner: BrowserOwner): void {
-    const lease = owner.lease;
-    if (!lease || owner.admission.state !== 'human' || lease.expiresAt > this.ports.now()) return;
-    void owner.admission
-      .disconnect(lease.controller)
-      .finally(() => this.changed(owner))
-      .catch(() => {});
-  }
-
   private clearFrame(viewer: BrowserViewer): void {
     viewer.frame = undefined;
     viewer.displayed = undefined;
@@ -344,12 +273,10 @@ export class BrowserViewers {
     owner: BrowserOwner,
     state: Extract<BrowserServerMessage, { type: 'state' }>['state'],
   ): void {
-    this.expire(owner);
     for (const viewer of owner.viewers.values()) {
-      const targetExists = owner.tabs.some((tab) => tab.targetId === viewer.targetId);
-      if (!targetExists) this.clearFrame(viewer);
-      // Keep the controller bound to its original target until explicit return.
-      if (!targetExists && owner.lease?.viewerId !== viewer.id) {
+      if (!owner.tabs.some((tab) => tab.targetId === viewer.targetId)) {
+        viewer.sentInput = false;
+        this.clearFrame(viewer);
         const fallback = owner.tabs.find((tab) => tab.botSelected) ?? owner.tabs[0];
         viewer.targetId = fallback?.targetId ?? '';
       }
@@ -357,11 +284,6 @@ export class BrowserViewers {
         type: 'state',
         state,
         targetId: viewer.targetId,
-        viewerId: viewer.id,
-        controller:
-          owner.lease?.viewerId === viewer.id &&
-          owner.lease.ready &&
-          owner.admission.state === 'human',
       });
     }
   }

@@ -298,7 +298,7 @@ test("explicit messaging needs no session and preserves the verified threaded de
   }
 });
 
-test("native browser tools use the session bridge and report a pause without retrying", async () => {
+test("native browser tools use the session bridge and report failure without retrying", async () => {
   fixture.state.response = JSON.stringify({
     content: [{ type: "text", text: "Signed in to the fixture" }],
   });
@@ -315,7 +315,7 @@ test("native browser tools use the session bridge and report a pause without ret
 
   fixture.state.status = 409;
   const error = resultText(await callTool(fixture.tools, "browser_snapshot", {}), true);
-  assert.match(error, /paused.*no retry/);
+  assert.match(error, /unavailable.*no retry/i);
   assert.equal(fixture.state.calls.length, 2);
 });
 

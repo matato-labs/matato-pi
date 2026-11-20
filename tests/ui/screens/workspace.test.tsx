@@ -306,7 +306,7 @@ it.each([899, 900])(
   },
 );
 
-it('sends Escape to the human-controlled page without closing Browser and returns focus when Escape closes the panel', async () => {
+it('sends Escape to the shared page without closing Browser and returns focus when Escape closes the panel', async () => {
   vi.spyOn(browserApi, 'state').mockResolvedValue(browserState());
   vi.spyOn(browserApi, 'admission').mockResolvedValue({
     token: 'workspace-admission',
@@ -324,7 +324,6 @@ it('sends Escape to the human-controlled page without closing Browser and return
   const image = screen.getByRole<HTMLImageElement>('img', { name: 'Bot browser viewport' });
   act(() => loadBrowserImage(image));
   vi.spyOn(image, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 30, 640, 360));
-  act(() => socket.state(browserState({ status: 'human-control' }), 'tab-one', true));
   image.focus();
   fireEvent.keyDown(image, { key: 'Escape' });
   expect(socket.sent.at(-1)).toMatchObject({

@@ -63,13 +63,11 @@ export function controlBrowser() {
       this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(message) }));
     }
 
-    state(state = browserState(), targetId = 'tab-one', controller = false) {
+    state(state = browserState(), targetId = 'tab-one') {
       this.emit({
         type: 'state',
         state,
         targetId,
-        controller,
-        viewerId: `viewer-${sockets.indexOf(this)}`,
       });
     }
 

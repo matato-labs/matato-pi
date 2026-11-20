@@ -5,7 +5,12 @@ import type {
   BrowserServerMessage,
   BrowserTab,
 } from '../../shared/browser.ts';
-import type { BrowserAdmission, BrowserController, BrowserScope } from './admission.ts';
+export type BrowserScope = Readonly<{
+  workspaceId: string;
+  sessionId: string;
+  generation: string;
+  browserId: string;
+}>;
 
 export class BrowserLaunchFailure extends Error {
   constructor(readonly close: () => Promise<void>) {
@@ -17,8 +22,6 @@ export interface BrowserDriver {
   list(): Promise<JsonValue>;
   call(name: string, args: JsonValue): Promise<JsonValue>;
   tabs(): Promise<Array<BrowserTab>>;
-  detachBot(): Promise<void>;
-  refreshBot(): Promise<void>;
   releaseInputs(targetId: string): Promise<void>;
   input(targetId: string, input: BrowserInput): Promise<void>;
   capture(
@@ -49,7 +52,7 @@ export type BrowserOwner = {
     | 'crashed'
     | 'uncertain'
     | 'ended';
-  admission: BrowserAdmission;
+  botWork?: Promise<JsonValue>;
   capacityBlocked?: boolean;
   driver?: BrowserDriver;
   starting?: Promise<BrowserDriver>;
@@ -59,14 +62,6 @@ export type BrowserOwner = {
   tabs: Array<BrowserTab>;
   answeredDialogs?: Map<string, number>;
   viewers: Map<string, BrowserViewer>;
-  lease?: {
-    secret: string;
-    viewerId: string;
-    controller: BrowserController;
-    expiresAt: number;
-    ready: boolean;
-    implicit: boolean;
-  };
   sequence: number;
   inspectedAt?: number;
   inspecting?: boolean;
@@ -83,6 +78,8 @@ export type BrowserViewer = {
   owner: BrowserOwner;
   targetId: string;
   visible: boolean;
+  inputWork?: Promise<void>;
+  sentInput?: boolean;
   send(message: BrowserServerMessage): boolean;
   end(): void;
   frame?: BrowserFrame;

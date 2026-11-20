@@ -61,12 +61,6 @@ class Driver implements BrowserDriver {
   async tabs() {
     return this.pages;
   }
-  async detachBot() {
-    this.events.push('detach');
-  }
-  async refreshBot() {
-    this.events.push('refresh');
-  }
   async releaseInputs() {
     this.events.push('release');
   }
@@ -145,20 +139,13 @@ function frame(messages: Array<BrowserServerMessage>): BrowserFrame {
   return result;
 }
 
-function lease(messages: Array<BrowserServerMessage>): string {
-  const message = messages.findLast((message) => message.type === 'lease');
-  if (!message || message.type !== 'lease') throw new Error('Missing lease');
-  return message.lease;
-}
-
-function input(frame: BrowserFrame, lease: string) {
+function input(frame: BrowserFrame) {
   return {
     type: 'input' as const,
     generation: frame.generation,
     browserId: frame.browserId,
     targetId: frame.targetId,
     sequence: frame.sequence,
-    lease,
     scale: 0.5,
     offsetX: 12,
     offsetY: 8,
@@ -166,7 +153,7 @@ function input(frame: BrowserFrame, lease: string) {
   };
 }
 
-test('dialog metadata and decisions work without fresh pixels, but ordinary input and other viewers remain fenced', async () => {
+test('dialog metadata and decisions work without fresh pixels, but ordinary input remains fenced', async () => {
   const { service, drivers, advance, notify } = fixture();
   await service.bot('one', 'g1', { type: 'list' });
   const driver = drivers[0]!;
@@ -175,7 +162,6 @@ test('dialog metadata and decisions work without fresh pixels, but ordinary inpu
   driver.frame();
   const displayed = frame(owner.messages);
   await service.message(owner.viewer, { type: 'displayed', ...displayed });
-  await service.message(owner.viewer, { type: 'take' });
   let dialogId = 1;
   const answeringStarted = held<void>();
   const response = held<void>();
@@ -213,14 +199,12 @@ test('dialog metadata and decisions work without fresh pixels, but ordinary inpu
   });
   advance(4000);
   const decision = {
-    ...input(displayed, lease(owner.messages)),
+    ...input(displayed),
     offsetY: -100,
     input: { kind: 'dialog' as const, dialogId: 1, accept: true },
   };
-  await expect(
-    service.message(owner.viewer, input(displayed, lease(owner.messages))),
-  ).rejects.toThrow(/Stale/);
-  await expect(service.message(observer.viewer, decision)).rejects.toThrow(/controller/);
+  await expect(service.message(owner.viewer, input(displayed))).rejects.toThrow(/Stale/);
+  await expect(service.message(observer.viewer, decision)).rejects.toThrow(/frame/);
   await expect(service.message(owner.viewer, { ...decision, browserId: 'forged' })).rejects.toThrow(
     /Stale/,
   );
@@ -232,7 +216,7 @@ test('dialog metadata and decisions work without fresh pixels, but ordinary inpu
   expect(service.metadata('one').tabs[0]?.dialog?.id).toBe(2);
   await expect(service.message(owner.viewer, decision)).rejects.toThrow(/Stale browser dialog/);
   expect(service.metadata('one')).toMatchObject({
-    status: 'human-control',
+    status: 'watching',
     tabs: [{ dialog: { id: 2 } }, {}],
   });
   await service.message(owner.viewer, { ...decision, input: { ...decision.input, dialogId: 2 } });
@@ -245,26 +229,21 @@ test('dialog metadata and decisions work without fresh pixels, but ordinary inpu
   await expect(
     service.message(owner.viewer, { ...decision, sequence: latest.sequence }),
   ).rejects.toThrow(/Stale browser dialog/);
-  expect(service.metadata('one').status).toBe('human-control');
-  await expect(service.bot('one', 'g1', { type: 'list' })).rejects.toThrow(/paused/);
-  await service.message(owner.viewer, { type: 'return', lease: decision.lease });
+  expect(service.metadata('one').status).toBe('watching');
   await service.bot('one', 'g1', { type: 'list' });
   expect(service.metadata('one').status).toBe('watching');
   await service.close();
 });
 
-test('takeover drains bot work, detaches MCP, and reconnect can only explicitly return the old lease', async () => {
+test('viewer input and bot work share the browser without a handoff', async () => {
   const { service, drivers } = fixture();
-  expect(service.metadata('one').status).toBe('not-started');
-  expect(() => service.admission('one')).toThrow();
-  expect(drivers).toHaveLength(0);
   await service.bot('one', 'g1', { type: 'list' });
   const driver = drivers[0]!;
   const owner = connect(service);
-  const observer = connect(service);
   driver.frame();
   const displayed = frame(owner.messages);
   await service.message(owner.viewer, { type: 'displayed', ...displayed });
+
   const active = held<JsonValue>();
   driver.operation = active.promise;
   const operation = service.bot('one', 'g1', {
@@ -273,80 +252,51 @@ test('takeover drains bot work, detaches MCP, and reconnect can only explicitly 
     arguments: {},
   });
   await expect.poll(() => driver.events.includes('call')).toBe(true);
+  await service.message(owner.viewer, input(displayed));
+  expect(driver.events).toContain('text');
+  expect(service.metadata('one').status).toBe('watching');
 
-  const takeover = service.message(owner.viewer, { type: 'take' });
-  expect(service.metadata('one').status).toBe('waiting-for-control');
-  await expect(service.bot('one', 'g1', { type: 'list' })).rejects.toThrow();
-  expect(driver.events).not.toContain('detach');
   active.resolve({ content: [] });
   await operation;
-  await takeover;
-
-  const secret = lease(owner.messages);
-  expect(driver.events).toContain('detach');
-  expect(observer.messages.some((message) => message.type === 'lease')).toBe(false);
-  await expect(service.message(observer.viewer, { type: 'take' })).rejects.toThrow();
-  await expect(
-    service.message(observer.viewer, input(frame(observer.messages), secret)),
-  ).rejects.toThrow();
-  await service.message(owner.viewer, input(displayed, secret));
-  expect(driver.events).toContain('text');
-
+  await service.bot('one', 'g1', { type: 'list' });
   await service.disconnect(owner.viewer);
-  expect(service.metadata('one').status).toBe('disconnected');
-  expect(driver.events.slice(-2)).toEqual(['release', 'detach']);
-  await expect(service.bot('one', 'g1', { type: 'list' })).rejects.toThrow();
-  const reconnected = connect(service);
-  driver.frame();
-  await expect(
-    service.message(reconnected.viewer, input(frame(reconnected.messages), secret)),
-  ).rejects.toThrow();
-  await expect(
-    service.message(reconnected.viewer, { type: 'return', lease: 'wrong' }),
-  ).rejects.toThrow();
-  await service.message(reconnected.viewer, { type: 'return', lease: secret });
-  expect(driver.events.slice(-3)).toEqual(['release', 'detach', 'refresh']);
-  expect(service.metadata('one').status).toBe('watching');
+  expect(driver.events.at(-1)).toBe('release');
   await service.bot('one', 'g1', { type: 'list' });
   await service.close();
 });
 
-test('input needs the latest displayed frame and hiding capture never resumes or closes the browser', async () => {
+test('input needs the latest displayed frame and hiding capture does not close the browser', async () => {
   const { service, drivers, advance } = fixture();
   await service.bot('one', 'g1', { type: 'list' });
   const driver = drivers[0]!;
   const owner = connect(service);
   driver.frame();
   const first = frame(owner.messages);
-  await service.message(owner.viewer, { type: 'take' });
-  const secret = lease(owner.messages);
-  await expect(service.message(owner.viewer, input(first, secret))).rejects.toThrow();
+  await expect(service.message(owner.viewer, input(first))).rejects.toThrow();
   await service.message(owner.viewer, { type: 'displayed', ...first });
   driver.frame();
   const latest = frame(owner.messages);
-  await service.message(owner.viewer, input(first, secret)); // The newer frame is not displayed yet.
+  await service.message(owner.viewer, input(first)); // The newer frame is not displayed yet.
   await service.message(owner.viewer, { type: 'displayed', ...latest });
-  await expect(service.message(owner.viewer, input(first, secret))).rejects.toThrow();
+  await expect(service.message(owner.viewer, input(first))).rejects.toThrow();
   await expect(service.message(owner.viewer, { type: 'displayed', ...first })).rejects.toThrow();
   await expect(
-    service.message(owner.viewer, { ...input(latest, secret), targetId: 'popup' }),
+    service.message(owner.viewer, { ...input(latest), targetId: 'popup' }),
   ).rejects.toThrow();
-  await expect(
-    service.message(owner.viewer, { ...input(latest, secret), scale: NaN }),
-  ).rejects.toThrow();
+  await expect(service.message(owner.viewer, { ...input(latest), scale: NaN })).rejects.toThrow();
   advance(3001);
-  await expect(service.message(owner.viewer, input(latest, secret))).rejects.toThrow();
+  await expect(service.message(owner.viewer, input(latest))).rejects.toThrow();
   expect(driver.events.filter((event) => event === 'text')).toHaveLength(1);
 
   await service.message(owner.viewer, { type: 'visible', visible: false });
   expect(driver.targets).toEqual([]);
   expect(driver.events).not.toContain('close');
-  expect(service.metadata('one').status).toBe('disconnected');
+  expect(service.metadata('one').status).toBe('watching');
   await service.message(owner.viewer, { type: 'visible', visible: true });
   expect(driver.targets).toEqual(['target']);
   await service.disconnect(owner.viewer);
   expect(driver.targets).toEqual([]);
-  expect(service.metadata('one').status).toBe('disconnected');
+  expect(service.metadata('one').status).toBe('watching');
   await service.close();
 });
 
@@ -413,8 +363,6 @@ test('view selection cannot change bot target and backpressure cannot authorize 
   driver.frame('popup');
   const displayed = frame(watcher.messages);
   await service.message(watcher.viewer, { type: 'displayed', ...displayed });
-  await service.message(watcher.viewer, { type: 'take' });
-  const secret = lease(watcher.messages);
   watcher.slow();
   driver.frame('popup');
   const dropped = frame(watcher.messages);
@@ -422,7 +370,7 @@ test('view selection cannot change bot target and backpressure cannot authorize 
   await expect(
     service.message(watcher.viewer, { type: 'displayed', ...dropped }),
   ).rejects.toThrow();
-  await expect(service.message(watcher.viewer, input(dropped, secret))).rejects.toThrow();
+  await expect(service.message(watcher.viewer, input(dropped))).rejects.toThrow();
   await service.close();
 });
 
@@ -443,28 +391,6 @@ test('closing a watched popup falls back to the bot tab without ending the brows
   expect(frame(watcher.messages).targetId).toBe('target');
   expect(watcher.ended()).toBe(false);
   expect(driver.events).toEqual(['list']);
-  await service.close();
-});
-
-test('closing a controlled popup requires explicit return before the viewer follows the bot tab', async () => {
-  const { service, drivers } = fixture();
-  await service.bot('one', 'g1', { type: 'list' });
-  const driver = drivers[0]!;
-  const watcher = connect(service);
-  await service.message(watcher.viewer, { type: 'select', targetId: 'popup' });
-  driver.frame('popup');
-  await service.message(watcher.viewer, { type: 'displayed', ...frame(watcher.messages) });
-  await service.message(watcher.viewer, { type: 'take' });
-
-  driver.pages = driver.pages.filter((page) => page.targetId !== 'popup');
-  expect((await service.inspect('one')).status).toBe('human-control');
-  expect(watcher.messages.at(-1)).toMatchObject({ type: 'state', targetId: 'popup' });
-  expect(driver.targets).toEqual([]);
-
-  await service.message(watcher.viewer, { type: 'return', lease: lease(watcher.messages) });
-  expect(service.metadata('one').status).toBe('watching');
-  expect(watcher.messages.at(-1)).toMatchObject({ type: 'state', targetId: 'target' });
-  expect(driver.targets).toEqual(['target']);
   await service.close();
 });
 
@@ -570,29 +496,6 @@ test('revoking a queued launch cannot deadlock the earlier launch', async () => 
   await one;
   await expect(two).rejects.toThrow();
   await ended;
-  await service.close();
-});
-
-test('an idle human lease expires with input released and bot reads paused until explicit return', async () => {
-  const { service, drivers, advance } = fixture();
-  await service.bot('one', 'g1', { type: 'list' });
-  const driver = drivers[0]!;
-  const owner = connect(service);
-  driver.frame();
-  await service.message(owner.viewer, { type: 'take' });
-  const secret = lease(owner.messages);
-  advance(120001);
-  driver.now += 120001;
-  driver.frame();
-  const current = frame(owner.messages);
-  await service.message(owner.viewer, { type: 'displayed', ...current });
-
-  await expect(service.message(owner.viewer, input(current, secret))).rejects.toThrow();
-  await expect.poll(() => driver.events.slice(-2)).toEqual(['release', 'detach']);
-  expect(service.metadata('one').status).toBe('disconnected');
-  await expect(service.bot('one', 'g1', { type: 'list' })).rejects.toThrow(/paused/);
-  await service.message(owner.viewer, { type: 'return', lease: secret });
-  expect(service.metadata('one').status).toBe('watching');
   await service.close();
 });
 

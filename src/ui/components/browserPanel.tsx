@@ -12,11 +12,7 @@ import { BrowserRecovery } from './browserRecovery.tsx';
 const statusLabels: Record<BrowserStatus, string> = {
   'not-started': 'Not started',
   starting: 'Starting browser',
-  watching: 'Watching',
-  'waiting-for-control': 'Waiting for a safe control handoff',
-  'human-control': 'Human control · bot browser tools paused',
-  disconnected: 'Human viewer disconnected · bot remains paused',
-  returning: 'Returning control to bot',
+  watching: 'Shared browser',
   uncertain: 'Browser action outcome uncertain',
   unsupported: 'Browser unavailable on this host',
   crashed: 'Browser crashed',
@@ -33,8 +29,6 @@ function returnBrowserFocus(event: KeyboardEvent<HTMLElement>) {
 
 function browserStatusLabel(view: BrowserView) {
   const status = view.state?.status;
-  if (status === 'human-control' && view.connection === 'connected')
-    return `${view.controller ? 'You control' : 'Another viewer controls'} · bot browser tools paused`;
   if (view.state?.unavailableReason === 'capacity') return 'Browser capacity reached';
   if (view.connection === 'reconnecting') return 'Reconnecting viewer · bot was not stopped';
   if (view.connection === 'hidden') return 'Viewer hidden · capture paused';
@@ -91,12 +85,6 @@ function BrowserRecoveryNotes({ status }: { status: BrowserStatus | undefined })
           This browser session has ended. A new browser will not restore its sign-in.
         </p>
       )}
-      {(status === 'human-control' || status === 'disconnected') && (
-        <p className="mt-2 text-warning">
-          The bot’s browser tools stay paused after you interact. End the runtime to start a fresh
-          browser.
-        </p>
-      )}
     </>
   );
 }
@@ -129,14 +117,7 @@ function BrowserRuntimeAction({ sessionId, view }: { sessionId: string; view: Br
     <>
       {state?.generation &&
         state.browserId &&
-        [
-          'watching',
-          'human-control',
-          'uncertain',
-          'disconnected',
-          'unsupported',
-          'crashed',
-        ].includes(state.status) && (
+        ['watching', 'uncertain', 'unsupported', 'crashed'].includes(state.status) && (
           <BrowserRecovery
             sessionId={sessionId}
             scope={{ generation: state.generation, browserId: state.browserId }}
@@ -157,7 +138,7 @@ function BrowserTabSelect({ view, viewer }: { view: BrowserView; viewer: Viewer 
       aria-label="Viewed browser tab"
       className="min-h-11 shrink-0 bg-base-100 px-3 text-sm text-base-content focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
       value={view.targetId}
-      disabled={view.connection !== 'connected' || view.controller}
+      disabled={view.connection !== 'connected'}
       onChange={(event) => viewer.select(event.target.value)}
     >
       {view.state.tabs.map((candidate) => (
@@ -187,13 +168,7 @@ function BrowserImage({
   if (!view.state?.browserId || ['ended', 'crashed', 'unsupported'].includes(view.state.status))
     return null;
 
-  return (
-    <p className="px-4 py-8 text-sm text-muted">
-      {view.controller && !tab
-        ? 'The controlled tab closed. End the runtime to start a fresh browser.'
-        : 'Waiting for the current tab image…'}
-    </p>
-  );
+  return <p className="px-4 py-8 text-sm text-muted">Waiting for the current tab image…</p>;
 }
 
 function BrowserImageStatus({ view, tab }: { view: BrowserView; tab: ViewedTab | undefined }) {

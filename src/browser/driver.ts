@@ -161,13 +161,13 @@ export class ManagedBrowserDriver implements BrowserDriver {
 
   list(): Promise<JsonValue> {
     this.assertReady();
-    if (!this.mcp) throw new Error('Browser bot detached');
+    if (!this.mcp) throw new Error('Browser tool connection unavailable');
     return this.mcp.list();
   }
 
   async call(name: string, args: JsonValue): Promise<JsonValue> {
     this.assertReady();
-    if (!this.mcp) throw new Error('Browser bot detached');
+    if (!this.mcp) throw new Error('Browser tool connection unavailable');
     const result = await this.mcp.call(name, args);
     if (
       name === 'browser_tabs' &&
@@ -178,30 +178,6 @@ export class ManagedBrowserDriver implements BrowserDriver {
     )
       this.botPage = this.context.pages()[args.index as number];
     return result;
-  }
-
-  async detachBot(): Promise<void> {
-    const mcp = this.mcp;
-    await mcp?.detach();
-    this.mcp = undefined;
-  }
-
-  async refreshBot(): Promise<void> {
-    this.assertReady();
-    if (this.mcp || !this.botPage || this.botPage.isClosed())
-      throw new Error('Browser bot target ended');
-    for (const page of this.context.pages()) {
-      await page.clearConsoleMessages();
-      await page.clearPageErrors();
-    }
-    // The pinned public Page API has no clearRequests. A new MCP owns only new listeners.
-    const mcp = await createRestrictedMcp(this.context, this.outputDir);
-    this.mcp = mcp;
-    await mcp.call('browser_tabs', { action: 'list' });
-    const index = this.context.pages().indexOf(this.botPage);
-    if (index < 0) throw new Error('Browser bot target ended');
-    await mcp.call('browser_tabs', { action: 'select', index });
-    await mcp.call('browser_snapshot', {});
   }
 
   private page(targetId: string): Page {
@@ -217,7 +193,6 @@ export class ManagedBrowserDriver implements BrowserDriver {
   }
 
   input(targetId: string, input: BrowserInput): Promise<void> {
-    if (this.mcp) return Promise.reject(new Error('Browser bot still attached'));
     return this.inputs.apply(this.page(targetId), input);
   }
 

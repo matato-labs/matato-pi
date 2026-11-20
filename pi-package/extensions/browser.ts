@@ -70,7 +70,7 @@ async function call(name: string, args: object, signal?: AbortSignal) {
       details: undefined,
     };
   } catch {
-    throw new Error("Browser unavailable or paused. Delivery may be uncertain; no retry was made.");
+    throw new Error("Browser unavailable. Delivery may be uncertain; no retry was made.");
   }
 }
 
@@ -81,7 +81,7 @@ export default function browser(pi: ExtensionAPI) {
     pi.registerTool({
       name: `browser_${name}`,
       label,
-      description: `${description} Use the session browser. Tools pause during human control. Never retry uncertain actions.`,
+      description: `${description} Use the session browser. Never retry uncertain actions.`,
       parameters,
       exposure: "deferred",
       execute: (_id, args, signal) => call(`browser_${name}`, args, signal),

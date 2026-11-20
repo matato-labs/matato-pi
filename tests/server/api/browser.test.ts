@@ -74,7 +74,7 @@ test('viewers cannot start browsers, require exact Origin, and admit only a firs
     socket.on('error', reject);
     socket.on('close', resolve);
   });
-  socket.on('open', () => socket.send(JSON.stringify({ type: 'take' })));
+  socket.on('open', () => socket.send(JSON.stringify({ type: 'visible', visible: true })));
   expect(await closed).toBe(1008);
   expect(await bed.json<BrowserState>(browserPath)).toMatchObject({
     status: 'not-started',

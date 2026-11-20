@@ -39,8 +39,6 @@ function fixture(launchReady: Promise<void> = Promise.resolve(), available = tru
     capture: async () => {},
     input: async () => {},
     releaseInputs: async () => {},
-    detachBot: async () => {},
-    refreshBot: async () => {},
     close: async () => {
       events.push('browser.close');
       await closing;

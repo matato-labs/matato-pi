@@ -61,7 +61,7 @@ it('reads metadata without launching and admits only through an empty same-origi
   expect(localStorage.length).toBe(0);
 });
 
-it('sends the first click directly after the image loads and preserves its release during handoff', async () => {
+it('sends page input directly after the image loads', async () => {
   const sockets = seedBrowser();
   const user = userEvent.setup();
   renderUi(panel());
@@ -79,9 +79,7 @@ it('sends the first click directly after the image loads and preserves its relea
   const image = loadedImage();
   expect(socket.sent.at(-1)).toMatchObject({ type: 'displayed', sequence: 1, targetId: 'tab-one' });
   fireEvent.pointerDown(image, { button: 0, clientX: 340, clientY: 210 });
-  act(() => socket.state(browserState({ status: 'waiting-for-control' })));
   fireEvent.pointerUp(image, { button: 0, clientX: 340, clientY: 210 });
-  act(() => socket.state(browserState({ status: 'human-control' }), 'tab-one', true));
   expect(screen.queryByRole('button', { name: /Take control|Return control/ })).toBeNull();
   expect(socket.sent.filter((message) => message.type === 'input')).toMatchObject([
     {
@@ -124,7 +122,7 @@ it('sends the first click directly after the image loads and preserves its relea
   expect(socket.sent.at(-1)).toMatchObject({ type: 'input', input: { kind: 'text' } });
 });
 
-it('keeps reconnect read-only without replaying input', async () => {
+it('accepts new input after reconnect without replaying old input', async () => {
   const sockets = seedBrowser();
   const first = renderUi(panel());
   await waitFor(() => expect(sockets).toHaveLength(1));
@@ -135,24 +133,19 @@ it('keeps reconnect read-only without replaying input', async () => {
   });
   fireEvent.keyDown(loadedImage(), { key: 'Enter' });
   expect(old.sent.at(-1)).toMatchObject({ type: 'input', input: { kind: 'key', key: 'Enter' } });
-  act(() => {
-    old.state(browserState({ status: 'human-control' }), 'tab-one', true);
-    old.close();
-  });
+  act(() => old.close());
   expect(screen.getByText(/Reconnecting viewer/)).toBeTruthy();
   expect(screen.getByText(/Stale image/)).toBeTruthy();
-  vi.mocked(browserApi.state).mockResolvedValue(browserState({ status: 'disconnected' }));
   await waitFor(() => expect(sockets).toHaveLength(2));
   const next = sockets[1]!;
   act(() => {
-    next.state(browserState({ status: 'disconnected' }));
+    next.state();
   });
   expect(screen.getByText(/Stale image/)).toBeTruthy();
   act(() => {
     next.frame();
   });
   const image = loadedImage();
-  fireEvent.keyDown(image, { key: 'Enter' });
   act(() => old.frame(browserFrame({ jpeg: 'b2xkLWZyYW1l', sequence: 90 })));
   expect(image.src).not.toContain('b2xkLWZyYW1l');
   expect(next.sent.map((message) => message.type)).toEqual(['admit', 'displayed']);
@@ -164,11 +157,16 @@ it('keeps reconnect read-only without replaying input', async () => {
   await waitFor(() => expect(sockets).toHaveLength(3));
   const reopened = sockets[2]!;
   act(() => {
-    reopened.state(browserState({ status: 'disconnected' }));
+    reopened.state();
     reopened.frame();
   });
-  fireEvent.keyDown(loadedImage(), { key: 'Enter' });
+  const reopenedImage = loadedImage();
   expect(reopened.sent.map((message) => message.type)).toEqual(['admit', 'displayed']);
+  fireEvent.keyDown(reopenedImage, { key: 'Enter' });
+  expect(reopened.sent.at(-1)).toMatchObject({
+    type: 'input',
+    input: { kind: 'key', key: 'Enter' },
+  });
 });
 
 it('shows loading only for the viewed tab, and clears it when that page loads', async () => {
@@ -322,8 +320,6 @@ it('releases canceled gestures and keys with their original physical identity', 
     socket.frame();
   });
   const image = loadedImage();
-  act(() => socket.state(browserState({ status: 'human-control' }), 'tab-one', true));
-
   fireEvent.pointerDown(image, { pointerId: 1, button: 2, clientX: 340, clientY: 210 });
   fireEvent.pointerCancel(image, { pointerId: 1 });
   fireEvent.lostPointerCapture(image, { pointerId: 1 });
@@ -375,8 +371,6 @@ it('routes explicit keyboard, scroll, paste, and JavaScript dialog answers witho
     socket.frame();
   });
   const image = loadedImage();
-  act(() => socket.state({ ...state, status: 'human-control' }, 'tab-one', true));
-
   fireEvent.keyDown(image, { key: 'Enter' });
   fireEvent.keyUp(image, { key: 'Enter' });
   fireEvent.wheel(image, { clientX: 340, clientY: 210, deltaY: 120, deltaX: 0 });
@@ -407,7 +401,7 @@ it('routes explicit keyboard, scroll, paste, and JavaScript dialog answers witho
     message: 'Disposable fixture prompt',
     defaultValue: '',
   };
-  act(() => socket.state({ ...state, status: 'human-control' }, 'tab-one', true));
+  act(() => socket.state(state));
   fireEvent.keyDown(image, { key: 'Enter' });
   fireEvent.wheel(image, { clientX: 340, clientY: 210, deltaY: 120, deltaX: 0 });
   expect(socket.sent.filter((message) => message.type === 'input')).toHaveLength(6);
@@ -434,18 +428,18 @@ it('routes explicit keyboard, scroll, paste, and JavaScript dialog answers witho
   expect(socket.sent).toHaveLength(beforeAnswer + 1);
 
   state.tabs[0]!.dialog = { ...state.tabs[0]!.dialog!, id: 2 };
-  act(() => socket.state({ ...state, status: 'human-control' }, 'tab-one', true));
+  act(() => socket.state(state));
   await user.click(screen.getByRole('button', { name: 'Dismiss website dialog' }));
   expect(socket.sent.at(-1)).toMatchObject({
     type: 'input',
     input: { kind: 'dialog', dialogId: 2, accept: false },
   });
-  act(() => socket.emit({ type: 'error', code: 'control_unavailable' }));
+  act(() => socket.emit({ type: 'error', code: 'action_unavailable' }));
   expect(screen.getByRole('alert').textContent).toContain('not retried');
   act(() => socket.state(browserState()));
 });
 
-it('leaves another human viewer read-only and presents uncertain and unsupported recovery without retrying actions', async () => {
+it('blocks input with an uncertain browser and presents recovery without retrying actions', async () => {
   const sockets = seedBrowser();
   const user = userEvent.setup();
   const end = vi
@@ -456,19 +450,14 @@ it('leaves another human viewer read-only and presents uncertain and unsupported
   await waitFor(() => expect(sockets).toHaveLength(1));
   const socket = sockets[0]!;
   act(() => {
-    socket.state(browserState({ status: 'human-control' }));
+    socket.state(browserState({ status: 'uncertain' }));
     socket.frame();
   });
   const image = loadedImage();
   fireEvent.keyDown(image, { key: 'Enter' });
   expect(image.tabIndex).toBe(-1);
-  expect(socket.sent.some((message) => ['input', 'take', 'return'].includes(message.type))).toBe(
-    false,
-  );
-
-  act(() => socket.state(browserState({ status: 'uncertain' })));
+  expect(socket.sent.some((message) => message.type === 'input')).toBe(false);
   expect(screen.getByText(/Stop does not undo a completed action/)).toBeTruthy();
-  expect(image.tabIndex).toBe(-1);
   act(() => socket.state(browserState({ status: 'unsupported' })));
   expect(screen.getByText(/Linux browser sandbox and isolated network prerequisites/)).toBeTruthy();
   expect(screen.queryByRole('img', { name: 'Bot browser viewport' })).toBeNull();
@@ -503,7 +492,5 @@ it('leaves another human viewer read-only and presents uncertain and unsupported
     }),
   );
   expect(end).toHaveBeenCalledTimes(2);
-  expect(socket.sent.some((message) => ['input', 'take', 'return'].includes(message.type))).toBe(
-    false,
-  );
+  expect(socket.sent.some((message) => message.type === 'input')).toBe(false);
 });

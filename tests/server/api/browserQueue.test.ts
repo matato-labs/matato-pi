@@ -8,7 +8,6 @@ import type { SessionRecord } from '../../../src/domain/sessions/index.ts';
 import type {
   BrowserFrameScope,
   BrowserServerMessage,
-  BrowserState,
   BrowserViewerAdmission,
 } from '../../../src/shared/browser.ts';
 import { registerBrowser } from '../../../src/server/api/browser.ts';
@@ -47,8 +46,6 @@ async function fixture() {
     list: async () => ({ tools: [] }),
     call: async () => ({}),
     tabs: async () => [{ targetId: 'owned', title: 'Fixture', url: 'about:blank' }],
-    detachBot: async () => {},
-    refreshBot: async () => {},
     close: async () => {},
     releaseInputs: async () => {
       released = true;
@@ -90,7 +87,7 @@ async function fixture() {
   return { browser, app, url, active, entered, applied, released: () => released };
 }
 
-test('queue overflow fences control before a delayed close handshake and never executes unstarted input', async ({
+test('queue overflow closes the viewer before a delayed close handshake and never executes unstarted input', async ({
   onTestFinished,
 }) => {
   const bed = await fixture();
@@ -135,16 +132,16 @@ test('queue overflow fences control before a delayed close handshake and never e
     });
   socket.send(input('held'));
   await bed.entered.promise;
-  expect(bed.browser.metadata('queue').status).toBe('human-control');
   socket.close = () => {}; // This owned peer deliberately withholds the close acknowledgement.
 
   for (let index = 0; index < 17; index++) socket.send(input('queued'));
   await expect
-    .poll(async () => ((await (await fetch(path)).json()) as BrowserState).status)
-    .toBe('disconnected');
+    .poll(() => [...bed.app.websocketServer.clients][0]?.readyState)
+    .toBe(WebSocket.CLOSING);
   expect(bed.applied).toEqual([]);
   bed.active.resolve();
   await expect.poll(bed.released).toBe(true);
   expect(bed.applied).toEqual(['held']);
-  await expect(bed.browser.bot('queue', 'g1', { type: 'list' })).rejects.toThrow(/paused/);
+  expect(bed.browser.metadata('queue').status).toBe('watching');
+  await expect(bed.browser.bot('queue', 'g1', { type: 'list' })).resolves.toBeDefined();
 });

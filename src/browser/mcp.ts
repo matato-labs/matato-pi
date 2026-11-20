@@ -11,7 +11,6 @@ import { createMcpTransport, type McpConnection } from './mcpTransport.ts';
 export type RestrictedMcp = {
   list(): Promise<JsonValue>;
   call(name: string, args?: JsonValue): Promise<JsonValue>;
-  detach(): Promise<void>;
   close(): Promise<void>;
 };
 
@@ -28,7 +27,11 @@ async function prepareOutput(outputDir: string): Promise<void> {
   await chmod(outputDir, 0o500);
 }
 
-function observeMcp(context: BrowserContext, fail: () => void): () => void {
+function observeMcp(
+  context: BrowserContext,
+  fail: () => void,
+  failPending: () => void,
+): () => void {
   const pages = new Map<Page, () => void>();
   function observe(page: Page): void {
     const closed = () => {
@@ -36,7 +39,7 @@ function observeMcp(context: BrowserContext, fail: () => void): () => void {
     };
     pages.set(page, closed);
     // Modal races can retain MCP actions; never treat their response as a safe drain.
-    page.on('dialog', fail);
+    page.on('dialog', failPending);
     page.on('filechooser', fail);
     page.on('download', fail);
     page.on('crash', fail);
@@ -49,7 +52,7 @@ function observeMcp(context: BrowserContext, fail: () => void): () => void {
     context.off('page', observe);
     context.off('close', fail);
     for (const [page, closed] of pages) {
-      page.off('dialog', fail);
+      page.off('dialog', failPending);
       page.off('filechooser', fail);
       page.off('download', fail);
       page.off('crash', fail);
@@ -59,8 +62,7 @@ function observeMcp(context: BrowserContext, fail: () => void): () => void {
   };
 }
 
-// Trusted adapter only. Expose list/call to bots exclusively through BrowserAdmission.run,
-// including discovery. No raw connection, transport, context or refresh capability escapes.
+// Trusted adapter only. Expose restricted list/call, not the raw connection or context.
 // MCP has no public no-log option. An empty read-only output directory denies its
 // passive log writes. Automatic snapshots are disabled; explicit reads stay in memory.
 export async function createRestrictedMcp(
@@ -83,24 +85,24 @@ export async function createRestrictedMcp(
     async () => context,
   );
   const rpc = createMcpTransport(connection);
-  const unobserve = observeMcp(context, rpc.fail);
+  const unobserve = observeMcp(context, rpc.fail, rpc.failPending);
 
-  async function detach(): Promise<void> {
+  async function disposeMcp(): Promise<void> {
     // This supported owner-only tool acknowledges backend.dispose(), unlike SDK close().
     // With a supplied context it removes MCP observers, not the owned browser context.
     const result = await rpc.request('tools/call', { name: 'browser_close', arguments: {} });
     if (!result || typeof result !== 'object' || Array.isArray(result) || result.isError)
-      throw new Error('Browser bot detach unconfirmed');
+      throw new Error('Browser tool disposal unconfirmed');
     await close(false);
   }
 
   async function close(acknowledge = true): Promise<void> {
     if (acknowledge) {
       try {
-        await detach();
+        await disposeMcp();
         return;
       } catch {
-        // Cleanup still closes the transport; only detach() is a confirmed handoff boundary.
+        // Close the transport even if the MCP disposal request fails.
       }
     }
     rpc.fail();
@@ -160,7 +162,6 @@ export async function createRestrictedMcp(
         return rpc.request('tools/call', { name: 'browser_snapshot', arguments: {} });
       return result;
     },
-    detach,
     close,
   };
 }

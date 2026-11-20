@@ -96,7 +96,10 @@ function BotDetails({ state, width, onResize }: ContextSidebarProps) {
       aria-label="Bot details"
     >
       <DetailsResize width={width} onResize={onResize} />
-      <header className="flex h-16 shrink-0 items-center justify-between px-4">
+      <header
+        data-browser-button={Boolean(window.desktop)}
+        className="flex h-16 shrink-0 items-center justify-between px-4 min-[900px]:data-[browser-button=true]:pr-12"
+      >
         <h2 className="m-0 text-xs font-semibold text-muted">Bot details</h2>
         <Action label="Close bot details" icon={X} onClick={state.details.close} />
       </header>

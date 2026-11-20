@@ -231,7 +231,7 @@ export async function createSandboxBrowser(
       executablePath,
       chromiumSandbox: true,
       headless: true,
-      viewport: { width: 1280, height: 720 },
+      viewport: { width: 720, height: 1280 },
       deviceScaleFactor: 1,
       acceptDownloads: false,
       ignoreHTTPSErrors: false,

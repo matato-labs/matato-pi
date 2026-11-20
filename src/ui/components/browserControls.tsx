@@ -1,4 +1,4 @@
-import { Check, Send, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
@@ -13,57 +13,6 @@ type InputProps = {
   image: RefObject<HTMLImageElement | null>;
   enabled: boolean;
 };
-
-export function BrowserText({ viewer, image, enabled }: InputProps) {
-  const buffer = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!enabled && buffer.current) buffer.current.value = '';
-  }, [enabled]);
-
-  return (
-    <form
-      className="flex shrink-0 items-center gap-2 px-2 py-1"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const field = buffer.current;
-        const rect = image.current?.getBoundingClientRect();
-        if (!field || !rect || !viewer.canInput()) return;
-        const text = field.value;
-        field.value = '';
-        viewer.input({ kind: 'text', text }, rect);
-      }}
-    >
-      <label className="min-w-0 flex-1">
-        <span className="sr-only">Text for the selected page field</span>
-        <input
-          ref={buffer}
-          data-browser-input="true"
-          type="password"
-          autoComplete="off"
-          maxLength={4096}
-          disabled={!enabled}
-          placeholder="Text for selected page field"
-          className="min-h-11 w-full rounded-md bg-base-200 px-3 text-sm text-base-content focus-visible:outline-2 focus-visible:outline-primary"
-          onKeyDown={(event) => event.stopPropagation()}
-          onCompositionStart={(event) => {
-            event.currentTarget.value = '';
-          }}
-          onCompositionEnd={(event) => {
-            event.currentTarget.value = '';
-          }}
-        />
-      </label>
-      <Action
-        type="submit"
-        label="Send text to page"
-        icon={Send}
-        iconOnly
-        disabled={!viewer.canInput()}
-      />
-    </form>
-  );
-}
 
 export function BrowserDialogControls({
   dialog,
@@ -94,7 +43,7 @@ export function BrowserDialogControls({
 
   return (
     <section
-      className="max-h-[50%] shrink-0 overflow-y-auto border-t border-base-content/15 p-3 text-sm"
+      className="absolute top-1/2 left-1/2 max-h-[90%] w-[calc(100%-2rem)] max-w-sm -translate-1/2 overflow-y-auto rounded-md border border-base-content/15 bg-base-100 p-3 text-sm shadow-lg"
       aria-label="Website dialog"
     >
       <p className="whitespace-pre-wrap wrap-anywhere">{dialog.message}</p>

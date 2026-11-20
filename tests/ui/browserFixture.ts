@@ -17,7 +17,7 @@ export function browserState(overrides: Partial<BrowserState> = {}): BrowserStat
       { targetId: 'tab-one', title: 'Disposable fixture', url: 'https://fixture.example/login' },
       { targetId: 'tab-two', title: 'Popup fixture', url: 'https://fixture.example/popup' },
     ],
-    viewport: { width: 1280, height: 720, deviceScaleFactor: 1 },
+    viewport: { width: 720, height: 1280, deviceScaleFactor: 1 },
     ...overrides,
   };
 }
@@ -29,8 +29,8 @@ export function browserFrame(overrides: Partial<BrowserFrame> = {}): BrowserFram
     targetId: 'tab-one',
     sequence: 1,
     capturedAt: Date.now(),
-    width: 1280,
-    height: 720,
+    width: 720,
+    height: 1280,
     jpeg: 'ZmFrZS1waXhlbHM=',
     ...overrides,
   };
@@ -91,8 +91,8 @@ export function loadBrowserImage(image: HTMLImageElement) {
   Object.defineProperties(image, {
     complete: { configurable: true, value: true },
     currentSrc: { configurable: true, value: image.src },
-    naturalWidth: { configurable: true, value: 1280 },
-    naturalHeight: { configurable: true, value: 720 },
+    naturalWidth: { configurable: true, value: 720 },
+    naturalHeight: { configurable: true, value: 1280 },
   });
   image.dispatchEvent(new Event('load'));
 }

@@ -21,8 +21,8 @@ function message(type: string, properties: JsonObject = {}): JsonObject {
 }
 
 const coordinates = {
-  x: { type: 'number', minimum: 0, exclusiveMaximum: 1280 },
-  y: { type: 'number', minimum: 0, exclusiveMaximum: 720 },
+  x: { type: 'number', minimum: 0, exclusiveMaximum: 720 },
+  y: { type: 'number', minimum: 0, exclusiveMaximum: 1280 },
 };
 const input = {
   oneOf: [

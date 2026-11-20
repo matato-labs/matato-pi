@@ -24,7 +24,7 @@ function returnBrowserFocus(event: KeyboardEvent<HTMLElement>) {
   event.preventDefault();
   event.stopPropagation();
   if (event.target instanceof HTMLElement) event.target.blur();
-  document.getElementById('utility-browser-tab')?.focus();
+  document.getElementById('hide-browser-button')?.focus();
 }
 
 function browserStatusLabel(view: BrowserView) {
@@ -71,8 +71,8 @@ function BrowserRecoveryNotes({ status }: { status: BrowserStatus | undefined })
     <>
       {status === 'uncertain' && (
         <p className="mt-2 text-warning">
-          Do not repeat the action. Use End runtime below before recovery. Stop does not undo a
-          completed action.
+          Do not repeat the action. Use End runtime before recovery. Stop does not undo a completed
+          action.
         </p>
       )}
       {status === 'crashed' && (
@@ -117,7 +117,7 @@ function BrowserRuntimeAction({ sessionId, view }: { sessionId: string; view: Br
     <>
       {state?.generation &&
         state.browserId &&
-        ['watching', 'uncertain', 'unsupported', 'crashed'].includes(state.status) && (
+        ['uncertain', 'unsupported', 'crashed'].includes(state.status) && (
           <BrowserRecovery
             sessionId={sessionId}
             scope={{ generation: state.generation, browserId: state.browserId }}
@@ -222,18 +222,10 @@ export function BrowserPanel({
 
   return (
     <SidebarActionsContext value={true}>
-      {renderHeader(
-        <>
-          <span title={tab?.url} className="flex-1 truncate text-xs text-muted">
-            {tab?.url}
-          </span>
-          <BrowserRuntimeAction sessionId={sessionId} view={view} />
-        </>,
-      )}
+      {renderHeader(<BrowserRuntimeAction sessionId={sessionId} view={view} />)}
       <section
         id="browser-panel"
-        role="tabpanel"
-        aria-labelledby="utility-browser-tab"
+        aria-label="Browser viewport"
         onKeyDownCapture={returnBrowserFocus}
         className="flex min-h-0 flex-1 flex-col overflow-y-auto"
       >

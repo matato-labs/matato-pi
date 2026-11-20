@@ -33,7 +33,7 @@ function isUnheldRelease(input: BrowserInput, held: HeldInput): boolean {
 }
 
 function validateCoordinates({ x, y }: PointerInput | ScrollInput): void {
-  if (![x, y].every(Number.isFinite) || x < 0 || x >= 1280 || y < 0 || y >= 720)
+  if (![x, y].every(Number.isFinite) || x < 0 || x >= 720 || y < 0 || y >= 1280)
     throw new Error('Browser coordinates invalid');
 }
 

@@ -179,7 +179,7 @@ it('opens the current browser once without replacing the draft, transcript, focu
   await act(async () => {
     discover(browserState({ status: 'starting' }));
   });
-  expect(screen.getByRole('tab', { name: 'Browser' }).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Hide browser' })).toBeTruthy();
   expect(document.activeElement).toBe(draft);
   expect(screen.getByRole('textbox', { name: 'Message' })).toBe(draft);
   expect(draft.value).toBe('Keep my draft');
@@ -187,17 +187,15 @@ it('opens the current browser once without replacing the draft, transcript, focu
   expect(transcript.scrollTop).toBe(87);
   expect(read.mock.calls.every(([id]) => id === 'trip')).toBe(true);
 
-  await user.click(screen.getByRole('button', { name: 'Close browser' }));
+  await user.click(screen.getByRole('button', { name: 'Hide browser' }));
   act(() => vi.advanceTimersByTime(6000));
   expect(screen.getByRole('button', { name: 'Open browser' }).getAttribute('aria-expanded')).toBe(
     'false',
   );
   await user.click(screen.getByRole('link', { name: 'Other conversation' }));
-  await waitFor(() =>
-    expect(screen.getByRole('tab', { name: 'Browser' }).getAttribute('aria-selected')).toBe('true'),
-  );
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Hide browser' })).toBeTruthy());
   expect(read.mock.calls.some(([id]) => id === 'other')).toBe(true);
-  await user.click(screen.getByRole('button', { name: 'Close browser' }));
+  await user.click(screen.getByRole('button', { name: 'Hide browser' }));
   await user.click(screen.getByRole('link', { name: 'Original conversation' }));
   act(() => vi.advanceTimersByTime(6000));
   expect(screen.getByRole('button', { name: 'Open browser' }).getAttribute('aria-expanded')).toBe(
@@ -241,9 +239,7 @@ it('opens a chat link in the side browser and shows the requested tab', async ()
   const link = await screen.findByRole('link', { name: 'Read the guide' });
   await user.click(link);
   expect(openLink.mock.calls[0]?.slice(0, 2)).toEqual(['trip', 'https://fixture.example/popup']);
-  await waitFor(() =>
-    expect(screen.getByRole('tab', { name: 'Browser' }).getAttribute('aria-selected')).toBe('true'),
-  );
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Hide browser' })).toBeTruthy());
 
   await waitFor(() =>
     expect(sockets[0]?.sent).toContainEqual({ type: 'admit', token: 'viewer-admission' }),
@@ -251,7 +247,7 @@ it('opens a chat link in the side browser and shows the requested tab', async ()
   act(() => sockets[0]?.state());
   expect(sockets[0]?.sent).toContainEqual({ type: 'select', targetId: 'tab-two' });
   act(() => sockets[0]?.state(browserState(), 'tab-two'));
-  expect(screen.getByText('https://fixture.example/popup')).toBeTruthy();
+  expect(screen.getByLabelText<HTMLSelectElement>('Viewed browser tab').value).toBe('tab-two');
   expect(screen.getByRole('link', { name: 'Read the guide' })).toBe(link);
 });
 
@@ -285,7 +281,7 @@ it('shows a background browser without opening a viewer or disturbing the curren
   expect(screen.queryByText('1 background browser active')).toBeNull();
 });
 
-it('keeps separate Browser and Details widths and supports keyboard tabs, expand, and Escape focus return', async () => {
+it('keeps separate Browser and Details widths and returns focus on Escape', async () => {
   vi.stubGlobal('innerWidth', 1600);
   vi.spyOn(browserApi, 'state').mockResolvedValue(
     browserState({ status: 'not-started', browserId: null, generation: null, tabs: [] }),
@@ -303,22 +299,9 @@ it('keeps separate Browser and Details widths and supports keyboard tabs, expand
   expect(Number(browser.getAttribute('aria-valuenow'))).toBeCloseTo(597.6);
   fireEvent.keyDown(browser, { key: 'End' });
   expect(browser.getAttribute('aria-valuenow')).toBe('1128');
-  const browserTab = screen.getByRole('tab', { name: 'Browser' });
-  browserTab.focus();
-  await user.keyboard('{ArrowRight}');
-  expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Details' }));
-  expect(
-    screen.getByRole('separator', { name: 'Resize bot details' }).getAttribute('aria-valuenow'),
-  ).toBe('560');
-  await user.keyboard('{ArrowLeft}');
-  expect(
-    screen.getByRole('separator', { name: 'Resize browser' }).getAttribute('aria-valuenow'),
-  ).toBe('1128');
-
-  await user.click(screen.getByRole('button', { name: 'Expand browser' }));
-  expect(container.querySelector('#utility-panel')?.getAttribute('data-expanded')).toBe('true');
-  expect(container.querySelector('main')?.getAttribute('aria-hidden')).toBe('true');
-  await user.click(screen.getByRole('button', { name: 'Restore browser panel' }));
+  const hide = screen.getByRole('button', { name: 'Hide browser' });
+  hide.focus();
+  expect(container.querySelector('#utility-panel')?.getAttribute('data-expanded')).toBe('false');
   expect(container.querySelector('main')?.getAttribute('aria-hidden')).toBe('false');
   await user.keyboard('{Escape}');
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open browser' }));
@@ -339,10 +322,8 @@ it.each([899, 900])(
     await user.type(draft, 'Mobile draft');
     await user.click(screen.getByRole('button', { name: 'Open browser' }));
     expect(container.querySelector('#utility-panel')?.getAttribute('data-expanded')).toBe('true');
-    expect(screen.getByRole('tab', { name: 'Browser' }).getAttribute('aria-selected')).toBe('true');
-    await user.click(
-      screen.getByRole('button', { name: width < 900 ? 'Return to chat' : 'Close browser' }),
-    );
+    expect(screen.getByRole('button', { name: 'Hide browser' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Hide browser' }));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open browser' }));
     expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' }).value).toBe(
       'Mobile draft',
@@ -383,9 +364,9 @@ it('sends Escape to the shared page without closing Browser and returns focus wh
   fireEvent.keyDown(image, { key: 'Escape' });
   expect(container.querySelector('#utility-panel')?.getAttribute('data-open')).toBe('true');
 
-  const tab = screen.getByRole('tab', { name: 'Browser' });
-  tab.focus();
-  fireEvent.keyDown(tab, { key: 'Escape' });
+  const hide = screen.getByRole('button', { name: 'Hide browser' });
+  hide.focus();
+  fireEvent.keyDown(hide, { key: 'Escape' });
   expect(container.querySelector('#utility-panel')?.getAttribute('data-open')).toBe('false');
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open browser' }));
   expect(socket.sent.at(-1)).toEqual({ type: 'visible', visible: false });

@@ -125,8 +125,6 @@ function BotDetails({ state, width, onResize, embedded }: ContextSidebarProps) {
   return (
     <Container
       id="context-sidebar"
-      role={embedded ? 'tabpanel' : undefined}
-      aria-labelledby={embedded ? 'utility-details-tab' : undefined}
       className={
         embedded
           ? 'flex min-h-0 min-w-0 flex-1 flex-col data-[open=false]:hidden'

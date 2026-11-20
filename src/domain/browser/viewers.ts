@@ -241,7 +241,7 @@ export class BrowserViewers {
     owner: BrowserOwner,
     frame: Omit<BrowserFrame, 'generation' | 'browserId' | 'sequence'>,
   ): void {
-    if (owner.closed || frame.jpeg.length > 666668 || frame.width !== 1280 || frame.height !== 720)
+    if (owner.closed || frame.jpeg.length > 666668 || frame.width !== 720 || frame.height !== 1280)
       return;
     const next: BrowserFrame = {
       ...frame,

@@ -5,10 +5,9 @@ import { isBrowserKey } from '../../shared/browser.ts';
 import type { BrowserViewer } from './browserViewer.ts';
 
 function point(rect: DOMRect, clientX: number, clientY: number) {
-  const scale = rect.width / 1280;
   return {
-    x: Math.max(0, Math.min(1279, (clientX - rect.left) / scale)),
-    y: Math.max(0, Math.min(719, (clientY - rect.top) / scale)),
+    x: Math.max(0, Math.min(719, ((clientX - rect.left) / rect.width) * 720)),
+    y: Math.max(0, Math.min(1279, ((clientY - rect.top) / rect.height) * 1280)),
   };
 }
 
@@ -33,7 +32,7 @@ function useBrowserWheel(
       if (blocked || !viewer.canInput()) return;
       event.preventDefault();
       const rect = node.getBoundingClientRect();
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 720 : 1;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 1280 : 1;
       viewer.input(
         {
           kind: 'scroll',
@@ -56,7 +55,9 @@ export function useBrowserInput(
 ) {
   const [notice, setNotice] = useState('');
   const composition = () =>
-    setNotice('IME and composed keyboard input are not supported. Use plain text.');
+    setNotice(
+      'IME and composed keyboard input are not supported. Paste text into the page instead.',
+    );
   const pointer = (event: PointerEvent<HTMLImageElement>, action: 'down' | 'up') => {
     if (!(action === 'up' ? viewer.canEdit() : viewer.canInput())) return;
     const rect = event.currentTarget.getBoundingClientRect();

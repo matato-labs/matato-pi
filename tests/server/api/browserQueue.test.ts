@@ -66,7 +66,7 @@ async function fixture() {
     },
     capture: async (targets, sink) => {
       if (targets.length)
-        sink({ targetId: 'owned', capturedAt: Date.now(), width: 1280, height: 720, jpeg: 'AA==' });
+        sink({ targetId: 'owned', capturedAt: Date.now(), width: 720, height: 1280, jpeg: 'AA==' });
     },
   };
   const browser = new BrowserService({

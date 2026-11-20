@@ -111,7 +111,6 @@ export function useWorkspacePanels(sessionId?: string) {
   const [wide, setWide] = useState(window.innerWidth >= 900);
   const [open, setOpen] = useState(wide);
   const [tab, setTab] = useState<'browser' | 'details'>('details');
-  const [expanded, setExpanded] = useState(false);
   const [compactBrowser, setCompactBrowser] = useState(window.innerWidth < 912);
   const [automatic, setAutomatic] = useState(false);
   const dismissed = useRef(new Set<string>());
@@ -183,12 +182,10 @@ export function useWorkspacePanels(sessionId?: string) {
     utility: {
       open,
       tab,
-      show,
       close: closeUtility,
       automatic,
       browserOpen: open && tab === 'browser',
-      expanded: expanded || compactBrowser,
-      toggleExpanded: () => setExpanded((value) => !value),
+      expanded: compactBrowser,
       openBrowser: () => show('browser'),
       openLink: (url: string) => void link.open(url, (targetId) => show('browser', targetId)),
       linkTarget: linkTarget?.sessionId === sessionId ? linkTarget?.targetId : undefined,

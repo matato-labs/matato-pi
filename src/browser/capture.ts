@@ -31,8 +31,8 @@ export class BrowserCapture {
     await this.cdp.send('Page.startScreencast', {
       format: 'jpeg',
       quality: 60,
-      maxWidth: 1280,
-      maxHeight: 720,
+      maxWidth: 720,
+      maxHeight: 1280,
       everyNthFrame: 1,
     });
     this.stillTimer = setInterval(() => void this.still().catch(this.fail), 1500).unref();
@@ -41,7 +41,7 @@ export class BrowserCapture {
   private readonly onFrame = (event: ScreencastFrame): void => {
     // ACK precedes all validation, rate limits, hidden-state and backpressure drops.
     void this.cdp.send('Page.screencastFrameAck', { sessionId: event.sessionId }).catch(this.fail);
-    if (event.metadata.deviceWidth !== 1280 || event.metadata.deviceHeight !== 720) return;
+    if (event.metadata.deviceWidth !== 720 || event.metadata.deviceHeight !== 1280) return;
     this.queue(event.data);
   };
 
@@ -65,8 +65,8 @@ export class BrowserCapture {
     this.pending = {
       targetId: this.targetId,
       capturedAt: Date.now(),
-      width: 1280,
-      height: 720,
+      width: 720,
+      height: 1280,
       jpeg,
     };
     if (this.timer) return;

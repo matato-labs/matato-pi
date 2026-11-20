@@ -42,7 +42,7 @@ function isTerminal(state: BrowserState) {
 }
 
 function fitsFrameLimits(frame: BrowserFrame) {
-  if (frame.width !== 1280 || frame.height !== 720 || frame.jpeg.length > 666668) return false;
+  if (frame.width !== 720 || frame.height !== 1280 || frame.jpeg.length > 666668) return false;
   const padding = frame.jpeg.endsWith('==') ? 2 : frame.jpeg.endsWith('=') ? 1 : 0;
   return !((frame.jpeg.length / 4) * 3 - padding > 500000);
 }
@@ -394,7 +394,7 @@ export class BrowserViewer {
       browserId,
       targetId,
       sequence,
-      scale: rect.width / 1280,
+      scale: rect.width / 720,
       offsetX: rect.left,
       offsetY: rect.top,
       input,

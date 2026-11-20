@@ -79,7 +79,7 @@ class Driver implements BrowserDriver {
     this.sink = sink;
   }
   frame(targetId = 'target') {
-    this.sink?.({ targetId, capturedAt: this.now, width: 1280, height: 720, jpeg: 'AA==' });
+    this.sink?.({ targetId, capturedAt: this.now, width: 720, height: 1280, jpeg: 'AA==' });
   }
 }
 

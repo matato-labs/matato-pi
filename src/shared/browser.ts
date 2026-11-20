@@ -36,7 +36,7 @@ export type BrowserState = {
   status: BrowserStatus;
   unavailableReason?: 'capacity';
   tabs: Array<BrowserTab>;
-  viewport: { width: 1280; height: 720; deviceScaleFactor: 1 };
+  viewport: { width: 720; height: 1280; deviceScaleFactor: 1 };
 };
 
 export type BrowserMetadata = BrowserState;
@@ -49,8 +49,8 @@ export type BrowserFrame = {
   targetId: string;
   sequence: number;
   capturedAt: number;
-  width: 1280;
-  height: 720;
+  width: 720;
+  height: 1280;
   jpeg: string;
 };
 
@@ -101,8 +101,8 @@ export type BrowserFrameScope = Pick<
   'generation' | 'browserId' | 'targetId' | 'sequence'
 >;
 
-// Pointer coordinates are viewport pixels, not panel pixels. The renderer maps
-// (panel - offset) / scale; scale and offsets describe that same displayed frame.
+// Pointer coordinates are viewport pixels. Scale records the horizontal ratio,
+// and offsets record the origin of the displayed frame in the panel.
 export type BrowserClientMessage =
   | { type: 'admit'; token: string }
   | { type: 'visible'; visible: boolean }

@@ -38,7 +38,7 @@ it.each([899, 900])(
       resolve(browserState());
     });
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Browser' })),
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide browser' })),
     );
     expect(container.querySelector('main')?.getAttribute('aria-hidden')).toBe('true');
     await user.keyboard('x');
@@ -62,5 +62,5 @@ it('ignores discovery received while hidden and permits discovery again in the f
   await act(async () => {
     vi.advanceTimersByTime(2000);
   });
-  expect(screen.getByRole('tab', { name: 'Browser' }).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Hide browser' })).toBeTruthy();
 });

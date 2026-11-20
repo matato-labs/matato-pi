@@ -5,7 +5,7 @@ import type { BrowserDialog, BrowserFrame } from '../../shared/browser.ts';
 import type { BrowserViewer } from '../hooks/browserViewer.ts';
 import { useBrowserInput } from '../hooks/useBrowserInput.ts';
 
-import { BrowserDialogControls, BrowserText } from './browserControls.tsx';
+import { BrowserDialogControls } from './browserControls.tsx';
 
 export function BrowserViewport({
   viewer,
@@ -26,8 +26,8 @@ export function BrowserViewport({
     if (
       node?.complete &&
       node.currentSrc === src &&
-      node.naturalWidth === 1280 &&
-      node.naturalHeight === 720
+      node.naturalWidth === 720 &&
+      node.naturalHeight === 1280
     )
       viewer.displayed(frame);
   };
@@ -37,18 +37,18 @@ export function BrowserViewport({
 
   return (
     <>
-      <div className="flex min-h-36 flex-1 justify-center [container-type:size]">
+      <div className="relative min-h-0 flex-1">
         <img
           ref={image}
           src={src}
-          width={1280}
-          height={720}
+          width={720}
+          height={1280}
           alt="Bot browser viewport"
           draggable={false}
           tabIndex={enabled ? 0 : -1}
           aria-keyshortcuts="Shift+Escape"
           data-browser-input="true"
-          className={`block h-auto w-[min(100%,177.777cqh)] self-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${enabled ? 'touch-none cursor-crosshair' : ''} ${dialog ? 'pointer-events-none' : ''}`}
+          className={`absolute inset-0 h-full w-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${enabled ? 'touch-none cursor-crosshair' : ''} ${dialog ? 'pointer-events-none' : ''}`}
           onLoad={loaded}
           onPointerDown={(event) => {
             if (!dialog) input.pointer(event, 'down');
@@ -72,22 +72,24 @@ export function BrowserViewport({
             );
           }}
         />
+        {dialog && (
+          <BrowserDialogControls
+            key={`${frame.browserId}:${frame.generation}:${frame.targetId}:${dialog.id}`}
+            dialog={dialog}
+            viewer={viewer}
+            image={image}
+            enabled={enabled}
+          />
+        )}
+        {input.notice && (
+          <p
+            role="status"
+            className="pointer-events-none absolute inset-x-0 bottom-0 bg-base-100 px-4 py-2 text-xs text-warning"
+          >
+            {input.notice}
+          </p>
+        )}
       </div>
-      {dialog && (
-        <BrowserDialogControls
-          key={`${frame.browserId}:${frame.generation}:${frame.targetId}:${dialog.id}`}
-          dialog={dialog}
-          viewer={viewer}
-          image={image}
-          enabled={enabled}
-        />
-      )}
-      {enabled && !dialog && <BrowserText viewer={viewer} image={image} enabled={enabled} />}
-      {input.notice && (
-        <p role="status" className="px-4 text-xs text-warning">
-          {input.notice}
-        </p>
-      )}
     </>
   );
 }

@@ -61,9 +61,8 @@ it('reads metadata without launching and admits only through an empty same-origi
   expect(localStorage.length).toBe(0);
 });
 
-it('sends page input directly after the image loads', async () => {
+it('sends input directly to a page filling the sidebar, without a text form', async () => {
   const sockets = seedBrowser();
-  const user = userEvent.setup();
   renderUi(panel());
   await waitFor(() => expect(sockets).toHaveLength(1));
   const socket = sockets[0]!;
@@ -78,9 +77,11 @@ it('sends page input directly after the image loads', async () => {
 
   const image = loadedImage();
   expect(socket.sent.at(-1)).toMatchObject({ type: 'displayed', sequence: 1, targetId: 'tab-one' });
-  fireEvent.pointerDown(image, { button: 0, clientX: 340, clientY: 210 });
-  fireEvent.pointerUp(image, { button: 0, clientX: 340, clientY: 210 });
-  expect(screen.queryByRole('button', { name: /Take control|Return control/ })).toBeNull();
+  vi.mocked(image.getBoundingClientRect).mockReturnValue(new DOMRect(20, 30, 360, 900));
+  fireEvent.pointerDown(image, { button: 0, clientX: 200, clientY: 480 });
+  fireEvent.pointerUp(image, { button: 0, clientX: 200, clientY: 480 });
+  expect(screen.queryByLabelText('Text for the selected page field')).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
   expect(socket.sent.filter((message) => message.type === 'input')).toMatchObject([
     {
       type: 'input',
@@ -91,35 +92,16 @@ it('sends page input directly after the image loads', async () => {
       scale: 0.5,
       offsetX: 20,
       offsetY: 30,
-      input: { kind: 'pointer', action: 'down', x: 640, y: 360 },
+      input: { kind: 'pointer', action: 'down', x: 360, y: 640 },
     },
-    { input: { kind: 'pointer', action: 'up', x: 640, y: 360 } },
+    { input: { kind: 'pointer', action: 'up', x: 360, y: 640 } },
   ]);
-  const text = screen.getByLabelText<HTMLInputElement>('Text for the selected page field');
-  expect(text.type).toBe('password');
-  fireEvent.change(text, { target: { value: 'disposable-login-value' } });
-  text.focus();
-  act(() => socket.frame(browserFrame({ sequence: 2, jpeg: 'cGVuZGluZy1waXhlbHM=' })));
-  expect(text.disabled).toBe(false);
-  expect(text.value).toBe('disposable-login-value');
-  expect(document.activeElement).toBe(text);
-  expect(
-    (screen.getByRole('button', { name: 'Send text to page' }) as HTMLButtonElement).disabled,
-  ).toBe(true);
-  loadedImage();
-  await user.click(screen.getByRole('button', { name: 'Send text to page' }));
-  expect(socket.sent.at(-1)).toMatchObject({
-    type: 'input',
-    input: { kind: 'text', text: 'disposable-login-value' },
-  });
-  expect(text.value).toBe('');
-  expect(localStorage.length).toBe(0);
-  expect(sessionStorage.length).toBe(0);
-  expect(document.body.textContent).not.toContain('disposable-login-value');
-
-  vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 4000);
-  fireEvent.keyDown(image, { key: 'Enter' });
-  expect(socket.sent.at(-1)).toMatchObject({ type: 'input', input: { kind: 'text' } });
+  fireEvent.keyDown(image, { key: 'a' });
+  fireEvent.keyUp(image, { key: 'a' });
+  expect(socket.sent.slice(-2)).toMatchObject([
+    { input: { kind: 'key', action: 'down', key: 'a' } },
+    { input: { kind: 'key', action: 'up', key: 'a' } },
+  ]);
 });
 
 it('accepts new input after reconnect without replaying old input', async () => {
@@ -357,8 +339,8 @@ it('routes explicit keyboard, scroll, paste, and JavaScript dialog answers witho
   const user = userEvent.setup();
   renderUi(
     <>
-      <button id="utility-browser-tab" type="button">
-        Browser controls
+      <button id="hide-browser-button" type="button">
+        Hide browser
       </button>
       {panel()}
     </>,
@@ -378,7 +360,7 @@ it('routes explicit keyboard, scroll, paste, and JavaScript dialog answers witho
   expect(socket.sent.filter((message) => message.type === 'input')).toMatchObject([
     { input: { kind: 'key', action: 'down', key: 'Enter' } },
     { input: { kind: 'key', action: 'up', key: 'Enter' } },
-    { input: { kind: 'scroll', x: 640, y: 360, deltaY: 120 } },
+    { input: { kind: 'scroll', x: 360, y: 640, deltaY: 120 } },
     { input: { kind: 'text', text: 'user-initiated-paste' } },
   ]);
   fireEvent.keyDown(image, { key: 'Process', isComposing: true });
@@ -387,13 +369,8 @@ it('routes explicit keyboard, scroll, paste, and JavaScript dialog answers witho
   image.focus();
   fireEvent.keyDown(image, { key: 'Shift', shiftKey: true });
   fireEvent.keyDown(image, { key: 'Escape', shiftKey: true });
-  expect(document.activeElement?.id).toBe('utility-browser-tab');
+  expect(document.activeElement?.id).toBe('hide-browser-button');
   expect(socket.sent.at(-1)).toMatchObject({ input: { kind: 'key', action: 'up', key: 'Shift' } });
-  expect(socket.sent.filter((message) => message.type === 'input')).toHaveLength(6);
-  const textBuffer = screen.getByLabelText<HTMLInputElement>('Text for the selected page field');
-  textBuffer.focus();
-  fireEvent.keyDown(textBuffer, { key: 'Escape', shiftKey: true });
-  expect(document.activeElement?.id).toBe('utility-browser-tab');
   expect(socket.sent.filter((message) => message.type === 'input')).toHaveLength(6);
   state.tabs[0]!.dialog = {
     id: 1,
@@ -409,11 +386,11 @@ it('routes explicit keyboard, scroll, paste, and JavaScript dialog answers witho
   vi.mocked(image.getBoundingClientRect).mockReturnValue(new DOMRect(20, -100, 640, 360));
   image.focus();
   fireEvent.keyDown(image, { key: 'Escape', shiftKey: true });
-  expect(document.activeElement?.id).toBe('utility-browser-tab');
+  expect(document.activeElement?.id).toBe('hide-browser-button');
   const response = screen.getByLabelText<HTMLInputElement>('Dialog response');
   response.focus();
   fireEvent.keyDown(response, { key: 'Escape', shiftKey: true });
-  expect(document.activeElement?.id).toBe('utility-browser-tab');
+  expect(document.activeElement?.id).toBe('hide-browser-button');
   expect(socket.sent.filter((message) => message.type === 'input')).toHaveLength(6);
   fireEvent.change(response, { target: { value: 'disposable-answer' } });
   const beforeAnswer = socket.sent.length;

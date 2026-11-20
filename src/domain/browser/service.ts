@@ -9,7 +9,7 @@ import {
 } from './types.ts';
 import { BrowserViewers } from './viewers.ts';
 
-const viewport = { width: 1280, height: 720, deviceScaleFactor: 1 } as const;
+const viewport = { width: 720, height: 1280, deviceScaleFactor: 1 } as const;
 
 export class BrowserService {
   private readonly owners = new Map<string, BrowserOwner>();

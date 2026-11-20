@@ -1,11 +1,12 @@
-import { Globe2, Menu, PanelRight, Plus, RotateCw } from 'lucide-react';
+import { Bot, Globe2, Menu, PanelRight, Plus, RotateCw } from 'lucide-react';
 
-import { useState, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 
 import { useLocation } from 'react-router-dom';
 
 import { Action, ActionLink, SidebarActionsContext } from '../components/actions.tsx';
 
+import { BrowserSidebar } from '../components/browserSidebar.tsx';
 import { Feedback, Loading } from '../components/common.tsx';
 
 import { ChatLinkContext } from '../components/richText.tsx';
@@ -24,13 +25,45 @@ import { BackgroundBrowserStatus } from '../components/backgroundBrowserStatus.t
 
 type State = ReturnType<typeof useWorkspace>;
 
-function WorkspaceControls({ state }: { state: State }) {
+function SharedBrowserControls({ state }: { state: State }) {
+  if (window.desktop) return null;
+
+  return (
+    <>
+      {state.id && <BackgroundBrowserStatus sessionId={state.id} />}
+      <Action
+        id="browser-button"
+        label="Browser"
+        aria-label="Open browser"
+        icon={Globe2}
+        aria-controls="utility-panel"
+        aria-expanded={state.utility.browserOpen}
+        className="aria-expanded:bg-base-content/5"
+        onClick={state.utility.openBrowser}
+      />
+    </>
+  );
+}
+
+function WorkspaceControls({
+  state,
+  docked,
+  closeBrowser,
+}: {
+  state: State;
+  docked: boolean;
+  closeBrowser: () => void;
+}) {
   const current = state.record?.id === state.id ? state.record : null;
 
   return (
     <SidebarActionsContext value={true}>
       <h1 className="sr-only">{current?.name || state.selected?.name || 'Matato Pi'}</h1>
-      <div className="pointer-events-none absolute inset-x-6 top-2.5 z-10 flex items-center justify-end gap-2 max-[900px]:inset-x-3 max-[900px]:justify-between [&_button]:pointer-events-auto">
+      <div
+        data-desktop={Boolean(window.desktop)}
+        data-docked={docked}
+        className="pointer-events-none absolute inset-x-6 top-2.5 z-10 flex items-center justify-end gap-2 data-[desktop=true]:right-11 min-[900px]:data-[desktop=true]:data-[docked=true]:right-0 max-[900px]:inset-x-3 max-[900px]:justify-between [&_button]:pointer-events-auto"
+      >
         <Action
           id="mobile-menu-button"
           className="min-[900px]:hidden"
@@ -42,26 +75,19 @@ function WorkspaceControls({ state }: { state: State }) {
           onClick={state.drawer.toggle}
         />
         <div className="flex gap-2">
-          {state.id && <BackgroundBrowserStatus sessionId={state.id} />}
-          <Action
-            id="browser-button"
-            label="Browser"
-            aria-label="Open browser"
-            icon={Globe2}
-            aria-controls="utility-panel"
-            aria-expanded={state.utility.browserOpen}
-            className="aria-expanded:bg-base-content/5"
-            onClick={state.utility.openBrowser}
-          />
+          <SharedBrowserControls state={state} />
           <Action
             id="details-button"
             className="aria-expanded:bg-base-content/5"
-            aria-controls="context-sidebar"
+            aria-controls="utility-panel"
             aria-expanded={state.details.open}
             label="Details"
             aria-label="Bot details and automations"
-            icon={PanelRight}
-            onClick={state.details.toggle}
+            icon={window.desktop ? Bot : PanelRight}
+            onClick={() => {
+              closeBrowser();
+              state.details.toggle();
+            }}
           />
         </div>
       </div>
@@ -139,13 +165,47 @@ function SidebarBackdrops({ state }: { state: WorkspaceState }) {
   );
 }
 
-function WorkspaceMain({ state, covered }: { state: State; covered: boolean }) {
+function WorkspaceMain({
+  state,
+  covered,
+  browserOpen,
+  closeBrowser,
+}: {
+  state: State;
+  covered: boolean;
+  browserOpen: boolean;
+  closeBrowser: () => void;
+}) {
   return (
     <main
       className="relative col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden pt-16 max-[900px]:col-start-1"
       aria-hidden={covered}
     >
-      <WorkspaceControls state={state} />
+      <WorkspaceControls
+        state={state}
+        docked={browserOpen || state.utility.open}
+        closeBrowser={closeBrowser}
+      />
+      <WorkspaceConversation
+        state={state}
+        covered={covered}
+        browserCoversChat={state.narrow && browserOpen}
+      />
+    </main>
+  );
+}
+
+function WorkspaceConversation({
+  state,
+  covered,
+  browserCoversChat,
+}: {
+  state: State;
+  covered: boolean;
+  browserCoversChat: boolean;
+}) {
+  return (
+    <div className="contents" inert={browserCoversChat}>
       {state.id && state.catalog.error && (
         <div className="px-6 pb-2">
           <Feedback error={state.catalog.error} />
@@ -167,7 +227,7 @@ function WorkspaceMain({ state, covered }: { state: State; covered: boolean }) {
               (bot) => bot.id !== state.selectedId && !bot.archived_at,
             )}
             readOnly={!!state.selected?.archived_at}
-            visible={!covered}
+            visible={!covered && !browserCoversChat}
             onRead={state.refresh}
             onMetadata={state.onMetadata}
           />
@@ -175,7 +235,7 @@ function WorkspaceMain({ state, covered }: { state: State; covered: boolean }) {
       ) : (
         <EmptyWorkspace state={state} />
       )}
-    </main>
+    </div>
   );
 }
 
@@ -193,6 +253,49 @@ function useWorkspacePanelFocus(state: State, browserExpanded: boolean) {
   return !!panel;
 }
 
+function personalBrowserVisible(state: State, open: boolean) {
+  return open && !state.utility.open && !state.drawer.open;
+}
+
+function PersonalBrowser({
+  state,
+  open,
+  setOpen,
+}: {
+  state: State;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  if (!window.desktop) return null;
+
+  return (
+    <>
+      <SidebarActionsContext value={true}>
+        <Action
+          ref={button}
+          className="absolute top-2.5 right-0 z-10 aria-expanded:bg-base-content/5"
+          label="Browser sidebar"
+          icon={PanelRight}
+          aria-controls="browser-sidebar"
+          aria-expanded={open}
+          onClick={() => {
+            if (state.utility.open) state.utility.close();
+            setOpen(!open);
+          }}
+        />
+      </SidebarActionsContext>
+      <BrowserSidebar
+        open={open}
+        close={() => {
+          setOpen(false);
+          button.current?.focus();
+        }}
+      />
+    </>
+  );
+}
+
 /**
  * Compose conversation navigation, the active session, and responsive agent details.
  * @returns The workspace shell with focus handling for narrow-screen panels.
@@ -200,6 +303,8 @@ function useWorkspacePanelFocus(state: State, browserExpanded: boolean) {
 export function Workspace({ pauseNavigation = false }: { pauseNavigation?: boolean }) {
   const state = useWorkspace(pauseNavigation);
   const [detailsWidth, setDetailsWidth] = useState(320);
+  const [personalOpen, setPersonalOpen] = useState(false);
+  const browserOpen = personalBrowserVisible(state, personalOpen);
   const [browserWidth, setBrowserWidth] = useState(() =>
     Math.max(320, Math.min((window.innerWidth - 272) * 0.45, window.innerWidth - 272 - 320)),
   );
@@ -208,8 +313,8 @@ export function Workspace({ pauseNavigation = false }: { pauseNavigation?: boole
 
   return (
     <div
-      className={`grid h-dvh grid-cols-[17rem_minmax(0,1fr)] overflow-hidden bg-base-300 text-base-content data-[details=true]:grid-cols-[17rem_minmax(0,1fr)_var(--details-width)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:data-[details=true]:grid-cols-[minmax(0,1fr)]${state.utility.browserOpen && !browserExpanded ? ' min-[900px]:data-[details=true]:grid-cols-[clamp(184px,calc(100vw-var(--details-width)-288px),17rem)_minmax(0,1fr)_var(--details-width)]' : ''}`}
-      data-details={state.utility.open && !browserExpanded}
+      className={`relative grid h-dvh grid-cols-[17rem_minmax(0,1fr)] overflow-hidden bg-base-300 text-base-content data-[details=true]:grid-cols-[17rem_minmax(0,1fr)_var(--details-width)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:data-[details=true]:grid-cols-[minmax(0,1fr)]${state.utility.browserOpen && !browserExpanded ? ' min-[900px]:data-[details=true]:grid-cols-[clamp(184px,calc(100vw-var(--details-width)-288px),17rem)_minmax(0,1fr)_var(--details-width)]' : ''}`}
+      data-details={browserOpen || (state.utility.open && !browserExpanded)}
       style={
         {
           '--details-width': `${state.utility.browserOpen ? browserWidth : detailsWidth}px`,
@@ -218,7 +323,13 @@ export function Workspace({ pauseNavigation = false }: { pauseNavigation?: boole
     >
       <SessionSidebar state={state} covered={browserExpanded} />
       <SidebarBackdrops state={state} />
-      <WorkspaceMain state={state} covered={covered} />
+      <WorkspaceMain
+        state={state}
+        covered={covered}
+        browserOpen={browserOpen}
+        closeBrowser={() => setPersonalOpen(false)}
+      />
+      <PersonalBrowser state={state} open={browserOpen} setOpen={setPersonalOpen} />
       <UtilityPanel
         state={state}
         detailsWidth={{ value: detailsWidth, set: setDetailsWidth }}

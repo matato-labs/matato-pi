@@ -15,6 +15,32 @@ import { agent, session, snapshot, timestamp, view } from '../../support/ui/fixt
 import { markup, renderUi } from '../../support/ui/render.tsx';
 import { seedSession } from '../../support/ui/socket.ts';
 
+it('keeps the desktop user browser separate from bot details', async () => {
+  vi.stubGlobal('desktop', { workspaces: { state: async () => null } });
+  seedSession();
+  renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
+  await screen.findByRole('heading', { name: 'Berlin weekend', level: 2 });
+
+  const user = userEvent.setup();
+  const toggle = screen.getByRole('button', { name: 'Browser sidebar' });
+  await user.click(toggle);
+  const browser = screen.getByRole('complementary', { name: 'Browser sidebar' });
+  expect(within(browser).getAllByRole('button')).toEqual([
+    within(browser).getByRole('button', { name: 'Browser' }),
+  ]);
+
+  await user.click(within(browser).getByRole('button', { name: 'Browser' }));
+  await user.click(within(browser).getByRole('button', { name: 'New browser tab' }));
+  await user.click(screen.getByRole('button', { name: 'Bot details and automations' }));
+  expect(browser.hidden).toBe(true);
+  await user.click(toggle);
+  await user.click(within(browser).getByRole('button', { name: 'Close tab 2' }));
+  expect(browser.hidden).toBe(false);
+  await user.click(within(browser).getByRole('button', { name: 'Close tab 1' }));
+  expect(browser.hidden).toBe(true);
+  expect(document.activeElement).toBe(toggle);
+});
+
 it('renders the populated production workspace after catalog and conversation data load', async () => {
   seedSession();
   const { container } = renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');

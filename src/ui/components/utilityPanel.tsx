@@ -83,7 +83,10 @@ export function UtilityPanel({
       {browser ? (
         <UtilityBrowserContent state={state} />
       ) : (
-        <header className="flex min-h-16 shrink-0 items-center justify-between px-3">
+        <header
+          data-desktop={Boolean(window.desktop)}
+          className="flex min-h-16 shrink-0 items-center justify-between px-3 min-[900px]:data-[desktop=true]:pr-12"
+        >
           <h2 className="text-xs font-semibold text-muted">Bot details</h2>
           <Action label="Close bot details" icon={X} iconOnly onClick={utility.close} />
         </header>

@@ -5,6 +5,14 @@ import { expect, it, vi } from 'vitest';
 import { WorkspaceWindow } from '../../src/desktop/workspaceWindow.ts';
 
 vi.mock('electron', () => ({
+  session: {
+    fromPartition: () =>
+      Object.assign(new EventEmitter(), {
+        setPermissionRequestHandler() {},
+        setPermissionCheckHandler() {},
+        webRequest: { onBeforeRequest() {} },
+      }),
+  },
   BrowserWindow: class extends EventEmitter {
     webContents = Object.assign(new EventEmitter(), {
       session: {

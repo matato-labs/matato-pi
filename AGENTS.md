@@ -8,7 +8,7 @@ The application is TypeScript: one Fastify/WebSocket backend and React UI serve 
 
 Read the [testing guide](.agents/testing.md) only when you need details on test layout, rules, or commands.
 
-Use the [Matato Pi VM skill](.agents/skills/matato-pi-vm/SKILL.md) to set up and test a GitHub pull request by number in the Omarchy VM.
+Use the [Matato Pi VM skill](.agents/skills/matato-pi-vm/SKILL.md) only when the user explicitly requests setup or testing in the Omarchy VM. A request to review a pull request does not authorize VM work.
 
 ## Pull requests and releases
 

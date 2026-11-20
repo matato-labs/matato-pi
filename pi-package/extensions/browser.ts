@@ -83,7 +83,6 @@ export default function browser(pi: ExtensionAPI) {
       label,
       description: `${description} Use the session browser. Never retry uncertain actions.`,
       parameters,
-      exposure: "deferred",
       execute: (_id, args, signal) => call(`browser_${name}`, args, signal),
     });
 

@@ -62,11 +62,11 @@ def extract(doc, pages, read_page):
         size += len(text.encode("utf-8")) + 2
         lines += text.count("\n") + 2
         if size > 32 * 1024 or lines > 1000:
-            if not result:
-                prefix = "\n".join(text.split("\n", 1000)[:997])
-                result.append(prefix.encode("utf-8")[:32 * 1024 - 256].decode("utf-8", "ignore"))
-            result.append(f"[Truncated at page {i + 1}; request a narrower range. A single oversized page may still be truncated.]")
-            break
+            notice = f"[Truncated by page {i + 1}; request a narrower range. A single oversized page may still be truncated.]"
+            body = "\n\n".join(result) if result else text
+            prefix = "\n".join(body.split("\n", 1000)[:998])
+            budget = 32 * 1024 - len(notice.encode("utf-8")) - 2
+            return prefix.encode("utf-8")[:budget].decode("utf-8", "ignore").rstrip() + "\n\n" + notice
         result.append(text)
     return "\n\n".join(result)
 
@@ -97,6 +97,11 @@ def set_text_field(widget, value):
     if widget.text_maxlen and len(value) > widget.text_maxlen:
         raise PdfError("Text value exceeds the form field's length limit.")
     widget.field_value = value
+    if not value:
+        # Widget.update() skips writing empty text; clear the field before it refreshes the appearance.
+        annot = widget._annot.this
+        doc = annot.pdf_annot_obj().pdf_get_bound_document()
+        doc.pdf_set_annot_field_value(annot, "", 1)
 
 
 def set_field(widget, value):

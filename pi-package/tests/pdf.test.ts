@@ -112,6 +112,33 @@ test(
 );
 
 test(
+  "PDF text includes its truncation notice within the response limit",
+  { skip: needsPdf },
+  async (t) => {
+    const { cwd, pdf } = await pdfWorkspace(t);
+    inspect(
+      cwd,
+      `import pymupdf
+with pymupdf.open() as doc:
+    for _ in range(33):
+        doc.new_page().insert_text((48, 48), ['a' * 50] * 19 + ['b' * 42])
+    doc.save('report.pdf')
+with pymupdf.open() as doc:
+    page = doc.new_page(height=8000)
+    page.insert_text((48, 48), ['Row'] * 1001, fontsize=5)
+    doc.save('rows.pdf')`,
+    );
+
+    for (const input of ["report.pdf", "rows.pdf"]) {
+      const text = resultText(await pdf("text", { input }));
+      assert.match(text, /Truncated.*narrower range/);
+      assert.ok(Buffer.byteLength(text) <= 32 * 1024);
+      assert.ok(text.split("\n").length <= 1000);
+    }
+  },
+);
+
+test(
   "PDF password files unlock a new copy without echoing passwords",
   { skip: needsPdf },
   async (t) => {
@@ -195,6 +222,20 @@ with p.open() as original, p.open() as scan:
         `import pymupdf; doc = pymupdf.open('filled.pdf'); print(next(doc[0].widgets()).field_value)`,
       ),
       "Ada",
+    );
+    resultText(
+      await pdf("fill", {
+        input: "filled.pdf",
+        output: "cleared.pdf",
+        fields: [{ name: "customer", value: "" }],
+      }),
+    );
+    assert.equal(
+      inspect(
+        cwd,
+        `import pymupdf; doc = pymupdf.open('cleared.pdf'); print(repr(next(doc[0].widgets()).field_value))`,
+      ),
+      "''",
     );
     resultText(await pdf("images", { input: "scan.pdf", output: "images.zip" }));
     assert.equal(

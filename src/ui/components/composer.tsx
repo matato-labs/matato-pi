@@ -227,7 +227,7 @@ function CommandPicker({
   return (
     <div
       id="slash-command-picker"
-      className="absolute inset-x-0 bottom-[calc(100%+0.5rem)] z-15 max-h-[min(18rem,35dvh)] overflow-y-auto rounded-xl bg-base-100 p-1 shadow-[0_12px_24px_#0000004d]"
+      className="absolute inset-x-0 bottom-[calc(100%+0.5rem)] z-15 max-h-[min(18rem,calc(var(--workspace-height,100dvh)*0.35))] overflow-y-auto rounded-xl bg-base-100 p-1 shadow-[0_12px_24px_#0000004d]"
       role="listbox"
       aria-label="Slash commands"
     >
@@ -429,7 +429,7 @@ export function Composer(props: ComposerProps) {
             <textarea
               ref={input}
               id="composer-message"
-              className="min-h-11 max-h-[min(20rem,40dvh)] min-w-0 flex-1 [field-sizing:content] resize-none overflow-y-auto border-0 bg-transparent px-0 py-2.5 leading-6 focus-visible:outline-none max-[900px]:text-base"
+              className="min-h-11 max-h-[min(20rem,calc(var(--workspace-height,100dvh)*0.4))] min-w-0 flex-1 [field-sizing:content] resize-none overflow-y-auto border-0 bg-transparent px-0 py-2.5 leading-6 focus-visible:outline-none max-[900px]:text-base"
               name="message"
               aria-label={props.view.dialog ? 'Queue follow-up' : 'Message'}
               {...pickerAccessibility(picker, mentions)}

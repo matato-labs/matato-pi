@@ -429,7 +429,7 @@ export function Composer(props: ComposerProps) {
             <textarea
               ref={input}
               id="composer-message"
-              className="min-h-11 max-h-[min(20rem,40dvh)] min-w-0 flex-1 [field-sizing:content] resize-none overflow-y-auto border-0 bg-transparent px-0 py-2.5 leading-6 focus-visible:outline-none"
+              className="min-h-11 max-h-[min(20rem,40dvh)] min-w-0 flex-1 [field-sizing:content] resize-none overflow-y-auto border-0 bg-transparent px-0 py-2.5 leading-6 focus-visible:outline-none max-[900px]:text-base"
               name="message"
               aria-label={props.view.dialog ? 'Queue follow-up' : 'Message'}
               {...pickerAccessibility(picker, mentions)}

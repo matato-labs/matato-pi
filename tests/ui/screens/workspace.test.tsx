@@ -124,6 +124,41 @@ it('switches chats by keyboard and sends a selected mention in the new chat', as
   });
 });
 
+it('keeps bot mentions reachable while the mobile keyboard shrinks the visible viewport', async () => {
+  vi.stubGlobal('innerWidth', 390);
+  vi.stubGlobal('innerHeight', 844);
+  const viewport = Object.assign(new EventTarget(), { height: 844, scale: 1, offsetTop: 0 });
+  vi.stubGlobal('visualViewport', viewport);
+  vi.mocked(api.agents).mockResolvedValue({
+    agents: [agent(), agent({ id: 2, name: 'Research' })],
+  });
+  seedSession();
+  const { container } = renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
+  const workspace = container.firstElementChild as HTMLDivElement;
+  const message = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  const user = userEvent.setup();
+  await user.click(message);
+
+  viewport.height = 420;
+  viewport.dispatchEvent(new Event('resize'));
+  viewport.offsetTop = 40;
+  viewport.dispatchEvent(new Event('scroll'));
+  fireEvent.input(message, { target: { value: 'Ask @res', selectionStart: 8 } });
+
+  expect(workspace.style.position).toBe('fixed');
+  expect(workspace.style.inset).toBe('40px 0 auto');
+  expect(workspace.style.getPropertyValue('--workspace-height')).toBe('420px');
+  const mentions = screen.getByRole('listbox', { name: 'Bot mentions' });
+  await user.click(within(mentions).getByRole('option', { name: 'Research' }));
+  expect(message.value).toBe('Ask @Research ');
+  expect(document.activeElement).toBe(message);
+
+  viewport.height = 844;
+  viewport.dispatchEvent(new Event('resize'));
+  expect(workspace.style.position).toBe('');
+  expect(message.value).toBe('Ask @Research ');
+});
+
 it('renders first-bot guidance after an empty catalog loads', async () => {
   vi.mocked(api.agents).mockResolvedValue({ agents: [] });
   const { container } = renderUi(<Workspace />);

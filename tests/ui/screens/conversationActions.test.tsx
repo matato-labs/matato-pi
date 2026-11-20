@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
@@ -26,6 +26,53 @@ function pendingResponse() {
   vi.stubGlobal('fetch', request);
   return { request, resolve };
 }
+
+it('picks and drops attachments, keeps them on rejection, and submits the remaining file', async () => {
+  const response = pendingResponse();
+  openConversation();
+  const user = userEvent.setup({ applyAccept: false });
+  const attach = screen.getByRole('button', { name: 'Attach files' });
+  const form = attach.closest('form')!;
+  const picker = form.querySelector('input[type=file]') as HTMLInputElement;
+  const openPicker = vi.spyOn(picker, 'click');
+  await user.click(attach);
+  expect(openPicker).toHaveBeenCalledOnce();
+  openPicker.mockRestore();
+
+  await user.upload(picker, new File(['north'], 'notes.md'));
+  expect(screen.getByRole('button', { name: 'Remove notes.md' })).toBeTruthy();
+
+  fireEvent.drop(form, {
+    dataTransfer: {
+      files: [new File(['document'], 'report.pdf'), new File(['binary'], 'photo.png')],
+    },
+  });
+  expect(screen.getByRole('alert').textContent).toContain('photo.png');
+  expect(screen.queryByRole('button', { name: 'Remove photo.png' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Remove notes.md' }));
+  await user.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(response.request).toHaveBeenCalledOnce());
+  expect(JSON.parse(String(response.request.mock.calls[0]?.[1]?.body))).toEqual({
+    type: 'prompt',
+    message: '',
+    attachments: [{ name: 'report.pdf', data: 'ZG9jdW1lbnQ=' }],
+  });
+
+  await act(async () =>
+    response.resolve(
+      new Response(
+        JSON.stringify({
+          error: 'report.pdf: The file does not match its extension.',
+        }),
+        { status: 422 },
+      ),
+    ),
+  );
+  expect(screen.getByRole('alert').textContent).toContain('report.pdf');
+  expect(screen.getByRole('button', { name: 'Remove report.pdf' })).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Remove report.pdf' }));
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send' }).disabled).toBe(true);
+});
 
 it.each(['settled', 'working'] as const)(
   'shows a %s submission immediately and reconciles its live confirmation without reloading',

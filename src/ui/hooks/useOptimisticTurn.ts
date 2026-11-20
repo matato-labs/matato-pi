@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import type { SessionView, Snapshot } from '../apiTypes.ts';
+import { displayDocumentPrompt } from '../../shared/attachments.ts';
 import { sessionDisplayTextBytes } from '../../shared/sessionProtocol.ts';
 import { activeStatus, displayMessageText, messageText } from '../components/transcript.tsx';
 
@@ -40,7 +41,8 @@ function confirmedTurn(snapshot: Snapshot, turn: PendingTurn): boolean {
   const previous = new Set(turn.baseline.view.queued_turns?.map((entry) => entry.id));
 
   return !!snapshot.view.queued_turns?.some(
-    (entry) => matchesPrompt(entry.message, turn.message) && !previous.has(entry.id),
+    (entry) =>
+      matchesPrompt(displayDocumentPrompt(entry.message), turn.message) && !previous.has(entry.id),
   );
 }
 
@@ -68,7 +70,8 @@ function pendingView(view: SessionView, turn: PendingTurn): SessionView {
   const previous = new Set(turn.baseline.view.queued_turns?.map((entry) => entry.id));
   const queued = view.queued_turns ?? [];
   const index = queued.findIndex(
-    (entry) => !previous.has(entry.id) && matchesPrompt(entry.message, turn.message),
+    (entry) =>
+      !previous.has(entry.id) && matchesPrompt(displayDocumentPrompt(entry.message), turn.message),
   );
   const followUp = view.queue?.followUp ?? [];
 

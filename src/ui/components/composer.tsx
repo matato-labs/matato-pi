@@ -10,7 +10,14 @@ import type {
   SlashCommand,
 } from '../apiTypes.ts';
 
+import { displayDocumentPrompt } from '../../shared/attachments.ts';
 import { Action } from './actions.tsx';
+import {
+  AttachmentList,
+  AttachmentPicker,
+  useAttachmentControls,
+  type AttachmentDraft,
+} from './composerAttachments.tsx';
 import { BotPicker, botOptionId, matchingBots } from './botPicker.tsx';
 import { activeStatus } from './transcript.tsx';
 
@@ -60,6 +67,7 @@ interface ComposerProps {
   view: SessionView;
   name?: string;
   bots?: Array<Agent>;
+  attachments: AttachmentDraft;
   draft: string;
   /**
    * Replace the editor text.
@@ -294,7 +302,9 @@ function Queue({
 
             return (
               <div key={turn?.id ?? index} className="flex items-start gap-2">
-                <p className="min-w-0 flex-1 [overflow-wrap:anywhere]">{text}</p>
+                <p className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  {displayDocumentPrompt(text)}
+                </p>
                 {turn && (
                   <div className="flex shrink-0">
                     <Action
@@ -331,7 +341,7 @@ function Queue({
 
 function ComposerToolbar({ props }: { props: ComposerProps }) {
   const active = activeStatus(props.view.status);
-  const hasDraft = Boolean(props.draft.trim());
+  const hasDraft = Boolean(props.draft.trim() || props.attachments.files.length);
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
@@ -382,6 +392,7 @@ function pickerAccessibility(picker: PickerState<SlashCommand>, mentions: Picker
  */
 export function Composer(props: ComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
+  const attachments = useAttachmentControls(props.attachments, props.pending);
   const { picker, mentions, keydown, moveCaret, change } = useComposerKeyboard(props, input);
   const active = activeStatus(props.view.status);
 
@@ -406,6 +417,7 @@ export function Composer(props: ComposerProps) {
         <form
           id="composer-form"
           className="relative"
+          {...attachments.dropHandlers}
           onSubmit={(event) => {
             event.preventDefault();
             if (!props.pending) props.send();
@@ -422,10 +434,17 @@ export function Composer(props: ComposerProps) {
               className="absolute inset-x-0 bottom-[calc(100%+0.5rem)] z-15 shadow-[0_12px_24px_#0000004d]"
             />
           )}
+          <AttachmentList
+            draft={props.attachments}
+            controls={attachments}
+            pending={props.pending}
+          />
           <div
             id="composer-box"
-            className="flex items-end gap-2 rounded-3xl border border-base-content/15 bg-base-300 p-1.5 pl-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary"
+            data-dragging={attachments.dragging || undefined}
+            className="flex items-end gap-2 rounded-3xl border border-base-content/15 bg-base-300 p-1.5 pl-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary data-[dragging]:border-primary data-[dragging]:bg-base-200"
           >
+            <AttachmentPicker controls={attachments} pending={props.pending} />
             <textarea
               ref={input}
               id="composer-message"

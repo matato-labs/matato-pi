@@ -1,3 +1,5 @@
+import type { AttachmentUpload } from './attachments.ts';
+
 /** Shared desktop/web HTTP contract. No Electron or backend imports.
  * All /api/ui responses are JSON; mutations may return 204. Errors: {error?: string,
  * errors?: Record<string, string[]>}. IDs/timestamps retain their SQLite/API forms.
@@ -246,7 +248,11 @@ export type SnapshotEvent =
   | { type: 'resync'; sequence: number; session_id?: string };
 
 export type Command =
-  | { type: 'prompt' | 'steer' | 'follow_up'; message: string }
+  | {
+      type: 'prompt' | 'steer' | 'follow_up';
+      message: string;
+      attachments?: Array<AttachmentUpload>;
+    }
   | { type: 'abort' }
   | { type: 'set_model'; provider: string; modelId: string }
   | { type: 'set_thinking_level'; level: ThinkingLevel };

@@ -187,7 +187,7 @@ export class BrowserViewers {
       if (sequence <= message.sequence) viewer.sentFrames.delete(sequence);
   }
 
-  private async take(viewer: BrowserViewer): Promise<void> {
+  private async take(viewer: BrowserViewer, implicit = false): Promise<void> {
     const owner = viewer.owner;
     const admissionState = owner.admission.state;
     if (!viewer.visible || !viewer.frame || owner.lease || admissionState !== 'bot')
@@ -200,6 +200,7 @@ export class BrowserViewers {
       controller,
       expiresAt: this.ports.now() + 120_000,
       ready: false,
+      implicit,
     };
     owner.lease = lease;
     try {
@@ -212,7 +213,7 @@ export class BrowserViewers {
       this.assertVisibleViewer(viewer);
       lease.ready = true;
       // shortcut: a lease lost before delivery needs session stop; add authenticated owner recovery if needed.
-      viewer.send({ type: 'lease', lease: lease.secret, targetId: viewer.targetId });
+      if (!implicit) viewer.send({ type: 'lease', lease: lease.secret, targetId: viewer.targetId });
     } catch {
       if (owner.admission.state === 'human') await owner.admission.disconnect(controller);
       throw new Error('Browser control unavailable');
@@ -240,9 +241,34 @@ export class BrowserViewers {
 
   private async input(viewer: BrowserViewer, message: InputMessage): Promise<void> {
     const { owner } = viewer;
+    this.assertVisibleViewer(viewer);
+    if (!owner.lease && message.lease === undefined && !isBrowserRelease(message.input)) {
+      this.assertInput(viewer, message);
+      await this.take(viewer, true);
+      this.assertVisibleViewer(viewer);
+    }
     const lease = owner.lease;
-    if (!lease || lease.viewerId !== viewer.id || lease.secret !== message.lease || !viewer.visible)
+    if (
+      !lease?.ready ||
+      lease.viewerId !== viewer.id ||
+      (lease.implicit ? message.lease !== undefined : lease.secret !== message.lease)
+    )
       throw new Error('Browser controller unavailable');
+    this.assertInput(viewer, message);
+    const operation = message.input;
+    lease.expiresAt = this.ports.now() + 120_000;
+    await owner.admission.input(lease.controller, async () => {
+      // A tab inspection can still report the dialog while its response is in flight.
+      if (operation.kind === 'dialog')
+        (owner.answeredDialogs ??= new Map()).set(viewer.targetId, operation.dialogId);
+      await owner.driver!.input(viewer.targetId, operation);
+      // A modal can stop frames. Publish its metadata without waiting for another frame.
+      const tabs = await owner.driver!.tabs();
+      if (!owner.closed) owner.tabs = tabs;
+    });
+  }
+
+  private assertInput(viewer: BrowserViewer, message: InputMessage): void {
     const operation = message.input;
     const dialogDecision = operation.kind === 'dialog';
     if (dialogDecision) assertDialog(viewer, operation);
@@ -253,16 +279,6 @@ export class BrowserViewers {
       isBrowserRelease(operation) || dialogDecision,
     );
     assertMapping(viewer, message);
-    lease.expiresAt = this.ports.now() + 120_000;
-    await owner.admission.input(lease.controller, async () => {
-      // A tab inspection can still report the dialog while its response is in flight.
-      if (dialogDecision)
-        (owner.answeredDialogs ??= new Map()).set(viewer.targetId, operation.dialogId);
-      await owner.driver!.input(viewer.targetId, operation);
-      // A modal can stop frames. Publish its metadata without waiting for another frame.
-      const tabs = await owner.driver!.tabs();
-      if (!owner.closed) owner.tabs = tabs;
-    });
   }
 
   private assertFrame(

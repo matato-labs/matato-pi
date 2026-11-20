@@ -61,7 +61,7 @@ it('reads metadata without launching and admits only through an empty same-origi
   expect(localStorage.length).toBe(0);
 });
 
-it('fences input until safe handoff and loaded pixels, maps image coordinates, and sends secrets only to the scoped socket', async () => {
+it('sends the first click directly after the image loads and preserves its release during handoff', async () => {
   const sockets = seedBrowser();
   const user = userEvent.setup();
   renderUi(panel());
@@ -72,26 +72,20 @@ it('fences input until safe handoff and loaded pixels, maps image coordinates, a
     // The private-web client can have a different clock from the backend.
     socket.frame(browserFrame({ capturedAt: Date.now() - 60000 }));
   });
-  expect((screen.getByRole('button', { name: 'Take control' }) as HTMLButtonElement).disabled).toBe(
-    true,
-  );
-  const image = loadedImage();
-  expect(socket.sent.at(-1)).toMatchObject({ type: 'displayed', sequence: 1, targetId: 'tab-one' });
-  await user.click(screen.getByRole('button', { name: 'Take control' }));
-  act(() => socket.state(browserState({ status: 'waiting-for-control' })));
-  fireEvent.pointerDown(image, { button: 0, clientX: 340, clientY: 210 });
+  const viewport = screen.getByRole('img', { name: 'Bot browser viewport' });
+  fireEvent.pointerDown(viewport, { button: 0, clientX: 340, clientY: 210 });
   expect(socket.sent.filter((message) => message.type === 'input')).toEqual([]);
 
-  act(() => {
-    socket.emit({ type: 'lease', lease: 'private-lease', targetId: 'tab-one' });
-    socket.state(browserState({ status: 'human-control' }), 'tab-one', true);
-  });
+  const image = loadedImage();
+  expect(socket.sent.at(-1)).toMatchObject({ type: 'displayed', sequence: 1, targetId: 'tab-one' });
   fireEvent.pointerDown(image, { button: 0, clientX: 340, clientY: 210 });
+  act(() => socket.state(browserState({ status: 'waiting-for-control' })));
   fireEvent.pointerUp(image, { button: 0, clientX: 340, clientY: 210 });
+  act(() => socket.state(browserState({ status: 'human-control' }), 'tab-one', true));
+  expect(screen.queryByRole('button', { name: /Take control|Return control/ })).toBeNull();
   expect(socket.sent.filter((message) => message.type === 'input')).toMatchObject([
     {
       type: 'input',
-      lease: 'private-lease',
       generation: 'generation-one',
       browserId: 'browser-one',
       targetId: 'tab-one',
@@ -123,22 +117,15 @@ it('fences input until safe handoff and loaded pixels, maps image coordinates, a
   expect(text.value).toBe('');
   expect(localStorage.length).toBe(0);
   expect(sessionStorage.length).toBe(0);
-  expect(document.body.textContent).not.toContain('private-lease');
   expect(document.body.textContent).not.toContain('disposable-login-value');
 
   vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 4000);
   fireEvent.keyDown(image, { key: 'Enter' });
   expect(socket.sent.at(-1)).toMatchObject({ type: 'input', input: { kind: 'text' } });
-  act(() => socket.frame(browserFrame({ sequence: 3 })));
-  loadedImage();
-  await user.click(screen.getByRole('button', { name: 'Return control to bot' }));
-  expect(socket.sent.at(-1)).toEqual({ type: 'return', lease: 'private-lease' });
-  act(() => socket.state(browserState()));
 });
 
-it('keeps reconnect read-only without replay and permits only explicit return with a cached lease after reopening', async () => {
+it('keeps reconnect read-only without replaying input', async () => {
   const sockets = seedBrowser();
-  const user = userEvent.setup();
   const first = renderUi(panel());
   await waitFor(() => expect(sockets).toHaveLength(1));
   const old = sockets[0]!;
@@ -146,10 +133,9 @@ it('keeps reconnect read-only without replay and permits only explicit return wi
     old.state();
     old.frame();
   });
-  loadedImage();
-  await user.click(screen.getByRole('button', { name: 'Take control' }));
+  fireEvent.keyDown(loadedImage(), { key: 'Enter' });
+  expect(old.sent.at(-1)).toMatchObject({ type: 'input', input: { kind: 'key', key: 'Enter' } });
   act(() => {
-    old.emit({ type: 'lease', lease: 'return-only-secret', targetId: 'tab-one' });
     old.state(browserState({ status: 'human-control' }), 'tab-one', true);
     old.close();
   });
@@ -181,12 +167,8 @@ it('keeps reconnect read-only without replay and permits only explicit return wi
     reopened.state(browserState({ status: 'disconnected' }));
     reopened.frame();
   });
-  loadedImage();
-  expect(screen.queryByRole('button', { name: 'Take control' })).toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Return control to bot' }));
-  expect(reopened.sent.at(-1)).toEqual({ type: 'return', lease: 'return-only-secret' });
-  expect(reopened.sent.some((message) => message.type === 'input')).toBe(false);
-  act(() => reopened.state(browserState()));
+  fireEvent.keyDown(loadedImage(), { key: 'Enter' });
+  expect(reopened.sent.map((message) => message.type)).toEqual(['admit', 'displayed']);
 });
 
 it('shows loading only for the viewed tab, and clears it when that page loads', async () => {
@@ -332,7 +314,6 @@ it('acknowledges identical loaded stills but not old loads and pauses capture wh
 
 it('releases canceled gestures and keys with their original physical identity', async () => {
   const sockets = seedBrowser();
-  const user = userEvent.setup();
   renderUi(panel());
   await waitFor(() => expect(sockets).toHaveLength(1));
   const socket = sockets[0]!;
@@ -341,11 +322,7 @@ it('releases canceled gestures and keys with their original physical identity', 
     socket.frame();
   });
   const image = loadedImage();
-  await user.click(screen.getByRole('button', { name: 'Take control' }));
-  act(() => {
-    socket.emit({ type: 'lease', lease: 'gesture-control', targetId: 'tab-one' });
-    socket.state(browserState({ status: 'human-control' }), 'tab-one', true);
-  });
+  act(() => socket.state(browserState({ status: 'human-control' }), 'tab-one', true));
 
   fireEvent.pointerDown(image, { pointerId: 1, button: 2, clientX: 340, clientY: 210 });
   fireEvent.pointerCancel(image, { pointerId: 1 });
@@ -398,11 +375,7 @@ it('routes explicit keyboard, scroll, paste, and JavaScript dialog answers witho
     socket.frame();
   });
   const image = loadedImage();
-  await user.click(screen.getByRole('button', { name: 'Take control' }));
-  act(() => {
-    socket.emit({ type: 'lease', lease: 'dialog-control', targetId: 'tab-one' });
-    socket.state({ ...state, status: 'human-control' }, 'tab-one', true);
-  });
+  act(() => socket.state({ ...state, status: 'human-control' }, 'tab-one', true));
 
   fireEvent.keyDown(image, { key: 'Enter' });
   fireEvent.keyUp(image, { key: 'Enter' });
@@ -488,19 +461,14 @@ it('leaves another human viewer read-only and presents uncertain and unsupported
   });
   const image = loadedImage();
   fireEvent.keyDown(image, { key: 'Enter' });
-  expect((screen.getByRole('button', { name: 'Take control' }) as HTMLButtonElement).disabled).toBe(
-    true,
-  );
-  expect(screen.queryByRole('button', { name: 'Return control to bot' })).toBeNull();
+  expect(image.tabIndex).toBe(-1);
   expect(socket.sent.some((message) => ['input', 'take', 'return'].includes(message.type))).toBe(
     false,
   );
 
   act(() => socket.state(browserState({ status: 'uncertain' })));
   expect(screen.getByText(/Stop does not undo a completed action/)).toBeTruthy();
-  expect((screen.getByRole('button', { name: 'Take control' }) as HTMLButtonElement).disabled).toBe(
-    true,
-  );
+  expect(image.tabIndex).toBe(-1);
   act(() => socket.state(browserState({ status: 'unsupported' })));
   expect(screen.getByText(/Linux browser sandbox and isolated network prerequisites/)).toBeTruthy();
   expect(screen.queryByRole('img', { name: 'Bot browser viewport' })).toBeNull();

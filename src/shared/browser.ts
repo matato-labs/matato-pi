@@ -110,7 +110,7 @@ export type BrowserClientMessage =
   | { type: 'return'; lease: string }
   | ({
       type: 'input';
-      lease: string;
+      lease?: string;
       scale: number;
       offsetX: number;
       offsetY: number;

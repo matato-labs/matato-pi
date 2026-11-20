@@ -110,14 +110,12 @@ test('queue overflow fences control before a delayed close handshake and never e
     await bed.app.close();
   });
   const frame = held<BrowserFrameScope>();
-  const lease = held<string>();
   socket.on('message', (data) => {
     const message: BrowserServerMessage = JSON.parse(data.toString());
     if (message.type === 'frame') {
       const { generation, browserId, targetId, sequence } = message;
       frame.resolve({ generation, browserId, targetId, sequence });
     }
-    if (message.type === 'lease') lease.resolve(message.lease);
   });
   await new Promise<void>((resolve, reject) => {
     socket.once('open', resolve);
@@ -126,13 +124,10 @@ test('queue overflow fences control before a delayed close handshake and never e
   socket.send(JSON.stringify({ type: 'admit', token: admission.token }));
   const scope = await frame.promise;
   socket.send(JSON.stringify({ type: 'displayed', ...scope }));
-  socket.send(JSON.stringify({ type: 'take' }));
-  const secret = await lease.promise;
   const input = (text: string) =>
     JSON.stringify({
       type: 'input',
       ...scope,
-      lease: secret,
       scale: 1,
       offsetX: 0,
       offsetY: -100, // A scrolled image can start above the viewport.
@@ -140,6 +135,7 @@ test('queue overflow fences control before a delayed close handshake and never e
     });
   socket.send(input('held'));
   await bed.entered.promise;
+  expect(bed.browser.metadata('queue').status).toBe('human-control');
   socket.close = () => {}; // This owned peer deliberately withholds the close acknowledgement.
 
   for (let index = 0; index < 17; index++) socket.send(input('queued'));

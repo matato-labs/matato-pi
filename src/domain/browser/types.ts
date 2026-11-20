@@ -65,6 +65,7 @@ export type BrowserOwner = {
     controller: BrowserController;
     expiresAt: number;
     ready: boolean;
+    implicit: boolean;
   };
   sequence: number;
   inspectedAt?: number;

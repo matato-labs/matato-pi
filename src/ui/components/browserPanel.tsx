@@ -1,4 +1,3 @@
-import { Hand, Undo2 } from 'lucide-react';
 import type { KeyboardEvent, ReactNode } from 'react';
 
 import type { BrowserStatus } from '../../shared/browser.ts';
@@ -6,7 +5,7 @@ import type { BrowserStatus } from '../../shared/browser.ts';
 import { useBrowserViewer } from '../hooks/useBrowserViewer.ts';
 import type { BrowserView } from '../hooks/browserViewer.ts';
 
-import { Action, SidebarActionsContext } from './actions.tsx';
+import { SidebarActionsContext } from './actions.tsx';
 import { BrowserViewport } from './browserViewport.tsx';
 import { BrowserRecovery } from './browserRecovery.tsx';
 
@@ -94,8 +93,8 @@ function BrowserRecoveryNotes({ status }: { status: BrowserStatus | undefined })
       )}
       {(status === 'human-control' || status === 'disconnected') && (
         <p className="mt-2 text-warning">
-          Leave credential forms before returning control. The bot can use your sign-in and read
-          data left on the page. Losing the viewer does not resume the bot.
+          The bot’s browser tools stay paused after you interact. End the runtime to start a fresh
+          browser.
         </p>
       )}
     </>
@@ -191,7 +190,7 @@ function BrowserImage({
   return (
     <p className="px-4 py-8 text-sm text-muted">
       {view.controller && !tab
-        ? 'The controlled tab closed. Return control to the bot to continue.'
+        ? 'The controlled tab closed. End the runtime to start a fresh browser.'
         : 'Waiting for the current tab image…'}
     </p>
   );
@@ -230,7 +229,6 @@ export function BrowserPanel({
   const { view, viewer } = useBrowserViewer(sessionId);
   const tab = view.state?.tabs.find((candidate) => candidate.targetId === view.targetId);
   const enabled = viewer.canEdit();
-  const returning = view.controller || viewer.canReturn();
 
   return (
     <SidebarActionsContext value={true}>
@@ -239,13 +237,6 @@ export function BrowserPanel({
           <span title={tab?.url} className="flex-1 truncate text-xs text-muted">
             {tab?.url}
           </span>
-          <Action
-            label={returning ? 'Return control to bot' : 'Take control'}
-            icon={returning ? Undo2 : Hand}
-            iconOnly
-            disabled={returning ? !viewer.canReturn() : !viewer.canTake()}
-            onClick={returning ? viewer.returnToBot : viewer.take}
-          />
           <BrowserRuntimeAction sessionId={sessionId} view={view} />
         </>,
       )}

@@ -58,7 +58,7 @@ export function useBrowserInput(
   const composition = () =>
     setNotice('IME and composed keyboard input are not supported. Use plain text.');
   const pointer = (event: PointerEvent<HTMLImageElement>, action: 'down' | 'up') => {
-    if (!(action === 'up' ? viewer.canEdit() : viewer.canInput())) return;
+    if (!(action === 'up' ? viewer.canRelease() : viewer.canInput())) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const location = point(rect, event.clientX, event.clientY);
     if (action === 'up') {
@@ -88,7 +88,7 @@ export function useBrowserInput(
   };
 
   const key = (event: KeyboardEvent<HTMLImageElement>, action: 'down' | 'up') => {
-    if (!(action === 'up' ? viewer.canEdit() : viewer.canInput())) return;
+    if (!(action === 'up' ? viewer.canRelease() : viewer.canInput())) return;
     event.stopPropagation();
     const code = event.code || event.key;
     const rect = event.currentTarget.getBoundingClientRect();

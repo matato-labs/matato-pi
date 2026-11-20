@@ -314,7 +314,6 @@ it('sends Escape to the human-controlled page without closing Browser and return
   });
   seedSession();
   const sockets = controlBrowser();
-  const user = userEvent.setup();
   const { container } = renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
   await waitFor(() => expect(sockets).toHaveLength(1));
   const socket = sockets[0]!;
@@ -325,11 +324,7 @@ it('sends Escape to the human-controlled page without closing Browser and return
   const image = screen.getByRole<HTMLImageElement>('img', { name: 'Bot browser viewport' });
   act(() => loadBrowserImage(image));
   vi.spyOn(image, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 30, 640, 360));
-  await user.click(screen.getByRole('button', { name: 'Take control' }));
-  act(() => {
-    socket.emit({ type: 'lease', lease: 'workspace-lease', targetId: 'tab-one' });
-    socket.state(browserState({ status: 'human-control' }), 'tab-one', true);
-  });
+  act(() => socket.state(browserState({ status: 'human-control' }), 'tab-one', true));
   image.focus();
   fireEvent.keyDown(image, { key: 'Escape' });
   expect(socket.sent.at(-1)).toMatchObject({

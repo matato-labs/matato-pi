@@ -10,9 +10,6 @@ import {
 
 import { browserApi, browserViewUrl } from '../browserApi.ts';
 
-// Secrets survive panel closure, not reloads. A new viewer can only return an old lease.
-const leases = new Map<string, { secret: string; targetId: string }>();
-
 export type BrowserView = {
   state: BrowserState | null;
   targetId: string;
@@ -22,7 +19,6 @@ export type BrowserView = {
   controller: boolean;
   displayed: number | null;
   age: number;
-  pending: boolean;
   error: string;
 };
 
@@ -35,7 +31,6 @@ const initialView = (): BrowserView => ({
   controller: false,
   displayed: null,
   age: 0,
-  pending: false,
   error: '',
 });
 
@@ -63,12 +58,10 @@ export class BrowserViewer {
   private clock: ReturnType<typeof setInterval> | undefined;
   private alive = false;
   private attempt = 0;
-  private inputLease = '';
   private displayedFrame: BrowserFrameScope | null = null;
   private receivedAt = 0;
   private readonly pressedKeys = new Map<string, string>();
   private readonly pressedButtons = new Map<number, 'left' | 'right'>();
-  private taking = false;
   private pendingTarget = '';
   private readonly retired = new Set<string>();
 
@@ -128,12 +121,10 @@ export class BrowserViewer {
     this.send({ type: 'visible', visible: false });
     this.socket = null;
     socket?.close();
-    this.inputLease = '';
     this.displayedFrame = null;
     this.clearPressed();
     this.pendingTarget = '';
-    this.taking = false;
-    this.update({ controller: false, displayed: null, liveFrame: false, pending: false });
+    this.update({ controller: false, displayed: null, liveFrame: false });
   }
 
   private schedule(delay: number) {
@@ -200,16 +191,13 @@ export class BrowserViewer {
   private disconnected(socket: WebSocket) {
     if (this.socket !== socket) return;
     this.socket = null;
-    this.inputLease = '';
     this.pendingTarget = '';
     this.clearPressed();
-    this.taking = false;
     this.update({
       connection: 'reconnecting',
       controller: false,
       displayed: null,
       liveFrame: false,
-      pending: false,
     });
     this.schedule(Math.min(8000, 500 * 2 ** this.attempt++));
   }
@@ -222,21 +210,13 @@ export class BrowserViewer {
       this.update({ frame: null, displayed: null, liveFrame: false, controller: false, age: 0 });
     }
     this.update({ state, ...(targetId !== undefined ? { targetId } : {}) });
-    if (state.status === 'watching' || isTerminal(state)) {
-      leases.delete(this.key());
-      this.inputLease = '';
-    }
     return true;
   }
 
   private retirePreviousState(state: BrowserState) {
     const previousKey = this.key();
     if (this.key(state) === previousKey) return false;
-    if (this.view.state) {
-      this.retired.add(previousKey);
-      leases.delete(previousKey);
-      this.inputLease = '';
-    }
+    if (this.view.state) this.retired.add(previousKey);
     return true;
   }
 
@@ -257,12 +237,6 @@ export class BrowserViewer {
     );
   }
 
-  private restoreTarget(state: BrowserState, targetId: string, previousTarget: string) {
-    const cached = leases.get(this.key());
-    const target = cached && state.status === 'disconnected' ? cached.targetId : previousTarget;
-    if (target && target !== targetId) this.select(target);
-  }
-
   private receiveState({
     state,
     targetId,
@@ -274,27 +248,18 @@ export class BrowserViewer {
         : '';
     if (this.awaitingTarget(state, targetId) || !this.acceptState(state, targetId)) return;
     this.pendingTarget = '';
-    if (!controller) this.clearPressed();
+    if (!controller) this.clearInactivePresses(state.status);
     this.attempt = 0;
-    this.update({ connection: 'connected', controller, pending: false, error: '' });
-    this.restoreTarget(state, targetId, previousTarget);
+    this.update({ connection: 'connected', controller, error: '' });
+    if (previousTarget && previousTarget !== targetId) this.select(previousTarget);
   }
 
   private receive(message: BrowserServerMessage) {
     if (message.type === 'state') return this.receiveState(message);
     if (message.type === 'frame') return this.acceptFrame(message);
-    if (message.type === 'lease') {
-      if (!this.taking || message.targetId !== this.view.targetId) return;
-      this.taking = false;
-      leases.set(this.key(), { secret: message.lease, targetId: message.targetId });
-      this.inputLease = message.lease;
-      this.update({ pending: false });
-      return;
-    }
+    if (message.type === 'lease') return;
     if (message.type === 'ended') {
       this.clearPressed();
-      leases.delete(this.key());
-      this.inputLease = '';
       this.update({
         frame: null,
         liveFrame: false,
@@ -305,8 +270,7 @@ export class BrowserViewer {
       });
       return;
     }
-    this.taking = false;
-    this.update({ pending: false, error: 'Browser action was not confirmed. It was not retried.' });
+    this.update({ error: 'Browser action was not confirmed. It was not retried.' });
   }
 
   private matchesFrameScope(frame: BrowserFrame) {
@@ -359,14 +323,14 @@ export class BrowserViewer {
   };
 
   readonly canEdit = () =>
-    !!(
-      this.inputLease &&
-      this.view.controller &&
-      !this.view.pending &&
-      this.view.state?.status === 'human-control' &&
-      this.view.connection === 'connected' &&
-      !document.hidden
-    );
+    this.view.connection === 'connected' &&
+    !document.hidden &&
+    (this.view.state?.status === 'watching' ||
+      (this.view.controller && this.view.state?.status === 'human-control'));
+
+  readonly canRelease = () =>
+    this.canEdit() ||
+    (this.view.connection === 'connected' && this.view.state?.status === 'waiting-for-control');
 
   readonly canInput = () =>
     !!(
@@ -377,41 +341,10 @@ export class BrowserViewer {
       performance.now() - this.receivedAt <= 3000
     );
 
-  readonly canTake = () =>
-    this.view.connection === 'connected' &&
-    this.view.state?.status === 'watching' &&
-    !!this.view.frame &&
-    this.view.liveFrame &&
-    this.view.displayed === this.view.frame.sequence &&
-    performance.now() - this.receivedAt <= 3000 &&
-    !this.view.pending;
-
   readonly canDecideDialog = () =>
     this.canEdit() &&
     !!this.displayedFrame &&
     !!this.view.state?.tabs.find((tab) => tab.targetId === this.view.targetId)?.dialog;
-
-  readonly canReturn = () =>
-    this.view.connection === 'connected' &&
-    leases.get(this.key())?.targetId === this.view.targetId &&
-    ['human-control', 'disconnected'].includes(this.view.state?.status ?? '') &&
-    !this.view.state?.tabs.find((tab) => tab.targetId === this.view.targetId)?.dialog &&
-    !this.view.pending;
-
-  readonly take = () => {
-    if (!this.canTake()) return;
-    this.taking = true;
-    if (this.send({ type: 'take' })) this.update({ pending: true });
-    else this.taking = false;
-  };
-
-  readonly returnToBot = () => {
-    const lease = leases.get(this.key());
-    if (lease && this.canReturn() && this.send({ type: 'return', lease: lease.secret })) {
-      this.clearPressed();
-      this.update({ pending: true });
-    }
-  };
 
   private clearPressed() {
     this.pressedKeys.clear();
@@ -458,26 +391,19 @@ export class BrowserViewer {
     for (const id of this.pressedButtons.keys()) this.pointerUp(id, rect);
   };
 
-  private canSendInput(
-    rect: DOMRect,
-    usesDisplayedFrame: boolean,
-    dialogDecision: boolean,
-    receivedAt: number,
-  ) {
-    if (!this.canEdit()) return false;
-    if (!usesDisplayedFrame && !this.canInput()) return false;
-    if (dialogDecision && !this.canDecideDialog()) return false;
-    if (rect.width <= 0) return false;
-    return usesDisplayedFrame || !(performance.now() - receivedAt > 3000);
+  private clearInactivePresses(status: BrowserState['status']) {
+    if (status !== 'watching' && status !== 'waiting-for-control') this.clearPressed();
+  }
+
+  private canSendInput(input: BrowserInput) {
+    if (input.kind === 'dialog') return this.canDecideDialog();
+    return isBrowserRelease(input) ? this.canRelease() : this.canInput();
   }
 
   readonly input = (input: BrowserInput, rect: DOMRect) => {
-    const release = isBrowserRelease(input);
-    const dialogDecision = input.kind === 'dialog';
-    const usesDisplayedFrame = release || dialogDecision;
-    const frame = usesDisplayedFrame ? this.displayedFrame : this.view.frame;
-    if (!frame || !this.canSendInput(rect, usesDisplayedFrame, dialogDecision, this.receivedAt))
-      return false;
+    const frame =
+      isBrowserRelease(input) || input.kind === 'dialog' ? this.displayedFrame : this.view.frame;
+    if (!frame || rect.width <= 0 || !this.canSendInput(input)) return false;
 
     const { generation, browserId, targetId, sequence } = frame;
     const sent = this.send({
@@ -486,7 +412,6 @@ export class BrowserViewer {
       browserId,
       targetId,
       sequence,
-      lease: this.inputLease,
       scale: rect.width / 1280,
       offsetX: rect.left,
       offsetY: rect.top,
@@ -494,7 +419,6 @@ export class BrowserViewer {
     });
     if (!sent) {
       this.clearPressed();
-      this.inputLease = '';
       this.update({
         controller: false,
         error: 'Browser input was not sent. Reconnect without repeating uncertain actions.',

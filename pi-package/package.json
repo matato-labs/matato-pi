@@ -13,6 +13,7 @@
       "./extensions/channels.ts",
       "./extensions/browser.ts",
       "./extensions/memory.ts",
+      "./extensions/pdf.ts",
       "./extensions/secrets.ts",
       "./extensions/webhooks.ts"
     ],

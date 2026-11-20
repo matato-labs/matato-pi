@@ -29,6 +29,7 @@ await build({
     'pi-package/extensions/channels.ts',
     'pi-package/extensions/browser.ts',
     'pi-package/extensions/memory.ts',
+    'pi-package/extensions/pdf.ts',
     'pi-package/extensions/secrets.ts',
     'pi-package/extensions/webhooks.ts',
   ],
@@ -49,6 +50,7 @@ for (const name of ['@playwright/mcp', 'playwright', 'playwright-core']) {
     { recursive: true, filter: (source) => basename(source) !== 'node_modules' },
   );
 }
+await cp('pi-package/extensions/pdf/worker.py', 'dist/piPackage/extensions/pdf/worker.py');
 await cp('pi-package/skills', 'dist/piPackage/skills', { recursive: true });
 await writeFile(
   'dist/piPackage/package.json',
@@ -65,6 +67,7 @@ await writeFile(
         './extensions/channels.js',
         './extensions/browser.js',
         './extensions/memory.js',
+        './extensions/pdf.js',
         './extensions/secrets.js',
         './extensions/webhooks.js',
       ],

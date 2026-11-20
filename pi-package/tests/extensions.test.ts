@@ -37,6 +37,20 @@ const expectedTools: Record<string, Array<string>> = {
   ],
   "extensions/browser.ts": [],
   "extensions/memory.ts": ["memoryMutate"],
+  "extensions/pdf.ts": [
+    "pdf_text",
+    "pdf_tables",
+    "pdf_merge",
+    "pdf_split",
+    "pdf_rotate",
+    "pdf_watermark",
+    "pdf_create",
+    "pdf_fill",
+    "pdf_encrypt",
+    "pdf_decrypt",
+    "pdf_images",
+    "pdf_ocr",
+  ],
   "extensions/secrets.ts": ["getSecret"],
   "extensions/webhooks.ts": [
     "webhookList",
@@ -47,7 +61,7 @@ const expectedTools: Record<string, Array<string>> = {
   ],
 };
 
-test("SDK loads seven extensions and browser MCP", { concurrency: false }, async () => {
+test("SDK loads eight extensions and browser MCP", { concurrency: false }, async () => {
   const root = await mkdtemp(join(tmpdir(), "matato-pi-extension-smoke-"));
   const browserEnvironment = Object.entries(process.env).filter(
     ([key]) =>
@@ -69,7 +83,7 @@ test("SDK loads seven extensions and browser MCP", { concurrency: false }, async
     const loaded = await discoverAndLoadExtensions([packageRoot], cwd, agentDir);
 
     assert.deepEqual(loaded.errors, []);
-    assert.equal(loaded.extensions.length, 7);
+    assert.equal(loaded.extensions.length, 8);
     assert.deepEqual(
       Object.fromEntries(
         loaded.extensions.map((extension) => [

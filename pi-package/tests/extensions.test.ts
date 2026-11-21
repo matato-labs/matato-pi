@@ -5,7 +5,11 @@ import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { discoverAndLoadExtensions } from "@earendil-works/pi-coding-agent";
+import {
+  createAgentSession,
+  DefaultResourceLoader,
+  SessionManager,
+} from "@earendil-works/pi-coding-agent";
 
 import { callTool, loadTools, resultText, setEnvironment } from "./toolFixture.ts";
 
@@ -69,8 +73,14 @@ test("SDK loads seven extensions and native browser tools", { concurrency: false
     await mkdir(cwd);
     await mkdir(agentDir);
 
-    // Load registrations only; do not bind a session or start MCP processes.
-    const loaded = await discoverAndLoadExtensions([packageRoot], cwd, agentDir);
+    const resourceLoader = new DefaultResourceLoader({
+      cwd,
+      agentDir,
+      additionalExtensionPaths: [packageRoot],
+      disabledBuiltinExtensions: ["mcp", "codemode", "tool-search"],
+    });
+    await resourceLoader.reload();
+    const loaded = resourceLoader.getExtensions();
 
     assert.deepEqual(loaded.errors, []);
     assert.equal(loaded.extensions.length, 7);
@@ -85,6 +95,22 @@ test("SDK loads seven extensions and native browser tools", { concurrency: false
     );
 
     assert.deepEqual(loaded.runtime.mcpServers.list(), []);
+
+    const { session } = await createAgentSession({
+      cwd,
+      agentDir,
+      resourceLoader,
+      sessionManager: SessionManager.inMemory(cwd),
+    });
+
+    try {
+      assert.deepEqual(
+        session.getActiveToolNames().filter((name) => name.startsWith("browser_")),
+        expectedTools["extensions/browser.ts"],
+      );
+    } finally {
+      session.dispose();
+    }
   } finally {
     restoreEnvironment();
     await rm(root, { recursive: true, force: true });

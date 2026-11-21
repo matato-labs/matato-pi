@@ -425,15 +425,27 @@ it('blocks input with an uncertain browser and presents recovery without retryin
   renderUi(panel());
   await waitFor(() => expect(sockets).toHaveLength(1));
   const socket = sockets[0]!;
-  act(() => {
-    socket.state(browserState({ status: 'uncertain' }));
-    socket.frame();
-  });
+  vi.useFakeTimers();
+  try {
+    act(() => {
+      socket.state(browserState({ status: 'uncertain' }));
+      socket.frame();
+    });
+    const badge = screen.getByRole('button', { name: 'Browser paused' });
+    expect(badge.getAttribute('aria-expanded')).toBe('true');
+    act(() => vi.advanceTimersByTime(8000));
+    expect(badge.getAttribute('aria-expanded')).toBe('false');
+  } finally {
+    vi.useRealTimers();
+  }
+  const badge = screen.getByRole('button', { name: 'Browser paused' });
+  await user.click(badge);
+  expect(badge.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByText('Check the website before trying again.')).toBeTruthy();
   const image = loadedImage();
   fireEvent.keyDown(image, { key: 'Enter' });
   expect(image.tabIndex).toBe(-1);
   expect(socket.sent.some((message) => message.type === 'input')).toBe(false);
-  expect(screen.getByText(/Stop does not undo a completed action/)).toBeTruthy();
   act(() => socket.state(browserState({ status: 'unsupported' })));
   expect(screen.getByText(/Linux browser sandbox and isolated network prerequisites/)).toBeTruthy();
   expect(screen.queryByRole('img', { name: 'Bot browser viewport' })).toBeNull();

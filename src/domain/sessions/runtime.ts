@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import { editorHint } from './presentation.ts';
+
 import { addTokenUsage, tokenUsage } from './tokenUsage.ts';
 
 import { activeStatuses, applyEvent, capEvent, commandView } from './state.ts';
@@ -119,7 +121,7 @@ export class SessionRuntimeController {
     const hintId = `${(this.service.sequences.get(id) ?? 0) + 1}:${event.id}`;
 
     if (event.method === 'set_editor_text')
-      runtime.view = { ...runtime.view, editor_text: { id: hintId, text: event.text ?? '' } };
+      runtime.view = { ...runtime.view, editor_text: editorHint(event, hintId) };
 
     if (event.method === 'setTitle')
       runtime.view = { ...runtime.view, title: event.title ?? event.text ?? '' };
@@ -293,6 +295,20 @@ export class SessionRuntimeController {
 
     this.validateCommand(id, runtime, cmd);
 
+    if (cmd.type !== 'set_model' && cmd.type !== 'cycle_model')
+      return this.applyCommand(id, runtime, cmd);
+
+    // Do not admit an image turn while Pi may be changing the model.
+    runtime.pendingModelChanges = (runtime.pendingModelChanges ?? 0) + 1;
+    try {
+      return await this.applyCommand(id, runtime, cmd);
+    } finally {
+      runtime.pendingModelChanges--;
+      this.service.requestDispatch(id);
+    }
+  };
+
+  private async applyCommand(id: string, runtime: Runtime, cmd: RpcCommand): Promise<RpcResponse> {
     const response = await runtime.process.request(webCommand(cmd));
 
     if (!response.success) {
@@ -317,7 +333,7 @@ export class SessionRuntimeController {
       this.service.publish(id, { type: 'view_changed' });
 
     return response;
-  };
+  }
 
   /**
    * Abort the runtime and cancel only the web prompts queued before the abort.
@@ -347,7 +363,12 @@ export class SessionRuntimeController {
       queued.forEach((turn) =>
         this.service.changeTurn(
           turn.id,
-          { status: 'cancelled', error: 'Aborted and restored to editor' },
+          {
+            status: 'cancelled',
+            error: turn.input.images?.length
+              ? 'Aborted; reattach images before sending again'
+              : 'Aborted and restored to editor',
+          },
           ['queued'],
         ),
       );

@@ -19,6 +19,7 @@ export type Runtime = {
   generation: string;
   view: SessionView;
   turnId: string | null;
+  pendingModelChanges?: number;
   dialogTimer?: ReturnType<typeof setTimeout>;
   promptTimes: Array<number>;
 };

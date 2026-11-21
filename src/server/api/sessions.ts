@@ -1,9 +1,15 @@
 import type { FastifyInstance } from 'fastify';
 
-import type { DialogResponse, RpcCommand, SessionFilters } from '../../domain/sessions/index.ts';
+import { imageModelError } from '../../domain/sessions/index.ts';
+import type {
+  DialogResponse,
+  RpcCommand,
+  SessionFilters,
+  TurnInput,
+} from '../../domain/sessions/index.ts';
 import { thinkingLevels } from '../../domain/settings/index.ts';
 import type { AttachmentUpload } from '../../shared/attachments.ts';
-import { attachedPrompt } from '../attachments.ts';
+import { attachedTurn } from '../attachments.ts';
 
 import type { ApiServices } from './index.ts';
 import { ApiError } from './errors.ts';
@@ -18,10 +24,12 @@ type Metadata = { name?: string | null; pinned_at?: string | null; archived_at?:
 
 type ListQuery = { agent_id?: string; search?: string; archived?: 'true' | 'false'; page?: string };
 
+type PromptCommand = Extract<RpcCommand, { type: 'prompt' | 'steer' | 'follow_up' }> & {
+  attachments?: Array<AttachmentUpload>;
+};
+
 type Command =
-  | (Extract<RpcCommand, { type: 'prompt' | 'steer' | 'follow_up' }> & {
-      attachments?: Array<AttachmentUpload>;
-    })
+  | PromptCommand
   | Extract<RpcCommand, { type: 'set_model' | 'set_thinking_level' | 'abort' }>;
 
 function required(services: ApiServices, id: string) {
@@ -206,6 +214,20 @@ function registerMetadata(app: FastifyInstance, services: ApiServices): void {
   }
 }
 
+async function submitPrompt(services: ApiServices, id: string, command: PromptCommand) {
+  const result: { input: TurnInput } | { error: string } = command.attachments?.length
+    ? await attachedTurn(command.message, command.attachments)
+    : { input: { message: command.message } };
+  if ('error' in result) throw new ApiError(422, result.error);
+
+  const { view } = await services.sessions.open(id);
+  const modelError = imageModelError(result.input, view.model);
+
+  if (modelError) throw new ApiError(422, modelError);
+
+  services.sessions.submitTurn(id, `web:${crypto.randomUUID()}`, 'web', result.input);
+}
+
 function registerCommands(app: FastifyInstance, services: ApiServices): void {
   app.delete<{ Params: Id & { turnId: string } }>(
     '/api/ui/sessions/:id/queue/:turnId',
@@ -228,16 +250,7 @@ function registerCommands(app: FastifyInstance, services: ApiServices): void {
       const command = request.body;
 
       if (command.type === 'prompt' || command.type === 'follow_up' || command.type === 'steer') {
-        let message = command.message;
-
-        if (command.attachments?.length) {
-          const result = await attachedPrompt(message, command.attachments);
-          if ('error' in result) throw new ApiError(422, result.error!);
-          message = result.prompt;
-        }
-
-        await services.sessions.open(id);
-        services.sessions.submitTurn(id, `web:${crypto.randomUUID()}`, 'web', { message });
+        await submitPrompt(services, id, command);
 
         return reply.code(204).send();
       }

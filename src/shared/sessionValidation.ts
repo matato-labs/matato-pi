@@ -67,6 +67,7 @@ function editor(value: Json | undefined): void {
   const item = object(value);
   text(item.id);
   text(item.text);
+  if (item.hasImages !== undefined) boolean(item.hasImages);
 }
 
 function notice(value: Json | undefined): void {
@@ -125,6 +126,7 @@ const fieldValidators: Record<string, Validator> = {
       const item = object(entry);
       text(item.id);
       text(item.message);
+      if (item.hasImages !== undefined) boolean(item.hasImages);
     }),
   editor_text: editor,
   model: (value) => {

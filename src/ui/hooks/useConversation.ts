@@ -115,20 +115,25 @@ function runActions(
    * @returns Nothing; action feedback records asynchronous failures.
    */
   const abort = () =>
-    void action.run(async () => {
-      if (!view) return;
+    void action.run(
+      async () => {
+        if (!view) return;
 
-      await api.command(id, { type: 'abort' });
-      draft.restore(view);
-      await session.refresh();
-    });
+        await api.command(id, { type: 'abort' });
+        draft.restore(view);
+        await session.refresh();
+      },
+      view?.queued_turns?.some((turn) => turn.hasImages)
+        ? 'Reattach the queued images before sending the restored draft.'
+        : '',
+    );
 
   /** Remove a queued message, optionally restoring it before the current draft. */
   const removeQueued = (turnId: string, edit: boolean) =>
     action.run(async () => {
       const turn = view?.queued_turns?.find((entry) => entry.id === turnId);
 
-      if (!turn) return;
+      if (!turn || (edit && turn.hasImages)) return;
 
       await api.cancelQueued(id, turnId);
 

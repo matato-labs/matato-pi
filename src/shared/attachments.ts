@@ -1,4 +1,25 @@
-export const attachmentExtensions = ['.txt', '.md', '.markdown', '.csv', '.pdf'];
+const imageExtensions = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+} as const;
+
+export const attachmentExtensions = [
+  '.txt',
+  '.md',
+  '.markdown',
+  '.csv',
+  '.pdf',
+  ...Object.keys(imageExtensions),
+];
+
+export function attachmentImageType(name: string) {
+  const lower = name.toLowerCase();
+  return Object.entries(imageExtensions).find(([extension]) => lower.endsWith(extension))?.[1];
+}
+
 export const maxAttachments = 3;
 export const maxAttachmentBytes = 4 * 1024 * 1024;
 export const maxTotalAttachmentBytes = 8 * 1024 * 1024;
@@ -20,7 +41,7 @@ export function attachmentError(name: string, size: number): string | null {
   if (!name || name.length > maxAttachmentName || /[/\\\p{C}\p{Zl}\p{Zp}]/u.test(name))
     return 'Invalid attachment name.';
   if (!attachmentExtensions.some((extension) => name.toLowerCase().endsWith(extension)))
-    return 'Use a TXT, Markdown, CSV, or PDF file.';
+    return 'Use a TXT, Markdown, CSV, PDF, JPEG, PNG, WebP, or GIF file.';
   if (!size) return 'The file is empty.';
   if (size > maxAttachmentBytes) return 'The file exceeds 4 MiB.';
 
@@ -39,18 +60,15 @@ export function attachmentSummary(message: string, names: Array<string>): string
     .join('\n\n');
 }
 
-export function documentPrompt(message: string, documents: Array<{ name: string; text: string }>) {
-  if (!documents.length) return message;
-
-  return (
-    attachmentSummary(
-      message,
-      documents.map(({ name }) => name),
-    ) +
-    referenceStart +
-    JSON.stringify(documents) +
-    referenceEnd
-  );
+export function documentPrompt(
+  message: string,
+  documents: Array<{ name: string; text: string }>,
+  names = documents.map(({ name }) => name),
+) {
+  const summary = attachmentSummary(message, names);
+  return documents.length
+    ? summary + referenceStart + JSON.stringify(documents) + referenceEnd
+    : summary;
 }
 
 export function displayDocumentPrompt(message: string): string {

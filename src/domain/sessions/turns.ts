@@ -1,5 +1,6 @@
 import type {
   ImageInput,
+  Model,
   SessionsRepository,
   Turn,
   TurnInput,
@@ -17,6 +18,12 @@ export const admittedStatuses: Array<TurnStatus> = [
 export const unfinishedStatuses: Array<TurnStatus> = ['queued', ...admittedStatuses];
 
 export const waitingStatuses: Array<TurnStatus> = ['queued', 'dispatching', 'running', 'waiting'];
+
+/** Reject images only when the selected model declares incompatible input. */
+export function imageModelError(input: TurnInput, model: Model | null): string | undefined {
+  if (input.images?.length && model?.input && !model.input.includes('image'))
+    return 'The selected model does not support images. Choose an image-capable model.';
+}
 
 /** Cancel only an owned queued web turn, atomically against dispatch admission. */
 export function cancelQueuedWebTurn(

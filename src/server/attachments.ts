@@ -2,6 +2,7 @@ import { Worker } from 'node:worker_threads';
 
 import {
   attachmentError,
+  attachmentImageType,
   attachmentTextBytes,
   documentPrompt,
   maxAttachmentTextBytes,
@@ -44,6 +45,24 @@ async function pdfText(data: Uint8Array): Promise<string> {
   }
 }
 
+function hasImageHeader(
+  bytes: Buffer,
+  mimeType: NonNullable<ReturnType<typeof attachmentImageType>>,
+) {
+  switch (mimeType) {
+    case 'image/jpeg':
+      return bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+    case 'image/png':
+      return bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'));
+    case 'image/gif':
+      return ['GIF87a', 'GIF89a'].includes(bytes.toString('latin1', 0, 6));
+    case 'image/webp':
+      return (
+        bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP'
+      );
+  }
+}
+
 async function readAttachment({ name, data }: AttachmentUpload) {
   const bytes = Buffer.from(data, 'base64');
   const invalid = attachmentError(name, bytes.length);
@@ -51,13 +70,20 @@ async function readAttachment({ name, data }: AttachmentUpload) {
   if (invalid) throw new AttachmentError(invalid);
   if (bytes.toString('base64') !== data) throw new AttachmentError('Invalid file encoding.');
 
+  const mimeType = attachmentImageType(name);
+  if (mimeType) {
+    if (!hasImageHeader(bytes, mimeType))
+      throw new AttachmentError('The file does not match its extension.');
+    return { image: { data, mimeType } } as const;
+  }
+
   const isPdf = name.toLowerCase().endsWith('.pdf');
   const hasPdfHeader = bytes.subarray(0, 5).equals(Buffer.from('%PDF-'));
 
   if (isPdf !== hasPdfHeader) throw new AttachmentError('The file does not match its extension.');
 
   const text = isPdf ? await pdfText(bytes) : decodeText(bytes);
-  return { name, text: checkedText(text, isPdf) };
+  return { name, text: checkedText(text, isPdf) } as const;
 }
 
 function decodeText(bytes: Uint8Array): string {
@@ -83,21 +109,22 @@ function checkedText(text: string, isPdf: boolean): string {
   return text;
 }
 
-/** Validate uploaded bytes and add bounded reference material to the durable prompt. */
-export async function attachedPrompt(message: string, uploads: Array<AttachmentUpload>) {
+function uploadBytes(data: string): number {
   // Canonical base64 adds at most two padding bytes per file.
-  const bytes = uploads.reduce(
-    (sum, { data }) =>
-      sum + (data.length / 4) * 3 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0),
-    0,
-  );
-  if (bytes > maxTotalAttachmentBytes)
-    return { error: 'Attachments exceed 8 MiB together.' } as const;
+  return (data.length / 4) * 3 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0);
+}
 
+async function readAttachments(uploads: Array<AttachmentUpload>) {
   const documents = [];
+  const images = [];
   for (const upload of uploads) {
     try {
-      documents.push(await readAttachment(upload));
+      const file = await readAttachment(upload);
+      if (file.image) {
+        images.push(file.image);
+        continue;
+      }
+      documents.push(file);
     } catch (error) {
       const reason =
         error instanceof AttachmentError
@@ -107,14 +134,30 @@ export async function attachedPrompt(message: string, uploads: Array<AttachmentU
     }
   }
 
-  const prompt = documentPrompt(message.trim(), documents);
+  return { documents, images } as const;
+}
+
+/** Validate uploaded bytes and build a turn with images and bounded document text. */
+export async function attachedTurn(message: string, uploads: Array<AttachmentUpload>) {
+  if (uploads.reduce((sum, { data }) => sum + uploadBytes(data), 0) > maxTotalAttachmentBytes)
+    return { error: 'Attachments exceed 8 MiB together.' } as const;
+
+  const files = await readAttachments(uploads);
+  if (files.error !== undefined) return { error: files.error } as const;
+
+  const { documents, images } = files;
+  const prompt = documentPrompt(
+    message.trim(),
+    documents,
+    uploads.map(({ name }) => name),
+  );
 
   // Keep queued edits and rejected-turn recovery within the existing display limit.
-  if (documents.length && attachmentTextBytes(prompt) > sessionDisplayTextBytes - 1000)
+  if (attachmentTextBytes(prompt) > sessionDisplayTextBytes - 1000)
     return {
       error:
         'Message and attachment text exceed 23 KB together. Shorten the message or remove a file.',
     } as const;
 
-  return { prompt } as const;
+  return { input: { message: prompt, ...(images.length && { images }) } } as const;
 }

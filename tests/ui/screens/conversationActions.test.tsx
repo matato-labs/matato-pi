@@ -28,10 +28,10 @@ function pendingResponse() {
   return { request, resolve };
 }
 
-it('picks and drops attachments, keeps them on rejection, and submits the remaining file', async () => {
+it('picks and drops attachments, submits an image, and keeps it after rejection', async () => {
   const response = pendingResponse();
   openConversation();
-  const user = userEvent.setup({ applyAccept: false });
+  const user = userEvent.setup();
   const attach = screen.getByRole('button', { name: 'Attach files' });
   const form = attach.closest('form')!;
   const picker = form.querySelector('input[type=file]') as HTMLInputElement;
@@ -40,38 +40,38 @@ it('picks and drops attachments, keeps them on rejection, and submits the remain
   expect(openPicker).toHaveBeenCalledOnce();
   openPicker.mockRestore();
 
-  await user.upload(picker, new File(['north'], 'notes.md'));
-  expect(screen.getByRole('button', { name: 'Remove notes.md' })).toBeTruthy();
+  await user.upload(picker, new File(['image bytes'], 'photo.jpeg'));
+  expect(screen.getByRole('button', { name: 'Remove photo.jpeg' })).toBeTruthy();
 
   fireEvent.drop(form, {
     dataTransfer: {
-      files: [new File(['document'], 'report.pdf'), new File(['binary'], 'photo.png')],
+      files: [new File(['document'], 'report.pdf'), new File(['binary'], 'photo.heic')],
     },
   });
-  expect(screen.getByRole('alert').textContent).toContain('photo.png');
-  expect(screen.queryByRole('button', { name: 'Remove photo.png' })).toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Remove notes.md' }));
+  expect(screen.getByRole('alert').textContent).toContain('photo.heic');
+  expect(screen.queryByRole('button', { name: 'Remove photo.heic' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Remove report.pdf' }));
   await user.click(screen.getByRole('button', { name: 'Send' }));
   await waitFor(() => expect(response.request).toHaveBeenCalledOnce());
   expect(JSON.parse(String(response.request.mock.calls[0]?.[1]?.body))).toEqual({
     type: 'prompt',
     message: '',
-    attachments: [{ name: 'report.pdf', data: 'ZG9jdW1lbnQ=' }],
+    attachments: [{ name: 'photo.jpeg', data: 'aW1hZ2UgYnl0ZXM=' }],
   });
 
   await act(async () =>
     response.resolve(
       new Response(
         JSON.stringify({
-          error: 'report.pdf: The file does not match its extension.',
+          error: 'The selected model does not support images.',
         }),
         { status: 422 },
       ),
     ),
   );
-  expect(screen.getByRole('alert').textContent).toContain('report.pdf');
-  expect(screen.getByRole('button', { name: 'Remove report.pdf' })).toBeTruthy();
-  await user.click(screen.getByRole('button', { name: 'Remove report.pdf' }));
+  expect(screen.getByRole('alert').textContent).toContain('does not support images');
+  expect(screen.getByRole('button', { name: 'Remove photo.jpeg' })).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Remove photo.jpeg' }));
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send' }).disabled).toBe(true);
 });
 

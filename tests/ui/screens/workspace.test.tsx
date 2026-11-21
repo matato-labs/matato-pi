@@ -11,6 +11,12 @@ import { markup, renderUi } from '../../support/ui/render.tsx';
 import { seedSession } from '../../support/ui/socket.ts';
 
 it('renders the populated production workspace after catalog and conversation data load', async () => {
+  vi.stubGlobal('innerWidth', 1024);
+  vi.stubGlobal('innerHeight', 844);
+  vi.stubGlobal(
+    'visualViewport',
+    Object.assign(new EventTarget(), { height: 420, scale: 1, offsetTop: 0 }),
+  );
   seedSession();
   const { container } = renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
   await screen.findByRole('heading', { name: 'Berlin weekend', level: 2 });
@@ -19,6 +25,7 @@ it('renders the populated production workspace after catalog and conversation da
     if (!container.querySelector('#select-agent-1[aria-current="page"]'))
       throw new Error('Bot selection is not ready');
   });
+  expect((container.firstElementChild as HTMLDivElement).style.position).toBe('');
   expect(markup(container)).toMatchSnapshot();
 
   const user = userEvent.setup();
@@ -122,6 +129,90 @@ it('switches chats by keyboard and sends a selected mention in the new chat', as
       }),
     );
   });
+});
+
+it('keeps bot mentions reachable while the mobile keyboard shrinks the visible viewport', async () => {
+  vi.stubGlobal('innerWidth', 390);
+  vi.stubGlobal('innerHeight', 844);
+  const viewport = Object.assign(new EventTarget(), { height: 844, scale: 1, offsetTop: 0 });
+  vi.stubGlobal('visualViewport', viewport);
+  vi.mocked(api.agents).mockResolvedValue({
+    agents: [agent(), agent({ id: 2, name: 'Research' })],
+  });
+  seedSession();
+  const { container } = renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
+  const workspace = container.firstElementChild as HTMLDivElement;
+  const message = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  const user = userEvent.setup();
+  await user.click(message);
+
+  viewport.height = 420;
+  viewport.dispatchEvent(new Event('resize'));
+  expect(workspace.style.getPropertyValue('--workspace-height')).toBe('420px');
+
+  viewport.offsetTop = 40;
+  viewport.dispatchEvent(new Event('scroll'));
+  await user.type(message, 'Ask @res');
+
+  expect(workspace.style.position).toBe('fixed');
+  expect(workspace.style.inset).toBe('40px 0 auto');
+  expect(workspace.style.height).toBe('var(--workspace-height)');
+  const mentions = screen.getByRole('listbox', { name: 'Bot mentions' });
+  await user.click(within(mentions).getByRole('option', { name: 'Research' }));
+  expect(message.value).toBe('Ask @Research ');
+  expect(document.activeElement).toBe(message);
+  expect(screen.queryByRole('listbox', { name: 'Bot mentions' })).toBeNull();
+  await user.keyboard('@res');
+  expect(screen.getByRole('option', { name: 'Research' })).toBeTruthy();
+
+  vi.stubGlobal('innerWidth', 900);
+  fireEvent(window, new Event('resize'));
+  expect(workspace.style.position).toBe('');
+  expect(workspace.style.getPropertyValue('--workspace-height')).toBe('');
+  viewport.dispatchEvent(new Event('resize'));
+  viewport.dispatchEvent(new Event('scroll'));
+  expect(workspace.style.position).toBe('');
+
+  vi.stubGlobal('innerWidth', 390);
+  fireEvent(window, new Event('resize'));
+  expect(workspace.style.inset).toBe('40px 0 auto');
+
+  await user.click(screen.getByRole('heading', { name: 'Berlin weekend', level: 2 }));
+  viewport.height = 844;
+  viewport.offsetTop = 0;
+  viewport.dispatchEvent(new Event('resize'));
+  expect(workspace.style.position).toBe('');
+  expect(workspace.style.inset).toBe('');
+  expect(workspace.style.height).toBe('');
+  expect(workspace.style.getPropertyValue('--workspace-height')).toBe('');
+  expect(message.value).toBe('Ask @Research @res');
+  expect(screen.getByRole('option', { name: 'Research' })).toBeTruthy();
+
+  viewport.height = 420;
+  viewport.dispatchEvent(new Event('resize'));
+  expect(workspace.style.position).toBe('fixed');
+
+  viewport.scale = 2;
+  viewport.dispatchEvent(new Event('resize'));
+  expect(workspace.style.position).toBe('');
+  expect(workspace.style.getPropertyValue('--workspace-height')).toBe('');
+});
+
+it('offers bot mentions on narrow screens without VisualViewport', async () => {
+  vi.stubGlobal('innerWidth', 390);
+  vi.stubGlobal('visualViewport', undefined);
+  vi.mocked(api.agents).mockResolvedValue({
+    agents: [agent(), agent({ id: 2, name: 'Research' })],
+  });
+  seedSession();
+  const { container } = renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
+  const message = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  const user = userEvent.setup();
+
+  await user.type(message, '@res');
+  await user.click(await screen.findByRole('option', { name: 'Research' }));
+  expect(message.value).toBe('@Research ');
+  expect((container.firstElementChild as HTMLDivElement).style.position).toBe('');
 });
 
 it('renders first-bot guidance after an empty catalog loads', async () => {

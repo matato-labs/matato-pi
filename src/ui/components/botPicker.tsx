@@ -42,7 +42,7 @@ export function BotPicker({
       id={id}
       role="listbox"
       aria-label={label}
-      className={`max-h-[min(18rem,35dvh)] overflow-y-auto rounded-xl bg-base-100 p-1 ${className}`}
+      className={`max-h-[min(18rem,calc(var(--workspace-height,100dvh)*0.35))] overflow-y-auto rounded-xl bg-base-100 p-1 ${className}`}
     >
       {bots.map((bot) => (
         <div

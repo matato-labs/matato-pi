@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
-import { access, lstat, mkdtemp, readlink, realpath, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, readlink, writeFile } from 'node:fs/promises';
 import { platform, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { chromium, type BrowserContext } from 'playwright';
 
 import { BrowserLaunchFailure } from '../domain/browser/index.ts';
@@ -21,13 +21,9 @@ export interface SandboxBrowser {
   close(): Promise<void>;
 }
 
-export interface SandboxBrowserOptions {
-  gatewaySocket: string;
-}
-
 async function checkHostLayout(): Promise<void> {
   try {
-    for (const executable of ['/usr/bin/bwrap', '/usr/bin/socat', '/usr/bin/chromium']) {
+    for (const executable of ['/usr/bin/bwrap', '/usr/bin/chromium']) {
       await access(executable, constants.X_OK);
     }
     for (const directory of ['/etc/fonts', '/etc/ssl/certs', '/etc/ca-certificates/extracted']) {
@@ -43,51 +39,19 @@ async function checkHostLayout(): Promise<void> {
     }
   } catch {
     throw new SandboxUnsupportedError(
-      'requires bwrap, socat, Chromium, fonts, CA roots and the reference merged-/usr layout',
+      'requires bwrap, Chromium, fonts, CA roots and the reference merged-/usr layout',
     );
   }
-}
-
-async function checkGatewaySocket(gatewaySocket: string): Promise<string> {
-  try {
-    const socket = await lstat(gatewaySocket);
-    const canonical = await realpath(gatewaySocket);
-    const parent = await lstat(dirname(canonical));
-    if (
-      !socket.isSocket() ||
-      socket.uid !== process.getuid?.() ||
-      (socket.mode & 0o777) !== 0o600
-    ) {
-      throw new Error('Invalid socket');
-    }
-    if (!parent.isDirectory() || parent.uid !== process.getuid?.() || (parent.mode & 0o077) !== 0) {
-      throw new Error('Gateway directory must be private');
-    }
-    return canonical;
-  } catch {
-    throw new SandboxUnsupportedError(
-      'requires an owned mode-600 gateway socket in a private directory',
-    );
-  }
-}
-
-async function prerequisites(gatewaySocket: string): Promise<string> {
-  if (platform() !== 'linux' || !process.getuid || process.getuid() === 0) {
-    throw new SandboxUnsupportedError('requires non-root Linux with user namespaces');
-  }
-  await checkHostLayout();
-  return checkGatewaySocket(gatewaySocket);
 }
 
 function quote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-function launcher(directory: string, socket: string, ownership: ProcessOwnership): string {
+function launcher(directory: string, ownership: ProcessOwnership): string {
   const profile = join(directory, 'profile');
   const args = [
     '--unshare-user',
-    '--unshare-net',
     '--unshare-pid',
     '--unshare-ipc',
     '--unshare-uts',
@@ -149,18 +113,17 @@ function launcher(directory: string, socket: string, ownership: ProcessOwnership
     '/etc/ca-certificates/extracted',
     '/etc/ca-certificates/extracted',
     '--ro-bind',
-    join(directory, 'hosts'),
+    '/etc/hosts',
     '/etc/hosts',
     '--ro-bind',
-    socket,
-    '/run/gateway.sock',
+    '/etc/resolv.conf',
+    '/etc/resolv.conf',
+    '--ro-bind-try',
+    '/etc/nsswitch.conf',
+    '/etc/nsswitch.conf',
     '--chdir',
     '/home/browser',
-    '/bin/sh',
-    '-c',
-    // The relay must not retain Playwright's CDP descriptors. Bubblewrap inherits them for Chromium.
-    '/usr/bin/socat TCP4-LISTEN:18081,bind=127.0.0.1,reuseaddr,fork,max-children=64 UNIX-CONNECT:/run/gateway.sock 3>&- 4>&- & exec /usr/bin/chromium "$@"',
-    'matato-sandbox',
+    '/usr/bin/chromium',
   ];
   return `#!/bin/sh\nset -eu\numask 077\nulimit -c 0\nexec /usr/bin/bwrap ${args.map(quote).join(' ')} "$@"\n`;
 }
@@ -189,11 +152,12 @@ async function verifySandbox(context: BrowserContext): Promise<void> {
   await page.goto('about:blank');
 }
 
-/** Reference Linux launcher only. Never retries outside the private network namespace. */
-export async function createSandboxBrowser(
-  options: SandboxBrowserOptions,
-): Promise<SandboxBrowser> {
-  const socket = await prerequisites(options.gatewaySocket);
+/** Reference Linux launcher only. Chromium uses the host network. */
+export async function createSandboxBrowser(): Promise<SandboxBrowser> {
+  if (platform() !== 'linux' || !process.getuid || process.getuid() === 0) {
+    throw new SandboxUnsupportedError('requires non-root Linux with user namespaces');
+  }
+  await checkHostLayout();
   const ownership = new ProcessOwnership();
   const prefix = `matato-pi-browser-${ownership.environment.MATATO_PI_PROCESS_OWNER_ID}-`;
   // shortcut: SIGKILL can leave wrapper files, add ownership-fenced scavenging with runtime recovery.
@@ -223,10 +187,7 @@ export async function createSandboxBrowser(
 
   try {
     const executablePath = join(directory, 'launch.sh');
-    await writeFile(join(directory, 'hosts'), '127.0.0.1 localhost\n::1 localhost\n', {
-      mode: 0o600,
-    });
-    await writeFile(executablePath, launcher(directory, socket, ownership), { mode: 0o700 });
+    await writeFile(executablePath, launcher(directory, ownership), { mode: 0o700 });
     context = await chromium.launchPersistentContext(resolve(directory, 'profile'), {
       executablePath,
       chromiumSandbox: true,
@@ -237,12 +198,7 @@ export async function createSandboxBrowser(
       ignoreHTTPSErrors: false,
       env: { PATH: '/usr/bin', ...ownership.environment },
       timeout: 15_000,
-      args: [
-        '--disable-gpu',
-        '--proxy-server=http://127.0.0.1:18081',
-        '--proxy-bypass-list=<-loopback>',
-        '--renderer-process-limit=8',
-      ],
+      args: ['--disable-gpu', '--renderer-process-limit=8'],
     });
     context.setDefaultTimeout(5_000);
     context.setDefaultNavigationTimeout(15_000);

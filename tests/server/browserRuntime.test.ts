@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import { BrowserService, type BrowserDriver } from '../../src/domain/browser/index.ts';
 import type { PiPort, PiRuntime, RuntimeStart, Session } from '../../src/domain/sessions/index.ts';
-import { createBrowserRuntime, withBrowserRuntime } from '../../src/server/browserRuntime.ts';
+import { withBrowserRuntime } from '../../src/server/browserRuntime.ts';
 
 const session: Session = {
   id: 'fixture',
@@ -234,20 +234,4 @@ test('a Pi runtime without a browser owner still advances its turn credentials',
   expect(browser.metadata('fixture').generation).toBeNull();
   expect(await runtime.request({ type: 'get_state' })).toMatchObject({ success: true });
   await pi.close();
-});
-
-test('an unclassified proxy disables browser launch but leaves ordinary Pi sessions available', async () => {
-  const runtime = createBrowserRuntime({
-    workspaceId: 'fixture',
-    baseUrl: () => 'http://127.0.0.1:4444',
-  });
-  runtime.inspectIngress({ 'x-forwarded-for': '198.51.100.10' });
-  runtime.browser.track(session, 'g1');
-  await expect(runtime.browser.bot('fixture', 'g1', { type: 'list' })).rejects.toThrow(
-    /unavailable/,
-  );
-  expect(runtime.browser.metadata('fixture').status).toBe('unsupported');
-  runtime.browser.track(session, 'g2');
-  expect(runtime.browser.metadata('fixture').status).toBe('not-started');
-  await runtime.browser.close();
 });

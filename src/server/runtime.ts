@@ -130,10 +130,10 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
   const { paths, bridge, onError } = options;
   const repositories = createRepositories(database);
   const settings = createSettingsService({ repository: repositories.settings, secretStore });
-  const { browserRuntime, pi } = runtimeBrowser(options, repositories, settings);
+  const { browser, pi } = runtimeBrowser(options, repositories, settings);
   const agents = createAgentsService({
     repository: repositories.agents,
-    onChanged: () => browserRuntime.browser.reconcile(),
+    onChanged: () => browser.reconcile(),
   });
   let botMessages: BotMessages | undefined;
   let channels: Channels | undefined;
@@ -162,7 +162,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
       notifyBot(botMessages, { sessionId, generation, event }, onError),
     onTurn: (turn) => notifyChannel(channels, turn, channelOutputs, onError),
   });
-  sessions.subscribeCatalog(() => browserRuntime.browser.reconcile());
+  sessions.subscribeCatalog(() => browser.reconcile());
   const automations = createAutomationsService({
     repository: repositories.automations,
     agents,
@@ -202,7 +202,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     sessions,
     botMessages,
     channels: channelService,
-    browser: browserRuntime.browser,
+    browser,
     browserOrigin: options.externalOrigin ? new URL(options.externalOrigin).origin : undefined,
     bridge,
     deleteAgent: createAgentDeletion({
@@ -217,7 +217,6 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
   return {
     ...services,
     database,
-    inspectBrowserIngress: browserRuntime.inspectIngress,
     desktopConnections: new RemoteConnections(repositories.desktopConnections),
     scheduler,
     ...runtimeLifecycle(services, { database, scheduler, pi, channelOutputs }),
@@ -230,11 +229,8 @@ function runtimeBrowser(
   settings: ReturnType<typeof createSettingsService>,
 ) {
   const { paths, bridge } = options;
-  const browserRuntime = createBrowserRuntime({
+  const browser = createBrowserRuntime({
     workspaceId: paths.workspace,
-    baseUrl: options.baseUrl,
-    externalOrigin: options.externalOrigin,
-    deniedHosts: process.env.MATATO_PI_BROWSER_DENIED_HOSTS,
     available: (session) => {
       const current = repositories.sessions.get(session.id);
       const agent = repositories.agents.get(session.agent_id);
@@ -260,7 +256,7 @@ function runtimeBrowser(
       baseUrl: options.baseUrl,
       timezone: () => settings.get().timezone,
     });
-  return { browserRuntime, pi: withBrowserRuntime(rawPi, browserRuntime.browser, options.onError) };
+  return { browser, pi: withBrowserRuntime(rawPi, browser, options.onError) };
 }
 
 function runtimeProviders(

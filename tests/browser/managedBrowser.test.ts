@@ -1,6 +1,3 @@
-import { stat } from 'node:fs/promises';
-import { dirname } from 'node:path';
-
 import { expect, test, vi } from 'vitest';
 
 import { createManagedBrowser } from '../../src/browser/managedBrowser.ts';
@@ -38,7 +35,7 @@ test('failed launcher cleanup stays owned through the managed adapter and servic
     workspaceId: 'fixture',
     now: Date.now,
     secret: () => crypto.randomUUID(),
-    launch: () => createManagedBrowser(['127.0.0.1'], () => {}),
+    launch: () => createManagedBrowser(() => {}),
   });
   onTestFinished(async () => {
     confirmed = true;
@@ -50,18 +47,12 @@ test('failed launcher cleanup stays owned through the managed adapter and servic
   await expect(service.bot('one', 'one', { type: 'list' })).rejects.toThrow(/unavailable/);
   await expect(service.bot('two', 'two', { type: 'list' })).rejects.toThrow(/unavailable/);
   await expect(service.bot('three', 'three', { type: 'list' })).rejects.toThrow(/capacity/);
-  const sockets = launcher.mock.calls.map(([options]) => options.gatewaySocket);
-  expect(sockets).toHaveLength(2);
-  for (const socket of sockets) {
-    expect((await stat(dirname(socket))).isDirectory()).toBe(true);
-    await expect(stat(socket)).rejects.toMatchObject({ code: 'ENOENT' });
-  }
   await expect(service.close()).rejects.toThrow(/cleanup/);
   expect(service.metadata('one').status).toBe('uncertain');
   expect(service.metadata('two').status).toBe('uncertain');
 
   confirmed = true;
   await service.close();
-  for (const socket of sockets)
-    await expect(stat(dirname(socket))).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(service.metadata('one').status).toBe('ended');
+  expect(service.metadata('two').status).toBe('ended');
 });

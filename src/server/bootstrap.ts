@@ -202,9 +202,6 @@ async function bootApplication(
     const services = runtime;
 
     protectLocalServer(app, options.externalOrigin);
-    app.addHook('onRequest', async (request) => {
-      services.inspectBrowserIngress(request.headers);
-    });
     app.addHook('onResponse', async (request, reply) => {
       logging.request(
         `${request.method} ${request.routeOptions.url ?? 'not-found'}`,

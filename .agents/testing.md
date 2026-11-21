@@ -174,10 +174,9 @@ redaction, redirects, and cancellation without retrying uncertain work. Timeout
 cases inject cancellation at the configured deadline boundary, not elapsed time.
 `memoryConcurrency.test.ts` checks independent workers, stale edits, creation
 races, real `flock` blocking/cancellation, and path security. These concurrency
-cases require Linux `flock` and `/proc`. No test uses model-driven tool selection. `pdf.test.ts` exercises PDF tools through
-registered SDK tools, including preservation of originals and a real searchable
-OCR result. Install the [PDF runtime](../docs/pdf-tools.md) and set
-`MATATO_PI_PDF_PYTHON` to require those integration tests; CI installs it.
+cases require Linux `flock` and `/proc`. No test uses model-driven tool selection.
+`pdf.test.ts` exercises registered PDF tools on Linux with LibPDF. It verifies
+preservation of originals, form filling, encryption, and bounded text extraction.
 
 DOM snapshots do not check CSS layout; behavior tests do not replace real-browser
 checks. The suite is not a replacement for all deleted coverage. Exhaustive tool

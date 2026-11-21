@@ -39,7 +39,6 @@ const expectedTools: Record<string, Array<string>> = {
   "extensions/memory.ts": ["memoryMutate"],
   "extensions/pdf.ts": [
     "pdf_text",
-    "pdf_tables",
     "pdf_merge",
     "pdf_split",
     "pdf_rotate",
@@ -48,8 +47,6 @@ const expectedTools: Record<string, Array<string>> = {
     "pdf_fill",
     "pdf_encrypt",
     "pdf_decrypt",
-    "pdf_images",
-    "pdf_ocr",
   ],
   "extensions/secrets.ts": ["getSecret"],
   "extensions/webhooks.ts": [

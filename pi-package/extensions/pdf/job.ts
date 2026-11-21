@@ -1,7 +1,9 @@
-import { spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { link, mkdtemp, open, rm, type FileHandle } from "node:fs/promises";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
+import { Worker } from "node:worker_threads";
+
+import type { PdfOptions, PdfRequest } from "./worker.ts";
 
 const dirFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 const readFlags = constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW;
@@ -14,7 +16,7 @@ interface PdfJob {
   inputs: Array<string>;
   output?: string;
   passwordFile?: string;
-  options: object;
+  options: PdfOptions;
 }
 
 function workspaceParts(cwd: string, path: string) {
@@ -65,63 +67,64 @@ async function openInput(root: FileHandle, parts: Array<string>) {
   }
 }
 
-function runWorker(
+async function runWorker(
   job: PdfJob,
   files: Array<FileHandle>,
   staged: FileHandle | undefined,
   signal?: AbortSignal,
 ) {
+  const documents = files.slice(0, job.inputs.length);
+  const request: PdfRequest = {
+    action: job.action,
+    inputs: await Promise.all(
+      documents.map(async (file) => ({ fd: file.fd, size: (await file.stat()).size })),
+    ),
+    output: staged?.fd,
+    password: files[job.inputs.length]?.fd,
+    options: job.options,
+  };
+
+  if (request.inputs.reduce((total, input) => total + input.size, 0) > maxInputBytes)
+    throw new Error("PDF input exceeds the 64 MiB byte limit.");
   signal?.throwIfAborted();
-
-  return new Promise<string>((done, fail) => {
-    const child = spawn(process.env.MATATO_PI_PDF_PYTHON ?? "python3", ["-I", job.worker], {
-      shell: false,
-      stdio: ["pipe", "pipe", "ignore", staged?.fd ?? "ignore", ...files.map((file) => file.fd)],
-      env: {
-        PATH: process.env.PATH,
-        TESSDATA_PREFIX: process.env.TESSDATA_PREFIX,
-        OMP_THREAD_LIMIT: "1",
-      },
-    });
-    const chunks: Array<Buffer> = [];
-    let size = 0;
-    let failure: string | undefined;
-    const stop = (message: string) => {
-      failure ??= message;
-      child.kill("SIGKILL");
-    };
-    const abort = () => stop("PDF operation cancelled.");
-    const timer = setTimeout(
-      () => stop("PDF operation exceeded its time limit."),
-      job.action === "ocr" ? 120_000 : 30_000,
-    );
-
-    signal?.addEventListener("abort", abort, { once: true });
-    child.on("error", () => {
-      failure ??= "Cannot start PDF worker. Install the PDF runtime or set MATATO_PI_PDF_PYTHON.";
-    });
-    child.stdin!.on("error", () => stop("PDF worker could not accept the request."));
-    child.stdout!.on("data", (chunk: Buffer) => {
-      size += chunk.length;
-      if (size > 256 * 1024) stop("PDF worker exceeded its response limit.");
-      else chunks.push(chunk);
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", abort);
-
-      if (failure) return fail(new Error(failure));
-      if (code !== 0 && code !== 2)
-        return fail(new Error("PDF worker failed or exceeded a resource limit."));
-
-      const response = Buffer.concat(chunks).toString("utf8").trimEnd();
-      if (code === 2) return fail(new Error(response || "PDF operation failed."));
-      done(response);
-    });
-    child.stdin!.end(
-      JSON.stringify({ action: job.action, count: job.inputs.length, options: job.options }),
-    );
+  const worker = new Worker(job.worker, {
+    workerData: request,
+    execArgv: job.worker.endsWith(".ts") ? ["--experimental-strip-types"] : [],
+    env: {},
+    stdout: true,
+    stderr: true,
+    resourceLimits: { maxOldGenerationSizeMb: 256 },
   });
+
+  return waitForWorker(worker, signal);
+}
+
+async function waitForWorker(worker: Worker, signal?: AbortSignal) {
+  const abort = () => void worker.terminate();
+  const timer = setTimeout(abort, 30_000);
+  signal?.addEventListener("abort", abort, { once: true });
+  worker.stdout.resume();
+  worker.stderr.resume();
+
+  try {
+    return await new Promise<string>((done, fail) => {
+      let response: { text?: string; error?: string } | undefined;
+      worker.on("message", (message: typeof response) => {
+        response = message;
+      });
+      worker.on("error", () => fail(new Error("PDF worker failed or exceeded a resource limit.")));
+      worker.on("exit", (code) => {
+        if (signal?.aborted) return fail(new Error("PDF operation cancelled."));
+        if (code !== 0) return fail(new Error("PDF worker failed or exceeded a resource limit."));
+        if (response?.text !== undefined) return done(response.text);
+        fail(new Error(response?.error ?? "PDF worker did not return a result."));
+      });
+    });
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+    await worker.terminate();
+  }
 }
 
 function validatePaths(job: PdfJob, cwd: string) {
@@ -132,9 +135,9 @@ function validatePaths(job: PdfJob, cwd: string) {
 
   if (
     paths.some((parts) => extension(parts) !== ".pdf") ||
-    (output && extension(output) !== (job.action === "images" ? ".zip" : ".pdf"))
+    (output && extension(output) !== ".pdf")
   )
-    throw new Error("Use .pdf document paths and a .zip output for image extraction.");
+    throw new Error("Use .pdf paths for inputs and outputs.");
 
   return { paths, password, output };
 }
@@ -220,7 +223,7 @@ async function prepareInputs(
 }
 
 export async function runPdf(job: PdfJob, cwd: string, signal?: AbortSignal) {
-  if (process.platform !== "linux") throw new Error("The PDF runtime requires Linux.");
+  if (process.platform !== "linux") throw new Error("PDF tools require Linux.");
   if (running) throw new Error("Another PDF operation is running. Retry after it finishes.");
   signal?.throwIfAborted();
 

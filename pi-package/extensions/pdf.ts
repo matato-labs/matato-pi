@@ -6,7 +6,9 @@ import { Value } from "typebox/value";
 
 import { runPdf } from "./pdf/job.ts";
 
-const worker = fileURLToPath(new URL("./pdf/worker.py", import.meta.url));
+const worker = fileURLToPath(
+  new URL(import.meta.url.endsWith(".ts") ? "./pdf/worker.ts" : "./pdf/worker.js", import.meta.url),
+);
 const path = Type.String({ minLength: 1, maxLength: 1024 });
 const input = Type.String({ ...path, description: "Existing PDF path in the bot workspace" });
 const output = Type.String({
@@ -34,7 +36,7 @@ export default function pdfExtension(pi: ExtensionAPI) {
     pi.registerTool({
       name: `pdf_${action}`,
       label: `PDF ${action}`,
-      description: `${description} Paths must be in the bot workspace. Requires the optional PDF runtime.`,
+      description: `${description} Paths must be in the bot workspace.`,
       parameters,
       executionMode: "sequential",
       async execute(...[, params, signal, , ctx]) {
@@ -69,11 +71,6 @@ export default function pdfExtension(pi: ExtensionAPI) {
   register(
     "text",
     "Extract PDF text by page (up to 32 KiB and 1,000 lines). Narrow the inclusive, 1-based page range for more.",
-    { input, pages },
-  );
-  register(
-    "tables",
-    "Detect PDF tables and return rows by page (up to 32 KiB and 1,000 lines). Narrow the inclusive, 1-based page range for more.",
     { input, pages },
   );
   register("merge", "Merge PDFs in the given order into a new PDF.", {
@@ -123,14 +120,4 @@ export default function pdfExtension(pi: ExtensionAPI) {
     output,
     passwordFile,
   });
-  register("images", "Extract embedded PDF images into a ZIP archive (not page screenshots).", {
-    input,
-    output,
-    pages,
-  });
-  register(
-    "ocr",
-    "Convert scanned pages to a searchable PDF with offline Tesseract OCR. Default language: eng.",
-    { input, output, language: Type.Optional(Type.String({ pattern: "^[a-z]{3}$" })) },
-  );
 }

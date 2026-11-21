@@ -1,19 +1,14 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
+import { PDF } from "@libpdf/core";
+
 import { callTool, loadTools, resultText } from "./toolFixture.ts";
 
-const python = process.env.MATATO_PI_PDF_PYTHON ?? "python3";
-const pdfAvailable =
-  process.platform === "linux" && spawnSync(python, ["-I", "-c", "import pymupdf"]).status === 0;
-const needsPdf =
-  pdfAvailable || (process.platform === "linux" && process.env.MATATO_PI_PDF_PYTHON)
-    ? false
-    : "Install the optional Linux PDF runtime";
+const needsPdf = process.platform !== "linux";
 
 async function pdfWorkspace(t: TestContext) {
   const cwd = await mkdtemp(join(tmpdir(), "pi-pdf-test-"));
@@ -28,10 +23,6 @@ async function pdfWorkspace(t: TestContext) {
       opts?: Parameters<typeof callTool>[3],
     ) => callTool(tools, `pdf_${tool}`, args, opts),
   };
-}
-
-function inspect(cwd: string, code: string) {
-  return execFileSync(python, ["-I", "-c", code], { cwd, encoding: "utf8" }).trim();
 }
 
 test(
@@ -74,12 +65,10 @@ test(
       text,
       /Page 1:\nSecond page\n\nPage 2:\nFirst page\n\nPage 3:\nSecond page\s+DRAFT/,
     );
-    assert.equal(
-      inspect(
-        cwd,
-        'import pymupdf; doc = pymupdf.open("marked.pdf"); print([p.rotation for p in doc])',
-      ),
-      "[0, 90, 0]",
+    const marked = await PDF.load(await readFile(join(cwd, "marked.pdf")));
+    assert.deepEqual(
+      marked.getPages().map((page) => page.rotation),
+      [0, 90, 0],
     );
     assert.match(
       resultText(
@@ -116,18 +105,15 @@ test(
   { skip: needsPdf },
   async (t) => {
     const { cwd, pdf } = await pdfWorkspace(t);
-    inspect(
-      cwd,
-      `import pymupdf
-with pymupdf.open() as doc:
-    for _ in range(33):
-        doc.new_page().insert_text((48, 48), ['a' * 50] * 19 + ['b' * 42])
-    doc.save('report.pdf')
-with pymupdf.open() as doc:
-    page = doc.new_page(height=8000)
-    page.insert_text((48, 48), ['Row'] * 1001, fontsize=5)
-    doc.save('rows.pdf')`,
-    );
+    for (const [name, pages, rows, label] of [
+      ["report.pdf", 33, 20, "a".repeat(50)],
+      ["rows.pdf", 50, 22, "Row"],
+    ] as const) {
+      const report = PDF.create();
+      const text = Array<string>(rows).fill(label).join("\n");
+      Array.from({ length: pages }, () => report.addPage().drawText(text, { x: 48, y: 750 }));
+      await writeFile(join(cwd, name), await report.save());
+    }
 
     for (const input of ["report.pdf", "rows.pdf"]) {
       const text = resultText(await pdf("text", { input }));
@@ -173,91 +159,43 @@ test(
   },
 );
 
-test(
-  "PDF tools extract table cells and images, fill AcroForms, and make scans searchable",
-  { skip: needsPdf },
-  async (t) => {
-    const { cwd, pdf } = await pdfWorkspace(t);
-    inspect(
-      cwd,
-      `
-import pymupdf as p
-with p.open() as form:
-    page = form.new_page()
-    for y in (50, 80, 110):
-        page.draw_line((50, y), (250, y))
-    for x in (50, 150, 250):
-        page.draw_line((x, 50), (x, 110))
-    for x,y,text in ((55, 70, 'Name'), (155, 70, 'Total'), (55, 100, 'Apples'), (155, 100, '42')):
-        page.insert_text((x, y), text)
-    field = p.Widget()
-    field.field_name = 'customer'
-    field.field_type = p.PDF_WIDGET_TYPE_TEXT
-    field.rect = p.Rect(50, 150, 250, 180)
-    page.add_widget(field)
-    form.save('form.pdf')
-with p.open() as original, p.open() as scan:
-    page = original.new_page(width=360, height=180)
-    page.insert_text((25, 90), 'SEARCHABLE SCAN', fontsize=27)
-    scan_page = scan.new_page(width=360, height=180)
-    scan_page.insert_image(scan_page.rect, pixmap=page.get_pixmap(dpi=200))
-    scan.save('scan.pdf')
-`,
-    );
+test("PDF tools fill and clear text fields and checkboxes", { skip: needsPdf }, async (t) => {
+  const { cwd, pdf } = await pdfWorkspace(t);
+  const document = PDF.create();
+  const page = document.addPage();
+  const form = document.getOrCreateForm();
+  await page.drawField(form.createTextField("customer"), { x: 50, y: 100, width: 200, height: 25 });
+  await page.drawField(form.createCheckbox("approved"), { x: 50, y: 50, width: 20, height: 20 });
+  await writeFile(join(cwd, "form.pdf"), await document.save());
 
-    assert.match(
-      resultText(await pdf("tables", { input: "form.pdf" })),
-      /\[\[\["Name", "Total"\], \["Apples", "42"\]\]\]/,
-    );
-    resultText(
-      await pdf("fill", {
-        input: "form.pdf",
-        output: "filled.pdf",
-        fields: [{ name: "customer", value: "Ada" }],
-      }),
-    );
-    assert.equal(
-      inspect(
-        cwd,
-        `import pymupdf; doc = pymupdf.open('filled.pdf'); print(next(doc[0].widgets()).field_value)`,
-      ),
-      "Ada",
-    );
-    resultText(
-      await pdf("fill", {
-        input: "filled.pdf",
-        output: "cleared.pdf",
-        fields: [{ name: "customer", value: "" }],
-      }),
-    );
-    assert.equal(
-      inspect(
-        cwd,
-        `import pymupdf; doc = pymupdf.open('cleared.pdf'); print(repr(next(doc[0].widgets()).field_value))`,
-      ),
-      "''",
-    );
-    resultText(await pdf("images", { input: "scan.pdf", output: "images.zip" }));
-    assert.equal(
-      inspect(
-        cwd,
-        `import zipfile; archive = zipfile.ZipFile('images.zip'); print(archive.read(archive.namelist()[0])[:4].hex())`,
-      ),
-      "89504e47",
-    );
-    assert.match(resultText(await pdf("text", { input: "scan.pdf" })), /No text found/);
-    const ocrConfigured = process.env.MATATO_PI_PDF_PYTHON || process.env.TESSDATA_PREFIX;
-    if (
-      ocrConfigured ||
-      spawnSync("tesseract", ["--list-langs"], { encoding: "utf8" })
-        .stdout?.split("\n")
-        .includes("eng")
-    ) {
-      resultText(await pdf("ocr", { input: "scan.pdf", output: "searchable.pdf" }));
-      assert.match(resultText(await pdf("text", { input: "searchable.pdf" })), /SEARCHABLE SCAN/i);
-    }
-  },
-);
+  resultText(
+    await pdf("fill", {
+      input: "form.pdf",
+      output: "filled.pdf",
+      fields: [
+        { name: "customer", value: "Ada" },
+        { name: "approved", value: true },
+      ],
+    }),
+  );
+  const filled = (await PDF.load(await readFile(join(cwd, "filled.pdf")))).getForm();
+  assert.equal(filled?.getTextField("customer")?.getValue(), "Ada");
+  assert.equal(filled?.getCheckbox("approved")?.isChecked(), true);
+
+  resultText(
+    await pdf("fill", {
+      input: "filled.pdf",
+      output: "cleared.pdf",
+      fields: [
+        { name: "customer", value: "" },
+        { name: "approved", value: false },
+      ],
+    }),
+  );
+  const cleared = (await PDF.load(await readFile(join(cwd, "cleared.pdf")))).getForm();
+  assert.equal(cleared?.getTextField("customer")?.getValue(), "");
+  assert.equal(cleared?.getCheckbox("approved")?.isChecked(), false);
+});
 
 test(
   "PDF tools reject traversal, symlinks and cancellation without publishing files",

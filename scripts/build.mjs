@@ -22,6 +22,7 @@ await build({
 });
 await cp('src/storage/migrations', 'dist/storage/migrations', { recursive: true });
 await mkdir('dist/piPackage', { recursive: true });
+await rm('dist/piPackage/extensions', { recursive: true, force: true });
 await build({
   entryPoints: [
     'pi-package/extensions/automations.ts',
@@ -41,6 +42,23 @@ await build({
   format: 'esm',
   target: 'node22',
 });
+await build({
+  entryPoints: ['pi-package/extensions/pdf/worker.ts'],
+  outfile: 'dist/piPackage/extensions/pdf/worker.js',
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node22',
+  // LibPDF's CommonJS dependencies load Node built-ins through require().
+  banner: {
+    js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
+  },
+});
+const pdfRequire = createRequire(new URL('../pi-package/package.json', import.meta.url));
+await cp(
+  join(dirname(pdfRequire.resolve('@libpdf/core/package.json')), 'LICENSE.md'),
+  'dist/piPackage/extensions/pdf/LICENSE.LibPDF.md',
+);
 // External Pi workers cannot resolve dependencies inside Electron's ASAR archive.
 const mcpRequire = createRequire(import.meta.resolve('@playwright/mcp'));
 for (const name of ['@playwright/mcp', 'playwright', 'playwright-core']) {
@@ -50,7 +68,6 @@ for (const name of ['@playwright/mcp', 'playwright', 'playwright-core']) {
     { recursive: true, filter: (source) => basename(source) !== 'node_modules' },
   );
 }
-await cp('pi-package/extensions/pdf/worker.py', 'dist/piPackage/extensions/pdf/worker.py');
 await cp('pi-package/skills', 'dist/piPackage/skills', { recursive: true });
 await writeFile(
   'dist/piPackage/package.json',

@@ -46,6 +46,7 @@
     "test:browser": "node --experimental-strip-types tests/browserSmoke.ts"
   },
   "dependencies": {
+    "@libpdf/core": "0.5.3",
     "@playwright/mcp": "0.0.84"
   }
 }

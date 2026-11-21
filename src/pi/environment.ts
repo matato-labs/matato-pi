@@ -31,7 +31,11 @@ export function safeChildEnvironment(
 ): ChildEnvironment {
   const env = Object.fromEntries(
     Object.entries(parent).filter(
-      ([key]) => !forbidden.has(key) && !key.startsWith('MATATO_PI_SECRETS_'),
+      ([key]) =>
+        !forbidden.has(key) &&
+        !key.startsWith('MATATO_PI_SECRETS_') &&
+        !key.startsWith('MATATO_PI_BROWSER_') &&
+        !key.startsWith('PLAYWRIGHT_MCP_'),
     ),
   );
   for (const key of [

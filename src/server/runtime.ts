@@ -1,4 +1,5 @@
 import { createAgentDeletion } from './agentDeletion.ts';
+import { createBrowserRuntime, withBrowserRuntime } from './browserRuntime.ts';
 import { createWebhooksService } from '../domain/webhooks/index.ts';
 
 import { createAgentsService } from '../domain/agents/index.ts';
@@ -45,6 +46,7 @@ import type { applicationPaths } from './paths.ts';
 export interface RuntimeOptions {
   paths: ReturnType<typeof applicationPaths>;
   bridge: Bridge;
+  externalOrigin?: string;
   /**
    * Read bridge readiness.
    * @returns The listening URL, or an empty string before startup.
@@ -128,19 +130,11 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
   const { paths, bridge, onError } = options;
   const repositories = createRepositories(database);
   const settings = createSettingsService({ repository: repositories.settings, secretStore });
-  const pi =
-    options.pi ??
-    createPi({
-      workingDirectory: paths.workspace,
-      packageRoot: paths.tools,
-      memoryDirectory: paths.memory,
-      customPackageRoot: paths.customPackage,
-      databasePath: paths.database,
-      bridge,
-      baseUrl: options.baseUrl,
-      timezone: () => settings.get().timezone,
-    });
-  const agents = createAgentsService({ repository: repositories.agents });
+  const { browser, pi } = runtimeBrowser(options, repositories, settings);
+  const agents = createAgentsService({
+    repository: repositories.agents,
+    onChanged: () => browser.reconcile(),
+  });
   let botMessages: BotMessages | undefined;
   let channels: Channels | undefined;
   const channelOutputs = new Set<Promise<void>>();
@@ -168,6 +162,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
       notifyBot(botMessages, { sessionId, generation, event }, onError),
     onTurn: (turn) => notifyChannel(channels, turn, channelOutputs, onError),
   });
+  sessions.subscribeCatalog(() => browser.reconcile());
   const automations = createAutomationsService({
     repository: repositories.automations,
     agents,
@@ -207,6 +202,8 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     sessions,
     botMessages,
     channels: channelService,
+    browser,
+    browserOrigin: options.externalOrigin ? new URL(options.externalOrigin).origin : undefined,
     bridge,
     deleteAgent: createAgentDeletion({
       agents,
@@ -224,6 +221,42 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     scheduler,
     ...runtimeLifecycle(services, { database, scheduler, pi, channelOutputs }),
   };
+}
+
+function runtimeBrowser(
+  options: RuntimeOptions,
+  repositories: ReturnType<typeof createRepositories>,
+  settings: ReturnType<typeof createSettingsService>,
+) {
+  const { paths, bridge } = options;
+  const browser = createBrowserRuntime({
+    workspaceId: paths.workspace,
+    available: (session) => {
+      const current = repositories.sessions.get(session.id);
+      const agent = repositories.agents.get(session.agent_id);
+      return Boolean(
+        current &&
+        current.agent_id === session.agent_id &&
+        !current.archived_at &&
+        agent &&
+        !agent.archived_at &&
+        !agent.deleted_at,
+      );
+    },
+  });
+  const rawPi =
+    options.pi ??
+    createPi({
+      workingDirectory: paths.workspace,
+      packageRoot: paths.tools,
+      memoryDirectory: paths.memory,
+      customPackageRoot: paths.customPackage,
+      databasePath: paths.database,
+      bridge,
+      baseUrl: options.baseUrl,
+      timezone: () => settings.get().timezone,
+    });
+  return { browser, pi: withBrowserRuntime(rawPi, browser, options.onError) };
 }
 
 function runtimeProviders(

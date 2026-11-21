@@ -1,7 +1,36 @@
+import { safeChildEnvironment } from '../../src/pi/environment.ts';
 import { promptsFor, snapshot, submitPrompt } from '../support/bots/fixtures.ts';
 import { createConversation, test } from '../support/fixtures.ts';
 import { transportEvidence } from '../support/pi/evidence.ts';
 import { containsReply } from '../support/webSocket.ts';
+
+test('Pi children inherit only host-issued browser bridge settings', ({ expect }) => {
+  const env = safeChildEnvironment(
+    {
+      PATH: '/test/bin',
+      WEB_APP_URL: 'http://untrusted.invalid',
+      MATATO_PI_BRIDGE_TOKEN: 'inherited-token',
+      MATATO_PI_SESSION_ID: 'inherited-session',
+      MATATO_PI_BROWSER_EXECUTABLE: '/untrusted/browser',
+      MATATO_PI_BROWSER_CDP_ENDPOINT: 'http://untrusted.invalid',
+      PLAYWRIGHT_MCP_CDP_ENDPOINT: 'http://untrusted.invalid',
+      PLAYWRIGHT_MCP_HEADLESS: 'false',
+    },
+    {
+      WEB_APP_URL: 'http://127.0.0.1:43123',
+      MATATO_PI_BRIDGE_TOKEN: 'issued-token',
+      MATATO_PI_SESSION_ID: 'issued-session',
+      MATATO_PI_BROWSER_EXECUTABLE: '/also-untrusted/browser',
+    },
+  );
+
+  expect(env).toEqual({
+    PATH: '/test/bin',
+    WEB_APP_URL: 'http://127.0.0.1:43123',
+    MATATO_PI_BRIDGE_TOKEN: 'issued-token',
+    MATATO_PI_SESSION_ID: 'issued-session',
+  });
+});
 
 test('fragmented UTF-8 and CRLF records preserve the Unicode reply', async ({ bed, expect }) => {
   const reply = 'Visit 🌍 Berlin.\r\nNext\u2028line\u2029paragraph.';

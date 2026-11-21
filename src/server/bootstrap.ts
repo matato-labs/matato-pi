@@ -192,6 +192,7 @@ async function bootApplication(
       paths,
       bridge: createBridge(),
       baseUrl: () => url,
+      externalOrigin: options.externalOrigin,
       onError: logging.reportError,
       onQuery: logging.recordQuery,
       pi: options.pi,

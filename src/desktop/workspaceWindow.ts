@@ -96,7 +96,6 @@ export class WorkspaceWindow {
       callback(false),
     );
     window.webContents.session.setPermissionCheckHandler(() => false);
-    window.webContents.on('will-attach-webview', (event) => event.preventDefault());
     window.webContents.on('page-title-updated', (event) => {
       event.preventDefault();
       window.setTitle(`Matato Pi · ${this.label}`);

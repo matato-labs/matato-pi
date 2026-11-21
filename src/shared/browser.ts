@@ -1,0 +1,127 @@
+export function webLink(value: string): URL | null {
+  if (value.length > 8192 || !/^https?:\/\/[^\s]+$/i.test(value)) return null;
+  const url = URL.parse(value);
+  return url && !url.username && !url.password ? url : null;
+}
+
+export type BrowserStatus =
+  | 'not-started'
+  | 'starting'
+  | 'watching'
+  | 'uncertain'
+  | 'unsupported'
+  | 'crashed'
+  | 'ended';
+
+export type BrowserDialog = {
+  id: number;
+  type: 'alert' | 'beforeunload' | 'confirm' | 'prompt';
+  message: string;
+  defaultValue: string;
+};
+
+export type BrowserTab = {
+  targetId: string;
+  title: string;
+  url: string;
+  loading?: boolean;
+  botSelected?: boolean;
+  dialog?: BrowserDialog;
+};
+
+export type BrowserState = {
+  sessionId: string;
+  generation: string | null;
+  browserId: string | null;
+  status: BrowserStatus;
+  unavailableReason?: 'capacity';
+  tabs: Array<BrowserTab>;
+  viewport: { width: 720; height: 1280; deviceScaleFactor: 1 };
+};
+
+export type BrowserMetadata = BrowserState;
+
+export type BrowserRuntimeScope = { generation: string; browserId: string };
+
+export type BrowserFrame = {
+  generation: string;
+  browserId: string;
+  targetId: string;
+  sequence: number;
+  capturedAt: number;
+  width: 720;
+  height: 1280;
+  jpeg: string;
+};
+
+export function isBrowserKey(key: string): boolean {
+  return (
+    [
+      'Enter',
+      'Tab',
+      'Escape',
+      'Backspace',
+      'Delete',
+      'ArrowLeft',
+      'ArrowRight',
+      'ArrowUp',
+      'ArrowDown',
+      'Home',
+      'End',
+      'PageUp',
+      'PageDown',
+      'Space',
+      'Shift',
+    ].includes(key) || /^[\x21-\x7e]$/.test(key)
+  );
+}
+
+export type BrowserInput =
+  | {
+      kind: 'pointer';
+      action: 'move' | 'down' | 'up' | 'cancel';
+      x: number;
+      y: number;
+      button: 'left' | 'right';
+    }
+  | { kind: 'scroll'; x: number; y: number; deltaX: number; deltaY: number }
+  | { kind: 'key'; action: 'down' | 'up'; key: string }
+  | { kind: 'text'; text: string }
+  | { kind: 'dialog'; dialogId: number; accept: boolean; text?: string };
+
+export function isBrowserRelease(input: BrowserInput): boolean {
+  return (
+    (input.kind === 'key' && input.action === 'up') ||
+    (input.kind === 'pointer' && (input.action === 'up' || input.action === 'cancel'))
+  );
+}
+
+export type BrowserFrameScope = Pick<
+  BrowserFrame,
+  'generation' | 'browserId' | 'targetId' | 'sequence'
+>;
+
+// Pointer coordinates are viewport pixels. Scale records the horizontal ratio,
+// and offsets record the origin of the displayed frame in the panel.
+export type BrowserClientMessage =
+  | { type: 'admit'; token: string }
+  | { type: 'visible'; visible: boolean }
+  | { type: 'select'; targetId: string }
+  | ({ type: 'displayed' } & BrowserFrameScope)
+  | ({
+      type: 'input';
+      scale: number;
+      offsetX: number;
+      offsetY: number;
+      input: BrowserInput;
+    } & BrowserFrameScope);
+
+export type BrowserServerMessage =
+  | { type: 'state'; state: BrowserState; targetId: string }
+  | ({ type: 'frame' } & BrowserFrame)
+  | { type: 'error'; code: 'browser_unavailable' | 'invalid_message' | 'action_unavailable' }
+  | { type: 'ended' };
+
+// POST admission has an empty body. Tokens expire after 30 seconds and are used
+// once, as the first socket message within 3 seconds. Never put tokens in URLs.
+export type BrowserViewerAdmission = { token: string; expiresAt: number };

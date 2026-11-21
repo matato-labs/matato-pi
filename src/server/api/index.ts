@@ -2,6 +2,10 @@ import { Ajv } from 'ajv';
 import websocket from '@fastify/websocket';
 import type { FastifyInstance } from 'fastify';
 
+import type { BrowserService } from '../../domain/browser/index.ts';
+import { registerBrowser } from './browser.ts';
+import { registerBrowserTools } from './browserTools.ts';
+
 import type { WebhooksService } from '../../domain/webhooks/index.ts';
 import { registerWebhooks } from './webhooks.ts';
 
@@ -43,6 +47,8 @@ export interface ApiServices {
   sessions: Sessions;
   botMessages: BotMessages;
   channels: Channels;
+  browser: BrowserService;
+  browserOrigin?: string;
   bridge: Bridge;
   diagnostics: {
     /**
@@ -68,7 +74,15 @@ export interface ApiServices {
  * @throws {Error} If plugin or route registration fails.
  */
 export async function registerApi(app: FastifyInstance, services: ApiServices): Promise<void> {
-  await app.register(websocket, { options: { maxPayload: 1024 } });
+  // This plugin version has no route wsOptions. Bound the transport globally,
+  // then retain the smaller transcript budget on its existing connection.
+  await app.register(websocket, { options: { maxPayload: 16_384 } });
+  app.websocketServer.on('connection', (socket, request) => {
+    if (request.url?.split('?')[0] !== '/api/ui/events') return;
+    socket.prependListener('message', (data) => {
+      if (!(data instanceof Buffer) || data.length > 1024) socket.close(1009);
+    });
+  });
 
   await app.register(async (routes) => {
     // Internal tool payloads must not be silently coerced or have forged fields stripped.
@@ -87,5 +101,7 @@ export async function registerApi(app: FastifyInstance, services: ApiServices): 
     registerConnections(routes, services);
     await registerInternal(routes, services);
     registerEvents(routes, services, snapshots);
+    registerBrowser(routes, services);
+    registerBrowserTools(routes, services);
   });
 }

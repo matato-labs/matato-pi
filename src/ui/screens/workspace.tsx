@@ -1,4 +1,4 @@
-import { Menu, PanelRight, Plus, RotateCw } from 'lucide-react';
+import { Bot, Menu, PanelRight, PanelRightOpen, Plus, RotateCw } from 'lucide-react';
 
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 
@@ -10,7 +10,7 @@ import { Feedback, Loading } from '../components/common.tsx';
 
 import { SessionSidebar } from '../components/navigation.tsx';
 
-import { ContextSidebar } from '../components/contextSidebar.tsx';
+import { UtilityPanel } from '../components/utilityPanel.tsx';
 
 import { useWorkspace, type WorkspaceState } from '../hooks/useWorkspace.ts';
 
@@ -18,33 +18,60 @@ import { usePanelFocus } from '../hooks/usePanelFocus.ts';
 
 import { Conversation } from './conversation.tsx';
 
-function WorkspaceControls({ state }: { state: WorkspaceState }) {
+import { BackgroundBrowserStatus } from '../components/backgroundBrowserStatus.tsx';
+
+type State = ReturnType<typeof useWorkspace>;
+
+function MobileMenuButton({ drawer }: { drawer: State['drawer'] }) {
+  return (
+    <Action
+      id="mobile-menu-button"
+      className="min-[900px]:hidden"
+      aria-controls="session-sidebar"
+      aria-expanded={drawer.open}
+      label={drawer.open ? 'Close menu' : 'Menu'}
+      aria-label={drawer.open ? 'Close menu' : 'Open menu'}
+      icon={Menu}
+      onClick={drawer.toggle}
+    />
+  );
+}
+
+function WorkspaceControls({ state, docked }: { state: State; docked: boolean }) {
   const current = state.record?.id === state.id ? state.record : null;
 
   return (
     <SidebarActionsContext value={true}>
       <h1 className="sr-only">{current?.name || state.selected?.name || 'Matato Pi'}</h1>
-      <div className="pointer-events-none absolute inset-x-6 top-2.5 z-10 flex items-center justify-end gap-2 max-[900px]:inset-x-3 max-[900px]:justify-between [&_button]:pointer-events-auto">
-        <Action
-          id="mobile-menu-button"
-          className="min-[900px]:hidden"
-          aria-controls="session-sidebar"
-          aria-expanded={state.drawer.open}
-          label={state.drawer.open ? 'Close menu' : 'Menu'}
-          aria-label={state.drawer.open ? 'Close menu' : 'Open menu'}
-          icon={Menu}
-          onClick={state.drawer.toggle}
-        />
-        <Action
-          id="details-button"
-          className="aria-expanded:bg-base-content/5"
-          aria-controls="context-sidebar"
-          aria-expanded={state.details.open}
-          label="Details"
-          aria-label="Bot details and automations"
-          icon={PanelRight}
-          onClick={state.details.toggle}
-        />
+      <div
+        data-desktop={Boolean(window.desktop)}
+        data-docked={docked}
+        className="pointer-events-none absolute inset-x-6 top-2.5 z-10 flex items-center justify-end gap-2 data-[desktop=true]:right-11 min-[900px]:data-[desktop=true]:data-[docked=true]:right-0 max-[900px]:inset-x-3 max-[900px]:justify-between [&_button]:pointer-events-auto"
+      >
+        <MobileMenuButton drawer={state.drawer} />
+        <div className="flex gap-2">
+          {state.id && <BackgroundBrowserStatus sessionId={state.id} />}
+          <Action
+            id="details-button"
+            className="aria-expanded:bg-base-content/5"
+            aria-controls="utility-panel"
+            aria-expanded={state.details.open}
+            label="Details"
+            aria-label="Bot details and automations"
+            icon={window.desktop ? Bot : PanelRight}
+            onClick={state.details.toggle}
+          />
+          {!state.utility.browserOpen && (
+            <Action
+              id="browser-button"
+              label="Open browser"
+              icon={PanelRightOpen}
+              aria-controls="utility-panel"
+              aria-expanded={false}
+              onClick={state.utility.openBrowser}
+            />
+          )}
+        </div>
       </div>
     </SidebarActionsContext>
   );
@@ -158,6 +185,61 @@ function useVisibleWorkspace(narrow: boolean) {
   return workspace;
 }
 
+function WorkspaceMain({ state, covered }: { state: State; covered: boolean }) {
+  return (
+    <main
+      className="relative col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden pt-16 max-[900px]:col-start-1"
+      aria-hidden={covered}
+    >
+      <WorkspaceControls state={state} docked={state.utility.open} />
+      <WorkspaceConversation state={state} covered={covered} />
+    </main>
+  );
+}
+
+function WorkspaceConversation({ state, covered }: { state: State; covered: boolean }) {
+  return (
+    <div className="contents">
+      {state.id && state.catalog.error && (
+        <div className="px-6 pb-2">
+          <Feedback error={state.catalog.error} />
+          <Action label="Retry loading bots" icon={RotateCw} onClick={state.refresh} />
+        </div>
+      )}
+      {state.id ? (
+        <Conversation
+          key={state.id}
+          id={state.id}
+          name={state.selected?.name}
+          bots={state.catalog.agents.filter(
+            (bot) => bot.id !== state.selectedId && !bot.archived_at,
+          )}
+          readOnly={!!state.selected?.archived_at}
+          visible={!covered}
+          onRead={state.refresh}
+          onMetadata={state.onMetadata}
+        />
+      ) : (
+        <EmptyWorkspace state={state} />
+      )}
+    </div>
+  );
+}
+
+function narrowWorkspacePanel(state: State) {
+  if (!state.narrow) return null;
+  if (state.drawer.open) return 'session-sidebar';
+  return state.utility.open ? 'utility-panel' : null;
+}
+
+function useWorkspacePanelFocus(state: State, browserExpanded: boolean) {
+  const panel = browserExpanded ? 'utility-panel' : narrowWorkspacePanel(state);
+
+  usePanelFocus(panel, browserExpanded || state.narrow || !state.utility.automatic);
+
+  return !!panel;
+}
+
 /**
  * Compose conversation navigation, the active session, and responsive agent details.
  * @returns The workspace shell with focus handling for narrow-screen panels.
@@ -166,54 +248,31 @@ export function Workspace({ pauseNavigation = false }: { pauseNavigation?: boole
   const state = useWorkspace(pauseNavigation);
   const workspace = useVisibleWorkspace(state.narrow);
   const [detailsWidth, setDetailsWidth] = useState(320);
-  const panel = state.drawer.open
-    ? 'session-sidebar'
-    : state.details.open
-      ? 'context-sidebar'
-      : null;
-
-  const covered = state.narrow && !!panel;
-
-  usePanelFocus(state.narrow ? panel : null);
+  const [browserWidth, setBrowserWidth] = useState(() =>
+    Math.max(320, Math.min((window.innerWidth - 272) * 0.45, window.innerWidth - 272 - 320)),
+  );
+  const browserExpanded = state.utility.browserOpen && state.utility.expanded;
+  const covered = useWorkspacePanelFocus(state, browserExpanded);
 
   return (
     <div
       ref={workspace}
-      className="grid h-dvh grid-cols-[17rem_minmax(0,1fr)] overflow-hidden bg-base-300 text-base-content data-[details=true]:grid-cols-[17rem_minmax(0,1fr)_var(--details-width)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:data-[details=true]:grid-cols-[minmax(0,1fr)]"
-      data-details={state.details.open}
-      style={{ '--details-width': `${detailsWidth}px` } as CSSProperties}
+      className={`relative grid h-dvh grid-cols-[17rem_minmax(0,1fr)] overflow-hidden bg-base-300 text-base-content data-[details=true]:grid-cols-[17rem_minmax(0,1fr)_var(--details-width)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:data-[details=true]:grid-cols-[minmax(0,1fr)]${state.utility.browserOpen && !browserExpanded ? ' min-[900px]:data-[details=true]:grid-cols-[clamp(184px,calc(100vw-var(--details-width)-288px),17rem)_minmax(0,1fr)_var(--details-width)]' : ''}`}
+      data-details={state.utility.open && !browserExpanded}
+      style={
+        {
+          '--details-width': `${state.utility.browserOpen ? browserWidth : detailsWidth}px`,
+        } as CSSProperties
+      }
     >
-      <SessionSidebar state={state} />
+      <SessionSidebar state={state} covered={browserExpanded} />
       <SidebarBackdrops state={state} />
-      <main
-        className="relative col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden pt-16 max-[900px]:col-start-1"
-        aria-hidden={covered}
-      >
-        <WorkspaceControls state={state} />
-        {state.id && state.catalog.error && (
-          <div className="px-6 pb-2">
-            <Feedback error={state.catalog.error} />
-            <Action label="Retry loading bots" icon={RotateCw} onClick={state.refresh} />
-          </div>
-        )}
-        {state.id ? (
-          <Conversation
-            key={state.id}
-            id={state.id}
-            name={state.selected?.name}
-            bots={state.catalog.agents.filter(
-              (bot) => bot.id !== state.selectedId && !bot.archived_at,
-            )}
-            readOnly={!!state.selected?.archived_at}
-            visible={!covered}
-            onRead={state.refresh}
-            onMetadata={state.onMetadata}
-          />
-        ) : (
-          <EmptyWorkspace state={state} />
-        )}
-      </main>
-      <ContextSidebar state={state} width={detailsWidth} onResize={setDetailsWidth} />
+      <WorkspaceMain state={state} covered={covered} />
+      <UtilityPanel
+        state={state}
+        detailsWidth={{ value: detailsWidth, set: setDetailsWidth }}
+        browserWidth={{ value: browserWidth, set: setBrowserWidth }}
+      />
     </div>
   );
 }

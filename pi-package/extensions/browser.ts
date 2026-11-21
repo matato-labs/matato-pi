@@ -1,55 +1,150 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Type, type TObject } from "typebox";
+import { Value } from "typebox/value";
 
-import { randomUUID } from "node:crypto";
-import { mkdir, rm } from "node:fs/promises";
-import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
-import { isAbsolute, join, dirname } from "node:path";
+const resultSchema = Type.Object({
+  isError: Type.Optional(Type.Literal(false)),
+  content: Type.Array(
+    Type.Union([
+      Type.Object({ type: Type.Literal("text"), text: Type.String() }),
+      Type.Object({
+        type: Type.Literal("image"),
+        data: Type.String(),
+        mimeType: Type.Literal("image/jpeg"),
+      }),
+    ]),
+  ),
+});
 
-export function browserConfig(environment: NodeJS.ProcessEnv, outputDirectory: string) {
-  const executable = environment.MATATO_PI_BROWSER_EXECUTABLE;
-  if (executable !== undefined && (!executable.trim() || !isAbsolute(executable))) {
-    throw new Error("MATATO_PI_BROWSER_EXECUTABLE must be an absolute browser executable path");
+function connection() {
+  const {
+    MATATO_PI_BRIDGE_TOKEN: token = "",
+    MATATO_PI_SESSION_ID: session = "",
+    PORT: port = "",
+  } = process.env;
+
+  if (
+    !/^[A-Za-z0-9_-]{1,512}(?![\s\S])/.test(token) ||
+    !/^[A-Za-z0-9_-]{1,200}(?![\s\S])/.test(session) ||
+    !/^[0-9]{1,5}(?![\s\S])/.test(port) ||
+    Number(port) < 1 ||
+    Number(port) > 65535
+  ) {
+    throw new Error("Browser requires valid host bridge credentials, session context and port.");
   }
 
-  // Ignore ambient MCP settings: this integration only owns isolated, headed browsers.
-  const env = Object.fromEntries(
-    Object.keys(environment)
-      .filter((key) => key.startsWith("PLAYWRIGHT_MCP_"))
-      .map((key) => [key, ""]),
-  );
-  const require = createRequire(import.meta.url);
-  return {
-    command: "node",
-    args: [
-      join(dirname(require.resolve("@playwright/mcp/package.json")), "cli.js"),
-      "--user-data-dir",
-      join(outputDirectory, "profile"),
-      "--sandbox",
-      "--no-webmcp",
-      "--output-dir",
-      join(outputDirectory, "artifacts"),
-      "--output-max-size",
-      "52428800",
-      ...(executable ? ["--executable-path", executable] : []),
-    ],
-    env: { ...env, PLAYWRIGHT_MCP_HEADLESS: "false" },
-    exposure: "deferred" as const,
-    timeout: 90,
-    description:
-      "Control a visible, dedicated browser on the Matato Pi host: navigate search engines and websites, inspect snapshots, click, fill forms, press keys, and test turn-based apps. Not the remote user's browser. Sign-ins last only for this worker. Inspect before acting; do not retry mutations after cancellation. Screenshots are not displayed in the Matato Pi transcript.",
-  };
+  return { token, session, url: `http://127.0.0.1:${port}/api/internal/browser/tools` };
+}
+
+async function call(name: string, args: object, signal?: AbortSignal) {
+  const { token, session, url } = connection();
+
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token,
+        "X-Matato-Pi-Session": session,
+      },
+      body: JSON.stringify({ name, arguments: args }),
+      redirect: "error",
+      signal: AbortSignal.any([AbortSignal.timeout(90_000), ...(signal ? [signal] : [])]),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error();
+    }
+    const result = await response.json();
+    if (!Value.Check(resultSchema, result)) throw new Error();
+
+    return {
+      content: result.content.map((item) =>
+        item.type === "text"
+          ? {
+              type: item.type,
+              text: item.text.replaceAll(token, "[redacted]").replaceAll(session, "[redacted]"),
+            }
+          : { type: item.type, data: item.data, mimeType: item.mimeType },
+      ),
+      details: undefined,
+    };
+  } catch {
+    throw new Error("Browser unavailable. Delivery may be uncertain; no retry was made.");
+  }
 }
 
 export default function browser(pi: ExtensionAPI) {
-  const owner = process.env.MATATO_PI_PROCESS_OWNER_ID ?? randomUUID();
-  const outputDirectory = join(tmpdir(), `matato-pi-browser-${owner}-${randomUUID()}`);
-  pi.registerMcpServer("matato-pi-browser", browserConfig(process.env, outputDirectory));
-  pi.on("session_start", async () => {
-    await mkdir(outputDirectory, { recursive: true, mode: 0o700 });
-  });
-  pi.on("session_shutdown", async () => {
-    // The host also removes these files after process exit; Chromium can write during shutdown.
-    await rm(outputDirectory, { recursive: true, force: true });
-  });
+  if (!process.env.MATATO_PI_BRIDGE_TOKEN || !process.env.MATATO_PI_SESSION_ID) return;
+
+  const register = (name: string, label: string, description: string, parameters: TObject) =>
+    pi.registerTool({
+      name: `browser_${name}`,
+      label,
+      description: `${description} Use the session browser. Never retry uncertain actions.`,
+      parameters,
+      execute: (_id, args, signal) => call(`browser_${name}`, args, signal),
+    });
+
+  const object = (fields: Parameters<typeof Type.Object>[0]) =>
+    Type.Object(fields, { additionalProperties: false });
+  const target = Type.String({ description: "Ref from the latest snapshot, not a selector." });
+
+  register(
+    "navigate",
+    "Open page",
+    "Navigate to an HTTP(S) URL or about:blank.",
+    object({ url: Type.String() }),
+  );
+  register(
+    "snapshot",
+    "Read page",
+    "Read the current accessibility snapshot before acting.",
+    object({}),
+  );
+  register(
+    "take_screenshot",
+    "Capture browser",
+    "Capture the current viewport. No file is saved.",
+    object({}),
+  );
+  register("click", "Click element", "Click a snapshot ref.", object({ target }));
+  register(
+    "type",
+    "Fill field",
+    "Fill an editable snapshot ref. Optionally submit with Enter.",
+    object({ target, text: Type.String(), submit: Type.Optional(Type.Boolean()) }),
+  );
+  register(
+    "press_key",
+    "Press browser key",
+    "Press and release one supported key.",
+    object({
+      key: Type.Enum([
+        "Enter",
+        "Tab",
+        "Escape",
+        "Backspace",
+        "Delete",
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowUp",
+        "ArrowDown",
+        "Home",
+        "End",
+        "PageUp",
+        "PageDown",
+        "Space",
+      ]),
+    }),
+  );
+  register(
+    "tabs",
+    "Browser tabs",
+    "List shared tabs, open and select a blank tab, or select or close a tab by index. Use browser_navigate after opening a new tab.",
+    object({
+      action: Type.Enum(["list", "new", "select", "close"]),
+      index: Type.Optional(Type.Integer({ minimum: 0, maximum: 255 })),
+    }),
+  );
 }

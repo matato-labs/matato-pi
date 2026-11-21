@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { discoverAndLoadExtensions } from "@earendil-works/pi-coding-agent";
+import {
+  createAgentSession,
+  DefaultResourceLoader,
+  SessionManager,
+} from "@earendil-works/pi-coding-agent";
 
-import { callTool, loadTools, resultText } from "./toolFixture.ts";
+import { callTool, loadTools, resultText, setEnvironment } from "./toolFixture.ts";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const expectedTools: Record<string, Array<string>> = {
@@ -35,7 +38,15 @@ const expectedTools: Record<string, Array<string>> = {
     "messageSend",
     "messageStatus",
   ],
-  "extensions/browser.ts": [],
+  "extensions/browser.ts": [
+    "browser_navigate",
+    "browser_snapshot",
+    "browser_take_screenshot",
+    "browser_click",
+    "browser_type",
+    "browser_press_key",
+    "browser_tabs",
+  ],
   "extensions/memory.ts": ["memoryMutate"],
   "extensions/secrets.ts": ["getSecret"],
   "extensions/webhooks.ts": [
@@ -47,26 +58,29 @@ const expectedTools: Record<string, Array<string>> = {
   ],
 };
 
-test("SDK loads seven extensions and browser MCP", { concurrency: false }, async () => {
+test("SDK loads seven extensions and native browser tools", { concurrency: false }, async () => {
   const root = await mkdtemp(join(tmpdir(), "matato-pi-extension-smoke-"));
-  const browserEnvironment = Object.entries(process.env).filter(
-    ([key]) =>
-      key.startsWith("MATATO_PI_BROWSER_") ||
-      key.startsWith("PLAYWRIGHT_MCP_") ||
-      key === "MATATO_PI_PROCESS_OWNER_ID",
-  );
+  const restoreEnvironment = setEnvironment({
+    PORT: "43210",
+    MATATO_PI_BRIDGE_TOKEN: "disposableBridgeToken",
+    MATATO_PI_SESSION_ID: "disposableSession",
+  });
 
   try {
-    for (const [key] of browserEnvironment) delete process.env[key];
-
     const cwd = join(root, "cwd");
     const agentDir = join(root, "agent");
 
     await mkdir(cwd);
     await mkdir(agentDir);
 
-    // Load registrations only; do not bind a session or start MCP processes.
-    const loaded = await discoverAndLoadExtensions([packageRoot], cwd, agentDir);
+    const resourceLoader = new DefaultResourceLoader({
+      cwd,
+      agentDir,
+      additionalExtensionPaths: [packageRoot],
+      disabledBuiltinExtensions: ["mcp", "codemode", "tool-search"],
+    });
+    await resourceLoader.reload();
+    const loaded = resourceLoader.getExtensions();
 
     assert.deepEqual(loaded.errors, []);
     assert.equal(loaded.extensions.length, 7);
@@ -80,27 +94,25 @@ test("SDK loads seven extensions and browser MCP", { concurrency: false }, async
       expectedTools,
     );
 
-    const servers = loaded.runtime.mcpServers.list();
+    assert.deepEqual(loaded.runtime.mcpServers.list(), []);
 
-    assert.deepEqual(
-      servers.map(({ name, extensionPath }) => ({ name, extensionPath })),
-      [{ name: "matato-pi-browser", extensionPath: join(packageRoot, "extensions/browser.ts") }],
-    );
+    const { session } = await createAgentSession({
+      cwd,
+      agentDir,
+      resourceLoader,
+      sessionManager: SessionManager.inMemory(cwd),
+    });
 
-    const { config } = servers[0];
-
-    assert("command" in config);
-    assert.equal(config.command, "node");
-    assert(config.args);
-    assert.match(config.args[0], /@playwright\/mcp\/cli\.js$/);
-    assert(existsSync(config.args[0]));
-    assert(config.args.includes("--user-data-dir"));
-    assert(config.args.includes("--sandbox"));
-    assert(!config.args.includes("--executable-path"));
-    assert.equal(config.exposure, "deferred");
-    assert.deepEqual(config.env, { PLAYWRIGHT_MCP_HEADLESS: "false" });
+    try {
+      assert.deepEqual(
+        session.getActiveToolNames().filter((name) => name.startsWith("browser_")),
+        expectedTools["extensions/browser.ts"],
+      );
+    } finally {
+      session.dispose();
+    }
   } finally {
-    for (const [key, value] of browserEnvironment) process.env[key] = value;
+    restoreEnvironment();
     await rm(root, { recursive: true, force: true });
   }
 });

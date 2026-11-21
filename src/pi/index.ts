@@ -12,7 +12,7 @@ import type {
   PiRuntime,
   RpcCommand,
   RuntimeStart,
-} from '../domain/sessions/types.ts';
+} from '../domain/sessions/index.ts';
 
 export { PiProcess } from './process.ts';
 export { JsonlFramer } from './framer.ts';

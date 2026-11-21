@@ -1,5 +1,5 @@
-import { X } from 'lucide-react';
-import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { CircleAlert, X } from 'lucide-react';
+import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import type { BrowserStatus } from '../../shared/browser.ts';
 
@@ -15,7 +15,7 @@ const statusLabels: Record<BrowserStatus, string> = {
   'not-started': 'Not started',
   starting: 'Starting browser',
   watching: 'Shared browser',
-  uncertain: 'Browser action outcome uncertain',
+  uncertain: 'Browser paused. Action not confirmed. Check the website before trying again.',
   unsupported: 'Browser unavailable on this host',
   crashed: 'Browser crashed',
   ended: 'Browser ended',
@@ -67,12 +67,6 @@ function BrowserStatusNotes({ view }: { view: BrowserView }) {
 function BrowserRecoveryNotes({ status }: { status: BrowserStatus | undefined }) {
   return (
     <>
-      {status === 'uncertain' && (
-        <p className="mt-2 text-warning">
-          Do not repeat the action. Use End runtime before recovery. Stop does not undo a completed
-          action.
-        </p>
-      )}
       {status === 'crashed' && (
         <p className="mt-2 text-muted">
           The browser stopped unexpectedly. Check the conversation before starting another task.
@@ -87,6 +81,45 @@ function BrowserRecoveryNotes({ status }: { status: BrowserStatus | undefined })
   );
 }
 
+function BrowserWarning() {
+  const [display, setDisplay] = useState<'timed' | 'closed' | 'open'>('timed');
+  const id = useId();
+  const open = display !== 'closed';
+
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setDisplay((current) => (current === 'timed' ? 'closed' : current)),
+      8000,
+    );
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <div className="relative flex items-center gap-2 px-3">
+      <Action
+        label="Browser paused"
+        icon={CircleAlert}
+        iconOnly={false}
+        className="bg-warning/10 text-warning"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setDisplay(open ? 'closed' : 'open')}
+      />
+      <span aria-hidden="true" className="font-medium text-warning min-[900px]:hidden">
+        Browser paused
+      </span>
+      <div
+        id={id}
+        aria-hidden={!open}
+        className={`pointer-events-none absolute inset-x-3 top-full z-10 mt-2 ml-auto w-fit rounded-md bg-base-200 p-3 text-sm shadow-md motion-safe:transition-opacity ${open ? 'opacity-100' : 'opacity-0'}`}
+      >
+        <p className="font-semibold">Action not confirmed</p>
+        <p className="mt-0.5 text-muted">Check the website before trying again.</p>
+      </div>
+    </div>
+  );
+}
+
 function BrowserStatusMessage({ view }: { view: BrowserView }) {
   const watchingLive =
     view.state?.status === 'watching' &&
@@ -94,14 +127,19 @@ function BrowserStatusMessage({ view }: { view: BrowserView }) {
     view.connection === 'connected' &&
     !view.error;
 
+  const uncertain = view.state?.status === 'uncertain';
+
   return (
-    <div className={watchingLive ? 'sr-only' : 'shrink-0 px-3 py-2 text-sm'}>
-      <p role="status" className="font-medium">
-        {browserStatusLabel(view)}
-      </p>
-      <BrowserStatusNotes view={view} />
+    <div className={watchingLive ? 'sr-only' : 'shrink-0 py-2 text-sm'}>
+      <div className="px-3">
+        <p role="status" className={uncertain ? 'sr-only' : 'font-medium'}>
+          {browserStatusLabel(view)}
+        </p>
+        <BrowserStatusNotes view={view} />
+      </div>
+      {uncertain && <BrowserWarning key={view.state?.browserId} />}
       {view.error && (
-        <p role="alert" className="mt-2 text-error">
+        <p role="alert" className="mt-2 px-3 text-error">
           {view.error}
         </p>
       )}

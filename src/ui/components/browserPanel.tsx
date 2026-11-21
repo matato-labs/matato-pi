@@ -1,5 +1,5 @@
-import { Plus, X } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { X } from 'lucide-react';
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import type { BrowserStatus } from '../../shared/browser.ts';
 
@@ -44,7 +44,7 @@ function BrowserStatusNotes({ view }: { view: BrowserView }) {
   return (
     <>
       {status === 'not-started' && (
-        <p className="mt-2 text-muted">Open a tab or ask this bot to browse a website.</p>
+        <p className="mt-2 text-muted">Ask this bot to browse a website.</p>
       )}
       {status === 'starting' && <p className="mt-2 text-muted">Starting the shared browser.</p>}
       {capacity && (
@@ -128,46 +128,45 @@ function BrowserRuntimeAction({ sessionId, view }: { sessionId: string; view: Br
 type Viewer = ReturnType<typeof useBrowserViewer>['viewer'];
 type ViewedTab = NonNullable<BrowserView['state']>['tabs'][number];
 
-function BrowserTabSelect({ view, viewer }: { view: BrowserView; viewer: Viewer }) {
-  if (!view.state?.tabs.length) return null;
-
-  return (
-    <select
-      aria-label="Viewed browser tab"
-      className="min-h-11 min-w-0 flex-1 bg-base-100 px-3 text-sm text-base-content focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-      value={view.targetId}
-      disabled={view.connection !== 'connected'}
-      onChange={(event) => viewer.select(event.target.value)}
-    >
-      {view.state.tabs.map((candidate) => (
-        <option key={candidate.targetId} value={candidate.targetId}>
-          {candidate.title || candidate.url || 'Untitled tab'}
-        </option>
-      ))}
-    </select>
+function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  const tabs = Array.from(
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=tab]:not(:disabled)'),
   );
+  const index = tabs.findIndex((tab) => tab === event.target);
+  if (index < 0) return;
+
+  event.preventDefault();
+  const offset = event.key === 'ArrowLeft' ? -1 : 1;
+  const next =
+    event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? tabs.length - 1
+        : (index + offset + tabs.length) % tabs.length;
+  tabs[next]?.focus();
+  tabs[next]?.click();
 }
 
 function BrowserTabs({
   sessionId,
   view,
   viewer,
-  openLink,
-  linkError,
+  id,
+  setError,
 }: {
   sessionId: string;
   view: BrowserView;
   viewer: Viewer;
-  openLink: (url: string) => void;
-  linkError?: string;
+  id: string;
+  setError: (message: string) => void;
 }) {
   const [closing, setClosing] = useState(false);
-  const [error, setError] = useState('');
-  const { state, targetId, connection } = view;
-  if (!state || !['not-started', 'watching', 'ended'].includes(state.status)) return null;
+  const { state } = view;
 
-  const close = async () => {
-    if (!state.generation || !state.browserId || !targetId || closing) return;
+  async function close(targetId: string) {
+    if (closing || !viewer.canEdit() || !state?.generation || !state.browserId) return;
+
     setClosing(true);
     setError('');
     try {
@@ -181,48 +180,53 @@ function BrowserTabs({
     } finally {
       setClosing(false);
     }
-  };
-
-  const message = error || linkError;
+  }
 
   return (
-    <div className="shrink-0 border-b border-base-content/15">
-      {state.tabs.length > 0 && (
-        <div className="flex items-center">
-          <BrowserTabSelect view={view} viewer={viewer} />
-          <Action
-            label="Close current tab"
-            icon={X}
-            disabled={connection !== 'connected' || !targetId || closing}
-            onClick={() => void close()}
-          />
-        </div>
-      )}
-      <form
-        className="flex items-center gap-1 px-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const address = new FormData(event.currentTarget).get('address');
-          if (typeof address !== 'string' || !address.trim()) return;
-          const url = address.trim();
-          setError('');
-          openLink(/^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `https://${url}`);
-        }}
-      >
-        <input
-          name="address"
-          aria-label="New tab address"
-          placeholder="Enter an address"
-          required
-          className="min-h-11 min-w-0 flex-1 rounded-md bg-base-200 px-3 text-sm"
-        />
-        <Action label="Open new tab" icon={Plus} type="submit" />
-      </form>
-      {message && (
-        <p role="alert" className="px-3 py-1 text-sm text-error">
-          {message}
-        </p>
-      )}
+    <div
+      role="tablist"
+      aria-label="Shared browser tabs"
+      className="flex min-w-0 flex-1 overflow-x-auto px-1.5"
+      onKeyDownCapture={returnBrowserFocus}
+      onKeyDown={navigateTabs}
+    >
+      {state?.tabs.map((tab) => {
+        const selected = tab.targetId === view.targetId;
+        const label = tab.title || tab.url || 'Untitled tab';
+
+        return (
+          <div
+            key={tab.targetId}
+            data-selected={selected}
+            className="flex max-w-48 shrink-0 data-[selected=true]:shadow-[inset_0_-2px_currentColor]"
+          >
+            <button
+              id={`${id}-${tab.targetId}`}
+              type="button"
+              role="tab"
+              aria-controls={id}
+              aria-selected={selected}
+              tabIndex={selected ? 0 : -1}
+              title={label}
+              disabled={view.connection !== 'connected'}
+              onClick={() => {
+                if (!selected) viewer.select(tab.targetId);
+              }}
+              className="min-h-11 min-w-0 truncate pl-3 text-sm text-muted hover:bg-base-content/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:opacity-60 aria-selected:font-semibold aria-selected:text-base-content"
+            >
+              {label}
+            </button>
+            <Action
+              label={`Close tab: ${label}`}
+              icon={X}
+              iconOnly
+              title={`Close tab: ${label}`}
+              disabled={!viewer.canEdit() || closing}
+              onClick={() => void close(tab.targetId)}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -277,57 +281,56 @@ function BrowserImageStatus({ view, tab }: { view: BrowserView; tab: ViewedTab |
 
 export function BrowserPanel({
   sessionId,
-  linkTarget,
-  openLink,
-  linkError,
   renderHeader,
 }: {
   sessionId: string;
-  linkTarget?: string;
-  openLink: (url: string) => void;
-  linkError?: string;
   renderHeader: (controls: ReactNode) => ReactNode;
 }) {
   const { view, viewer } = useBrowserViewer(sessionId);
   const tab = view.state?.tabs.find((candidate) => candidate.targetId === view.targetId);
   const enabled = viewer.canEdit();
-  const selectedLink = useRef<string>(undefined);
-
-  useEffect(() => {
-    if (linkTarget) viewer.refreshAfterOpen();
-  }, [linkTarget, viewer]);
-
-  useEffect(() => {
-    if (
-      linkTarget &&
-      selectedLink.current !== linkTarget &&
-      view.connection === 'connected' &&
-      view.state?.tabs.some((candidate) => candidate.targetId === linkTarget)
-    ) {
-      selectedLink.current = linkTarget;
-      viewer.select(linkTarget);
-    }
-  }, [linkTarget, view.connection, view.state, viewer]);
+  const id = useId();
+  const [error, setError] = useState('');
+  const showTabs =
+    !!view.state?.tabs.length && ['not-started', 'watching', 'ended'].includes(view.state.status);
 
   return (
     <SidebarActionsContext value={true}>
-      {renderHeader(<BrowserRuntimeAction sessionId={sessionId} view={view} />)}
+      {renderHeader(
+        <>
+          {showTabs && (
+            <BrowserTabs
+              sessionId={sessionId}
+              view={view}
+              viewer={viewer}
+              id={id}
+              setError={setError}
+            />
+          )}
+          <BrowserRuntimeAction sessionId={sessionId} view={view} />
+        </>,
+      )}
       <section
         id="browser-panel"
         aria-label="Browser viewport"
         onKeyDownCapture={returnBrowserFocus}
         className="flex min-h-0 flex-1 flex-col overflow-y-auto"
       >
-        <BrowserStatusMessage view={view} />
-        <BrowserTabs
-          sessionId={sessionId}
-          view={view}
-          viewer={viewer}
-          openLink={openLink}
-          linkError={linkError}
-        />
-        <BrowserImageStatus view={view} tab={tab} />
-        <BrowserImage view={view} viewer={viewer} tab={tab} enabled={enabled} />
+        {error && (
+          <p role="alert" className="px-3 py-1 text-sm text-error">
+            {error}
+          </p>
+        )}
+        <div
+          id={id}
+          role={showTabs ? 'tabpanel' : undefined}
+          aria-labelledby={showTabs && tab ? `${id}-${tab.targetId}` : undefined}
+          className="flex flex-1 flex-col"
+        >
+          <BrowserStatusMessage view={view} />
+          <BrowserImageStatus view={view} tab={tab} />
+          <BrowserImage view={view} viewer={viewer} tab={tab} enabled={enabled} />
+        </div>
       </section>
     </SidebarActionsContext>
   );

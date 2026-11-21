@@ -15,19 +15,9 @@ import { agent, session, snapshot, timestamp, view } from '../../support/ui/fixt
 import { markup, renderUi } from '../../support/ui/render.tsx';
 import { seedSession } from '../../support/ui/socket.ts';
 
-it('opens and closes user and bot tabs in the same desktop browser panel', async () => {
+it('switches and closes bot tabs without offering controls to create tabs', async () => {
   vi.stubGlobal('desktop', { workspaces: { state: async () => null } });
-  const [bot, personal] = browserState().tabs;
-  const state = vi
-    .spyOn(browserApi, 'state')
-    .mockResolvedValue(
-      browserState({ status: 'not-started', browserId: null, generation: null, tabs: [] }),
-    );
-  const shared = browserState({ tabs: [{ ...bot!, botSelected: true }, personal!] });
-  const open = vi.spyOn(browserApi, 'openLink').mockImplementation(async () => {
-    state.mockResolvedValue(shared);
-    return { targetId: 'tab-two' };
-  });
+  vi.spyOn(browserApi, 'state').mockResolvedValue(browserState());
   const close = vi.spyOn(browserApi, 'closeTab').mockResolvedValue(undefined);
   vi.spyOn(browserApi, 'admission').mockResolvedValue({
     token: 'viewer',
@@ -40,36 +30,28 @@ it('opens and closes user and bot tabs in the same desktop browser panel', async
   const user = userEvent.setup();
   const toggle = await screen.findByRole('button', { name: 'Open browser' });
   await user.click(toggle);
-  await user.type(
-    await screen.findByRole('textbox', { name: 'New tab address' }),
-    'fixture.example/popup',
-  );
-  await user.click(screen.getByRole('button', { name: 'Open new tab' }));
-  expect(open.mock.calls[0]?.slice(0, 2)).toEqual(['trip', 'https://fixture.example/popup']);
-  await waitFor(() => expect(sockets[0]?.sent).toContainEqual({ type: 'admit', token: 'viewer' }), {
-    timeout: 3000,
-  });
-  act(() => sockets[0]?.state(shared));
-  expect(sockets[0]?.sent).toContainEqual({ type: 'select', targetId: 'tab-two' });
-  act(() => sockets[0]?.state(shared, 'tab-two'));
+  await waitFor(() => expect(sockets[0]?.sent).toContainEqual({ type: 'admit', token: 'viewer' }));
+  act(() => sockets[0]?.state());
 
-  const tabs = screen.getByRole('combobox', { name: 'Viewed browser tab' });
-  expect(
-    within(tabs)
-      .getAllByRole('option')
-      .map((option) => option.textContent),
-  ).toEqual(['Disposable fixture', 'Popup fixture']);
-  await user.selectOptions(tabs, 'tab-one');
-  act(() => sockets[0]?.state(shared, 'tab-one'));
-  await user.click(screen.getByRole('button', { name: 'Close current tab' }));
+  const tabs = screen.getByRole('tablist', { name: 'Shared browser tabs' });
+  const first = within(tabs).getByRole('tab', { name: 'Disposable fixture', selected: true });
+  expect(screen.queryByRole('textbox', { name: 'New tab address' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Open new tab' })).toBeNull();
+  await user.click(first);
+  await user.keyboard('{ArrowRight}');
+  expect(sockets[0]?.sent).toContainEqual({ type: 'select', targetId: 'tab-two' });
+  const second = within(tabs).getByRole('tab', { name: 'Popup fixture', selected: true });
+  expect(document.activeElement).toBe(second);
+
+  await user.click(within(tabs).getByRole('button', { name: 'Close tab: Disposable fixture' }));
   expect(close).toHaveBeenCalledWith('trip', {
     generation: 'generation-one',
     browserId: 'browser-one',
     targetId: 'tab-one',
   });
-  act(() => sockets[0]?.state(browserState({ tabs: [personal!] }), 'tab-two'));
-  expect(within(tabs).queryByRole('option', { name: 'Disposable fixture' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Browser sidebar' })).toBeNull();
+  act(() => sockets[0]?.state(browserState({ tabs: [browserState().tabs[1]!] }), 'tab-two'));
+  expect(within(tabs).queryByRole('tab', { name: 'Disposable fixture' })).toBeNull();
+  expect(within(tabs).getByRole('tab', { selected: true })).toBe(second);
   await user.click(screen.getByRole('button', { name: 'Hide browser' }));
   expect(document.activeElement).toBe(toggle);
 });
@@ -356,20 +338,11 @@ it('opens the current browser once without replacing the draft, transcript, focu
   );
 });
 
-it('opens a chat link in the side browser and shows the requested tab', async () => {
-  const state = vi
-    .spyOn(browserApi, 'state')
-    .mockResolvedValue(
-      browserState({ status: 'not-started', browserId: null, generation: null, tabs: [] }),
-    );
-  const openLink = vi.spyOn(browserApi, 'openLink').mockImplementation(async () => {
-    state.mockResolvedValue(browserState());
-    return { targetId: 'tab-two' };
-  });
-  vi.spyOn(browserApi, 'admission').mockResolvedValue({
-    token: 'viewer-admission',
-    expiresAt: Date.now() + 30000,
-  });
+it('leaves chat links outside the shared browser', async () => {
+  vi.spyOn(browserApi, 'state').mockResolvedValue(
+    browserState({ status: 'not-started', browserId: null, generation: null, tabs: [] }),
+  );
+  const openLink = vi.spyOn(browserApi, 'openLink');
   seedSession({
     type: 'snapshot',
     ...snapshot({
@@ -383,22 +356,13 @@ it('opens a chat link in the side browser and shows the requested tab', async ()
       }),
     }),
   });
-  const sockets = controlBrowser();
   renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
-  const user = userEvent.setup();
   const link = await screen.findByRole('link', { name: 'Read the guide' });
-  await user.click(link);
-  expect(openLink.mock.calls[0]?.slice(0, 2)).toEqual(['trip', 'https://fixture.example/popup']);
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Hide browser' })).toBeTruthy());
-
-  await waitFor(() =>
-    expect(sockets[0]?.sent).toContainEqual({ type: 'admit', token: 'viewer-admission' }),
-  );
-  act(() => sockets[0]?.state());
-  expect(sockets[0]?.sent).toContainEqual({ type: 'select', targetId: 'tab-two' });
-  act(() => sockets[0]?.state(browserState(), 'tab-two'));
-  expect(screen.getByLabelText<HTMLSelectElement>('Viewed browser tab').value).toBe('tab-two');
-  expect(screen.getByRole('link', { name: 'Read the guide' })).toBe(link);
+  expect(link.getAttribute('href')).toBe('https://fixture.example/popup');
+  expect(link.getAttribute('target')).toBe('_blank');
+  await userEvent.click(link);
+  expect(openLink).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: 'Hide browser' })).toBeNull();
 });
 
 it('shows a background browser without opening a viewer or disturbing the current draft', async () => {

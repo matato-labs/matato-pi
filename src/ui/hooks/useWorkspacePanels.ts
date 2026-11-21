@@ -79,32 +79,6 @@ function useEscape(
   }, [closeMenu, closeUtility, menuOpen, open]);
 }
 
-function useBrowserLink(sessionId: string | undefined) {
-  const pending = useRef<AbortController | null>(null);
-  const [error, setError] = useState<{ sessionId: string; message: string }>();
-
-  useEffect(() => () => pending.current?.abort(), [sessionId]);
-
-  return {
-    error: error?.sessionId === sessionId ? error?.message : undefined,
-    open: async (url: string, onOpened: (targetId: string) => void) => {
-      if (!sessionId || (pending.current && !pending.current.signal.aborted)) return;
-      const request = new AbortController();
-      pending.current = request;
-      setError(undefined);
-      try {
-        const { targetId } = await browserApi.openLink(sessionId, url, request.signal);
-        if (!request.signal.aborted) onOpened(targetId);
-      } catch {
-        if (!request.signal.aborted)
-          setError({ sessionId, message: 'Could not open the tab. Use an HTTP or HTTPS address.' });
-      } finally {
-        if (pending.current === request) pending.current = null;
-      }
-    },
-  };
-}
-
 export function useWorkspacePanels(sessionId?: string) {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -114,8 +88,6 @@ export function useWorkspacePanels(sessionId?: string) {
   const [compactBrowser, setCompactBrowser] = useState(window.innerWidth < 912);
   const [automatic, setAutomatic] = useState(false);
   const dismissed = useRef(new Set<string>());
-  const [linkTarget, setLinkTarget] = useState<{ sessionId: string; targetId: string }>();
-  const link = useBrowserLink(sessionId);
   const autoOpen = useCallback(() => {
     setTab('browser');
     setOpen(true);
@@ -128,13 +100,11 @@ export function useWorkspacePanels(sessionId?: string) {
     document.getElementById('mobile-menu-button')?.focus();
   };
   const closeUtility = () => {
-    setLinkTarget(undefined);
     if (tab === 'browser' && sessionId) dismissed.current.add(sessionId);
     setOpen(false);
     document.getElementById(tab === 'browser' ? 'browser-button' : 'details-button')?.focus();
   };
-  const show = (next: 'browser' | 'details', targetId?: string) => {
-    setLinkTarget(sessionId && targetId ? { sessionId, targetId } : undefined);
+  const show = (next: 'browser' | 'details') => {
     setTab(next);
     setOpen(true);
     setMenuOpen(false);
@@ -187,9 +157,6 @@ export function useWorkspacePanels(sessionId?: string) {
       browserOpen: open && tab === 'browser',
       expanded: compactBrowser,
       openBrowser: () => show('browser'),
-      openLink: (url: string) => void link.open(url, (targetId) => show('browser', targetId)),
-      linkTarget: linkTarget?.sessionId === sessionId ? linkTarget?.targetId : undefined,
-      linkError: link.error,
     },
   };
 }

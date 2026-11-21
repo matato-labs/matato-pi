@@ -18,9 +18,7 @@ function seedBrowser() {
 }
 
 function panel(sessionId = 'trip') {
-  return (
-    <BrowserPanel sessionId={sessionId} openLink={() => {}} renderHeader={(controls) => controls} />
-  );
+  return <BrowserPanel sessionId={sessionId} renderHeader={(controls) => controls} />;
 }
 
 function loadedImage() {
@@ -50,7 +48,7 @@ it('reads metadata without launching and admits only through an empty same-origi
   vi.stubGlobal('fetch', fetcher);
   const sockets = controlBrowser();
   const first = renderUi(panel());
-  await screen.findByText('Open a tab or ask this bot to browse a website.');
+  await screen.findByText('Ask this bot to browse a website.');
   expect(sockets).toHaveLength(0);
   expect(fetcher.mock.calls.map(([path]) => path)).toEqual(['/api/ui/sessions/trip/browser']);
   first.unmount();
@@ -167,7 +165,7 @@ it('shows loading only for the viewed tab, and clears it when that page loads', 
 
   act(() => socket.state(pending));
   expect(screen.queryByText('Loading page…')).toBeNull();
-  await user.selectOptions(screen.getByLabelText('Viewed browser tab'), 'tab-two');
+  await user.click(screen.getByRole('tab', { name: 'Popup fixture' }));
   act(() => socket.state(pending, 'tab-two'));
   expect(screen.getByText('Loading page…').getAttribute('role')).toBe('status');
 
@@ -186,7 +184,7 @@ it('clears pixels synchronously for tab, browser, generation, and session change
     socket.frame();
   });
   const oldImage = loadedImage();
-  await user.selectOptions(screen.getByLabelText('Viewed browser tab'), 'tab-two');
+  await user.click(screen.getByRole('tab', { name: 'Popup fixture' }));
   expect(screen.queryByRole('img', { name: 'Bot browser viewport' })).toBeNull();
   expect(socket.sent.at(-1)).toEqual({ type: 'select', targetId: 'tab-two' });
   act(() => {
@@ -252,16 +250,13 @@ it('shows a surviving tab when a popup closes during selection', async () => {
     socket.frame();
   });
   loadedImage();
-  const select = screen.getByLabelText<HTMLSelectElement>('Viewed browser tab');
-  await user.selectOptions(select, 'tab-two');
+  await user.click(screen.getByRole('tab', { name: 'Popup fixture' }));
 
   act(() => {
     socket.state(browserState({ tabs: [browserState().tabs[0]!] }));
     socket.frame(browserFrame({ sequence: 2, targetId: 'tab-two' }));
   });
-  expect(
-    screen.getByRole<HTMLSelectElement>('combobox', { name: 'Viewed browser tab' }).value,
-  ).toBe('tab-one');
+  expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Disposable fixture');
   expect(screen.queryByRole('img', { name: 'Bot browser viewport' })).toBeNull();
   act(() => socket.frame(browserFrame({ sequence: 3 })));
   loadedImage();

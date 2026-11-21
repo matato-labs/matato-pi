@@ -17,13 +17,15 @@ function BrowserHeader({ state, children }: { state: State; children?: ReactNode
     <header className="flex shrink-0 items-center justify-end border-b border-base-content/15">
       <SidebarActionsContext value={true}>
         {children}
-        <Action
-          id="hide-browser-button"
-          label="Hide browser"
-          icon={PanelRightClose}
-          iconOnly
-          onClick={state.utility.close}
-        />
+        <div className="shrink-0 border-l border-base-content/15">
+          <Action
+            id="hide-browser-button"
+            label="Hide browser"
+            icon={PanelRightClose}
+            iconOnly
+            onClick={state.utility.close}
+          />
+        </div>
       </SidebarActionsContext>
     </header>
   );
@@ -37,9 +39,6 @@ function UtilityBrowserContent({ state }: { state: State }) {
       <BrowserPanel
         key={state.id}
         sessionId={state.id}
-        linkTarget={state.utility.linkTarget}
-        openLink={state.utility.openLink}
-        linkError={state.utility.linkError}
         renderHeader={(controls) => <BrowserHeader state={state}>{controls}</BrowserHeader>}
       />
     );

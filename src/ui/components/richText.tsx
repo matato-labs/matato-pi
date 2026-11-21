@@ -1,12 +1,10 @@
-import { createContext, useContext, useRef, useState, type ComponentPropsWithoutRef } from 'react';
+import { useRef, useState, type ComponentPropsWithoutRef } from 'react';
 
 import Markdown, { type ExtraProps } from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import { Check, Copy } from 'lucide-react';
-
-import { webLink } from '../../shared/browser.ts';
 
 import { copyText } from './common.tsx';
 import { Action } from './actions.tsx';
@@ -60,30 +58,9 @@ function CodeBlock({ children, ...props }: ComponentPropsWithoutRef<'pre'>) {
   );
 }
 
-export const ChatLinkContext = createContext<((url: string) => void) | undefined>(undefined);
-
 function MarkdownLink({ href, children }: ComponentPropsWithoutRef<'a'>) {
-  const openLink = useContext(ChatLinkContext);
-
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={(event) => {
-        if (
-          !openLink ||
-          event.defaultPrevented ||
-          event.button !== 0 ||
-          (['Alt', 'Control', 'Meta', 'Shift'] as const).some((key) => event.getModifierState(key))
-        )
-          return;
-        const url = webLink(href ?? '');
-        if (!url) return;
-        event.preventDefault();
-        openLink(url.href);
-      }}
-    >
+    <a href={href} target="_blank" rel="noopener noreferrer">
       {children}
     </a>
   );

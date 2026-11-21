@@ -102,10 +102,6 @@ export class BrowserViewer {
     this.detach();
   };
 
-  refreshAfterOpen() {
-    if (this.view.connection === 'ended' && !this.socket) this.visibility();
-  }
-
   private readonly visibility = () => {
     this.detach();
     if (document.hidden) this.update({ connection: 'hidden' });

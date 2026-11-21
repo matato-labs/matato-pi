@@ -241,6 +241,7 @@ export type DialogRequest = {
   placeholder?: string;
   timeout?: number;
   text?: string;
+  hasImages?: boolean;
   notifyType?: string;
   statusKey?: string;
   statusText?: string;
@@ -327,12 +328,12 @@ export type SessionView = {
   tools: Record<string, ToolView>;
   tool_order: Array<string>;
   queue: { steering: Array<string>; followUp: Array<string> };
-  queued_turns?: Array<{ id: string; message: string }>;
+  queued_turns?: Array<{ id: string; message: string; hasImages?: boolean }>;
   dialog: DialogRequest | null;
   notices: Array<DialogRequest>;
   model: Model | null;
   thinking_level: ThinkingLevel | null;
-  editor_text: { id: string; text: string } | null;
+  editor_text: { id: string; text: string; hasImages?: boolean } | null;
   title: string | null;
   session_file: string | null;
   session_id: string | null;
@@ -482,7 +483,7 @@ export interface SessionsRepository {
   queuedWebMessages(sessionId: string): Array<string>;
 
   /** Read queued web IDs and messages in insertion timestamp and ID order. */
-  queuedWebTurns(sessionId: string): Array<{ id: string; message: string }>;
+  queuedWebTurns(sessionId: string): NonNullable<SessionView['queued_turns']>;
 
   /**
    * Atomically reserve an eligible queued turn for dispatch.

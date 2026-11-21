@@ -76,7 +76,7 @@ const ConversationTranscript = memo(function ConversationTranscript({
 function ConversationFeedback({ state }: { state: ReturnType<typeof useConversation> }) {
   return (
     <div id="session-error" className="px-3 empty:hidden sm:px-6">
-      <Feedback error={state.action.error || state.session.error} />
+      <Feedback error={state.action.error || state.session.error} notice={state.action.notice} />
     </div>
   );
 }

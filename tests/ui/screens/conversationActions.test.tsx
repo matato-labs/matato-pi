@@ -297,14 +297,22 @@ it('shows a live Pi rejection after HTTP acceptance and lets the user retry', as
   expect(screen.getAllByText('Plan Berlin')).toHaveLength(1);
 });
 
-it.each(['HTTP first', 'Pi first'] as const)(
-  'retries a rejected attachment with clean text and the original file (%s)',
-  async (order) => {
+it.each([
+  ['notes.txt', 'HTTP first'],
+  ['notes.txt', 'Pi first'],
+  ['map.png', 'Pi first'],
+] as const)(
+  'retries a rejected %s attachment with clean text and the original file (%s)',
+  async (name, order) => {
     const response = pendingResponse();
     const socket = openConversation();
     const user = userEvent.setup();
     const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
-    const file = new File(['north'], 'notes.txt');
+    const file = new File(['north'], name);
+    const echo = (message: string) =>
+      name === 'map.png'
+        ? `${message}\n\nAttachment: map.png`
+        : documentPrompt(message, [{ name: 'notes.txt', text: 'north' }]);
     fireEvent.drop(input.closest('form')!, { dataTransfer: { files: [file] } });
     await user.type(input, '  Plan Berlin  {Enter}');
     await waitFor(() => expect(response.request).toHaveBeenCalledOnce());
@@ -330,7 +338,7 @@ it.each(['HTTP first', 'Pi first'] as const)(
           fields: {
             editor_text: {
               id: 'rejected',
-              text: documentPrompt('Plan Berlin', [{ name: 'notes.txt', text: 'north' }]),
+              text: echo('Plan Berlin'),
             },
           },
         },
@@ -340,9 +348,9 @@ it.each(['HTTP first', 'Pi first'] as const)(
 
     expect(screen.getByRole('alert').textContent).toContain('Pi rejected');
     expect(input.value).toBe(latest || '  Plan Berlin  ');
-    expect(
-      screen.getByRole<HTMLButtonElement>('button', { name: 'Remove notes.txt' }).disabled,
-    ).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: `Remove ${name}` }).disabled).toBe(
+      false,
+    );
     act(() => window.dispatchEvent(new Event('pagehide')));
     expect(localStorage.getItem('pi-draft:trip')).toBe(latest || '  Plan Berlin  ');
 
@@ -353,7 +361,7 @@ it.each(['HTTP first', 'Pi first'] as const)(
     expect(JSON.parse(String(response.request.mock.calls[1]?.[1]?.body))).toEqual({
       type: 'prompt',
       message: retried,
-      attachments: [{ name: 'notes.txt', data: 'bm9ydGg=' }],
+      attachments: [{ name, data: 'bm9ydGg=' }],
     });
     act(() =>
       socket.emit({
@@ -364,14 +372,14 @@ it.each(['HTTP first', 'Pi first'] as const)(
           messages: [
             {
               role: 'user',
-              content: documentPrompt(retried, [{ name: 'notes.txt', text: 'north' }]),
+              content: echo(retried),
             },
           ],
         },
       }),
     );
-    expect(screen.queryByRole('button', { name: 'Remove notes.txt' })).toBeNull();
-    expect(screen.getAllByText('Attachment: notes.txt')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: `Remove ${name}` })).toBeNull();
+    expect(screen.getAllByText(`Attachment: ${name}`)).toHaveLength(1);
     expect(within(screen.getByRole('log')).queryByText('north', { exact: false })).toBeNull();
     expect(input.value).toBe('');
     await user.type(input, 'Next request');
@@ -509,6 +517,84 @@ it.each([
     ).toBe(false);
   },
 );
+
+it('blocks image queue editing and warns that an abort only restores text', async () => {
+  const response = pendingResponse();
+  const user = userEvent.setup();
+  const message = 'Compare maps\n\nAttachment: map.png';
+  const socket = openConversation(
+    view({
+      status: 'working',
+      queue: { steering: [], followUp: [message, 'Visit museums'] },
+      queued_turns: [
+        { id: 'map', message, hasImages: true },
+        { id: 'museum', message: 'Visit museums' },
+      ],
+    }),
+  );
+  const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  await user.type(input, 'Latest draft');
+  expect(screen.getAllByRole('button', { name: 'Edit queued message' })).toHaveLength(1);
+  expect(screen.getAllByRole('button', { name: 'Cancel queued message' })).toHaveLength(2);
+  expect(screen.getByText(/Cannot edit queued images/)).toBeTruthy();
+  expect(response.request).not.toHaveBeenCalled();
+
+  await user.keyboard('{Escape}');
+  expect(response.request).toHaveBeenCalledExactlyOnceWith(
+    '/api/ui/sessions/trip/command',
+    expect.objectContaining({ body: JSON.stringify({ type: 'abort' }) }),
+  );
+  await act(async () => response.resolve(new Response(null, { status: 204 })));
+  await act(async () => socket.emit({ type: 'snapshot', ...snapshot({ sequence: 2 }) }));
+  expect(input.value).toBe(`${message}\n\nVisit museums\n\nLatest draft`);
+  expect(screen.getByText(/Reattach the queued images before sending/)).toBeTruthy();
+});
+
+it('warns about reattachment when Pi rejects an admitted image follow-up', async () => {
+  const response = pendingResponse();
+  const socket = openConversation(view({ status: 'working' }));
+  const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  fireEvent.drop(input.closest('form')!, {
+    dataTransfer: { files: [new File(['north'], 'map.png')] },
+  });
+  fireEvent.change(input, { target: { value: 'Compare maps' } });
+  fireEvent.submit(input.closest('form')!);
+  await waitFor(() => expect(response.request).toHaveBeenCalledOnce());
+  await act(async () => response.resolve(new Response(null, { status: 204 })));
+
+  const message = 'Compare maps\n\nAttachment: map.png';
+  act(() =>
+    socket.emit({
+      type: 'change',
+      sequence: 2,
+      change: {
+        fields: {
+          queue: { steering: [], followUp: [message] },
+          queued_turns: [{ id: 'map', message, hasImages: true }],
+        },
+      },
+    }),
+  );
+  expect(screen.queryByRole('button', { name: 'Remove map.png' })).toBeNull();
+  fireEvent.change(input, { target: { value: 'Latest draft' } });
+  act(() =>
+    socket.emit({
+      type: 'change',
+      sequence: 3,
+      change: {
+        fields: {
+          error:
+            'Pi rejected the prompt. Reattach the images before retrying if they are no longer attached.',
+          queue: { steering: [], followUp: [] },
+          queued_turns: [],
+          editor_text: { id: '4:map', text: message, hasImages: true },
+        },
+      },
+    }),
+  );
+  expect(screen.getByRole('alert').textContent).toContain('Reattach the images before retrying');
+  expect(input.value).toBe(`${message}\n\nLatest draft`);
+});
 
 it('edits a queued turn through the API and returns focus to the latest draft', async () => {
   const response = pendingResponse();

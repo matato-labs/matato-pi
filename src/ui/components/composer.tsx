@@ -304,17 +304,24 @@ function Queue({
               <div key={turn?.id ?? index} className="flex items-start gap-2">
                 <p className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                   {displayDocumentPrompt(text)}
+                  {turn?.hasImages && (
+                    <small className="block">
+                      Cannot edit queued images. To replace them, cancel and attach them again.
+                    </small>
+                  )}
                 </p>
                 {turn && (
                   <div className="flex shrink-0">
-                    <Action
-                      label="Edit queued message"
-                      icon={Pencil}
-                      iconOnly
-                      className="[&_span]:hidden"
-                      aria-busy={pending}
-                      onClick={() => void removeQueued(turn.id, true)}
-                    />
+                    {!turn.hasImages && (
+                      <Action
+                        label="Edit queued message"
+                        icon={Pencil}
+                        iconOnly
+                        className="[&_span]:hidden"
+                        aria-busy={pending}
+                        onClick={() => void removeQueued(turn.id, true)}
+                      />
+                    )}
                     <Action
                       label="Cancel queued message"
                       icon={X}

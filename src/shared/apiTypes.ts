@@ -205,7 +205,7 @@ export interface SessionView {
   tools?: Record<string, Tool>;
   tool_order?: Array<string>;
   queue?: { steering: Array<string>; followUp: Array<string> };
-  queued_turns?: Array<{ id: string; message: string }>;
+  queued_turns?: Array<{ id: string; message: string; hasImages?: boolean }>;
   dialog?: ExtensionDialog | null;
   notices?: Array<{ message: string; type?: string }>;
   model?: Model | null;
@@ -218,7 +218,7 @@ export interface SessionView {
   last_run_duration?: number | null;
   available_models?: Array<Model>;
   thinking_levels?: Array<ThinkingLevel>;
-  editor_text?: { id: string; text: string } | null;
+  editor_text?: { id: string; text: string; hasImages?: boolean } | null;
   title?: string | null;
 }
 

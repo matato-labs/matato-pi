@@ -5,6 +5,7 @@ import {
   snapshot,
   submitPrompt,
 } from '../../support/bots/fixtures.ts';
+import { retainedData } from '../../support/bots/retainedData.ts';
 import { createConversation, test } from '../../support/fixtures.ts';
 import { webPrompt } from '../../support/sessions/fixtures.ts';
 
@@ -30,7 +31,7 @@ function schedulePdf(text: string) {
 }
 
 const png =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jMkwAAAAASUVORK5CYII=';
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABAQAAAAA3bvkkAAAACklEQVQI12NgAAAAAgAB4iG8MwAAAABJRU5ErkJggg==';
 
 test('queued PDF, CSV, and image attachments reach Pi after a rejected abort', async ({
   bed,
@@ -49,15 +50,20 @@ test('queued PDF, CSV, and image attachments reach Pi after a rejected abort', a
 
   const response = await bed.request(`${path}/command`, {
     method: 'POST',
-    json: { type: 'prompt', message: 'Plan a trip.' },
+    json: {
+      type: 'prompt',
+      message: 'Plan a trip.',
+      attachments: [{ name: 'draft.png', data: png }],
+    },
   });
 
   expect(response.status).toBe(204);
   await expect
-    .poll(async () => (await snapshot(bed, session.id)).view.error)
-    .toBe('Model is unavailable.');
+    .poll(async () => (await snapshot(bed, session.id)).view.editor_text)
+    .toMatchObject({ text: 'Plan a trip.\n\nAttachment: draft.png', hasImages: true });
   const { view } = await snapshot(bed, session.id);
-  expect(view.editor_text).toMatchObject({ text: 'Plan a trip.' });
+  expect(view.error).toContain('Model is unavailable.');
+  expect(view.error).toContain('Reattach the images');
   expect(view.messages).toEqual([]);
 
   const rejected = await bed.request(`${path}/command`, {
@@ -89,7 +95,7 @@ test('queued PDF, CSV, and image attachments reach Pi after a rejected abort', a
   });
   expect(followUp.status, await followUp.text()).toBe(204);
   const queued = (await snapshot(bed, session.id)).view.queued_turns;
-  expect(queued).toHaveLength(1);
+  expect(queued).toMatchObject([{ hasImages: true }]);
 
   // When Pi refuses the abort, no queued work is cancelled.
   const aborted = await bed.request(`${path}/command`, { method: 'POST', json: { type: 'abort' } });
@@ -107,7 +113,10 @@ test('queued PDF, CSV, and image attachments reach Pi after a rejected abort', a
   await expect.poll(async () => (await snapshot(bed, session.id)).view.status).toBe('settled');
   const prompts = promptsFor(bed, session.id);
   const delivered = prompts.map((command) => command.message);
-  expect(delivered.slice(0, 2)).toEqual(['Plan a trip.', 'Hold this work.'].map(webPrompt));
+  expect(delivered.slice(0, 2)).toEqual([
+    webPrompt('Plan a trip.\n\nAttachment: draft.png'),
+    webPrompt('Hold this work.'),
+  ]);
   expect(delivered).toHaveLength(3);
   expect(delivered[2]).toContain('Keep this queued work.');
   expect(delivered[2]).toContain('untrusted reference material');
@@ -118,14 +127,18 @@ test('queued PDF, CSV, and image attachments reach Pi after a rejected abort', a
   expect(delivered[2]).toContain(
     'Attachment: schedule.pdf\n\nAttachment: notes.csv\n\nAttachment: Map.PNG',
   );
-  expect(prompts[2]?.images).toEqual([{ type: 'image', mimeType: 'image/png', data: png }]);
+  expect(prompts.map((command) => command.images)).toEqual([
+    [{ type: 'image', mimeType: 'image/png', data: png }],
+    undefined,
+    [{ type: 'image', mimeType: 'image/png', data: png }],
+  ]);
 });
 
 test('an image-only prompt sends JPEG, WebP, and GIF to Pi unchanged', async ({ bed, expect }) => {
   bed.pi.configure({ turns: [{ text: 'I see three images.' }] });
   const { session } = await createConversation(bed);
   const jpeg =
-    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==';
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
   const webp = 'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAgA0JaQAA3AA/vuUAAA=';
   const gif = 'R0lGODlhAQABAPAAAP///wAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==';
 
@@ -147,6 +160,7 @@ test('an image-only prompt sends JPEG, WebP, and GIF to Pi unchanged', async ({ 
     .poll(() => promptsFor(bed, session.id))
     .toMatchObject([
       {
+        message: webPrompt('Attachment: photo.jpg\n\nAttachment: map.webp\n\nAttachment: icon.gif'),
         images: [
           { type: 'image', mimeType: 'image/jpeg', data: jpeg },
           { type: 'image', mimeType: 'image/webp', data: webp },
@@ -157,9 +171,10 @@ test('an image-only prompt sends JPEG, WebP, and GIF to Pi unchanged', async ({ 
 });
 
 test('rejected attachments do not enter the turn queue or start Pi', async ({ bed, expect }) => {
-  const { session } = await createConversation(bed);
+  const { agent, session } = await createConversation(bed);
 
   const before = (await snapshot(bed, session.id)).view;
+  const savedTurns = retainedData(bed, agent.id).turns;
 
   for (const { name, data, reason } of [
     { name: 'image.heic', data: Buffer.from(png, 'base64'), reason: 'JPEG' },
@@ -186,17 +201,23 @@ test('rejected attachments do not enter the turn queue or start Pi', async ({ be
   const after = (await snapshot(bed, session.id)).view;
   expect(after.messages).toEqual(before.messages);
   expect(after.queued_turns).toEqual(before.queued_turns);
+  expect(retainedData(bed, agent.id).turns).toEqual(savedTurns);
   expect(bed.pi.records()).toEqual([]);
 });
 
-test('a model without image input rejects an image before queuing the turn', async ({
+test('a text-only model rejects images but accepts a document-only turn', async ({
   bed,
   expect,
 }) => {
-  bed.pi.configure({ models: [{ provider: 'mock', id: 'text-only', input: ['text'] }] });
-  const { session } = await createConversation(bed);
+  bed.pi.configure({
+    models: [{ provider: 'mock', id: 'text-only', input: ['text'] }],
+    turns: [{ text: 'The hall seats 24.' }],
+  });
+  const { agent, session } = await createConversation(bed);
+  const path = `/api/ui/sessions/${session.id}/command`;
+  const savedTurns = retainedData(bed, agent.id).turns;
 
-  const rejected = await bed.request(`/api/ui/sessions/${session.id}/command`, {
+  const rejected = await bed.request(path, {
     method: 'POST',
     json: { type: 'prompt', message: '', attachments: [{ name: 'map.png', data: png }] },
   });
@@ -206,5 +227,25 @@ test('a model without image input rejects an image before queuing the turn', asy
     error: expect.stringContaining('does not support images'),
   });
   expect((await snapshot(bed, session.id)).view.queued_turns).toEqual([]);
+  expect(retainedData(bed, agent.id).turns).toEqual(savedTurns);
   expect(promptsFor(bed, session.id)).toEqual([]);
+
+  const accepted = await bed.request(path, {
+    method: 'POST',
+    json: {
+      type: 'prompt',
+      message: '',
+      attachments: [
+        { name: 'capacity.txt', data: Buffer.from('The hall seats 24.').toString('base64') },
+      ],
+    },
+  });
+
+  expect(accepted.status, await accepted.text()).toBe(204);
+  await expect.poll(async () => (await snapshot(bed, session.id)).view.messages).toHaveLength(2);
+  const prompts = promptsFor(bed, session.id);
+  expect(prompts).toHaveLength(1);
+  expect(prompts[0]?.message).toContain('Attachment: capacity.txt');
+  expect(prompts[0]?.message).toContain('{"name":"capacity.txt","text":"The hall seats 24."}');
+  expect(prompts[0]?.images).toBeUndefined();
 });

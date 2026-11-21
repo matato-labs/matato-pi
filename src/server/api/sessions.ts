@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
+import { imageModelError } from '../../domain/sessions/index.ts';
 import type {
   DialogResponse,
   RpcCommand,
@@ -220,12 +221,9 @@ async function submitPrompt(services: ApiServices, id: string, command: PromptCo
   if ('error' in result) throw new ApiError(422, result.error);
 
   const { view } = await services.sessions.open(id);
-  const modelInput = view.model?.input;
-  if (result.input.images?.length && modelInput && !modelInput.includes('image'))
-    throw new ApiError(
-      422,
-      'The selected model does not support images. Choose an image-capable model.',
-    );
+  const modelError = imageModelError(result.input, view.model);
+
+  if (modelError) throw new ApiError(422, modelError);
 
   services.sessions.submitTurn(id, `web:${crypto.randomUUID()}`, 'web', result.input);
 }

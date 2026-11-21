@@ -1,6 +1,6 @@
 import { Bot, Globe2, Menu, PanelRight, Plus, RotateCw } from 'lucide-react';
 
-import { useRef, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { useLocation } from 'react-router-dom';
 
@@ -165,6 +165,44 @@ function SidebarBackdrops({ state }: { state: WorkspaceState }) {
   );
 }
 
+function useVisibleWorkspace(narrow: boolean) {
+  const workspace = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    const style = workspace.current?.style;
+    if (!narrow || !viewport || !style) return;
+
+    const reset = () => {
+      style.removeProperty('position');
+      style.removeProperty('inset');
+      style.removeProperty('height');
+      style.removeProperty('--workspace-height');
+    };
+    const resize = () => {
+      // The software keyboard can shrink the visual viewport without changing dvh.
+      if (viewport.scale !== 1 || viewport.height >= window.innerHeight) return reset();
+
+      style.position = 'fixed';
+      style.inset = `${viewport.offsetTop}px 0 auto`;
+      style.height = 'var(--workspace-height)';
+      style.setProperty('--workspace-height', `${viewport.height}px`);
+    };
+
+    resize();
+    viewport.addEventListener('resize', resize);
+    viewport.addEventListener('scroll', resize);
+
+    return () => {
+      viewport.removeEventListener('resize', resize);
+      viewport.removeEventListener('scroll', resize);
+      reset();
+    };
+  }, [narrow]);
+
+  return workspace;
+}
+
 function WorkspaceMain({
   state,
   covered,
@@ -302,6 +340,7 @@ function PersonalBrowser({
  */
 export function Workspace({ pauseNavigation = false }: { pauseNavigation?: boolean }) {
   const state = useWorkspace(pauseNavigation);
+  const workspace = useVisibleWorkspace(state.narrow);
   const [detailsWidth, setDetailsWidth] = useState(320);
   const [personalOpen, setPersonalOpen] = useState(false);
   const browserOpen = personalBrowserVisible(state, personalOpen);
@@ -313,6 +352,7 @@ export function Workspace({ pauseNavigation = false }: { pauseNavigation?: boole
 
   return (
     <div
+      ref={workspace}
       className={`relative grid h-dvh grid-cols-[17rem_minmax(0,1fr)] overflow-hidden bg-base-300 text-base-content data-[details=true]:grid-cols-[17rem_minmax(0,1fr)_var(--details-width)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:data-[details=true]:grid-cols-[minmax(0,1fr)]${state.utility.browserOpen && !browserExpanded ? ' min-[900px]:data-[details=true]:grid-cols-[clamp(184px,calc(100vw-var(--details-width)-288px),17rem)_minmax(0,1fr)_var(--details-width)]' : ''}`}
       data-details={browserOpen || (state.utility.open && !browserExpanded)}
       style={

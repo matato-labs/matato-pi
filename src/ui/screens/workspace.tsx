@@ -1,4 +1,4 @@
-import { Bot, Globe2, Menu, PanelRight, Plus, RotateCw } from 'lucide-react';
+import { Bot, Menu, PanelRight, PanelRightOpen, Plus, RotateCw } from 'lucide-react';
 
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 
@@ -22,24 +22,6 @@ import { BackgroundBrowserStatus } from '../components/backgroundBrowserStatus.t
 
 type State = ReturnType<typeof useWorkspace>;
 
-function SharedBrowserControls({ state }: { state: State }) {
-  return (
-    <>
-      {state.id && <BackgroundBrowserStatus sessionId={state.id} />}
-      <Action
-        id="browser-button"
-        label="Browser"
-        aria-label="Open browser"
-        icon={Globe2}
-        aria-controls="utility-panel"
-        aria-expanded={state.utility.browserOpen}
-        className="aria-expanded:bg-base-content/5"
-        onClick={state.utility.openBrowser}
-      />
-    </>
-  );
-}
-
 function WorkspaceControls({ state, docked }: { state: State; docked: boolean }) {
   const current = state.record?.id === state.id ? state.record : null;
 
@@ -62,7 +44,7 @@ function WorkspaceControls({ state, docked }: { state: State; docked: boolean })
           onClick={state.drawer.toggle}
         />
         <div className="flex gap-2">
-          <SharedBrowserControls state={state} />
+          {state.id && <BackgroundBrowserStatus sessionId={state.id} />}
           <Action
             id="details-button"
             className="aria-expanded:bg-base-content/5"
@@ -73,6 +55,16 @@ function WorkspaceControls({ state, docked }: { state: State; docked: boolean })
             icon={window.desktop ? Bot : PanelRight}
             onClick={state.details.toggle}
           />
+          {!state.utility.browserOpen && (
+            <Action
+              id="browser-button"
+              label="Open browser"
+              icon={PanelRightOpen}
+              aria-controls="utility-panel"
+              aria-expanded={false}
+              onClick={state.utility.openBrowser}
+            />
+          )}
         </div>
       </div>
     </SidebarActionsContext>

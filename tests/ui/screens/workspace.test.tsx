@@ -17,7 +17,11 @@ import { seedSession } from '../../support/ui/socket.ts';
 
 it('switches and closes bot tabs without offering controls to create tabs', async () => {
   vi.stubGlobal('desktop', { workspaces: { state: async () => null } });
-  vi.spyOn(browserApi, 'state').mockResolvedValue(browserState());
+  vi.spyOn(browserApi, 'state')
+    .mockResolvedValueOnce(
+      browserState({ status: 'not-started', browserId: null, generation: null, tabs: [] }),
+    )
+    .mockResolvedValue(browserState());
   const close = vi.spyOn(browserApi, 'closeTab').mockResolvedValue(undefined);
   vi.spyOn(browserApi, 'admission').mockResolvedValue({
     token: 'viewer',
@@ -28,8 +32,12 @@ it('switches and closes bot tabs without offering controls to create tabs', asyn
   renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
 
   const user = userEvent.setup();
-  const toggle = await screen.findByRole('button', { name: 'Open browser' });
+  const settings = await screen.findByRole('button', { name: 'Bot details and automations' });
+  const toggle = screen.getByRole('button', { name: 'Open browser' });
+  expect(settings.nextElementSibling).toBe(toggle);
   await user.click(toggle);
+  expect(screen.queryByRole('button', { name: 'Open browser' })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide browser' }));
   await waitFor(() => expect(sockets[0]?.sent).toContainEqual({ type: 'admit', token: 'viewer' }));
   act(() => sockets[0]?.state());
 
@@ -53,7 +61,7 @@ it('switches and closes bot tabs without offering controls to create tabs', asyn
   expect(within(tabs).queryByRole('tab', { name: 'Disposable fixture' })).toBeNull();
   expect(within(tabs).getByRole('tab', { selected: true })).toBe(second);
   await user.click(screen.getByRole('button', { name: 'Hide browser' }));
-  expect(document.activeElement).toBe(toggle);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open browser' }));
 });
 
 it('renders the populated production workspace after catalog and conversation data load', async () => {

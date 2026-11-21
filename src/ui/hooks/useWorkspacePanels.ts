@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 import { useLocation } from 'react-router-dom';
 
@@ -88,6 +88,14 @@ export function useWorkspacePanels(sessionId?: string) {
   const [compactBrowser, setCompactBrowser] = useState(window.innerWidth < 912);
   const [automatic, setAutomatic] = useState(false);
   const dismissed = useRef(new Set<string>());
+  const browserFocus = useRef<string>(undefined);
+  const browserOpen = open && tab === 'browser';
+
+  useLayoutEffect(() => {
+    if (!browserFocus.current) return;
+    document.getElementById(browserFocus.current)?.focus();
+    browserFocus.current = undefined;
+  }, [browserOpen]);
   const autoOpen = useCallback(() => {
     setTab('browser');
     setOpen(true);
@@ -100,9 +108,13 @@ export function useWorkspacePanels(sessionId?: string) {
     document.getElementById('mobile-menu-button')?.focus();
   };
   const closeUtility = () => {
-    if (tab === 'browser' && sessionId) dismissed.current.add(sessionId);
+    if (browserOpen) {
+      if (sessionId) dismissed.current.add(sessionId);
+      browserFocus.current = 'browser-button';
+    } else {
+      document.getElementById('details-button')?.focus();
+    }
     setOpen(false);
-    document.getElementById(tab === 'browser' ? 'browser-button' : 'details-button')?.focus();
   };
   const show = (next: 'browser' | 'details') => {
     setTab(next);
@@ -154,9 +166,12 @@ export function useWorkspacePanels(sessionId?: string) {
       tab,
       close: closeUtility,
       automatic,
-      browserOpen: open && tab === 'browser',
+      browserOpen,
       expanded: compactBrowser,
-      openBrowser: () => show('browser'),
+      openBrowser: () => {
+        browserFocus.current = 'hide-browser-button';
+        show('browser');
+      },
     },
   };
 }

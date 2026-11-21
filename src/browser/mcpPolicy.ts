@@ -82,9 +82,9 @@ const tools = [
   ),
   tool(
     'browser_tabs',
-    'List tabs, or select an existing tab by index.',
+    'List tabs, open and select a blank tab, or select or close a tab by index. Use browser_navigate after opening a new tab.',
     {
-      action: { enum: ['list', 'select'] },
+      action: { enum: ['list', 'new', 'select', 'close'] },
       index: { type: 'integer', minimum: 0, maximum: 255 },
     },
     ['action'],
@@ -117,7 +117,10 @@ export function validateCall(name: string, args: JsonValue): JsonObject {
   const input = args as JsonObject;
 
   if (name === 'browser_navigate') validateNavigation(input.url as string);
-  if (name === 'browser_tabs' && (input.action === 'select') !== 'index' in input) {
+  if (
+    name === 'browser_tabs' &&
+    (input.action === 'select' || input.action === 'close') !== 'index' in input
+  ) {
     throw new Error('Browser tab arguments denied');
   }
   // Copy before any await: the caller must not change an already validated request.

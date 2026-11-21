@@ -52,6 +52,12 @@ async function fixture() {
       tabs.push({ targetId: 'link', title: 'Opened link', url: url.href, botSelected: false });
       return 'link';
     },
+    closeTab: async (targetId) => {
+      tabs.splice(
+        tabs.findIndex((tab) => tab.targetId === targetId),
+        1,
+      );
+    },
     close: async () => {},
     releaseInputs: async () => {
       released = true;
@@ -94,7 +100,7 @@ async function fixture() {
   return { browser, app, url, active, entered, applied, released: () => released };
 }
 
-test('opens an HTTP link alongside the bot tab and rejects unsupported URLs', async ({
+test('opens and closes tabs alongside the bot tab without affecting a different runtime', async ({
   onTestFinished,
 }) => {
   const bed = await fixture();
@@ -116,13 +122,31 @@ test('opens an HTTP link alongside the bot tab and rejects unsupported URLs', as
   expect((await openLink('file:///etc/hosts')).status).toBe(400);
   expect((await openLink('https://user:secret@example.com/')).status).toBe(400);
 
-  const state = await fetch(path);
-  expect(await state.json()).toMatchObject({
+  const state = await (await fetch(path)).json();
+  expect(state).toMatchObject({
     tabs: [
       { targetId: 'owned', url: 'about:blank', botSelected: true },
       { targetId: 'link', url: 'https://example.com/docs', botSelected: false },
     ],
   });
+
+  const closeTab = (browserId: string, targetId = 'link') =>
+    fetch(`${path}/close-tab`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ generation: state.generation, browserId, targetId }),
+    });
+  expect((await closeTab('expired-runtime')).status).toBe(409);
+  expect((await (await fetch(path)).json()).tabs).toEqual(state.tabs);
+  expect((await closeTab(state.browserId)).status).toBe(204);
+  expect((await (await fetch(path)).json()).tabs).toEqual([state.tabs[0]]);
+
+  expect((await closeTab(state.browserId, 'owned')).status).toBe(204);
+  expect((await (await fetch(path)).json()).tabs).toEqual([]);
+  expect((await openLink('https://example.com/again')).status).toBe(200);
+  expect((await (await fetch(path)).json()).tabs).toMatchObject([
+    { url: 'https://example.com/again' },
+  ]);
 });
 
 test('queue overflow closes the viewer before a delayed close handshake and never executes unstarted input', async ({

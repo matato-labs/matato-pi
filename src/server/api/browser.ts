@@ -146,7 +146,12 @@ function socketViewer(socket: WebSocket, sessionId: string, services: BrowserSer
   });
 }
 
-function registerOpenLink(app: FastifyInstance, services: BrowserServices, path: string): void {
+const runtimeProperties = {
+  generation: { type: 'string', minLength: 1, maxLength: 128 },
+  browserId: { type: 'string', minLength: 1, maxLength: 128 },
+};
+
+function registerTabs(app: FastifyInstance, services: BrowserServices, path: string): void {
   app.post<BrowserRequest & { Body: { url: string } }>(
     `${path}/open`,
     {
@@ -169,8 +174,35 @@ function registerOpenLink(app: FastifyInstance, services: BrowserServices, path:
         await services.sessions.open(request.params.id);
         return { targetId: await services.browser.openLink(request.params.id, url) };
       } catch {
-        throw new ApiError(409, 'Could not open the link in the side browser');
+        throw new ApiError(409, 'Could not open the link in the shared browser');
       }
+    },
+  );
+
+  app.post<BrowserRequest & { Body: BrowserRuntimeScope & { targetId: string } }>(
+    `${path}/close-tab`,
+    {
+      schema: {
+        ...schema,
+        body: {
+          ...empty,
+          properties: {
+            ...runtimeProperties,
+            targetId: { type: 'string', minLength: 1, maxLength: 128 },
+          },
+          required: ['generation', 'browserId', 'targetId'],
+        },
+      },
+      bodyLimit: 1024,
+    },
+    async (request, reply) => {
+      required(request, services);
+      try {
+        await services.browser.closeTab(request.params.id, request.body, request.body.targetId);
+      } catch {
+        throw new ApiError(409, 'Could not close the shared browser tab');
+      }
+      return reply.code(204).send();
     },
   );
 }
@@ -192,7 +224,7 @@ export function registerBrowser(app: FastifyInstance, services: BrowserServices)
     reply.header('Cache-Control', 'no-store');
     return services.browser.inspect(request.params.id);
   });
-  registerOpenLink(app, services, path);
+  registerTabs(app, services, path);
   app.post<BrowserRequest>(
     `${path}/admission`,
     { schema: { ...schema, body: empty }, bodyLimit: 128 },
@@ -214,10 +246,7 @@ export function registerBrowser(app: FastifyInstance, services: BrowserServices)
         body: {
           type: 'object',
           additionalProperties: false,
-          properties: {
-            generation: { type: 'string', minLength: 1, maxLength: 128 },
-            browserId: { type: 'string', minLength: 1, maxLength: 128 },
-          },
+          properties: runtimeProperties,
           required: ['generation', 'browserId'],
         },
       },

@@ -97,7 +97,7 @@ function useBrowserLink(sessionId: string | undefined) {
         if (!request.signal.aborted) onOpened(targetId);
       } catch {
         if (!request.signal.aborted)
-          setError({ sessionId, message: 'Could not open the link in the side browser.' });
+          setError({ sessionId, message: 'Could not open the tab. Use an HTTP or HTTPS address.' });
       } finally {
         if (pending.current === request) pending.current = null;
       }

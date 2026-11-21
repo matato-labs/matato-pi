@@ -9,6 +9,7 @@ import { restrictedTools, validateCall } from './mcpPolicy.ts';
 import { createMcpTransport, type McpConnection } from './mcpTransport.ts';
 
 export type RestrictedMcp = {
+  selectedPage(): Page | undefined;
   list(): Promise<JsonValue>;
   call(name: string, args?: JsonValue): Promise<JsonValue>;
   close(): Promise<void>;
@@ -31,11 +32,14 @@ function observeMcp(
   context: BrowserContext,
   fail: () => void,
   failPending: () => void,
+  selectFallback: (page: Page, fallback: Page | undefined) => void,
 ): () => void {
   const pages = new Map<Page, () => void>();
   function observe(page: Page): void {
     const closed = () => {
+      const index = [...pages.keys()].indexOf(page);
       pages.delete(page);
+      selectFallback(page, [...pages.keys()][Math.min(index, pages.size - 1)]);
     };
     pages.set(page, closed);
     // Modal races can retain MCP actions; never treat their response as a safe drain.
@@ -70,7 +74,7 @@ export async function createRestrictedMcp(
   outputDir: string,
 ): Promise<RestrictedMcp> {
   await prepareOutput(outputDir);
-  let selectedPage = context.pages()[0];
+  let selectedPage: Page | undefined = context.pages()[0];
   const connection: McpConnection = await createConnection(
     {
       webmcp: false,
@@ -85,7 +89,9 @@ export async function createRestrictedMcp(
     async () => context,
   );
   const rpc = createMcpTransport(connection);
-  const unobserve = observeMcp(context, rpc.fail, rpc.failPending);
+  const unobserve = observeMcp(context, rpc.fail, rpc.failPending, (page, fallback) => {
+    if (page === selectedPage) selectedPage = fallback;
+  });
 
   async function disposeMcp(): Promise<void> {
     // This supported owner-only tool acknowledges backend.dispose(), unlike SDK close().
@@ -118,6 +124,9 @@ export async function createRestrictedMcp(
       clientInfo: { name: 'matato-restricted-browser', version: '1' },
     });
     rpc.initialized();
+    confirmToolResult(
+      await rpc.request('tools/call', { name: 'browser_tabs', arguments: { action: 'list' } }),
+    );
   } catch (error) {
     await close();
     throw error;
@@ -137,7 +146,13 @@ export async function createRestrictedMcp(
     rpc.assertReady();
   }
 
+  function updateTabSelection(action: JsonValue | undefined, index: JsonValue | undefined) {
+    if (action === 'select') selectedPage = context.pages()[index as number];
+    if (action === 'new') selectedPage = context.pages().at(-1);
+  }
+
   return {
+    selectedPage: () => selectedPage ?? context.pages()[0],
     async list() {
       rpc.assertReady();
       return restrictedTools();
@@ -156,8 +171,8 @@ export async function createRestrictedMcp(
       }
       const result = await rpc.request('tools/call', { name, arguments: input });
       confirmToolResult(result);
-      if (name === 'browser_tabs' && input.action === 'select')
-        selectedPage = context.pages()[input.index as number];
+      if (name === 'browser_tabs') updateTabSelection(input.action, input.index);
+      selectedPage ??= context.pages()[0];
       if (name === 'browser_navigate')
         return rpc.request('tools/call', { name: 'browser_snapshot', arguments: {} });
       return result;

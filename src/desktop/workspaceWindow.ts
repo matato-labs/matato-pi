@@ -1,7 +1,4 @@
-import { BrowserWindow, dialog, session, shell } from 'electron';
-
-import { userBrowserPartition } from '../shared/userBrowser.ts';
-import { installUserBrowser } from './userBrowser.ts';
+import { BrowserWindow, dialog, shell } from 'electron';
 
 export class WorkspaceWindow {
   private window?: BrowserWindow;
@@ -91,7 +88,6 @@ export class WorkspaceWindow {
         contextIsolation: true,
         sandbox: true,
         webSecurity: true,
-        webviewTag: true,
         allowRunningInsecureContent: false,
       },
     });
@@ -100,11 +96,6 @@ export class WorkspaceWindow {
       callback(false),
     );
     window.webContents.session.setPermissionCheckHandler(() => false);
-    installUserBrowser(
-      window.webContents,
-      session.fromPartition(userBrowserPartition),
-      () => this.origin,
-    );
     window.webContents.on('page-title-updated', (event) => {
       event.preventDefault();
       window.setTitle(`Matato Pi · ${this.label}`);

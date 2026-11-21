@@ -1,4 +1,8 @@
-import type { BrowserClientMessage, BrowserState } from '../../shared/browser.ts';
+import type {
+  BrowserClientMessage,
+  BrowserRuntimeScope,
+  BrowserState,
+} from '../../shared/browser.ts';
 import type { JsonValue, Session } from '../sessions/index.ts';
 import {
   BrowserLaunchFailure,
@@ -175,6 +179,24 @@ export class BrowserService {
     if (owner.closed || !state.tabs.some((tab) => tab.targetId === targetId))
       throw new Error('Browser target unavailable');
     return targetId;
+  }
+
+  async closeTab(sessionId: string, scope: BrowserRuntimeScope, targetId: string): Promise<void> {
+    this.assertRuntime(sessionId, scope.generation, scope.browserId);
+    const owner = this.required(sessionId);
+    const driver = owner.driver;
+    if (
+      !driver ||
+      owner.status !== 'watching' ||
+      !owner.tabs.some((tab) => tab.targetId === targetId) ||
+      [...owner.viewers.values()].some((viewer) => viewer.targetId === targetId && viewer.inputWork)
+    )
+      throw new Error('Browser tab unavailable');
+    await this.runBot(owner, async () => {
+      await driver.closeTab(targetId);
+      return null;
+    });
+    await this.inspect(sessionId);
   }
 
   private async runBot(owner: BrowserOwner, run: () => Promise<JsonValue>): Promise<JsonValue> {

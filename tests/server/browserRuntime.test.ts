@@ -36,6 +36,7 @@ function fixture(launchReady: Promise<void> = Promise.resolve(), available = tru
       return {};
     },
     openLink: async () => 'target',
+    closeTab: async () => {},
     tabs: async () => [{ targetId: 'target', title: 'Fixture', url: 'about:blank' }],
     capture: async () => {},
     input: async () => {},

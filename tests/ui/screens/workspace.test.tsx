@@ -15,29 +15,62 @@ import { agent, session, snapshot, timestamp, view } from '../../support/ui/fixt
 import { markup, renderUi } from '../../support/ui/render.tsx';
 import { seedSession } from '../../support/ui/socket.ts';
 
-it('keeps the desktop user browser separate from bot details', async () => {
+it('opens and closes user and bot tabs in the same desktop browser panel', async () => {
   vi.stubGlobal('desktop', { workspaces: { state: async () => null } });
+  const [bot, personal] = browserState().tabs;
+  const state = vi
+    .spyOn(browserApi, 'state')
+    .mockResolvedValue(
+      browserState({ status: 'not-started', browserId: null, generation: null, tabs: [] }),
+    );
+  const shared = browserState({ tabs: [{ ...bot!, botSelected: true }, personal!] });
+  const open = vi.spyOn(browserApi, 'openLink').mockImplementation(async () => {
+    state.mockResolvedValue(shared);
+    return { targetId: 'tab-two' };
+  });
+  const close = vi.spyOn(browserApi, 'closeTab').mockResolvedValue(undefined);
+  vi.spyOn(browserApi, 'admission').mockResolvedValue({
+    token: 'viewer',
+    expiresAt: Date.now() + 30000,
+  });
   seedSession();
+  const sockets = controlBrowser();
   renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
-  await screen.findByRole('heading', { name: 'Berlin weekend', level: 2 });
 
   const user = userEvent.setup();
-  const toggle = screen.getByRole('button', { name: 'Browser sidebar' });
+  const toggle = await screen.findByRole('button', { name: 'Open browser' });
   await user.click(toggle);
-  const browser = screen.getByRole('complementary', { name: 'Browser sidebar' });
-  expect(within(browser).getAllByRole('button')).toEqual([
-    within(browser).getByRole('button', { name: 'Browser' }),
-  ]);
+  await user.type(
+    await screen.findByRole('textbox', { name: 'New tab address' }),
+    'fixture.example/popup',
+  );
+  await user.click(screen.getByRole('button', { name: 'Open new tab' }));
+  expect(open.mock.calls[0]?.slice(0, 2)).toEqual(['trip', 'https://fixture.example/popup']);
+  await waitFor(() => expect(sockets[0]?.sent).toContainEqual({ type: 'admit', token: 'viewer' }), {
+    timeout: 3000,
+  });
+  act(() => sockets[0]?.state(shared));
+  expect(sockets[0]?.sent).toContainEqual({ type: 'select', targetId: 'tab-two' });
+  act(() => sockets[0]?.state(shared, 'tab-two'));
 
-  await user.click(within(browser).getByRole('button', { name: 'Browser' }));
-  await user.click(within(browser).getByRole('button', { name: 'New browser tab' }));
-  await user.click(screen.getByRole('button', { name: 'Bot details and automations' }));
-  expect(browser.hidden).toBe(true);
-  await user.click(toggle);
-  await user.click(within(browser).getByRole('button', { name: 'Close tab 2' }));
-  expect(browser.hidden).toBe(false);
-  await user.click(within(browser).getByRole('button', { name: 'Close tab 1' }));
-  expect(browser.hidden).toBe(true);
+  const tabs = screen.getByRole('combobox', { name: 'Viewed browser tab' });
+  expect(
+    within(tabs)
+      .getAllByRole('option')
+      .map((option) => option.textContent),
+  ).toEqual(['Disposable fixture', 'Popup fixture']);
+  await user.selectOptions(tabs, 'tab-one');
+  act(() => sockets[0]?.state(shared, 'tab-one'));
+  await user.click(screen.getByRole('button', { name: 'Close current tab' }));
+  expect(close).toHaveBeenCalledWith('trip', {
+    generation: 'generation-one',
+    browserId: 'browser-one',
+    targetId: 'tab-one',
+  });
+  act(() => sockets[0]?.state(browserState({ tabs: [personal!] }), 'tab-two'));
+  expect(within(tabs).queryByRole('option', { name: 'Disposable fixture' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Browser sidebar' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Hide browser' }));
   expect(document.activeElement).toBe(toggle);
 });
 

@@ -102,6 +102,10 @@ export class BrowserViewer {
     this.detach();
   };
 
+  refreshAfterOpen() {
+    if (this.view.connection === 'ended' && !this.socket) this.visibility();
+  }
+
   private readonly visibility = () => {
     this.detach();
     if (document.hidden) this.update({ connection: 'hidden' });
@@ -153,7 +157,11 @@ export class BrowserViewer {
     if (this.stopped(signal)) return;
 
     this.acceptState(state);
-    if (!state.browserId || !state.tabs.length || isTerminal(state)) {
+    if (
+      !state.browserId ||
+      (!state.tabs.length && state.status !== 'watching') ||
+      isTerminal(state)
+    ) {
       this.update({ connection: 'ended' });
       this.schedule(2000);
       return;

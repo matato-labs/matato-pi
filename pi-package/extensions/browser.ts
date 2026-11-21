@@ -141,7 +141,10 @@ export default function browser(pi: ExtensionAPI) {
   register(
     "tabs",
     "Browser tabs",
-    "List tabs, or select an existing tab by index.",
-    object({ action: Type.Enum(["list", "select"]), index: Type.Optional(Type.Integer()) }),
+    "List shared tabs, open and select a blank tab, or select or close a tab by index. Use browser_navigate after opening a new tab.",
+    object({
+      action: Type.Enum(["list", "new", "select", "close"]),
+      index: Type.Optional(Type.Integer({ minimum: 0, maximum: 255 })),
+    }),
   );
 }

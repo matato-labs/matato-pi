@@ -38,6 +38,8 @@ function UtilityBrowserContent({ state }: { state: State }) {
         key={state.id}
         sessionId={state.id}
         linkTarget={state.utility.linkTarget}
+        openLink={state.utility.openLink}
+        linkError={state.utility.linkError}
         renderHeader={(controls) => <BrowserHeader state={state}>{controls}</BrowserHeader>}
       />
     );

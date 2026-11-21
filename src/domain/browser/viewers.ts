@@ -52,14 +52,14 @@ export class BrowserViewers {
   ) {}
 
   issue(owner: BrowserOwner) {
-    if (!owner.driver || owner.closed || !owner.tabs.length) throw new Error('Browser unavailable');
+    if (!owner.driver || owner.closed) throw new Error('Browser unavailable');
     for (const [token, entry] of this.tokens)
       if (entry.expiresAt <= this.ports.now()) this.tokens.delete(token);
     if (this.tokens.size >= 128) throw new Error('Browser admission capacity');
     const token = this.ports.secret();
     const expiresAt = this.ports.now() + 30_000;
-    const target = owner.tabs.find((tab) => tab.botSelected) ?? owner.tabs[0]!;
-    this.tokens.set(token, { owner, targetId: target.targetId, expiresAt });
+    const target = owner.tabs.find((tab) => tab.botSelected) ?? owner.tabs[0];
+    this.tokens.set(token, { owner, targetId: target?.targetId ?? '', expiresAt });
     return { token, expiresAt };
   }
 

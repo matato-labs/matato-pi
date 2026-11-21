@@ -18,7 +18,9 @@ function seedBrowser() {
 }
 
 function panel(sessionId = 'trip') {
-  return <BrowserPanel sessionId={sessionId} renderHeader={(controls) => controls} />;
+  return (
+    <BrowserPanel sessionId={sessionId} openLink={() => {}} renderHeader={(controls) => controls} />
+  );
 }
 
 function loadedImage() {
@@ -48,7 +50,7 @@ it('reads metadata without launching and admits only through an empty same-origi
   vi.stubGlobal('fetch', fetcher);
   const sockets = controlBrowser();
   const first = renderUi(panel());
-  await screen.findByText('Ask this bot to browse a website.');
+  await screen.findByText('Open a tab or ask this bot to browse a website.');
   expect(sockets).toHaveLength(0);
   expect(fetcher.mock.calls.map(([path]) => path)).toEqual(['/api/ui/sessions/trip/browser']);
   first.unmount();
@@ -81,7 +83,7 @@ it('sends input directly to a page filling the sidebar, without a text form', as
   fireEvent.pointerDown(image, { button: 0, clientX: 200, clientY: 480 });
   fireEvent.pointerUp(image, { button: 0, clientX: 200, clientY: 480 });
   expect(screen.queryByLabelText('Text for the selected page field')).toBeNull();
-  expect(screen.queryByRole('button')).toBeNull();
+
   expect(socket.sent.filter((message) => message.type === 'input')).toMatchObject([
     {
       type: 'input',
@@ -257,7 +259,9 @@ it('shows a surviving tab when a popup closes during selection', async () => {
     socket.state(browserState({ tabs: [browserState().tabs[0]!] }));
     socket.frame(browserFrame({ sequence: 2, targetId: 'tab-two' }));
   });
-  expect(screen.queryByRole('combobox', { name: 'Viewed browser tab' })).toBeNull();
+  expect(
+    screen.getByRole<HTMLSelectElement>('combobox', { name: 'Viewed browser tab' }).value,
+  ).toBe('tab-one');
   expect(screen.queryByRole('img', { name: 'Bot browser viewport' })).toBeNull();
   act(() => socket.frame(browserFrame({ sequence: 3 })));
   loadedImage();

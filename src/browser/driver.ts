@@ -29,7 +29,6 @@ export class ManagedBrowserDriver implements BrowserDriver {
   private readonly inputs = new BrowserInputs();
   private readonly captures = new Map<string, BrowserCapture>();
   private mcp?: RestrictedMcp;
-  private botPage?: Page;
   private capturePending?: { targets: Array<string>; sink: FrameSink };
   private captureTail?: Promise<void>;
   private failed = false;
@@ -50,7 +49,6 @@ export class ManagedBrowserDriver implements BrowserDriver {
       this.failed = true;
       if (!this.closed) this.changed();
     });
-    this.botPage = context.pages()[0];
   }
 
   private observePage(page: Page): void {
@@ -91,7 +89,7 @@ export class ManagedBrowserDriver implements BrowserDriver {
           targetId,
           title: target.title.slice(0, 512),
           url: displayUrl(target.url),
-          botSelected: page === this.botPage,
+          botSelected: page === this.mcp?.selectedPage(),
           ...(this.loading.has(page) ? { loading: true } : {}),
           ...(dialog ? { dialog } : {}),
         },
@@ -174,6 +172,10 @@ export class ManagedBrowserDriver implements BrowserDriver {
     }
   }
 
+  async closeTab(targetId: string): Promise<void> {
+    await this.page(targetId).close();
+  }
+
   list(): Promise<JsonValue> {
     this.assertReady();
     if (!this.mcp) throw new Error('Browser tool connection unavailable');
@@ -183,16 +185,7 @@ export class ManagedBrowserDriver implements BrowserDriver {
   async call(name: string, args: JsonValue): Promise<JsonValue> {
     this.assertReady();
     if (!this.mcp) throw new Error('Browser tool connection unavailable');
-    const result = await this.mcp.call(name, args);
-    if (
-      name === 'browser_tabs' &&
-      args &&
-      typeof args === 'object' &&
-      !Array.isArray(args) &&
-      args.action === 'select'
-    )
-      this.botPage = this.context.pages()[args.index as number];
-    return result;
+    return this.mcp.call(name, args);
   }
 
   private page(targetId: string): Page {

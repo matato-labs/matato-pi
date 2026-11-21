@@ -22,6 +22,21 @@ import { BackgroundBrowserStatus } from '../components/backgroundBrowserStatus.t
 
 type State = ReturnType<typeof useWorkspace>;
 
+function MobileMenuButton({ drawer }: { drawer: State['drawer'] }) {
+  return (
+    <Action
+      id="mobile-menu-button"
+      className="min-[900px]:hidden"
+      aria-controls="session-sidebar"
+      aria-expanded={drawer.open}
+      label={drawer.open ? 'Close menu' : 'Menu'}
+      aria-label={drawer.open ? 'Close menu' : 'Open menu'}
+      icon={Menu}
+      onClick={drawer.toggle}
+    />
+  );
+}
+
 function WorkspaceControls({ state, docked }: { state: State; docked: boolean }) {
   const current = state.record?.id === state.id ? state.record : null;
 
@@ -33,16 +48,7 @@ function WorkspaceControls({ state, docked }: { state: State; docked: boolean })
         data-docked={docked}
         className="pointer-events-none absolute inset-x-6 top-2.5 z-10 flex items-center justify-end gap-2 data-[desktop=true]:right-11 min-[900px]:data-[desktop=true]:data-[docked=true]:right-0 max-[900px]:inset-x-3 max-[900px]:justify-between [&_button]:pointer-events-auto"
       >
-        <Action
-          id="mobile-menu-button"
-          className="min-[900px]:hidden"
-          aria-controls="session-sidebar"
-          aria-expanded={state.drawer.open}
-          label={state.drawer.open ? 'Close menu' : 'Menu'}
-          aria-label={state.drawer.open ? 'Close menu' : 'Open menu'}
-          icon={Menu}
-          onClick={state.drawer.toggle}
-        />
+        <MobileMenuButton drawer={state.drawer} />
         <div className="flex gap-2">
           {state.id && <BackgroundBrowserStatus sessionId={state.id} />}
           <Action

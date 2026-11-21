@@ -48,6 +48,17 @@ const expectedTools: Record<string, Array<string>> = {
     "browser_tabs",
   ],
   "extensions/memory.ts": ["memoryMutate"],
+  "extensions/pdf.ts": [
+    "pdf_text",
+    "pdf_merge",
+    "pdf_split",
+    "pdf_rotate",
+    "pdf_watermark",
+    "pdf_create",
+    "pdf_fill",
+    "pdf_encrypt",
+    "pdf_decrypt",
+  ],
   "extensions/secrets.ts": ["getSecret"],
   "extensions/webhooks.ts": [
     "webhookList",
@@ -58,7 +69,7 @@ const expectedTools: Record<string, Array<string>> = {
   ],
 };
 
-test("SDK loads seven extensions and native browser tools", { concurrency: false }, async () => {
+test("SDK loads eight extensions and native browser tools", { concurrency: false }, async () => {
   const root = await mkdtemp(join(tmpdir(), "matato-pi-extension-smoke-"));
   const restoreEnvironment = setEnvironment({
     PORT: "43210",
@@ -83,7 +94,7 @@ test("SDK loads seven extensions and native browser tools", { concurrency: false
     const loaded = resourceLoader.getExtensions();
 
     assert.deepEqual(loaded.errors, []);
-    assert.equal(loaded.extensions.length, 7);
+    assert.equal(loaded.extensions.length, 8);
     assert.deepEqual(
       Object.fromEntries(
         loaded.extensions.map((extension) => [

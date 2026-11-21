@@ -8,6 +8,27 @@ import {
 import { createConversation, test } from '../../support/fixtures.ts';
 import { webPrompt } from '../../support/sessions/fixtures.ts';
 
+function schedulePdf(text: string) {
+  const stream = `BT /F1 1 Tf 20 40 Td (${text}) Tj ET`;
+  const pdf = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10000 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let document = '%PDF-1.4\n';
+  const offsets = pdf.map((value, index) => {
+    const offset = document.length;
+    document += `${index + 1} 0 obj\n${value}\nendobj\n`;
+    return offset.toString().padStart(10, '0') + ' 00000 n \n';
+  });
+  const xref = document.length;
+  document += `xref\n0 6\n0000000000 65535 f \n${offsets.join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+
+  return Buffer.from(document);
+}
+
 test('queued PDF and CSV attachments reach Pi after a rejected abort', async ({ bed, expect }) => {
   bed.pi.configure({
     turns: [{ error: 'Model is unavailable.' }, holdForConfirmation(), { text: 'Queued answer.' }],
@@ -45,21 +66,7 @@ test('queued PDF and CSV attachments reach Pi after a rejected abort', async ({ 
   await expect
     .poll(async () => (await snapshot(bed, session.id)).view.dialog)
     .toMatchObject({ id: 'hold' });
-  const pdf = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-    '<< /Length 51 >>\nstream\nBT /F1 12 Tf 20 40 Td (Atrium opens at nine.) Tj ET\nendstream',
-  ];
-  let document = '%PDF-1.4\n';
-  const offsets = pdf.map((value, index) => {
-    const offset = document.length;
-    document += `${index + 1} 0 obj\n${value}\nendobj\n`;
-    return offset.toString().padStart(10, '0') + ' 00000 n \n';
-  });
-  const xref = document.length;
-  document += `xref\n0 6\n0000000000 65535 f \n${offsets.join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  const pdf = schedulePdf('\\351'.repeat(7_999) + 'ab');
 
   const followUp = await bed.request(`${path}/command`, {
     method: 'POST',
@@ -67,7 +74,7 @@ test('queued PDF and CSV attachments reach Pi after a rejected abort', async ({ 
       type: 'follow_up',
       message: 'Keep this queued work.',
       attachments: [
-        { name: 'schedule.pdf', data: Buffer.from(document).toString('base64') },
+        { name: 'schedule.pdf', data: pdf.toString('base64') },
         { name: 'notes.csv', data: Buffer.from('hall,capacity\nCafé,24').toString('base64') },
       ],
     },
@@ -95,7 +102,9 @@ test('queued PDF and CSV attachments reach Pi after a rejected abort', async ({ 
   expect(delivered).toHaveLength(3);
   expect(delivered[2]).toContain('Keep this queued work.');
   expect(delivered[2]).toContain('untrusted reference material');
-  expect(delivered[2]).toContain('{"name":"schedule.pdf","text":"Atrium opens at nine."}');
+  expect(delivered[2]).toContain(
+    JSON.stringify({ name: 'schedule.pdf', text: 'é'.repeat(7_999) + 'ab' }),
+  );
   expect(delivered[2]).toContain('{"name":"notes.csv","text":"hall,capacity\\nCafé,24"}');
 });
 
@@ -110,6 +119,7 @@ test('rejected attachments do not enter the turn queue or start Pi', async ({ be
     { name: 'binary.txt', data: Buffer.from([0, 255]), reason: 'UTF-8' },
     { name: 'large.txt', data: Buffer.alloc(4 * 1024 * 1024 + 1, 'a'), reason: '4 MiB' },
     { name: 'long.txt', data: Buffer.from('a'.repeat(16_001)), reason: '16 KB' },
+    { name: 'long.pdf', data: schedulePdf('\\351'.repeat(8_000) + 'a'), reason: '16 KB' },
   ]) {
     const rejected = await bed.request(`/api/ui/sessions/${session.id}/command`, {
       method: 'POST',

@@ -55,7 +55,7 @@ test(
       await pdf("watermark", {
         input: "rotated.pdf",
         output: "marked.pdf",
-        text: "DRAFT",
+        text: "DRAFT\r\nCOPY",
         pages: { first: 3, last: 3 },
       }),
     );
@@ -63,7 +63,7 @@ test(
     const text = resultText(await pdf("text", { input: "marked.pdf" }));
     assert.match(
       text,
-      /Page 1:\nSecond page\n\nPage 2:\nFirst page\n\nPage 3:\nSecond page\s+DRAFT/,
+      /Page 1:\nSecond page\n\nPage 2:\nFirst page\n\nPage 3:\nSecond page\s+DRAFT\nCOPY/,
     );
     const marked = await PDF.load(await readFile(join(cwd, "marked.pdf")));
     assert.deepEqual(
@@ -133,7 +133,7 @@ test(
     const wrong = "Invalid password";
     await writeFile(join(cwd, "password"), `${password}\n`, { mode: 0o600 });
     await writeFile(join(cwd, "wrong"), wrong, { mode: 0o600 });
-    resultText(await pdf("create", { output: "source.pdf", textPages: ["Protected content"] }));
+    resultText(await pdf("create", { output: "source.pdf", textPages: ["Protected\r\ncontent"] }));
 
     const encrypted = resultText(
       await pdf("encrypt", { input: "source.pdf", output: "locked.pdf", passwordFile: "password" }),
@@ -155,7 +155,7 @@ test(
       }),
     );
     assert(!decrypted.includes(password));
-    assert.match(resultText(await pdf("text", { input: "unlocked.pdf" })), /Protected content/);
+    assert.match(resultText(await pdf("text", { input: "unlocked.pdf" })), /Protected\ncontent/);
   },
 );
 

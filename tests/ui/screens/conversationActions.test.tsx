@@ -381,6 +381,55 @@ it.each(['HTTP first', 'Pi first'] as const)(
   },
 );
 
+it('recovers a rejected document alongside a newer draft only once across conversation switches', async () => {
+  const response = pendingResponse();
+  const sockets = controlSession();
+  const conversation = (id: string) => <Conversation key={id} id={id} onMetadata={() => {}} />;
+  const ui = renderUi(conversation('trip'));
+  act(() => sockets[0]!.emit({ type: 'snapshot', ...snapshot() }));
+  const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  fireEvent.drop(input.closest('form')!, {
+    dataTransfer: { files: [new File(['north'], 'notes.txt')] },
+  });
+  fireEvent.change(input, { target: { value: 'Plan Berlin' } });
+  fireEvent.submit(input.closest('form')!);
+  await waitFor(() => expect(response.request).toHaveBeenCalledOnce());
+  fireEvent.change(input, { target: { value: '  Plan Munich instead  ' } });
+  await act(async () => response.resolve(new Response(null, { status: 204 })));
+
+  ui.rerender(conversation('other'));
+  act(() => sockets[1]!.emit({ type: 'snapshot', ...snapshot() }));
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' }).value).toBe('');
+
+  const rejected = documentPrompt('Plan Berlin', [{ name: 'notes.txt', text: 'north' }]);
+  const rejection = snapshot({
+    view: view({
+      error: 'Pi rejected the prompt',
+      editor_text: { id: '1:rejected-trip-document', text: rejected },
+    }),
+  });
+  const restored = `${rejected}\n\n  Plan Munich instead  `;
+  for (const socketIndex of [2, 4]) {
+    ui.rerender(conversation('trip'));
+    act(() => sockets[socketIndex]!.emit({ type: 'snapshot', ...rejection }));
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' }).value).toBe(
+      restored,
+    );
+    ui.rerender(conversation('other'));
+    expect(localStorage.getItem('pi-draft:trip')).toBe(restored);
+  }
+
+  ui.rerender(conversation('trip'));
+  act(() => sockets[6]!.emit({ type: 'snapshot', ...rejection }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: '' } });
+  ui.rerender(conversation('other'));
+  expect(localStorage.getItem('pi-draft:trip')).toBeNull();
+
+  ui.rerender(conversation('trip'));
+  act(() => sockets[8]!.emit({ type: 'snapshot', ...rejection }));
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' }).value).toBe('');
+});
+
 it('reconciles a repeated prompt against new history, not an older identical message', async () => {
   const response = pendingResponse();
   const previous = [

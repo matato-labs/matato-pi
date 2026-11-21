@@ -107,14 +107,15 @@ function extractText(doc: PDF, selected: Array<number>) {
   return chunks.join("").trimEnd();
 }
 
-function requireAscii(text: string) {
-  if (/[^ -~\n]/.test(text))
+function asciiLines(text: string) {
+  const normalized = text.replace(/\r\n/g, "\n");
+  if (/[^ -~\n]/.test(normalized))
     throw new PdfError("PDF creation and watermarks support printable ASCII and line breaks.");
+  return normalized.split("\n");
 }
 
 function createPage(doc: PDF, text: string) {
-  requireAscii(text);
-  const lines = text.split("\n").flatMap((line) => line.match(/.{1,75}/g) ?? [""]);
+  const lines = asciiLines(text).flatMap((line) => line.match(/.{1,75}/g) ?? [""]);
   if (lines.length > 56)
     throw new PdfError("Text does not fit on the page. Shorten it or use more pages.");
   const page = doc.addPage({ size: "a4" });
@@ -129,8 +130,7 @@ function createPage(doc: PDF, text: string) {
 }
 
 function watermark(page: PDFPage, text: string) {
-  requireAscii(text);
-  const lines = text.split("\n");
+  const lines = asciiLines(text);
   const { x, y, width, height } = page.getCropBox();
   if (
     Math.max(...lines.map((line) => line.length)) * 10.8 > width * 0.9 ||

@@ -10,6 +10,8 @@ const draftDeletedEvent = 'pi-conversation-draft-deleted';
 const draftCompletionEvent = 'pi-conversation-draft-completed';
 // Invalidate old callbacks even when deletion happens after their editor unmounts.
 const deletions = new Map<string, number>();
+// The server can keep returning a rejected document after its draft is cleared.
+const consumedDocumentHints = new Map<string, Set<string>>();
 
 interface DraftCompletion {
   id: string;
@@ -19,6 +21,7 @@ interface DraftCompletion {
 /** Cancel pending persistence before removing a successfully deleted conversation's draft. */
 export function clearConversationDraft(id: string) {
   deletions.set(id, (deletions.get(id) ?? 0) + 1);
+  consumedDocumentHints.delete(id);
   window.dispatchEvent(new CustomEvent(draftDeletedEvent, { detail: id }));
   saveDraft(id, '');
 }
@@ -103,12 +106,27 @@ export function useConversationDraft(id: string, view?: SessionView) {
     hint.current = view.editor_text.id;
     const text = view.editor_text.text;
     const summary = displayDocumentPrompt(text);
+    if (summary === text) {
+      setDraft(text);
+      return;
+    }
+
+    const consumed = consumedDocumentHints.get(id) ?? new Set<string>();
+    if (consumed.has(hint.current)) return;
+    consumed.add(hint.current);
+    consumedDocumentHints.set(id, consumed);
+
     // A local rejection already restores the original draft and keeps the files.
-    if (summary !== text && summary === attachmentHint.current) {
+    if (summary === attachmentHint.current) {
       attachmentHint.current = null;
       return;
     }
-    setDraft(text);
+
+    // After a conversation switch, the server hint carries the rejected document.
+    const latest = current.current;
+    if (latest !== text && !latest.startsWith(`${text}\n\n`)) {
+      setDraft([text, latest].filter(Boolean).join('\n\n'));
+    }
   }, [view?.editor_text]);
 
   return {

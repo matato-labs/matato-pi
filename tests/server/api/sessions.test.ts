@@ -114,69 +114,6 @@ test('a conversation completes a turn and retains its history after a backend re
   });
 });
 
-test('rejected prompts restore drafts and rejected aborts retain queued work', async ({
-  bed,
-  expect,
-}) => {
-  bed.pi.configure({
-    turns: [{ error: 'Model is unavailable.' }, holdForConfirmation(), { text: 'Queued answer.' }],
-    responses: {
-      set_model: { success: false, error: 'Model selection denied.' },
-      abort: { success: false, error: 'Abort denied.' },
-    },
-  });
-  const { session } = await createConversation(bed);
-  const path = `/api/ui/sessions/${session.id}`;
-
-  const response = await bed.request(`${path}/command`, {
-    method: 'POST',
-    json: { type: 'prompt', message: 'Plan a trip.' },
-  });
-
-  expect(response.status).toBe(204);
-  await expect
-    .poll(async () => (await bed.json<Snapshot>(`${path}/snapshot`)).view.error)
-    .toBe('Model is unavailable.');
-  const { view } = await bed.json<Snapshot>(`${path}/snapshot`);
-  expect(view.editor_text).toMatchObject({ text: 'Plan a trip.' });
-  expect(view.messages).toEqual([]);
-
-  const rejected = await bed.request(`${path}/command`, {
-    method: 'POST',
-    json: { type: 'set_model', provider: 'mock', modelId: 'restricted' },
-  });
-  expect(rejected.status).toBe(422);
-  expect(await rejected.json()).toEqual({ error: 'Command rejected' });
-  expect((await snapshot(bed, session.id)).metadata?.unread_turn_ids).toEqual([]);
-
-  // Given a new held turn and a queued prompt after the rejected draft.
-  await submitPrompt(bed, session.id, 'Hold this work.');
-  await expect
-    .poll(async () => (await snapshot(bed, session.id)).view.dialog)
-    .toMatchObject({ id: 'hold' });
-  await submitPrompt(bed, session.id, 'Keep this queued work.');
-  const queued = (await snapshot(bed, session.id)).view.queued_turns;
-  expect(queued).toHaveLength(1);
-
-  // When Pi refuses the abort, no queued work is cancelled.
-  const aborted = await bed.request(`${path}/command`, { method: 'POST', json: { type: 'abort' } });
-  expect(aborted.status).toBe(422);
-  expect(await aborted.json()).toEqual({ error: 'Command rejected' });
-  expect((await snapshot(bed, session.id)).view).toMatchObject({
-    error: 'Abort denied.',
-    dialog: { id: 'hold' },
-    queued_turns: queued,
-  });
-
-  // Then confirmation still runs the original queued work exactly once.
-  await confirmTurn(bed, session.id);
-  await expect.poll(async () => (await snapshot(bed, session.id)).view.messages).toHaveLength(4);
-  await expect.poll(async () => (await snapshot(bed, session.id)).view.status).toBe('settled');
-  expect(promptsFor(bed, session.id).map((command) => command.message)).toEqual(
-    ['Plan a trip.', 'Hold this work.', 'Keep this queued work.'].map(webPrompt),
-  );
-});
-
 test('aborting a held turn cancels queued web prompts without replaying them after restart', async ({
   bed,
   expect,

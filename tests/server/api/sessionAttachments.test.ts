@@ -1,0 +1,131 @@
+import {
+  confirmTurn,
+  holdForConfirmation,
+  promptsFor,
+  snapshot,
+  submitPrompt,
+} from '../../support/bots/fixtures.ts';
+import { createConversation, test } from '../../support/fixtures.ts';
+import { webPrompt } from '../../support/sessions/fixtures.ts';
+
+test('queued PDF and CSV attachments reach Pi after a rejected abort', async ({ bed, expect }) => {
+  bed.pi.configure({
+    turns: [{ error: 'Model is unavailable.' }, holdForConfirmation(), { text: 'Queued answer.' }],
+    responses: {
+      set_model: { success: false, error: 'Model selection denied.' },
+      abort: { success: false, error: 'Abort denied.' },
+    },
+  });
+  const { session } = await createConversation(bed);
+  const path = `/api/ui/sessions/${session.id}`;
+
+  const response = await bed.request(`${path}/command`, {
+    method: 'POST',
+    json: { type: 'prompt', message: 'Plan a trip.' },
+  });
+
+  expect(response.status).toBe(204);
+  await expect
+    .poll(async () => (await snapshot(bed, session.id)).view.error)
+    .toBe('Model is unavailable.');
+  const { view } = await snapshot(bed, session.id);
+  expect(view.editor_text).toMatchObject({ text: 'Plan a trip.' });
+  expect(view.messages).toEqual([]);
+
+  const rejected = await bed.request(`${path}/command`, {
+    method: 'POST',
+    json: { type: 'set_model', provider: 'mock', modelId: 'restricted' },
+  });
+  expect(rejected.status).toBe(422);
+  expect(await rejected.json()).toEqual({ error: 'Command rejected' });
+  expect((await snapshot(bed, session.id)).metadata?.unread_turn_ids).toEqual([]);
+
+  // Given a new held turn and a queued prompt after the rejected draft.
+  await submitPrompt(bed, session.id, 'Hold this work.');
+  await expect
+    .poll(async () => (await snapshot(bed, session.id)).view.dialog)
+    .toMatchObject({ id: 'hold' });
+  const pdf = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Length 51 >>\nstream\nBT /F1 12 Tf 20 40 Td (Atrium opens at nine.) Tj ET\nendstream',
+  ];
+  let document = '%PDF-1.4\n';
+  const offsets = pdf.map((value, index) => {
+    const offset = document.length;
+    document += `${index + 1} 0 obj\n${value}\nendobj\n`;
+    return offset.toString().padStart(10, '0') + ' 00000 n \n';
+  });
+  const xref = document.length;
+  document += `xref\n0 6\n0000000000 65535 f \n${offsets.join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+
+  const followUp = await bed.request(`${path}/command`, {
+    method: 'POST',
+    json: {
+      type: 'follow_up',
+      message: 'Keep this queued work.',
+      attachments: [
+        { name: 'schedule.pdf', data: Buffer.from(document).toString('base64') },
+        { name: 'notes.csv', data: Buffer.from('hall,capacity\nCafé,24').toString('base64') },
+      ],
+    },
+  });
+  expect(followUp.status, await followUp.text()).toBe(204);
+  const queued = (await snapshot(bed, session.id)).view.queued_turns;
+  expect(queued).toHaveLength(1);
+
+  // When Pi refuses the abort, no queued work is cancelled.
+  const aborted = await bed.request(`${path}/command`, { method: 'POST', json: { type: 'abort' } });
+  expect(aborted.status).toBe(422);
+  expect(await aborted.json()).toEqual({ error: 'Command rejected' });
+  expect((await snapshot(bed, session.id)).view).toMatchObject({
+    error: 'Abort denied.',
+    dialog: { id: 'hold' },
+    queued_turns: queued,
+  });
+
+  // Then confirmation still runs the original queued work exactly once.
+  await confirmTurn(bed, session.id);
+  await expect.poll(async () => (await snapshot(bed, session.id)).view.messages).toHaveLength(4);
+  await expect.poll(async () => (await snapshot(bed, session.id)).view.status).toBe('settled');
+  const delivered = promptsFor(bed, session.id).map((command) => command.message);
+  expect(delivered.slice(0, 2)).toEqual(['Plan a trip.', 'Hold this work.'].map(webPrompt));
+  expect(delivered).toHaveLength(3);
+  expect(delivered[2]).toContain('Keep this queued work.');
+  expect(delivered[2]).toContain('untrusted reference material');
+  expect(delivered[2]).toContain('{"name":"schedule.pdf","text":"Atrium opens at nine."}');
+  expect(delivered[2]).toContain('{"name":"notes.csv","text":"hall,capacity\\nCafé,24"}');
+});
+
+test('rejected attachments do not enter the turn queue or start Pi', async ({ bed, expect }) => {
+  const { session } = await createConversation(bed);
+
+  const before = (await snapshot(bed, session.id)).view;
+
+  for (const { name, data, reason } of [
+    { name: 'image.png', data: Buffer.from('not a supported file'), reason: 'TXT' },
+    { name: 'fake.pdf', data: Buffer.from('not a PDF'), reason: 'extension' },
+    { name: 'binary.txt', data: Buffer.from([0, 255]), reason: 'UTF-8' },
+    { name: 'large.txt', data: Buffer.alloc(4 * 1024 * 1024 + 1, 'a'), reason: '4 MiB' },
+    { name: 'long.txt', data: Buffer.from('a'.repeat(16_001)), reason: '16 KB' },
+  ]) {
+    const rejected = await bed.request(`/api/ui/sessions/${session.id}/command`, {
+      method: 'POST',
+      json: {
+        type: 'prompt',
+        message: 'Do not queue me',
+        attachments: [{ name, data: data.toString('base64') }],
+      },
+    });
+    expect(rejected.status).toBe(422);
+    const { error } = await rejected.json();
+    expect(error).toContain(name);
+    expect(error).toContain(reason);
+  }
+  const after = (await snapshot(bed, session.id)).view;
+  expect(after.messages).toEqual(before.messages);
+  expect(after.queued_turns).toEqual(before.queued_turns);
+  expect(bed.pi.records()).toEqual([]);
+});

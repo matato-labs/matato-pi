@@ -9,7 +9,12 @@ const { version } = JSON.parse(await readFile(new URL('../package.json', import.
 await rm('dist/desktop', { recursive: true, force: true });
 
 await build({
-  entryPoints: ['src/server/main.ts', 'src/desktop/main.ts', 'src/cli/main.ts'],
+  entryPoints: [
+    'src/server/main.ts',
+    'src/server/pdfTextWorker.ts',
+    'src/desktop/main.ts',
+    'src/cli/main.ts',
+  ],
   outdir: 'dist',
   outbase: 'src',
   bundle: true,

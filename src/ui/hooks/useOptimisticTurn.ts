@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import type { SessionView, Snapshot } from '../apiTypes.ts';
+import { displayDocumentPrompt } from '../../shared/attachments.ts';
 import { sessionDisplayTextBytes } from '../../shared/sessionProtocol.ts';
 import { activeStatus, displayMessageText, messageText } from '../components/transcript.tsx';
 
@@ -9,6 +10,7 @@ interface PendingTurn {
   baseline: Snapshot;
   followUp: boolean;
   recover: () => void;
+  confirm?: () => void;
 }
 
 function matchesPrompt(echo: string, prompt: string, raw = echo): boolean {
@@ -40,7 +42,9 @@ function confirmedTurn(snapshot: Snapshot, turn: PendingTurn): boolean {
   const previous = new Set(turn.baseline.view.queued_turns?.map((entry) => entry.id));
 
   return !!snapshot.view.queued_turns?.some(
-    (entry) => matchesPrompt(entry.message, turn.message) && !previous.has(entry.id),
+    (entry) =>
+      !previous.has(entry.id) &&
+      matchesPrompt(displayDocumentPrompt(entry.message), turn.message, entry.message),
   );
 }
 
@@ -68,7 +72,9 @@ function pendingView(view: SessionView, turn: PendingTurn): SessionView {
   const previous = new Set(turn.baseline.view.queued_turns?.map((entry) => entry.id));
   const queued = view.queued_turns ?? [];
   const index = queued.findIndex(
-    (entry) => !previous.has(entry.id) && matchesPrompt(entry.message, turn.message),
+    (entry) =>
+      !previous.has(entry.id) &&
+      matchesPrompt(displayDocumentPrompt(entry.message), turn.message, entry.message),
   );
   const followUp = view.queue?.followUp ?? [];
 
@@ -101,20 +107,22 @@ export function useOptimisticTurn(snapshot: Snapshot | null) {
 
   useEffect(() => {
     if (!turn || pending) return;
-    if (failed && !confirmed) turn.recover();
+    if (confirmed) turn.confirm?.();
+    else if (failed) turn.recover();
     setTurn(null);
   }, [turn, pending, failed, confirmed]);
 
   return {
     view,
     pending,
-    begin: (message: string, recover: () => void) => {
+    begin: (message: string, recover: () => void, confirm?: () => void) => {
       if (!snapshot) return;
       setTurn({
         message,
         baseline: snapshot,
         followUp: activeStatus(snapshot.view.status),
         recover,
+        confirm,
       });
     },
     cancel: () => setTurn(null),

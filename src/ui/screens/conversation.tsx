@@ -99,6 +99,7 @@ function ConversationComposer({
       view={view}
       name={name}
       bots={bots}
+      attachments={state.attachments}
       draft={draft.draft}
       setDraft={draft.setDraft}
       pending={action.pending}

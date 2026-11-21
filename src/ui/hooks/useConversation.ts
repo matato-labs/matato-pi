@@ -1,4 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+
+import {
+  attachmentSummary,
+  displayDocumentPrompt,
+  type AttachmentUpload,
+} from '../../shared/attachments.ts';
+import type { AttachmentDraft } from '../components/composerAttachments.tsx';
 
 import { api } from '../api.ts';
 import { type SessionRecord, type SessionView } from '../apiTypes.ts';
@@ -21,9 +28,24 @@ interface ConversationState {
   draft: ReturnType<typeof useConversationDraft>;
   action: ReturnType<typeof useAction>;
   optimistic: ReturnType<typeof useOptimisticTurn>;
+  attachments: AttachmentDraft;
 }
 
-function runActions(id: string, { session, view, draft, action, optimistic }: ConversationState) {
+function readUpload(file: File): Promise<AttachmentUpload> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      resolve({ name: file.name, data: String(reader.result).split(',', 2)[1]! });
+    reader.onerror = () =>
+      reject(new Error(`Cannot read ${file.name}. Remove it and attach it again.`));
+    reader.readAsDataURL(file);
+  });
+}
+
+function runActions(
+  id: string,
+  { session, view, draft, action, optimistic, attachments }: ConversationState,
+) {
   /**
    * Submit the current draft as a prompt or a queued follow-up.
    * @returns Nothing; action feedback records asynchronous failures.
@@ -31,7 +53,7 @@ function runActions(id: string, { session, view, draft, action, optimistic }: Co
   const send = () => {
     const message = draft.current.current.trim();
 
-    if (!message || !view || action.pending) return;
+    if ((!message && !attachments.files.length) || !view || action.pending) return;
 
     const validation = promptError(message);
 
@@ -45,13 +67,33 @@ function runActions(id: string, { session, view, draft, action, optimistic }: Co
 
     void action.run(async () => {
       const type = activeStatus(view.status) ? 'follow_up' : 'prompt';
-      optimistic.begin(message, () => draft.recover(original));
+      const uploads = attachments.files.length
+        ? await Promise.all(attachments.files.map(readUpload))
+        : [];
+      const summary = displayDocumentPrompt(
+        attachmentSummary(
+          message,
+          uploads.map(({ name }) => name),
+        ),
+      );
+      draft.expectAttachmentHint(uploads.length ? summary : null);
+      optimistic.begin(
+        summary,
+        () => draft.recover(original),
+        uploads.length
+          ? () => {
+              draft.expectAttachmentHint(null);
+              attachments.setFiles([]);
+            }
+          : undefined,
+      );
       draft.clear(original);
 
       try {
-        await api.command(id, { type, message });
+        await api.command(id, { type, message, ...(uploads.length && { attachments: uploads }) });
       } catch (error) {
         optimistic.cancel();
+        draft.expectAttachmentHint(null);
         draft.recover(original);
         throw error;
       }
@@ -115,12 +157,14 @@ export function useConversation(
   const view = optimistic.view;
   const draft = useConversationDraft(id, session.snapshot?.view);
   const action = useAction();
+  const [files, setFiles] = useState<Array<File>>([]);
   const state = {
     session,
     view,
     draft,
     action: { ...action, pending: action.pending || optimistic.pending },
     optimistic,
+    attachments: { files, setFiles },
   };
   const needsCommands =
     !readOnly && !!view && draft.draft.startsWith('/') && !view.commands?.length;

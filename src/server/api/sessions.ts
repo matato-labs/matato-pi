@@ -2,6 +2,8 @@ import type { FastifyInstance } from 'fastify';
 
 import type { DialogResponse, RpcCommand, SessionFilters } from '../../domain/sessions/index.ts';
 import { thinkingLevels } from '../../domain/settings/index.ts';
+import type { AttachmentUpload } from '../../shared/attachments.ts';
+import { attachedPrompt } from '../attachments.ts';
 
 import type { ApiServices } from './index.ts';
 import { ApiError } from './errors.ts';
@@ -17,11 +19,10 @@ type Metadata = { name?: string | null; pinned_at?: string | null; archived_at?:
 type ListQuery = { agent_id?: string; search?: string; archived?: 'true' | 'false'; page?: string };
 
 type Command =
-  | Extract<
-      RpcCommand,
-      { type: 'prompt' | 'steer' | 'follow_up' | 'set_model' | 'set_thinking_level' }
-    >
-  | { type: 'abort' };
+  | (Extract<RpcCommand, { type: 'prompt' | 'steer' | 'follow_up' }> & {
+      attachments?: Array<AttachmentUpload>;
+    })
+  | Extract<RpcCommand, { type: 'set_model' | 'set_thinking_level' | 'abort' }>;
 
 function required(services: ApiServices, id: string) {
   const session = services.sessions.get(id);
@@ -227,10 +228,16 @@ function registerCommands(app: FastifyInstance, services: ApiServices): void {
       const command = request.body;
 
       if (command.type === 'prompt' || command.type === 'follow_up' || command.type === 'steer') {
+        let message = command.message;
+
+        if (command.attachments?.length) {
+          const result = await attachedPrompt(message, command.attachments);
+          if ('error' in result) throw new ApiError(422, result.error!);
+          message = result.prompt;
+        }
+
         await services.sessions.open(id);
-        services.sessions.submitTurn(id, `web:${crypto.randomUUID()}`, 'web', {
-          message: command.message,
-        });
+        services.sessions.submitTurn(id, `web:${crypto.randomUUID()}`, 'web', { message });
 
         return reply.code(204).send();
       }

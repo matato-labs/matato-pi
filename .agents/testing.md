@@ -167,7 +167,7 @@ Run these separately from the root Vitest suite:
 
 `pi-package/tests/extensions.test.ts` loads all eight actual extensions through
 the installed Pi SDK, using isolated discovery directories. It checks registered
-tools and browser MCP configuration without starting a browser. Memory mutations
+tools, including native browser tools, without starting a browser. Memory mutations
 run through SDK-registered tools. `bridgeTools.test.ts` executes registered tools
 against loopback HTTP servers. It checks routes, authentication, validation,
 redaction, redirects, and cancellation without retrying uncertain work. Timeout

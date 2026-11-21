@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import { History } from 'lucide-react';
 
+import { displayDocumentPrompt } from '../../shared/attachments.ts';
 import type { Message, MessageBlock, SessionView, Tool } from '../apiTypes.ts';
 
 import { CopyButton } from './common.tsx';
@@ -92,7 +93,9 @@ export function displayMessageText(message: Message): string {
   const raw = messageText(message);
   const text =
     message.role === 'user'
-      ? raw.replace(/^\[MATATO_PI_HOST_CONTEXT\]\n[^\n]*\n\[\/MATATO_PI_HOST_CONTEXT\]\n\n/, '')
+      ? displayDocumentPrompt(
+          raw.replace(/^\[MATATO_PI_HOST_CONTEXT\]\n[^\n]*\n\[\/MATATO_PI_HOST_CONTEXT\]\n\n/, ''),
+        )
       : raw;
   const skill = text.match(/^<skill name="([^"]+)"[^>]*>.*<\/skill>(.*)$/s);
 

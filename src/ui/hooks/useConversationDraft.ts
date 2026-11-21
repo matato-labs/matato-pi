@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { displayDocumentPrompt } from '../../shared/attachments.ts';
 import { type SessionView } from '../apiTypes.ts';
 import { restoreQueue } from '../components/composer.tsx';
 
@@ -60,6 +61,7 @@ export function useConversationDraft(id: string, view?: SessionView) {
   const current = useRef(draft);
   const deletion = useRef(deletions.get(id));
   const hint = useRef<string | null>(null);
+  const attachmentHint = useRef<string | null>(null);
   const mounted = useRef(true);
   const { schedule, flush } = useDraftPersistence(id);
 
@@ -99,13 +101,23 @@ export function useConversationDraft(id: string, view?: SessionView) {
     if (!view?.editor_text || view.editor_text.id === hint.current) return;
 
     hint.current = view.editor_text.id;
-    setDraft(view.editor_text.text);
+    const text = view.editor_text.text;
+    const summary = displayDocumentPrompt(text);
+    // A local rejection already restores the original draft and keeps the files.
+    if (summary !== text && summary === attachmentHint.current) {
+      attachmentHint.current = null;
+      return;
+    }
+    setDraft(text);
   }, [view?.editor_text]);
 
   return {
     draft,
     current,
     setDraft,
+    expectAttachmentHint: (summary: string | null) => {
+      attachmentHint.current = summary;
+    },
     clear: (sent: string) =>
       completeDraft(id, deletion.current, (latest) => (latest === sent ? '' : latest)),
     recover: (sent: string) => completeDraft(id, deletion.current, (latest) => latest || sent),

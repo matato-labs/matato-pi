@@ -1,4 +1,6 @@
-import { ipcMain } from 'electron';
+import { ipcMain, Notification } from 'electron';
+
+import { completionNotice } from '../shared/completionNotice.ts';
 
 import { desktopChannels, type DesktopBridge, type RemoteInput } from '../shared/desktop.ts';
 
@@ -33,6 +35,10 @@ export function registerWorkspaceIpc(
     return id;
   };
 
+  ipcMain.handle(desktopChannels.botCompleted, (event) => {
+    trusted(event);
+    if (Notification.isSupported()) new Notification(completionNotice).show();
+  });
   ipcMain.handle(desktopChannels.state, (event) => {
     trusted(event);
     return bridge.workspaces.state();

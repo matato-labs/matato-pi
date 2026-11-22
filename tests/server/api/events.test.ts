@@ -1,5 +1,7 @@
 import { once } from 'node:events';
 
+import WebSocket from 'ws';
+
 import { createConversation, test } from '../../support/fixtures.ts';
 import { containsReply } from '../../support/webSocket.ts';
 
@@ -13,12 +15,25 @@ test('HTTP turns stream to WebSocket subscribers and reconnect restores the same
   const initial = await events.waitFor((frame) => frame.type === 'snapshot');
   expect(initial).toMatchObject({ session_id: session.id, view: { messages: [] } });
 
-  const response = await bed.request(`/api/ui/sessions/${session.id}/command`, {
-    method: 'POST',
-    json: { type: 'prompt', message: 'Plan a trip.' },
-  });
+  const completions = new WebSocket(`${bed.url.replace('http:', 'ws:')}/api/ui/completions`);
+  const notice = once(completions, 'message', { signal: AbortSignal.timeout(5000) });
+  void notice.catch(() => {});
 
-  expect(response.status).toBe(204);
+  try {
+    await once(completions, 'open', { signal: AbortSignal.timeout(5000) });
+    const response = await bed.request(`/api/ui/sessions/${session.id}/command`, {
+      method: 'POST',
+      json: { type: 'prompt', message: 'Plan a trip.' },
+    });
+
+    expect(response.status).toBe(204);
+    const [data, binary] = await notice;
+    expect(binary).toBe(false);
+    expect(String(data)).toMatch(/^[a-f0-9-]{36}$/);
+  } finally {
+    completions.close();
+  }
+
   const answer = await events.waitFor((frame) => containsReply(frame, 'Visit Museum Island.'));
   expect(answer.type).toBe('change');
   expect(answer.sequence).toBeGreaterThan(initial.sequence);

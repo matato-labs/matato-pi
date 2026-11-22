@@ -302,9 +302,12 @@ export class SessionsService {
     patch: TurnPatch,
     expected: Array<TurnStatus> = admittedStatuses,
   ): Turn | null => {
+    const completing =
+      patch.status === 'completed' && this.repo.getTurn(id)?.status !== 'completed';
     const turn = this.repo.changeTurn(id, patch, expected);
 
     this.notifyTurn(turn);
+    if (completing && turn?.status === 'completed') this.dependencies.onCompleted?.(id);
 
     return turn;
   };

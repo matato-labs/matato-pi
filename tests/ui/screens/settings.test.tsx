@@ -31,6 +31,26 @@ it('renders seeded general defaults after models and settings load', async () =>
   expect(markup(container.querySelector('main')!)).toMatchSnapshot();
 });
 
+it('enables bot notices after the browser grants permission', async () => {
+  vi.stubGlobal('Notification', {
+    permission: 'default',
+    requestPermission: async () => 'granted',
+  });
+  const registration = Promise.resolve({});
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    value: { register: () => registration, ready: registration },
+  });
+
+  try {
+    renderUi(<SettingsScreen />, '/settings');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Enable notifications' }));
+    expect(await screen.findByText('Notifications are on.')).toBeTruthy();
+  } finally {
+    Reflect.deleteProperty(navigator, 'serviceWorker');
+  }
+});
+
 it('preserves a rejected settings draft across remount, focuses the invalid field, and saves a correction', async () => {
   const request = vi
     .fn<typeof fetch>()

@@ -6,6 +6,7 @@ const desktop: DesktopBridge = Object.freeze({
   platform: process.platform,
   sandboxed: process.sandboxed,
   contextIsolated: process.contextIsolated,
+  notifyBotCompleted: () => ipcRenderer.invoke(desktopChannels.botCompleted),
   workspaces: Object.freeze({
     state: () => ipcRenderer.invoke(desktopChannels.state),
     connect: (id: string) => ipcRenderer.invoke(desktopChannels.connect, id),

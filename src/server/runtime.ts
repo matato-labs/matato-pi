@@ -138,6 +138,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
   let botMessages: BotMessages | undefined;
   let channels: Channels | undefined;
   const channelOutputs = new Set<Promise<void>>();
+  const completionListeners = new Set<(turnId: string) => void>();
   const transcripts = createTranscripts({
     sessionRoot: paths.sessions,
     storageRoot: paths.data,
@@ -161,6 +162,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     onEvent: (sessionId, generation, event) =>
       notifyBot(botMessages, { sessionId, generation, event }, onError),
     onTurn: (turn) => notifyChannel(channels, turn, channelOutputs, onError),
+    onCompleted: (id) => completionListeners.forEach((notify) => notify(id)),
   });
   sessions.subscribeCatalog(() => browser.reconcile());
   const automations = createAutomationsService({
@@ -195,6 +197,12 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
   channels = channelService;
 
   const services = {
+    subscribeCompletions(notify: (turnId: string) => void) {
+      completionListeners.add(notify);
+      return () => {
+        completionListeners.delete(notify);
+      };
+    },
     agents,
     settings,
     automations,

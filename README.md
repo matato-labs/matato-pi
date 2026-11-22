@@ -1,5 +1,7 @@
 # Matato Pi
 
+<img src="public/avatars/1.webp" width="144" alt="Matato Pi mascot" />
+
 A local Pi agent workspace for Electron and the web. Both entry points share the same TypeScript backend, UI, SQLite data, agent conversations, automations, bot messaging, and Discord/Telegram integrations.
 
 ## Install and run

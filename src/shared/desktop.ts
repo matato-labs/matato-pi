@@ -31,6 +31,7 @@ export interface DesktopBridge {
     state(): Promise<WorkspaceState>;
     connect(id: string): Promise<WorkspaceState>;
   };
+  readonly notifyBotCompleted?: () => Promise<void>;
   readonly connections: {
     list(): Promise<RemotePreferences>;
     save(input: RemoteInput): Promise<RemotePreferences>;
@@ -39,6 +40,7 @@ export interface DesktopBridge {
 }
 
 export const desktopChannels = {
+  botCompleted: 'notifications:bot-completed',
   state: 'workspaces:state',
   connect: 'workspaces:connect',
   list: 'connections:list',

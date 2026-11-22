@@ -19,6 +19,7 @@ import { useDesktopWorkspace } from '../components/workspaceSelector.tsx';
 import { ConnectionsSettings } from './connectionsSettings.tsx';
 import { SecretForm } from './secretForm.tsx';
 import { ThemePicker } from '../components/theme.tsx';
+import { NotificationSettings } from '../components/notificationSettings.tsx';
 import {
   draftFields,
   useFormDraft,
@@ -128,6 +129,7 @@ function GeneralSettings() {
         <p className="mb-4 text-sm text-muted">Theme changes save immediately on this device.</p>
         <ThemePicker />
       </div>
+      <NotificationSettings />
       <h2 className="mb-3 text-xl font-semibold">Bot defaults — this workspace</h2>
       <p className="mb-6 text-sm text-muted">
         Save defaults to apply them to bots in this workspace unless a bot has its own overrides.

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Bell } from 'lucide-react';
 
@@ -11,15 +11,46 @@ import { Action } from './actions.tsx';
 export function NotificationSettings() {
   const supported = supportsBrowserNotifications();
   const [permission, setPermission] = useState(() => (supported ? Notification.permission : null));
+  const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!supported || permission !== 'granted') return;
+    let active = true;
+
+    void prepareBrowserNotifications().then(
+      () => {
+        if (active) setReady(true);
+      },
+      () => {
+        if (active) setError('Could not enable notifications. Reload Settings to try again.');
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [permission, supported]);
+
+  useEffect(() => {
+    if (!supported) return;
+
+    function refreshPermission() {
+      const current = Notification.permission;
+      if (current === permission) return;
+      setReady(false);
+      setError('');
+      setPermission(current);
+    }
+
+    window.addEventListener('focus', refreshPermission);
+    return () => window.removeEventListener('focus', refreshPermission);
+  }, [permission, supported]);
 
   if (!supported) return null;
 
   async function enable() {
     try {
-      const result = await Notification.requestPermission();
-      if (result === 'granted') await prepareBrowserNotifications();
-      setPermission(result);
+      setPermission(await Notification.requestPermission());
       setError('');
     } catch {
       setError('Could not enable notifications. Try again.');
@@ -35,9 +66,9 @@ export function NotificationSettings() {
       {permission === 'default' && (
         <Action label="Enable notifications" icon={Bell} onClick={() => void enable()} />
       )}
-      {permission === 'granted' && (
+      {permission === 'granted' && !error && (
         <p role="status" className="text-sm text-muted">
-          Notifications are on.
+          {ready ? 'Notifications are on.' : 'Preparing notifications…'}
         </p>
       )}
       {permission === 'denied' && (

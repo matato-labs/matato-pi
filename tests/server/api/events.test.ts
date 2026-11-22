@@ -2,6 +2,7 @@ import { once } from 'node:events';
 
 import WebSocket from 'ws';
 
+import { snapshot as readSnapshot } from '../../support/bots/fixtures.ts';
 import { createConversation, test } from '../../support/fixtures.ts';
 import { containsReply } from '../../support/webSocket.ts';
 
@@ -29,7 +30,8 @@ test('HTTP turns stream to WebSocket subscribers and reconnect restores the same
     expect(response.status).toBe(204);
     const [data, binary] = await notice;
     expect(binary).toBe(false);
-    expect(String(data)).toMatch(/^[a-f0-9-]{36}$/);
+    const completed = await readSnapshot(bed, session.id);
+    expect(completed.metadata?.unread_turn_ids).toEqual([String(data)]);
   } finally {
     completions.close();
   }

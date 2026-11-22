@@ -1,15 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 
-import { imageModelError } from '../../domain/sessions/index.ts';
-import type {
-  DialogResponse,
-  RpcCommand,
-  SessionFilters,
-  TurnInput,
-} from '../../domain/sessions/index.ts';
+import type { DialogResponse, RpcCommand, SessionFilters } from '../../domain/sessions/index.ts';
 import { thinkingLevels } from '../../domain/settings/index.ts';
 import type { AttachmentUpload } from '../../shared/attachments.ts';
-import { attachedTurn } from '../attachments.ts';
+import { saveAttachments } from '../attachments.ts';
 
 import type { ApiServices } from './index.ts';
 import { ApiError } from './errors.ts';
@@ -215,17 +209,23 @@ function registerMetadata(app: FastifyInstance, services: ApiServices): void {
 }
 
 async function submitPrompt(services: ApiServices, id: string, command: PromptCommand) {
-  const result: { input: TurnInput } | { error: string } = command.attachments?.length
-    ? await attachedTurn(command.message, command.attachments)
-    : { input: { message: command.message } };
-  if ('error' in result) throw new ApiError(422, result.error);
+  const source = `web:${crypto.randomUUID()}`;
+  if (!command.attachments?.length) {
+    await services.sessions.open(id);
+    services.sessions.submitTurn(id, source, 'web', { message: command.message });
+    return;
+  }
 
-  const { view } = await services.sessions.open(id);
-  const modelError = imageModelError(result.input, view.model);
+  const result = await saveAttachments(services.workspace, command.message, command.attachments);
+  if (result.error !== undefined) throw new ApiError(422, result.error);
 
-  if (modelError) throw new ApiError(422, modelError);
-
-  services.sessions.submitTurn(id, `web:${crypto.randomUUID()}`, 'web', result.input);
+  try {
+    await services.sessions.open(id);
+    services.sessions.submitTurn(id, source, 'web', { message: result.message });
+  } catch (error) {
+    await result.discard();
+    throw error;
+  }
 }
 
 function registerCommands(app: FastifyInstance, services: ApiServices): void {

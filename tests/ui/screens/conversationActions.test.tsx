@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
-import { documentPrompt } from '../../../src/shared/attachments.ts';
+import { attachmentPrompt } from '../../../src/shared/attachments.ts';
 import type { SessionView } from '../../../src/ui/apiTypes.ts';
 import { Conversation } from '../../../src/ui/screens/conversation.tsx';
 import { snapshot, view } from '../../support/ui/fixtures.ts';
@@ -310,9 +310,7 @@ it.each([
     const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
     const file = new File(['north'], name);
     const echo = (message: string) =>
-      name === 'map.png'
-        ? `${message}\n\nAttachment: map.png`
-        : documentPrompt(message, [{ name: 'notes.txt', text: 'north' }]);
+      attachmentPrompt(message, [{ name, path: `/workspace/attachments/turn-123/1-${name}` }]);
     fireEvent.drop(input.closest('form')!, { dataTransfer: { files: [file] } });
     await user.type(input, '  Plan Berlin  {Enter}');
     await waitFor(() => expect(response.request).toHaveBeenCalledOnce());
@@ -409,7 +407,9 @@ it('recovers a rejected document alongside a newer draft only once across conver
   act(() => sockets[1]!.emit({ type: 'snapshot', ...snapshot() }));
   expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' }).value).toBe('');
 
-  const rejected = documentPrompt('Plan Berlin', [{ name: 'notes.txt', text: 'north' }]);
+  const rejected = attachmentPrompt('Plan Berlin', [
+    { name: 'notes.txt', path: '/workspace/attachments/turn-123/1-notes.txt' },
+  ]);
   const rejection = snapshot({
     view: view({
       error: 'Pi rejected the prompt',
@@ -465,9 +465,8 @@ it('reconciles a repeated prompt against new history, not an older identical mes
   expect(socket.sent).toEqual([]);
 });
 
-const restoredPrefix = `${documentPrompt('Visit museums', [
-  { name: 'hours.txt', text: 'Open at ten.' },
-])}\n\n`;
+const museumAttachment = { name: 'hours.txt', path: '/workspace/attachments/turn-123/1-hours.txt' };
+const restoredPrefix = `${attachmentPrompt('Visit museums', [museumAttachment])}\n\n`;
 
 it.each([
   { prompt: 'a'.repeat(25000), echo: 'a'.repeat(24000), status: 'settled' as const },
@@ -627,7 +626,7 @@ it('edits a queued turn through the API and returns focus to the latest draft', 
 });
 
 it('shows added text when resending an edited queued message with an attachment', async () => {
-  const queued = documentPrompt('Visit museums', [{ name: 'hours.txt', text: 'Open at ten.' }]);
+  const queued = attachmentPrompt('Visit museums', [museumAttachment]);
   const request = vi
     .fn<typeof fetch>()
     .mockImplementation(async () => new Response(null, { status: 204 }));
@@ -661,7 +660,7 @@ it('shows added text when resending an edited queued message with an attachment'
     }),
   );
   expect(log.getAllByText('Leave before lunch.')).toHaveLength(1);
-  expect(log.queryByText('Open at ten.', { exact: false })).toBeNull();
+  expect(log.queryByText('/workspace/attachments/', { exact: false })).toBeNull();
 });
 
 it('answers an extension dialog once and restores composer focus after refresh removes it', async () => {

@@ -47,7 +47,6 @@
     "rehype-raw": "^7.0.0",
     "rehype-sanitize": "^6.0.0",
     "remark-gfm": "^4.0.1",
-    "unpdf": "2.2.1",
     "ws": "^8.22.2"
   },
   "devDependencies": {

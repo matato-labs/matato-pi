@@ -13,12 +13,14 @@ import { DiagnosticsScreen } from './screens/diagnostics.tsx';
 import { SettingsScreen } from './screens/settings.tsx';
 
 import { Workspace } from './screens/workspace.tsx';
+import { useCompletionNotifications } from './hooks/useCompletionNotifications.ts';
 
 /**
  * Route desktop and web navigation to the shared workspace and settings screens.
  * @returns Application routes, including the not-found fallback.
  */
 export function App() {
+  useCompletionNotifications();
   const location = useLocation();
   const navigation = location.state as {
     resetWorkspace?: boolean;

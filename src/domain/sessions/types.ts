@@ -671,6 +671,7 @@ export type SessionsDependencies = {
    * @param turn - The updated turn.
    */
   onTurn?: (turn: Turn) => void;
+  onCompleted?: (turnId: string) => void;
 
   /**
    * Observe a runtime exit before runtime state removal.

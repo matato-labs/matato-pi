@@ -23,6 +23,7 @@ import { registerSessions } from './sessions.ts';
 import { registerInternal } from './internal.ts';
 import { registerConnections } from './connections.ts';
 import { createSnapshots, registerEvents } from './events.ts';
+import { registerCompletions } from './completions.ts';
 
 export interface Diagnostics {
   status: string;
@@ -39,6 +40,7 @@ export interface Diagnostics {
 
 export interface ApiServices {
   workspace: string;
+  subscribeCompletions(notify: (turnId: string) => void): () => void;
   agents: AgentsService;
   /** Mark a bot deleted after shutdown, retaining its records and files. */
   deleteAgent(id: number): Promise<void>;
@@ -102,6 +104,7 @@ export async function registerApi(app: FastifyInstance, services: ApiServices): 
     registerConnections(routes, services);
     await registerInternal(routes, services);
     registerEvents(routes, services, snapshots);
+    registerCompletions(routes, services.subscribeCompletions);
     registerBrowser(routes, services);
     registerBrowserTools(routes, services);
   });

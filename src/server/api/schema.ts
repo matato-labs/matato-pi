@@ -1,3 +1,5 @@
+import { maxAttachmentBytes, maxAttachmentName, maxAttachments } from '../../shared/attachments.ts';
+
 export const text = { type: 'string' } as const;
 
 export const nullableText = { type: ['string', 'null'] } as const;
@@ -86,10 +88,24 @@ export const automationBody = object(
 
 export const commandBody = {
   oneOf: [
-    object({ type: { enum: ['prompt', 'steer', 'follow_up'] }, message: text }, [
-      'type',
-      'message',
-    ]),
+    object(
+      {
+        type: { enum: ['prompt', 'steer', 'follow_up'] },
+        message: text,
+        attachments: {
+          type: 'array',
+          maxItems: maxAttachments,
+          items: object(
+            {
+              name: { ...text, minLength: 1, maxLength: maxAttachmentName },
+              data: { ...text, minLength: 1, maxLength: Math.ceil(maxAttachmentBytes / 3) * 4 },
+            },
+            ['name', 'data'],
+          ),
+        },
+      },
+      ['type', 'message'],
+    ),
     object({ type: { const: 'abort' } }, ['type']),
     object({ type: { const: 'set_model' }, provider: text, modelId: text }, [
       'type',

@@ -11,6 +11,7 @@ import { renderUi, staticUi } from '../../support/ui/render.tsx';
 
 const controls: Omit<ComponentProps<typeof Composer>, 'view' | 'draft'> = {
   name: 'Travel planner',
+  attachments: { files: [], setFiles: () => {} },
   pending: false,
   setDraft: () => {},
   send: () => {},

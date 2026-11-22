@@ -13,6 +13,7 @@
       "./extensions/channels.ts",
       "./extensions/browser.ts",
       "./extensions/memory.ts",
+      "./extensions/pdf.ts",
       "./extensions/secrets.ts",
       "./extensions/webhooks.ts"
     ],
@@ -43,5 +44,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "test:browser": "node --experimental-strip-types tests/browserSmoke.ts"
+  },
+  "dependencies": {
+    "@libpdf/core": "0.5.3"
   }
 }

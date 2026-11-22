@@ -1,12 +1,29 @@
+import { editorHint } from './presentation.ts';
 import { capText } from './state.ts';
 
-import { admittedStatuses } from './turns.ts';
+import { admittedStatuses, imageModelError } from './turns.ts';
 
 import type { Runtime } from './lifecycle.ts';
 
 import type { SessionsService } from './service.ts';
 
-import type { RpcResponse, Turn } from './types.ts';
+import type { DialogRequest, RpcResponse, Turn } from './types.ts';
+
+function rejectedEditorEvent(turn: Turn, text = turn.input.message): DialogRequest {
+  return {
+    type: 'extension_ui_request',
+    id: turn.id,
+    method: 'set_editor_text',
+    text,
+    ...(turn.input.images?.length && { hasImages: true }),
+  };
+}
+
+function webRejection(turn: Turn, error: string): string {
+  return turn.input.images?.length
+    ? `${error} Reattach the images before retrying if they are no longer attached.`
+    : error;
+}
 
 /** Serialize queued-turn admission and prompt delivery for each session. */
 export class SessionTurnDispatcher {
@@ -106,23 +123,17 @@ export class SessionTurnDispatcher {
       return;
     }
 
-    this.service.publish(turn.session_id, { type: 'command_error', error });
+    const feedback = webRejection(turn, error);
+    this.service.publish(turn.session_id, { type: 'command_error', error: feedback });
 
     const hintId = `${(this.service.sequences.get(turn.session_id) ?? 0) + 1}:${turn.id}`;
 
+    const event = rejectedEditorEvent(turn, capText(turn.input.message));
     this.service.offlineFeedback.set(turn.session_id, {
-      error,
-      editor_text: { id: hintId, text: capText(turn.input.message) },
+      error: feedback,
+      editor_text: editorHint(event, hintId),
     });
-    this.service.publish(turn.session_id, {
-      type: 'hint',
-      event: {
-        type: 'extension_ui_request',
-        id: turn.id,
-        method: 'set_editor_text',
-        text: capText(turn.input.message),
-      },
-    });
+    this.service.publish(turn.session_id, { type: 'hint', event });
   };
 
   /**
@@ -147,6 +158,16 @@ export class SessionTurnDispatcher {
 
     if (!runtime || runtime.turnId || !['settled', 'interrupted'].includes(runtime.view.status))
       return;
+
+    if (next.input.images?.length && runtime.pendingModelChanges) return;
+
+    const modelError = imageModelError(next.input, runtime.view.model);
+
+    if (modelError) {
+      this.admissionFailed(next, modelError);
+      this.scheduleDispatch(next.session_id);
+      return;
+    }
 
     const claimed = this.service.repo.claim(next.id);
 
@@ -220,14 +241,15 @@ export class SessionTurnDispatcher {
    * @param error - The rejection description.
    */
   rejectedPrompt = (runtime: Runtime, turn: Turn, error: string): void => {
-    runtime.view = { ...runtime.view, error };
-    this.service.publish(turn.session_id, { type: 'command_error', error });
-    if (turn.source_kind === 'web')
-      this.service.runtimeController.publishHint(turn.session_id, runtime, {
-        type: 'extension_ui_request',
-        id: turn.id,
-        method: 'set_editor_text',
-        text: turn.input.message,
-      });
+    const web = turn.source_kind === 'web';
+    const feedback = web ? webRejection(turn, error) : error;
+    runtime.view = { ...runtime.view, error: feedback };
+    this.service.publish(turn.session_id, { type: 'command_error', error: feedback });
+    if (web)
+      this.service.runtimeController.publishHint(
+        turn.session_id,
+        runtime,
+        rejectedEditorEvent(turn),
+      );
   };
 }

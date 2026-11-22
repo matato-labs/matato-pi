@@ -3,7 +3,7 @@ import type { MessageBlock, SessionView as UiSessionView } from '../../shared/ap
 import type { ContentBlock, DialogRequest, Message, SessionView } from './types.ts';
 
 export type Hints = {
-  editor_text?: { id: string; text: string };
+  editor_text?: NonNullable<UiSessionView['editor_text']>;
   title?: string;
   notices: Array<{ id: string; message: string }>;
 };
@@ -97,6 +97,10 @@ export function viewSnapshot(view: SessionView, hints: Hints): UiSessionView {
   };
 }
 
+export function editorHint(event: DialogRequest, id: string) {
+  return { id, text: event.text ?? '', ...(event.hasImages && { hasImages: true }) };
+}
+
 /**
  * Apply an editor, title, status, or widget hint without mutating the previous hints.
  * @param hints - Previous display hints.
@@ -106,7 +110,7 @@ export function viewSnapshot(view: SessionView, hints: Hints): UiSessionView {
  */
 export function updateHint(hints: Hints, event: DialogRequest, sequence: number): Hints {
   if (event.method === 'set_editor_text')
-    return { ...hints, editor_text: { id: `${sequence}:${event.id}`, text: event.text ?? '' } };
+    return { ...hints, editor_text: editorHint(event, `${sequence}:${event.id}`) };
   if (event.method === 'setTitle') return { ...hints, title: event.title ?? event.text ?? '' };
 
   const notice =

@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, notInArray } from 'drizzle-orm';
 
 import type { AutomationsRepository } from '../domain/automations/index.ts';
 import { DomainError, ValidationError } from '../domain/settings/index.ts';
@@ -7,16 +7,14 @@ import { type AppDatabase, sqlTimestamp } from './database.ts';
 import { automations, remoteSessions } from './schema.ts';
 import { liveAgent, liveSession } from './liveOwner.ts';
 
-const visible = sql.raw(
-  `${liveAgent('automations.agent_id')} AND ${liveSession('automations.session_id')}`,
-);
-
 /**
  * Creates the SQLite adapter for automation jobs.
  * @param database - Open application database.
  * @returns Automation persistence operations.
  */
 export function createAutomationsRepository({ db }: AppDatabase): AutomationsRepository {
+  const visible = and(liveAgent(db, automations.agent_id), liveSession(db, automations.session_id));
+
   const unique = <T>(operation: () => T): T => {
     try {
       return operation();
@@ -66,8 +64,8 @@ export function createAutomationsRepository({ db }: AppDatabase): AutomationsRep
               .where(
                 and(
                   eq(remoteSessions.agent_id, attributes.agent_id),
-                  sql`${remoteSessions.source} NOT IN ('automation', 'history')`,
-                  sql.raw(liveAgent('remote_sessions.agent_id')),
+                  notInArray(remoteSessions.source, ['automation', 'history']),
+                  liveAgent(db, remoteSessions.agent_id),
                 ),
               )
               .get();

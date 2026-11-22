@@ -492,10 +492,10 @@ test.concurrent('session rename pin archive and unarchive persist without losing
   // When metadata changes, searches use the trimmed name and pins control ordering.
   const renamed = await bed.json<{ session: SessionRecord }>(path, {
     method: 'PATCH',
-    json: { name: '  Berlin %_ weekend  ', pinned_at: pinnedAt },
+    json: { name: "  Berlin's %_ weekend  ", pinned_at: pinnedAt },
   });
   expect(renamed.session).toMatchObject({
-    name: 'Berlin %_ weekend',
+    name: "Berlin's %_ weekend",
     pinned_at: pinnedAt,
     archived_at: null,
   });
@@ -505,7 +505,7 @@ test.concurrent('session rename pin archive and unarchive persist without losing
   expect(
     (
       await bed.json<SessionPage>(
-        `/api/ui/sessions?agent_id=${agent.id}&search=${encodeURIComponent(' BERLIN %_ ')}`,
+        `/api/ui/sessions?agent_id=${agent.id}&search=${encodeURIComponent(" BERLIN'S %_ ")}`,
       )
     ).sessions,
   ).toEqual([renamed.session]);
@@ -544,7 +544,7 @@ test.concurrent('session rename pin archive and unarchive persist without losing
   await bed.restart();
   const restored = await snapshot(bed, session.id);
   expect(restored.metadata).toMatchObject({
-    name: 'Berlin %_ weekend',
+    name: "Berlin's %_ weekend",
     pinned_at: pinnedAt,
     archived_at: archivedAt,
   });
@@ -557,7 +557,7 @@ test.concurrent('session rename pin archive and unarchive persist without losing
     json: { pinned_at: null, archived_at: null },
   });
   expect(unarchived.session).toMatchObject({
-    name: 'Berlin %_ weekend',
+    name: "Berlin's %_ weekend",
     pinned_at: null,
     archived_at: null,
   });

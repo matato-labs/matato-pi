@@ -1,33 +1,16 @@
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+
 import type {
   BotMessage,
   BotMessagesRepository,
-  DeliveryStatus,
   MessageQuery,
-  MessageStatus,
-  ThreadMode,
 } from '../domain/botMessages/index.ts';
 
 import type { AppDatabase } from './database.ts';
 import { liveMessage } from './liveOwner.ts';
+import { botMessages } from './schema.ts';
 
-type MessageRow = {
-  id: string;
-  parent_id: string | null;
-  source_session_id: string;
-  recipient_id: number;
-  session_id: string | null;
-  generation: string;
-  message: string;
-  thread_mode: ThreadMode;
-  status: MessageStatus;
-  result: string | null;
-  started: number;
-  delivery_status: DeliveryStatus;
-  inserted_at: string;
-  updated_at: string;
-};
-
-function record(row: MessageRow): BotMessage {
+function record(row: typeof botMessages.$inferSelect): BotMessage {
   return {
     id: row.id,
     parentId: row.parent_id,
@@ -36,49 +19,49 @@ function record(row: MessageRow): BotMessage {
     sessionId: row.session_id,
     generation: row.generation,
     message: row.message,
-    threadMode: row.thread_mode,
-    status: row.status,
+    threadMode: row.thread_mode as BotMessage['threadMode'],
+    status: row.status as BotMessage['status'],
     result: row.result,
-    started: row.started === 1,
-    deliveryStatus: row.delivery_status,
+    started: row.started,
+    deliveryStatus: row.delivery_status as BotMessage['deliveryStatus'],
     insertedAt: row.inserted_at,
     updatedAt: row.updated_at,
   };
 }
 
 function queryWhere(query: MessageQuery) {
-  const clauses: Array<string> = [liveMessage];
-  const values: Array<string | number> = [];
-  const equalities: Array<[string, string | number | null | undefined]> = [
-    ['parent_id', query.parentId],
-    ['source_session_id', query.sourceSessionId],
-    ['recipient_id', query.recipientId],
-    ['session_id', query.sessionId],
-    ['generation', query.generation],
-    ['thread_mode', query.threadMode],
-  ];
+  const equalities = [
+    [botMessages.parent_id, query.parentId],
+    [botMessages.source_session_id, query.sourceSessionId],
+    [botMessages.recipient_id, query.recipientId],
+    [botMessages.session_id, query.sessionId],
+    [botMessages.generation, query.generation],
+    [botMessages.thread_mode, query.threadMode],
+  ] as const;
 
-  for (const [column, value] of equalities) {
-    if (value === undefined) continue;
-    if (value === null) clauses.push(`${column} IS NULL`);
-    else {
-      clauses.push(`${column} = ?`);
-      values.push(value);
-    }
-  }
+  return and(
+    ...equalities.map(([column, value]) => {
+      if (value === undefined) return undefined;
+      return value === null ? isNull(column) : eq(column, value);
+    }),
+    query.statuses === undefined ? undefined : inArray(botMessages.status, query.statuses),
+    query.deliveryStatuses === undefined
+      ? undefined
+      : inArray(botMessages.delivery_status, query.deliveryStatuses),
+    query.childrenOnly ? isNotNull(botMessages.parent_id) : undefined,
+  );
+}
 
-  for (const [column, list] of [
-    ['status', query.statuses],
-    ['delivery_status', query.deliveryStatuses],
-  ] as const) {
-    if (list === undefined) continue;
-    clauses.push(`${column} IN (${list.map(() => '?').join(',')})`);
-    values.push(...list);
-  }
-
-  if (query.childrenOnly) clauses.push('parent_id IS NOT NULL');
-
-  return { sql: clauses.length ? ` WHERE ${clauses.join(' AND ')}` : '', values };
+function executionFields(message: BotMessage) {
+  return {
+    // Bind explicit undefined as NULL instead of letting Drizzle skip it or use a default.
+    session_id: message.sessionId ?? null,
+    status: message.status ?? sql`null`,
+    result: message.result ?? null,
+    started: sql`${Number(message.started)}`,
+    delivery_status: message.deliveryStatus ?? sql`null`,
+    updated_at: message.updatedAt ?? sql`null`,
+  };
 }
 
 /**
@@ -86,22 +69,8 @@ function queryWhere(query: MessageQuery) {
  * @param database - Open application database.
  * @returns Message persistence and immediate transaction operations.
  */
-export function createBotMessagesRepository({ sqlite }: AppDatabase): BotMessagesRepository {
-  const getStatement = sqlite.prepare<[string], MessageRow>(
-    `SELECT * FROM bot_messages WHERE id = ? AND ${liveMessage}`,
-  );
-
-  const insertStatement = sqlite.prepare<Omit<BotMessage, 'started'> & { started: number }>(`
-    INSERT INTO bot_messages (id,parent_id,source_session_id,recipient_id,session_id,generation,
-      message,thread_mode,status,result,started,delivery_status,inserted_at,updated_at)
-    VALUES (@id,@parentId,@sourceSessionId,@recipientId,@sessionId,@generation,
-      @message,@threadMode,@status,@result,@started,@deliveryStatus,@insertedAt,@updatedAt)
-  `);
-
-  const updateStatement = sqlite.prepare<Omit<BotMessage, 'started'> & { started: number }>(`
-    UPDATE bot_messages SET session_id=@sessionId,status=@status,result=@result,started=@started,
-      delivery_status=@deliveryStatus,updated_at=@updatedAt WHERE id=@id
-  `);
+export function createBotMessagesRepository({ db }: AppDatabase): BotMessagesRepository {
+  const live = liveMessage(db);
 
   /**
    * Finds a bot message by ID.
@@ -109,7 +78,11 @@ export function createBotMessagesRepository({ sqlite }: AppDatabase): BotMessage
    * @returns The message, or null when absent.
    */
   const get = (id: string): BotMessage | null => {
-    const row = getStatement.get(id);
+    const row = db
+      .select()
+      .from(botMessages)
+      .where(and(eq(botMessages.id, id), live))
+      .get();
 
     return row ? record(row) : null;
   };
@@ -123,13 +96,12 @@ export function createBotMessagesRepository({ sqlite }: AppDatabase): BotMessage
      * @returns Matching messages.
      */
     list(query = {}) {
-      const { sql, values } = queryWhere(query);
-
-      return sqlite
-        .prepare<Array<string | number>, MessageRow>(
-          `SELECT * FROM bot_messages${sql} ORDER BY inserted_at ASC, id ASC`,
-        )
-        .all(...values)
+      return db
+        .select()
+        .from(botMessages)
+        .where(and(live, queryWhere(query)))
+        .orderBy(botMessages.inserted_at, botMessages.id)
+        .all()
         .map(record);
     },
 
@@ -140,16 +112,30 @@ export function createBotMessagesRepository({ sqlite }: AppDatabase): BotMessage
      * @throws If SQLite rejects the insert, including duplicate IDs.
      */
     insert(message) {
-      return sqlite
-        .transaction(() => {
-          insertStatement.run({ ...message, started: Number(message.started) });
+      return db.transaction(
+        (tx) => {
+          tx.insert(botMessages)
+            .values({
+              ...executionFields(message),
+              id: message.id,
+              parent_id: message.parentId,
+              source_session_id: message.sourceSessionId,
+              recipient_id: message.recipientId,
+              generation: message.generation,
+              message: message.message,
+              thread_mode: message.threadMode,
+              inserted_at: message.insertedAt,
+            })
+            .run();
+
           const stored = get(message.id);
 
           if (!stored) throw new Error('Bot message owner not found');
 
           return stored;
-        })
-        .immediate();
+        },
+        { behavior: 'immediate' },
+      );
     },
 
     /**
@@ -165,7 +151,7 @@ export function createBotMessagesRepository({ sqlite }: AppDatabase): BotMessage
       if (!current) throw new Error('Bot message not found');
 
       const next = { ...current, ...changes };
-      updateStatement.run({ ...next, started: Number(next.started) });
+      db.update(botMessages).set(executionFields(next)).where(eq(botMessages.id, next.id)).run();
 
       return get(id)!;
     },
@@ -176,6 +162,6 @@ export function createBotMessagesRepository({ sqlite }: AppDatabase): BotMessage
      * @returns The operation's result.
      * @throws If the operation or transaction fails.
      */
-    transaction: (operation) => sqlite.transaction(operation).immediate(),
+    transaction: (operation) => db.transaction(operation, { behavior: 'immediate' }),
   };
 }

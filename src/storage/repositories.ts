@@ -23,7 +23,7 @@ export function createRepositories(database: AppDatabase) {
     botMessages: createBotMessagesRepository(database),
     channels: createChannelsRepository(database),
     desktopConnections: createDesktopConnectionsRepository(database),
-    sessions: createSessionsRepository(database.sqlite),
+    sessions: createSessionsRepository(database.db),
     settings: createSettingsRepository(database),
   };
 }

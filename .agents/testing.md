@@ -165,9 +165,9 @@ Run these separately from the root Vitest suite:
 (cd pi-package && npm run check && npm test)
 ```
 
-`pi-package/tests/extensions.test.ts` loads all seven actual extensions through
+`pi-package/tests/extensions.test.ts` loads all eight actual extensions through
 the installed Pi SDK, using isolated discovery directories. It checks registered
-tools and browser MCP configuration without starting a browser. Memory mutations
+tools, including native browser tools, without starting a browser. Memory mutations
 run through SDK-registered tools. `bridgeTools.test.ts` executes registered tools
 against loopback HTTP servers. It checks routes, authentication, validation,
 redaction, redirects, and cancellation without retrying uncertain work. Timeout
@@ -175,6 +175,8 @@ cases inject cancellation at the configured deadline boundary, not elapsed time.
 `memoryConcurrency.test.ts` checks independent workers, stale edits, creation
 races, real `flock` blocking/cancellation, and path security. These concurrency
 cases require Linux `flock` and `/proc`. No test uses model-driven tool selection.
+`pdf.test.ts` exercises registered PDF tools on Linux with LibPDF. It verifies
+preservation of originals, form filling, encryption, and bounded text extraction.
 
 DOM snapshots do not check CSS layout; behavior tests do not replace real-browser
 checks. The suite is not a replacement for all deleted coverage. Exhaustive tool

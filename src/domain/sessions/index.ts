@@ -61,7 +61,7 @@ export {
   partialText,
 } from './state.ts';
 
-export { validateTurn } from './turns.ts';
+export { imageModelError, validateTurn } from './turns.ts';
 
 export { addTokenUsage, tokenUsage } from './tokenUsage.ts';
 

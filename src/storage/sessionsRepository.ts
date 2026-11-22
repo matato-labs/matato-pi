@@ -57,12 +57,17 @@ function pendingTurns(sqlite: Database.Database, sessionId?: string): Array<Turn
 function queuedWebTurns(
   sqlite: Database.Database,
   sessionId: string,
-): Array<{ id: string; message: string }> {
+): ReturnType<SessionsRepository['queuedWebTurns']> {
   return sqlite
-    .prepare<[string], { id: string; message: string }>(
-      `SELECT id,json_extract(input,'$.message') AS message FROM session_turns WHERE session_id=? AND ${liveTurn('session_turns')} AND source_kind='web' AND status='queued' ORDER BY inserted_at,id`,
+    .prepare<[string], { id: string; message: string; imageCount: number | null }>(
+      `SELECT id,json_extract(input,'$.message') AS message,json_array_length(input,'$.images') AS imageCount FROM session_turns WHERE session_id=? AND ${liveTurn('session_turns')} AND source_kind='web' AND status='queued' ORDER BY inserted_at,id`,
     )
-    .all(sessionId);
+    .all(sessionId)
+    .map(({ id, message, imageCount }) => ({
+      id,
+      message,
+      ...(imageCount && { hasImages: true }),
+    }));
 }
 
 function sessionQueries(sqlite: Database.Database) {

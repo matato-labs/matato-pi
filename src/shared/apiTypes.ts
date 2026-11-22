@@ -1,3 +1,5 @@
+import type { AttachmentUpload } from './attachments.ts';
+
 /** Shared desktop/web HTTP contract. No Electron or backend imports.
  * All /api/ui responses are JSON; mutations may return 204. Errors: {error?: string,
  * errors?: Record<string, string[]>}. IDs/timestamps retain their SQLite/API forms.
@@ -203,7 +205,7 @@ export interface SessionView {
   tools?: Record<string, Tool>;
   tool_order?: Array<string>;
   queue?: { steering: Array<string>; followUp: Array<string> };
-  queued_turns?: Array<{ id: string; message: string }>;
+  queued_turns?: Array<{ id: string; message: string; hasImages?: boolean }>;
   dialog?: ExtensionDialog | null;
   notices?: Array<{ message: string; type?: string }>;
   model?: Model | null;
@@ -216,7 +218,7 @@ export interface SessionView {
   last_run_duration?: number | null;
   available_models?: Array<Model>;
   thinking_levels?: Array<ThinkingLevel>;
-  editor_text?: { id: string; text: string } | null;
+  editor_text?: { id: string; text: string; hasImages?: boolean } | null;
   title?: string | null;
 }
 
@@ -246,7 +248,11 @@ export type SnapshotEvent =
   | { type: 'resync'; sequence: number; session_id?: string };
 
 export type Command =
-  | { type: 'prompt' | 'steer' | 'follow_up'; message: string }
+  | {
+      type: 'prompt' | 'steer' | 'follow_up';
+      message: string;
+      attachments?: Array<AttachmentUpload>;
+    }
   | { type: 'abort' }
   | { type: 'set_model'; provider: string; modelId: string }
   | { type: 'set_thinking_level'; level: ThinkingLevel };

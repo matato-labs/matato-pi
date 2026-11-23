@@ -6,6 +6,7 @@ node_modules/
 /.vitest/
 /test-results/
 /playwright-report/
+/.matato-testing/results/
 /tmp/
 npm-debug.log
 /.impeccable/review/*.log

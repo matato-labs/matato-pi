@@ -1,0 +1,51 @@
+{
+  "version": 2,
+  "id": "bot-creation",
+  "approval": {
+    "revision": 2,
+    "reference": "This conversation: user's reply to the explicit bot-creation revision 2 approval request.",
+    "plan": "**`bot-creation`, revision 2 — `bot.settings-persist`**\n\n1. Use a running, disposable Matato Pi instance with no active bots. If it has active bots, report `blocked` without making changes.\n2. Create `Transit helper` with the instructions `Suggest public transit routes.` Expect HTTP `201` and capture the new bot ID.\n3. List bots again and verify the saved name and instructions. Afterward, delete only the captured bot through the API. Matato Pi archives the bot rather than erasing its data.\n\nThis plan does not check dialogs, navigation, or conversation creation."
+  },
+  "scenarios": [
+    {
+      "id": "bot.settings-persist",
+      "steps": [
+        {
+          "id": "require-empty-bot-list",
+          "method": "GET",
+          "path": "/api/ui/agents",
+          "status": 200,
+          "json": { "/agents": [] },
+          "precondition": true
+        },
+        {
+          "id": "create-bot",
+          "method": "POST",
+          "path": "/api/ui/agents",
+          "body": {
+            "name": "Transit helper",
+            "instructions": "Suggest public transit routes."
+          },
+          "status": 201,
+          "capture": { "name": "bot", "pointer": "/agent/id" }
+        },
+        {
+          "id": "read-saved-bot-settings",
+          "method": "GET",
+          "path": "/api/ui/agents",
+          "status": 200,
+          "json": {
+            "/agents/0/name": "Transit helper",
+            "/agents/0/instructions": "Suggest public transit routes."
+          }
+        }
+      ],
+      "cleanup": {
+        "id": "archive-created-bot",
+        "method": "DELETE",
+        "path": "/api/ui/agents/{bot}",
+        "status": 204
+      }
+    }
+  ]
+}

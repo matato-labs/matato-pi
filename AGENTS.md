@@ -31,6 +31,17 @@ matis check -f .
 
 For shared Pi tools, run `npm ci --ignore-scripts`, `npm run check`, and `npm test` from `pi-package/`.
 
+## Database queries
+
+- Run application queries and transactions through Drizzle in `src/storage/`.
+  Use typed builders for ordinary reads and writes.
+- For complex SQLite queries, use Drizzle's `sql` template with `db.all`, `db.get`,
+  or `db.run`, or compose a named `sql` fragment in a builder. Bind values with
+  `${value}` in templates or `sql.placeholder()` in prepared builders. Do not
+  concatenate SQL or use `sql.raw()`. Allowlist dynamic columns and sort orders.
+- Preserve transaction behavior. Prepare repeated queries when measurements show
+  a benefit. Keep native driver access for connection setup and instrumentation.
+
 ## UI
 
 On mobile (viewport width below 900px), buttons must always show only an icon, including Save, Cancel, and destructive confirmations. Keep an accessible name with `aria-label` and a touch target of at least 44 × 44px. Use the shared `Action` and `ActionLink` components so this rule applies consistently. Desktop buttons may show text labels.

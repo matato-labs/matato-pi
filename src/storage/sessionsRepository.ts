@@ -1,6 +1,17 @@
-import type Database from 'better-sqlite3';
-
 import { isDeepStrictEqual } from 'node:util';
+
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  notInArray,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 
 import type {
   Session,
@@ -13,236 +24,177 @@ import type {
   TurnStatus,
 } from '../domain/sessions/index.ts';
 
-import { liveAgent, liveTurn } from './liveOwner.ts';
-
 import { createAnswerReadState } from './answerReadState.ts';
-
-type SessionRow = Omit<Session, 'created_at'> & { inserted_at: string };
-
-type TurnRow = Omit<Turn, 'input' | 'result' | 'response'> & {
-  input: string;
-  result: string | null;
-  response: string | null;
-};
+import { type AppDatabase, sqlTimestamp } from './database.ts';
+import { liveAgent, liveTurn } from './liveOwner.ts';
+import { agents, remoteSessions, sessionTurns } from './schema.ts';
 
 const admitted: Array<TurnStatus> = ['dispatching', 'running', 'waiting', 'uncertain'];
 
-function sessionRecord(row: SessionRow, unreadTurnIds: Array<string>): SessionRecord {
-  const { inserted_at: created, ...fields } = row;
-
-  return { ...fields, created_at: created, unread_turn_ids: unreadTurnIds };
-}
-
-function turnRecord(row: TurnRow): Turn {
+function turnRecord(row: typeof sessionTurns.$inferSelect): Turn {
   return {
     ...row,
+    status: row.status as TurnStatus,
     input: JSON.parse(row.input) as Turn['input'],
     result: row.result ? (JSON.parse(row.result) as Turn['result']) : null,
     response: row.response ? (JSON.parse(row.response) as Turn['response']) : null,
   };
 }
 
-function pendingTurns(sqlite: Database.Database, sessionId?: string): Array<Turn> {
-  const sql = `SELECT * FROM session_turns WHERE ${liveTurn('session_turns')} AND status IN ('queued','dispatching','running','waiting','uncertain')`;
-  const rows =
-    sessionId === undefined
-      ? sqlite.prepare<[], TurnRow>(`${sql} ORDER BY inserted_at, id`).all()
-      : sqlite
-          .prepare<[string], TurnRow>(`${sql} AND session_id=? ORDER BY inserted_at, id`)
-          .all(sessionId);
+function sessionQueries(db: AppDatabase['db']) {
+  const sessions = remoteSessions;
+  const visible = liveAgent(db, sessions.agent_id);
+  const readState = createAnswerReadState(db);
 
-  return rows.map(turnRecord);
-}
+  const record = ({
+    inserted_at,
+    status,
+    ...row
+  }: typeof sessions.$inferSelect): SessionRecord => ({
+    ...row,
+    status: status as Session['status'],
+    created_at: inserted_at,
+    unread_turn_ids: readState.unreadTurnIds(row.id),
+  });
 
-function queuedWebTurns(
-  sqlite: Database.Database,
-  sessionId: string,
-): ReturnType<SessionsRepository['queuedWebTurns']> {
-  return sqlite
-    .prepare<[string], { id: string; message: string; imageCount: number | null }>(
-      `SELECT id,json_extract(input,'$.message') AS message,json_array_length(input,'$.images') AS imageCount FROM session_turns WHERE session_id=? AND ${liveTurn('session_turns')} AND source_kind='web' AND status='queued' ORDER BY inserted_at,id`,
-    )
-    .all(sessionId)
-    .map(({ id, message, imageCount }) => ({
-      id,
-      message,
-      ...(imageCount && { hasImages: true }),
-    }));
-}
-
-function sessionQueries(sqlite: Database.Database) {
-  const readState = createAnswerReadState(sqlite);
-  const record = (row: SessionRow) => sessionRecord(row, readState.unreadTurnIds(row.id));
-
-  /**
-   * Finds a session by ID.
-   * @param id - Session ID.
-   * @returns The session, or null when absent.
-   */
-  const get = (id: string): SessionRecord | null => {
-    const row = sqlite
-      .prepare<[string], SessionRow>(
-        `SELECT * FROM remote_sessions WHERE id = ? AND ${liveAgent('remote_sessions.agent_id')}`,
-      )
-      .get(id);
+  const find = (condition: SQL | undefined): SessionRecord | null => {
+    const row = db.select().from(sessions).where(and(visible, condition)).get();
 
     return row ? record(row) : null;
   };
 
   return {
-    get,
+    get: (id: string) => find(eq(sessions.id, id)),
 
-    /**
-     * Lists sessions, optionally applying archive, search, agent, and pagination filters.
-     * @param filters - Filters; omission lists all sessions by modification time.
-     * @returns Matching sessions, with filtered results ordered by pin and activity.
-     */
     list(filters?: SessionFilters) {
+      const query = db.select().from(sessions);
+
       if (!filters)
-        return sqlite
-          .prepare<[], SessionRow>(
-            `SELECT * FROM remote_sessions WHERE ${liveAgent('remote_sessions.agent_id')} ORDER BY updated_at DESC, id DESC`,
-          )
+        return query
+          .where(visible)
+          .orderBy(desc(sessions.updated_at), desc(sessions.id))
           .all()
           .map(record);
 
-      const clauses = [
-        liveAgent('remote_sessions.agent_id'),
-        'archived_at IS ' + (filters.archived ? 'NOT NULL' : 'NULL'),
-        'instr(lower(name), @search) > 0',
-      ];
+      const search = filters.search?.trim().toLowerCase() ?? '';
+      const limit = Math.min(100, Math.max(1, Math.trunc(filters.limit ?? 50)));
+      const offset = Math.max(0, Math.trunc(filters.offset ?? 0));
 
-      if (filters.agentId !== undefined) clauses.push('agent_id IS @agentId');
-
-      const parameters = {
-        search: filters.search?.trim().toLowerCase() ?? '',
-        agentId: filters.agentId ?? null,
-        limit: Math.min(100, Math.max(1, Math.trunc(filters.limit ?? 50))),
-        offset: Math.max(0, Math.trunc(filters.offset ?? 0)),
-      };
-
-      return sqlite
-        .prepare<typeof parameters, SessionRow>(
-          `SELECT * FROM remote_sessions WHERE ${clauses.join(' AND ')} ORDER BY pinned_at IS NOT NULL DESC, pinned_at DESC, coalesce(last_activity_at,inserted_at) DESC, id DESC LIMIT @limit OFFSET @offset`,
+      return query
+        .where(
+          and(
+            visible,
+            filters.archived ? isNotNull(sessions.archived_at) : isNull(sessions.archived_at),
+            sql`instr(lower(${sessions.name}), ${search}) > 0`,
+            filters.agentId === undefined
+              ? undefined
+              : sql`${sessions.agent_id} IS ${filters.agentId}`,
+          ),
         )
-        .all(parameters)
+        .orderBy(
+          desc(isNotNull(sessions.pinned_at)),
+          desc(sessions.pinned_at),
+          desc(sql`coalesce(${sessions.last_activity_at}, ${sessions.inserted_at})`),
+          desc(sessions.id),
+        )
+        .limit(sql.placeholder('limit'))
+        .offset(sql.placeholder('offset'))
+        .prepare()
+        .all({ limit, offset })
         .map(record);
     },
 
-    /**
-     * Finds the standing session owned by an agent.
-     * @param agentId - Owning agent ID.
-     * @returns The session, or null when absent.
-     */
-    forAgent(agentId: number) {
-      const row = sqlite
-        .prepare<[number], SessionRow>(
-          `SELECT * FROM remote_sessions WHERE agent_id = ? AND source NOT IN ('automation','history') AND ${liveAgent('remote_sessions.agent_id')}`,
-        )
-        .get(agentId);
+    forAgent: (agentId: number) =>
+      find(
+        and(eq(sessions.agent_id, agentId), notInArray(sessions.source, ['automation', 'history'])),
+      ),
 
-      return row ? record(row) : null;
-    },
-
-    /**
-     * Finds the session linked to a transcript path.
-     * @param path - Exact stored transcript path.
-     * @returns The session, or null when absent.
-     */
-    byTranscript(path: string) {
-      const row = sqlite
-        .prepare<[string], SessionRow>(
-          `SELECT * FROM remote_sessions WHERE session_file = ? AND ${liveAgent('remote_sessions.agent_id')}`,
-        )
-        .get(path);
-
-      return row ? record(row) : null;
-    },
-
+    byTranscript: (path: string) => find(eq(sessions.session_file, path)),
     unreadAgentIds: readState.unreadAgentIds,
     markRead: readState.markRead,
   };
 }
 
-function sessionMutations(sqlite: Database.Database, get: SessionsRepository['get']) {
-  return {
-    /**
-     * Inserts a session record using its supplied timestamps.
-     * @param session - Complete session record.
-     * @returns The stored session.
-     * @throws If SQLite rejects the insert, including duplicate IDs or agent ownership.
-     */
-    insert(session: Session): Session {
-      if (
-        !sqlite
-          .prepare(`SELECT 1 FROM agents WHERE id = ? AND deleted_at IS NULL`)
-          .get(session.agent_id)
-      )
-        throw new Error('Agent not found');
+function sessionMutations(db: AppDatabase['db'], get: SessionsRepository['get']) {
+  const assertAgent = (id: number) => {
+    if (
+      !db
+        .select({ id: agents.id })
+        .from(agents)
+        .where(and(eq(agents.id, id), isNull(agents.deleted_at)))
+        .get()
+    )
+      throw new Error('Agent not found');
+  };
 
-      sqlite
-        .prepare(
-          `INSERT INTO remote_sessions (id,name,session_file,pi_session_id,agent_id,source,status,pinned_at,archived_at,last_activity_at,inserted_at,updated_at)
-      VALUES (@id,@name,@session_file,@pi_session_id,@agent_id,@source,@status,@pinned_at,@archived_at,@last_activity_at,@created_at,@updated_at)`,
-        )
-        .run(session);
+  return {
+    insert({ created_at, ...session }: Session): Session {
+      assertAgent(session.agent_id);
+      db.insert(remoteSessions)
+        .values({ ...session, source: session.source ?? sql`NULL`, inserted_at: created_at })
+        .run();
 
       return get(session.id)!;
     },
 
-    /**
-     * Merges session fields and refreshes the modification timestamp.
-     * @param id - Session ID.
-     * @param patch - Session fields to change.
-     * @returns The stored session.
-     * @throws If the session is absent or SQLite rejects the update.
-     */
     update(id: string, patch: SessionPatch): Session {
       const prior = get(id);
 
       if (!prior) throw new Error('Session not found');
 
-      const value = { ...prior, ...patch, updated_at: new Date().toISOString() };
+      const {
+        name,
+        session_file,
+        pi_session_id,
+        agent_id,
+        source,
+        status,
+        pinned_at,
+        archived_at,
+        last_activity_at,
+      } = { ...prior, ...patch };
+      const updated_at = sqlTimestamp();
 
-      if (
-        !sqlite
-          .prepare('SELECT 1 FROM agents WHERE id = ? AND deleted_at IS NULL')
-          .get(value.agent_id)
-      )
-        throw new Error('Agent not found');
-
-      sqlite
-        .prepare(
-          `UPDATE remote_sessions SET name=@name,session_file=@session_file,pi_session_id=@pi_session_id,agent_id=@agent_id,source=@source,status=@status,pinned_at=@pinned_at,archived_at=@archived_at,last_activity_at=@last_activity_at,updated_at=@updated_at WHERE id=@id`,
-        )
-        .run(value);
+      assertAgent(agent_id);
+      db.update(remoteSessions)
+        .set({
+          name: name ?? sql`NULL`,
+          session_file: session_file ?? null,
+          pi_session_id: pi_session_id ?? null,
+          agent_id,
+          source: source ?? sql`NULL`,
+          status: status ?? sql`NULL`,
+          pinned_at: pinned_at ?? null,
+          archived_at: archived_at ?? null,
+          last_activity_at: last_activity_at ?? null,
+          updated_at,
+        })
+        .where(eq(remoteSessions.id, id))
+        .run();
 
       return get(id)!;
     },
 
-    /**
-     * Marks active session statuses interrupted after a restart.
-     * @returns Nothing; inactive session statuses remain unchanged.
-     */
     markInterrupted() {
-      sqlite
-        .prepare(
-          "UPDATE remote_sessions SET status='interrupted', updated_at=? WHERE status IN ('starting','working','waiting_for_input','retrying','compacting')",
+      db.update(remoteSessions)
+        .set({ status: 'interrupted', updated_at: sqlTimestamp() })
+        .where(
+          inArray(remoteSessions.status, [
+            'starting',
+            'working',
+            'waiting_for_input',
+            'retrying',
+            'compacting',
+          ]),
         )
-        .run(new Date().toISOString());
+        .run();
     },
   };
 }
 
-function createSessionRecords(sqlite: Database.Database) {
-  const queries = sessionQueries(sqlite);
+function createSessionRecords(db: AppDatabase['db']) {
+  const queries = sessionQueries(db);
 
-  /**
-   * Rejects deletion of bot-owned sessions to preserve their history.
-   * @param id - Session ID to check.
-   * @returns Never returns normally.
-   * @throws Always: either the session is missing or bot sessions cannot be deleted.
-   */
   const rejectDeletion = (id: string): never => {
     if (!queries.get(id)) throw new Error('Session not found');
 
@@ -251,145 +203,102 @@ function createSessionRecords(sqlite: Database.Database) {
 
   return {
     ...queries,
-    ...sessionMutations(sqlite, queries.get),
-
-    /**
-     * Runs synchronous work in an immediate SQLite transaction.
-     * @param work - Work to commit together or roll back on failure.
-     * @returns The work's result.
-     * @throws If work or the transaction fails.
-     */
-    transaction: <T>(work: () => T): T => sqlite.transaction(work).immediate(),
-
-    /**
-     * Rejects deletion while distinguishing absent sessions.
-     * @param id - Session ID.
-     * @returns Never returns normally.
-     * @throws Always; bot-owned sessions must be archived through their bot.
-     */
+    ...sessionMutations(db, queries.get),
+    // Repository calls in work use the same physical connection as the transaction.
+    transaction: <T>(work: () => T): T => db.transaction(() => work(), { behavior: 'immediate' }),
     assertDeletable: rejectDeletion,
-
-    /**
-     * Rejects deletion without changing session or transcript data.
-     * @param id - Session ID.
-     * @returns Never returns normally.
-     * @throws Always; bot-owned sessions must be archived through their bot.
-     */
     delete: rejectDeletion,
   };
 }
 
-function turnQueries(sqlite: Database.Database) {
-  /**
-   * Finds a turn by ID and decodes its JSON fields.
-   * @param id - Turn ID.
-   * @returns The turn, or null when absent.
-   * @throws If SQLite reads or stored JSON decoding fail.
-   */
-  const getTurn = (id: string): Turn | null => {
-    const row = sqlite
-      .prepare<[string], TurnRow>(
-        `SELECT * FROM session_turns WHERE id = ? AND ${liveTurn('session_turns')}`,
-      )
-      .get(id);
+function turnQueries(db: AppDatabase['db']) {
+  const turns = sessionTurns;
+  const visible = liveTurn(db, turns);
+  const order = [asc(turns.inserted_at), asc(turns.id)];
+
+  const find = (condition: SQL): Turn | null => {
+    const row = db.select().from(turns).where(and(visible, condition)).get();
 
     return row ? turnRecord(row) : null;
   };
 
-  /**
-   * Finds the turn associated with an idempotency source key.
-   * @param key - Unique source key.
-   * @returns The turn, or null when absent.
-   * @throws If SQLite reads or stored JSON decoding fail.
-   */
-  const bySource = (key: string): Turn | null => {
-    const row = sqlite
-      .prepare<[string], TurnRow>(
-        `SELECT * FROM session_turns WHERE source_key = ? AND ${liveTurn('session_turns')}`,
+  const list = (sessionId?: string, statuses?: Array<TurnStatus>) =>
+    db
+      .select()
+      .from(turns)
+      .where(
+        and(
+          visible,
+          sessionId === undefined ? undefined : eq(turns.session_id, sessionId),
+          statuses && inArray(turns.status, statuses),
+        ),
       )
-      .get(key);
+      .orderBy(...order)
+      .all()
+      .map(turnRecord);
 
-    return row ? turnRecord(row) : null;
-  };
+  const queuedWebTurns = (sessionId: string): ReturnType<SessionsRepository['queuedWebTurns']> =>
+    db
+      .select({
+        id: turns.id,
+        message: sql<string>`json_extract(${turns.input}, '$.message')`,
+        imageCount: sql<number | null>`json_array_length(${turns.input}, '$.images')`,
+      })
+      .from(turns)
+      .where(
+        and(
+          eq(turns.session_id, sessionId),
+          visible,
+          eq(turns.source_kind, 'web'),
+          eq(turns.status, 'queued'),
+        ),
+      )
+      .orderBy(...order)
+      .all()
+      .map(({ id, message, imageCount }) => ({
+        id,
+        message,
+        ...(imageCount && { hasImages: true }),
+      }));
 
   return {
-    getTurn,
-    bySource,
-
-    /**
-     * Lists turns in insertion timestamp and ID order.
-     * @param sessionId - Session ID; omit to include every session.
-     * @returns Matching turns with decoded JSON fields.
-     * @throws If SQLite reads or stored JSON decoding fail.
-     */
-    turns(sessionId?: string) {
-      const rows =
-        sessionId === undefined
-          ? sqlite
-              .prepare<[], TurnRow>(
-                `SELECT * FROM session_turns WHERE ${liveTurn('session_turns')} ORDER BY inserted_at, id`,
-              )
-              .all()
-          : sqlite
-              .prepare<[string], TurnRow>(
-                `SELECT * FROM session_turns WHERE session_id=? AND ${liveTurn('session_turns')} ORDER BY inserted_at, id`,
-              )
-              .all(sessionId);
-
-      return rows.map(turnRecord);
-    },
-
-    /**
-     * Lists queued and admitted turns in insertion timestamp and ID order.
-     * @param sessionId - Session ID; omit to include every session.
-     * @returns Turns that have not reached a terminal status.
-     */
-    pendingTurns: (sessionId?: string) => pendingTurns(sqlite, sessionId),
-
-    /**
-     * Lists text from queued web turns in insertion timestamp and ID order.
-     * @param sessionId - Session whose queue to read.
-     * @returns Queued web message strings.
-     */
-    queuedWebMessages: (sessionId: string) =>
-      queuedWebTurns(sqlite, sessionId).map((turn) => turn.message),
-
-    /** Read queued web IDs and messages in insertion timestamp and ID order. */
-    queuedWebTurns: (sessionId: string) => queuedWebTurns(sqlite, sessionId),
+    getTurn: (id: string) => find(eq(turns.id, id)),
+    bySource: (key: string) => find(eq(turns.source_key, key)),
+    turns: (sessionId?: string) => list(sessionId),
+    pendingTurns: (sessionId?: string) => list(sessionId, ['queued', ...admitted]),
+    queuedWebMessages: (sessionId: string) => queuedWebTurns(sessionId).map((turn) => turn.message),
+    queuedWebTurns,
   };
 }
 
 function enqueueOperation(
-  sqlite: Database.Database,
+  db: AppDatabase['db'],
   transaction: SessionsRepository['transaction'],
   bySource: SessionsRepository['bySource'],
 ) {
-  /**
-   * Inserts a turn atomically or reuses the matching idempotent source record.
-   * @param turn - New turn with a unique source key and serializable input.
-   * @returns The inserted turn or the existing turn for identical source input.
-   * @throws If the source key has different ownership, kind, or input, or storage fails.
-   */
-  return (turn: Parameters<SessionsRepository['enqueue']>[0]) => {
-    return transaction(() => {
-      if (
-        !sqlite
-          .prepare(
-            `SELECT 1 FROM remote_sessions WHERE id = ? AND ${liveAgent('remote_sessions.agent_id')}`,
-          )
-          .get(turn.session_id)
-      )
-        throw new Error('Session not found');
+  return (turn: Parameters<SessionsRepository['enqueue']>[0]) =>
+    transaction(() => {
+      const session = db
+        .select({ id: remoteSessions.id })
+        .from(remoteSessions)
+        .where(and(eq(remoteSessions.id, turn.session_id), liveAgent(db, remoteSessions.agent_id)))
+        .get();
 
-      sqlite
-        .prepare(
-          `INSERT INTO session_turns (id,session_id,source_key,source_kind,input,status,result,response,error,started_at,inserted_at,updated_at)
-          VALUES (@id,@session_id,@source_key,@source_kind,@input,@status,NULL,NULL,NULL,NULL,@inserted_at,@updated_at) ON CONFLICT(source_key) DO NOTHING`,
-        )
-        .run({
-          ...turn,
+      if (!session) throw new Error('Session not found');
+
+      db.insert(sessionTurns)
+        .values({
+          id: turn.id,
+          session_id: turn.session_id,
+          source_key: turn.source_key,
+          source_kind: turn.source_kind,
           input: JSON.stringify(turn.input),
-        });
+          status: turn.status,
+          inserted_at: turn.inserted_at,
+          updated_at: turn.updated_at,
+        })
+        .onConflictDoNothing({ target: sessionTurns.source_key })
+        .run();
 
       const existing = bySource(turn.source_key);
 
@@ -405,21 +314,16 @@ function enqueueOperation(
 
       return existing;
     });
-  };
 }
 
 function turnMutations(
-  sqlite: Database.Database,
+  db: AppDatabase['db'],
   transaction: SessionsRepository['transaction'],
   getTurn: SessionsRepository['getTurn'],
 ) {
+  const turns = sessionTurns;
+
   return {
-    /**
-     * Claims a queued turn only when its session has no admitted turn.
-     * @param id - Turn ID to claim.
-     * @returns The dispatching turn, or null if absent, ineligible, busy, or locked.
-     * @throws If storage fails for reasons other than a database lock.
-     */
     claim(id: string) {
       try {
         return transaction(() => {
@@ -427,19 +331,19 @@ function turnMutations(
 
           if (!turn || turn.status !== 'queued') return null;
 
-          const busy = sqlite
-            .prepare<[string], { id: string }>(
-              "SELECT id FROM session_turns WHERE session_id=? AND status IN ('dispatching','running','waiting','uncertain') LIMIT 1",
-            )
-            .get(turn.session_id);
+          const busy = db
+            .select({ id: turns.id })
+            .from(turns)
+            .where(and(eq(turns.session_id, turn.session_id), inArray(turns.status, admitted)))
+            .limit(1)
+            .get();
 
           if (busy) return null;
 
-          sqlite
-            .prepare(
-              "UPDATE session_turns SET status='dispatching', updated_at=? WHERE id=? AND status='queued'",
-            )
-            .run(new Date().toISOString(), id);
+          db.update(turns)
+            .set({ status: 'dispatching', updated_at: sqlTimestamp() })
+            .where(and(eq(turns.id, id), eq(turns.status, 'queued')))
+            .run();
 
           return getTurn(id);
         });
@@ -450,35 +354,26 @@ function turnMutations(
       }
     },
 
-    /**
-     * Updates a turn atomically only when its current status is expected.
-     * @param id - Turn ID.
-     * @param patch - Turn fields to change.
-     * @param expected - Allowed prior statuses; defaults to admitted statuses.
-     * @returns The stored turn, unchanged on a status mismatch, or null when absent.
-     * @throws If serialization or storage operations fail.
-     */
     changeTurn(id: string, patch: TurnPatch, expected: Array<TurnStatus> = admitted) {
       return transaction(() => {
         const turn = getTurn(id);
 
         if (!turn || !expected.includes(turn.status)) return turn;
 
-        const next = {
-          ...turn,
-          ...patch,
-          updated_at: new Date().toISOString(),
-        };
+        const { status, result, response, error, started_at } = { ...turn, ...patch };
+        const updated_at = sqlTimestamp();
 
-        sqlite
-          .prepare(
-            `UPDATE session_turns SET status=@status,result=@result,response=@response,error=@error,started_at=@started_at,updated_at=@updated_at WHERE id=@id`,
-          )
-          .run({
-            ...next,
-            result: next.result === null ? null : JSON.stringify(next.result),
-            response: next.response === null ? null : JSON.stringify(next.response),
-          });
+        db.update(turns)
+          .set({
+            status: status ?? sql`NULL`,
+            result: result === null ? null : (JSON.stringify(result) ?? null),
+            response: response === null ? null : (JSON.stringify(response) ?? null),
+            error: error ?? null,
+            started_at: started_at ?? null,
+            updated_at,
+          })
+          .where(eq(turns.id, id))
+          .run();
 
         return getTurn(id);
       });
@@ -486,27 +381,15 @@ function turnMutations(
   };
 }
 
-/**
- * Creates session records and durable turn queue operations on one SQLite connection.
- * @param sqlite - Open SQLite connection with the application migrations applied.
- * @returns Session and turn persistence operations with immediate transaction support.
- */
-export function createSessionsRepository(sqlite: Database.Database): SessionsRepository {
-  const records = createSessionRecords(sqlite);
-  const queries = turnQueries(sqlite);
+/** Creates session records and durable turn queue operations on one SQLite connection. */
+export function createSessionsRepository(db: AppDatabase['db']): SessionsRepository {
+  const records = createSessionRecords(db);
+  const queries = turnQueries(db);
 
   return {
     ...records,
     ...queries,
-
-    /**
-     * Inserts a turn or reuses an identical turn with the same source key atomically.
-     * @param turn - New turn with a unique source key and serializable input.
-     * @returns The inserted or matching existing turn.
-     * @throws If the source key is reused with different input or ownership, or storage fails.
-     */
-    enqueue: enqueueOperation(sqlite, records.transaction, queries.bySource),
-
-    ...turnMutations(sqlite, records.transaction, queries.getTurn),
+    enqueue: enqueueOperation(db, records.transaction, queries.bySource),
+    ...turnMutations(db, records.transaction, queries.getTurn),
   };
 }

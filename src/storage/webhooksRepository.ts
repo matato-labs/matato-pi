@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 
 import type { WebhooksRepository } from '../domain/webhooks/index.ts';
 import { DomainError } from '../domain/settings/index.ts';
@@ -7,10 +7,10 @@ import { type AppDatabase, sqlTimestamp } from './database.ts';
 import { liveAgent } from './liveOwner.ts';
 import { remoteSessions, webhooks } from './schema.ts';
 
-const visible = sql.raw(liveAgent('webhooks.agent_id'));
-
 /** Persist webhook capabilities without exposing their hashes through the domain API. */
 export function createWebhooksRepository({ db }: AppDatabase): WebhooksRepository {
+  const visible = liveAgent(db, webhooks.agent_id);
+
   return {
     list: () =>
       db
@@ -34,7 +34,7 @@ export function createWebhooksRepository({ db }: AppDatabase): WebhooksRepositor
             .where(
               and(
                 eq(remoteSessions.agent_id, input.agent_id),
-                sql.raw(liveAgent('remote_sessions.agent_id')),
+                liveAgent(db, remoteSessions.agent_id),
               ),
             )
             .get();

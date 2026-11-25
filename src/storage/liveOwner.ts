@@ -1,45 +1,146 @@
-/** Shared SQL visibility rules. Archived owners remain readable. */
-export const liveAgent = (owner: string): string =>
-  `NOT EXISTS (SELECT 1 FROM agents live_owner WHERE live_owner.id = ${owner} AND live_owner.deleted_at IS NOT NULL)`;
+import { and, eq, exists, isNotNull, isNull, not, notExists, or, sql } from 'drizzle-orm';
+import { alias, type SQLiteColumn } from 'drizzle-orm/sqlite-core';
 
-export const liveSession = (session: string): string =>
-  `NOT EXISTS (SELECT 1 FROM remote_sessions live_session WHERE live_session.id = ${session} AND NOT (${liveAgent('live_session.agent_id')}))`;
+import type { AppDatabase } from './database.ts';
+import {
+  agents,
+  botMessages,
+  channelBindings,
+  channelConnections,
+  channelDeliveries,
+  channelEvents,
+  remoteSessions,
+  sessionTurns,
+} from './schema.ts';
 
-const directMessageOwner = (message: string): string => `
-  ${liveAgent(`${message}.recipient_id`)}
-  AND ${liveSession(`${message}.source_session_id`)}
-  AND (${message}.session_id IS NULL OR ${liveSession(`${message}.session_id`)})`;
+type Db = AppDatabase['db'];
+
+const owner = alias(agents, 'live_owner');
+const session = alias(remoteSessions, 'live_session');
+const binding = alias(channelBindings, 'live_binding');
+const connection = alias(channelConnections, 'live_connection');
+const eventTurn = alias(sessionTurns, 'event_turn');
+const deliveryTurn = alias(sessionTurns, 'delivery_turn');
+
+/** Archived owners remain readable. Only tombstones hide records. */
+export const liveAgent = (db: Db, agentId: SQLiteColumn) =>
+  notExists(
+    db
+      .select({ id: owner.id })
+      .from(owner)
+      .where(and(eq(owner.id, agentId), isNotNull(owner.deleted_at))),
+  );
+
+export const liveSession = (db: Db, sessionId: SQLiteColumn) =>
+  notExists(
+    db
+      .select({ id: session.id })
+      .from(session)
+      .where(and(eq(session.id, sessionId), not(liveAgent(db, session.agent_id)))),
+  );
+
+const messageOwner = alias(botMessages, 'message_owner');
 
 // Walk only this candidate's ancestors. UNION also terminates corrupt parent cycles.
-export const liveMessage = `NOT EXISTS (
+export const liveMessage = (db: Db) => sql`NOT EXISTS (
   WITH RECURSIVE ancestors(id) AS (
-    SELECT bot_messages.id
+    SELECT ${botMessages.id}
     UNION
     SELECT parent.parent_id FROM bot_messages parent
       JOIN ancestors ON parent.id = ancestors.id
       WHERE parent.parent_id IS NOT NULL
   )
   SELECT 1 FROM ancestors
-    JOIN bot_messages message_owner ON message_owner.id = ancestors.id
-    WHERE NOT (${directMessageOwner('message_owner')})
+    JOIN bot_messages message_owner ON ${messageOwner.id} = ancestors.id
+    WHERE NOT (${liveAgent(db, messageOwner.recipient_id)}
+      AND ${liveSession(db, messageOwner.source_session_id)}
+      AND ${liveSession(db, messageOwner.session_id)})
 )`;
 
-export const liveTurn = (turn: string): string =>
-  `${liveSession(`${turn}.session_id`)} AND NOT EXISTS (
-    SELECT 1 FROM bot_messages
-    WHERE bot_messages.id = CASE
-      WHEN ${turn}.source_key LIKE 'bot-message:%' THEN substr(${turn}.source_key,13)
-      WHEN ${turn}.source_key LIKE 'bot-result:%' THEN substr(${turn}.source_key,12)
-    END
-    AND NOT (${liveMessage})
-  )`;
+export const liveTurn = (db: Db, turn: { session_id: SQLiteColumn; source_key: SQLiteColumn }) =>
+  and(
+    liveSession(db, turn.session_id),
+    notExists(
+      db
+        .select({ id: botMessages.id })
+        .from(botMessages)
+        .where(
+          and(
+            eq(
+              botMessages.id,
+              sql`CASE
+        WHEN ${turn.source_key} LIKE 'bot-message:%' THEN substr(${turn.source_key},13)
+        WHEN ${turn.source_key} LIKE 'bot-result:%' THEN substr(${turn.source_key},12)
+      END`,
+            ),
+            not(liveMessage(db)),
+          ),
+        ),
+    ),
+  );
 
-const liveBinding = (binding: string): string =>
-  `EXISTS (SELECT 1 FROM channel_bindings live_binding WHERE live_binding.id = ${binding} AND (live_binding.session_id IS NULL OR ${liveSession('live_binding.session_id')}))`;
+const liveConnection = (db: Db, id: SQLiteColumn) =>
+  exists(
+    db
+      .select({ id: connection.id })
+      .from(connection)
+      .where(and(eq(connection.id, id), liveAgent(db, connection.agent_id))),
+  );
 
-export const liveChannel: Record<string, string> = {
-  channel_connections: `(agent_id IS NULL OR ${liveAgent('channel_connections.agent_id')})`,
-  channel_bindings: `EXISTS (SELECT 1 FROM channel_connections connection WHERE connection.id = channel_bindings.connection_id AND (connection.agent_id IS NULL OR ${liveAgent('connection.agent_id')})) AND (session_id IS NULL OR ${liveSession('channel_bindings.session_id')})`,
-  channel_events: `(binding_id IS NULL OR ${liveBinding('channel_events.binding_id')}) AND (turn_id IS NULL OR NOT EXISTS (SELECT 1 FROM session_turns event_turn WHERE event_turn.id = channel_events.turn_id AND NOT (${liveTurn('event_turn')}))) AND EXISTS (SELECT 1 FROM channel_connections connection WHERE connection.id = channel_events.connection_id AND (connection.agent_id IS NULL OR ${liveAgent('connection.agent_id')})) AND (admission_session_id IS NULL OR ${liveSession('channel_events.admission_session_id')})`,
-  channel_deliveries: `(binding_id IS NULL OR ${liveBinding('channel_deliveries.binding_id')}) AND NOT EXISTS (SELECT 1 FROM session_turns turn WHERE channel_deliveries.source_key LIKE 'turn:%' AND turn.id = substr(channel_deliveries.source_key,6) AND NOT (${liveTurn('turn')})) AND NOT EXISTS (SELECT 1 FROM bot_messages WHERE channel_deliveries.source_key LIKE 'bot-result:%' AND bot_messages.id = substr(channel_deliveries.source_key,12) AND NOT (${liveMessage})) AND EXISTS (SELECT 1 FROM channel_connections connection WHERE connection.id = channel_deliveries.connection_id AND (connection.agent_id IS NULL OR ${liveAgent('connection.agent_id')}))`,
-};
+const liveBinding = (db: Db, id: SQLiteColumn) =>
+  or(
+    isNull(id),
+    exists(
+      db
+        .select({ id: binding.id })
+        .from(binding)
+        .where(and(eq(binding.id, id), liveSession(db, binding.session_id))),
+    ),
+  );
+
+export const liveChannel = (db: Db) => ({
+  channel_connections: liveAgent(db, channelConnections.agent_id),
+  channel_bindings: and(
+    liveConnection(db, channelBindings.connection_id),
+    liveSession(db, channelBindings.session_id),
+  ),
+  channel_events: and(
+    liveBinding(db, channelEvents.binding_id),
+    notExists(
+      db
+        .select({ id: eventTurn.id })
+        .from(eventTurn)
+        .where(and(eq(eventTurn.id, channelEvents.turn_id), not(liveTurn(db, eventTurn)!))),
+    ),
+    liveConnection(db, channelEvents.connection_id),
+    liveSession(db, channelEvents.admission_session_id),
+  ),
+  channel_deliveries: and(
+    liveBinding(db, channelDeliveries.binding_id),
+    notExists(
+      db
+        .select({ id: deliveryTurn.id })
+        .from(deliveryTurn)
+        .where(
+          and(
+            sql`${channelDeliveries.source_key} LIKE 'turn:%'`,
+            eq(deliveryTurn.id, sql`substr(${channelDeliveries.source_key},6)`),
+            not(liveTurn(db, deliveryTurn)!),
+          ),
+        ),
+    ),
+    notExists(
+      db
+        .select({ id: botMessages.id })
+        .from(botMessages)
+        .where(
+          and(
+            sql`${channelDeliveries.source_key} LIKE 'bot-result:%'`,
+            eq(botMessages.id, sql`substr(${channelDeliveries.source_key},12)`),
+            not(liveMessage(db)),
+          ),
+        ),
+    ),
+    liveConnection(db, channelDeliveries.connection_id),
+  ),
+});

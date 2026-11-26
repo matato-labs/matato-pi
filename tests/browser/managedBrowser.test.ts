@@ -1,3 +1,4 @@
+import type { BrowserContext } from 'playwright';
 import { expect, test, vi } from 'vitest';
 
 import { createManagedBrowser } from '../../src/browser/managedBrowser.ts';
@@ -21,6 +22,26 @@ const session: Session = {
   created_at: '',
   updated_at: '',
 };
+
+test('browser controls must initialize before use and failed initialization closes the sandbox', async () => {
+  let closed = false;
+  const context: Pick<BrowserContext, 'pages' | 'on' | 'browser'> = {
+    pages: () => [],
+    on: () => context as BrowserContext,
+    browser: () => null,
+  };
+  vi.mocked(createSandboxBrowser).mockResolvedValueOnce({
+    context: context as BrowserContext,
+    close: async () => {
+      closed = true;
+    },
+  });
+
+  await expect(createManagedBrowser(() => {})).rejects.toThrow(
+    /^Browser unavailable\. Could not initialize browser controls\. Check system Chromium compatibility with Playwright\.$/,
+  );
+  expect(closed).toBe(true);
+});
 
 test('failed launcher cleanup stays owned through the managed adapter and service until a later shutdown succeeds', async ({
   onTestFinished,

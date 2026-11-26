@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
+import { BrowserStartupError } from '../../domain/browser/index.ts';
 import type { JsonObject } from '../../domain/sessions/index.ts';
 import type { ApiServices } from './index.ts';
 import { ApiError } from './errors.ts';
@@ -67,7 +68,8 @@ export function registerBrowserTools(app: FastifyInstance, services: ApiServices
           name: request.body.name,
           arguments: request.body.arguments,
         });
-      } catch {
+      } catch (error) {
+        if (error instanceof BrowserStartupError) throw new ApiError(409, error.message);
         throw new ApiError(409, 'Browser unavailable; no retry of uncertain work');
       }
     },

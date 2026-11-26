@@ -2,7 +2,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { BrowserLaunchFailure, type BrowserDriver } from '../domain/browser/index.ts';
+import {
+  BrowserLaunchFailure,
+  BrowserStartupError,
+  type BrowserDriver,
+} from '../domain/browser/index.ts';
 import { ManagedBrowserDriver } from './driver.ts';
 import { createSandboxBrowser, type SandboxBrowser } from './sandboxBrowser.ts';
 
@@ -34,6 +38,8 @@ export async function createManagedBrowser(changed: () => void): Promise<Browser
     } catch {
       throw new BrowserLaunchFailure(dispose);
     }
-    throw new Error('Browser unavailable on this host');
+    if (error instanceof BrowserStartupError && !(error instanceof BrowserLaunchFailure))
+      throw error;
+    throw new BrowserStartupError(browser ? 'connection' : 'launch');
   }
 }

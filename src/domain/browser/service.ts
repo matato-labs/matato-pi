@@ -6,6 +6,7 @@ import type {
 import type { JsonValue, Session } from '../sessions/index.ts';
 import {
   BrowserLaunchFailure,
+  BrowserStartupError,
   type BrowserDependencies,
   type BrowserDriver,
   type BrowserOwner,
@@ -254,6 +255,7 @@ export class BrowserService {
         owner.status = owner.closed ? 'ended' : 'unsupported';
         if (error instanceof BrowserLaunchFailure) owner.failedClose = error.close;
         if (!owner.driver && !owner.failedClose) this.resources.delete(owner);
+        if (!owner.closed && error instanceof BrowserStartupError) throw error;
         throw new Error('Browser unavailable');
       });
     owner.starting = work;

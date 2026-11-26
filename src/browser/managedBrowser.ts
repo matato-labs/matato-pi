@@ -40,6 +40,6 @@ export async function createManagedBrowser(changed: () => void): Promise<Browser
     }
     if (error instanceof BrowserStartupError && !(error instanceof BrowserLaunchFailure))
       throw error;
-    throw new Error('Browser unavailable on this host');
+    throw new BrowserStartupError(browser ? 'connection' : 'launch');
   }
 }

@@ -120,18 +120,6 @@ function launcher(directory: string, ownership: ProcessOwnership): string {
 async function verifySandbox(context: BrowserContext): Promise<void> {
   const page = context.pages()[0];
   if (!page) throw new Error('No browser page');
-  const cdp = await context.newCDPSession(page);
-  try {
-    const { product } = await cdp.send('Browser.getVersion');
-    // Keep the legacy 155 major and admit only the verified 158 build.
-    if (
-      typeof product !== 'string' ||
-      (product !== 'Chrome/158.0.8127.88' && !/^Chrome\/155\.\d+\.\d+\.\d+$/.test(product))
-    )
-      throw new BrowserStartupError('version');
-  } finally {
-    await cdp.detach();
-  }
   await page.goto('chrome://sandbox');
   await page.getByText('You are adequately sandboxed.').waitFor();
   const status = await page.locator('body').innerText();

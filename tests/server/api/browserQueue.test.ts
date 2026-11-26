@@ -156,7 +156,7 @@ test('opens and closes tabs alongside the bot tab without affecting a different 
 });
 
 test.each([
-  ['unsupported version', new BrowserStartupError('version'), /supported system Chromium build/],
+  ['sandbox verification', new BrowserStartupError('sandbox'), /check namespace and seccomp/i],
   [
     'unexpected failure',
     new Error('https://user:secret@example.invalid /private/profile raw launch error'),

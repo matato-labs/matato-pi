@@ -25,7 +25,6 @@ const sandboxStatus = [
   'Network namespaces\tYes',
   'Seccomp-BPF sandbox\tYes',
 ].join('\n');
-const verified = 'Chrome/158.0.8127.88';
 const privateError = 'https://user:secret@example.invalid /private/profile raw launch error';
 
 beforeEach(() => {
@@ -33,7 +32,7 @@ beforeEach(() => {
   return () => uid.mockRestore();
 });
 
-function chromiumFixture(product: string, status = sandboxStatus) {
+function chromiumFixture(status = sandboxStatus) {
   let url = 'about:blank';
   const page = {
     goto: async (next: string) => {
@@ -44,10 +43,6 @@ function chromiumFixture(product: string, status = sandboxStatus) {
   };
   const context = {
     pages: () => [page],
-    newCDPSession: async () => ({
-      send: async () => ({ product }),
-      detach: async () => {},
-    }),
     setDefaultTimeout: () => {},
     setDefaultNavigationTimeout: () => {},
     on: () => {},
@@ -57,42 +52,23 @@ function chromiumFixture(product: string, status = sandboxStatus) {
   return { context, url: () => url };
 }
 
-test.each([verified, 'Chrome/155.0.8086.37'])(
-  'accepts supported CDP identity %s with a verified sandbox',
-  async (product) => {
-    const fixture = chromiumFixture(product);
-    const browser = await createSandboxBrowser();
-    onTestFinished(() => browser.close());
+test('opens a verified sandbox without requiring browser version information', async () => {
+  const fixture = chromiumFixture();
+  const browser = await createSandboxBrowser();
+  onTestFinished(() => browser.close());
 
-    expect(browser.context).toBe(fixture.context);
-    expect(fixture.url()).toBe('about:blank');
-    expect(launch.mock.calls[0]?.[1]).toMatchObject({ chromiumSandbox: true });
-  },
-);
+  expect(browser.context).toBe(fixture.context);
+  expect(fixture.url()).toBe('about:blank');
+  expect(launch.mock.calls[0]?.[1]).toMatchObject({ chromiumSandbox: true });
+});
 
-test.each([
-  'Chrome/158.0.8127.89',
-  'Chrome/159.0.8127.88',
-  'Chrome/155.not-a-version',
-  `${verified} extra`,
-])('rejects unverified CDP identity %s and closes its context', async (product) => {
-  const { context } = chromiumFixture(product);
+test.each(sandboxStatus.split('\n'))('rejects a browser without %s', async (line) => {
+  const { context } = chromiumFixture(sandboxStatus.replace(line, ''));
 
-  await expect(createSandboxBrowser()).rejects.toThrow(/supported system Chromium build/);
+  await expect(createSandboxBrowser()).rejects.toThrow(/sandbox verification failed/);
 
   expect(context.close).toHaveBeenCalledOnce();
 });
-
-test.each(sandboxStatus.split('\n'))(
-  'rejects an otherwise supported browser without %s',
-  async (line) => {
-    const { context } = chromiumFixture(verified, sandboxStatus.replace(line, ''));
-
-    await expect(createSandboxBrowser()).rejects.toThrow(/sandbox verification failed/);
-
-    expect(context.close).toHaveBeenCalledOnce();
-  },
-);
 
 test('rejects missing host prerequisites without attempting launch', async () => {
   launch.mockReset();

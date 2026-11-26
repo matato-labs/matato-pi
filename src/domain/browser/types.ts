@@ -15,7 +15,8 @@ export type BrowserScope = Readonly<{
 const startupMessages = {
   host: 'Use non-root Linux with user namespaces, Bubblewrap, system Chromium, fonts, CA roots and the reference merged system layout.',
   launch: 'Check that the host permits Bubblewrap and nested Chromium sandbox startup.',
-  version: 'Use a supported system Chromium build: 155.x or 158.0.8127.88.',
+  connection:
+    'Could not initialize browser controls. Check system Chromium compatibility with Playwright.',
   sandbox: 'Chromium sandbox verification failed. Check namespace and seccomp support.',
   cleanup: 'Browser launch cleanup unconfirmed. End the affected runtime before restarting it.',
 } as const;

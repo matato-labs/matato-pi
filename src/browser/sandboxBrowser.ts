@@ -4,17 +4,8 @@ import { platform, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, type BrowserContext } from 'playwright';
 
-import { BrowserLaunchFailure } from '../domain/browser/index.ts';
+import { BrowserLaunchFailure, BrowserStartupError } from '../domain/browser/index.ts';
 import { ProcessOwnership } from '../pi/processOwnership.ts';
-
-export class SandboxUnsupportedError extends Error {
-  readonly code = 'BROWSER_SANDBOX_UNSUPPORTED';
-
-  constructor(reason: string) {
-    super(`Sandboxed browser unavailable: ${reason}`);
-    this.name = 'SandboxUnsupportedError';
-  }
-}
 
 export interface SandboxBrowser {
   context: BrowserContext;
@@ -38,9 +29,7 @@ async function checkHostLayout(): Promise<void> {
       if ((await readlink(path)) !== target) throw new Error('Unsupported filesystem layout');
     }
   } catch {
-    throw new SandboxUnsupportedError(
-      'requires bwrap, Chromium, fonts, CA roots and the reference merged-/usr layout',
-    );
+    throw new BrowserStartupError('host');
   }
 }
 
@@ -134,7 +123,12 @@ async function verifySandbox(context: BrowserContext): Promise<void> {
   const cdp = await context.newCDPSession(page);
   try {
     const { product } = await cdp.send('Browser.getVersion');
-    if (!product.startsWith('Chrome/155.')) throw new Error('Unsupported Chromium version');
+    // Keep the legacy 155 major and admit only the verified 158 build.
+    if (
+      typeof product !== 'string' ||
+      (product !== 'Chrome/158.0.8127.88' && !/^Chrome\/155\.\d+\.\d+\.\d+$/.test(product))
+    )
+      throw new BrowserStartupError('version');
   } finally {
     await cdp.detach();
   }
@@ -155,13 +149,12 @@ async function verifySandbox(context: BrowserContext): Promise<void> {
 /** Reference Linux launcher only. Chromium uses the host network. */
 export async function createSandboxBrowser(): Promise<SandboxBrowser> {
   if (platform() !== 'linux' || !process.getuid || process.getuid() === 0) {
-    throw new SandboxUnsupportedError('requires non-root Linux with user namespaces');
+    throw new BrowserStartupError('host');
   }
   await checkHostLayout();
   const ownership = new ProcessOwnership();
   const prefix = `matato-pi-browser-${ownership.environment.MATATO_PI_PROCESS_OWNER_ID}-`;
   // shortcut: SIGKILL can leave wrapper files, add ownership-fenced scavenging with runtime recovery.
-  const directory = await mkdtemp(join(tmpdir(), prefix));
   let context: BrowserContext | undefined;
   let closing: Promise<void> | undefined;
   const close = (): Promise<void> => {
@@ -186,6 +179,7 @@ export async function createSandboxBrowser(): Promise<SandboxBrowser> {
   };
 
   try {
+    const directory = await mkdtemp(join(tmpdir(), prefix));
     const executablePath = join(directory, 'launch.sh');
     await writeFile(executablePath, launcher(directory, ownership), { mode: 0o700 });
     context = await chromium.launchPersistentContext(resolve(directory, 'profile'), {
@@ -211,14 +205,13 @@ export async function createSandboxBrowser(): Promise<SandboxBrowser> {
     });
     await verifySandbox(context);
     return { context, close };
-  } catch {
+  } catch (error) {
     try {
       await close();
     } catch {
       throw new BrowserLaunchFailure(close);
     }
-    throw new SandboxUnsupportedError(
-      'namespace or nested Chromium sandbox launch failed; no fallback was attempted',
-    );
+    if (error instanceof BrowserStartupError) throw error;
+    throw new BrowserStartupError(context ? 'sandbox' : 'launch');
   }
 }

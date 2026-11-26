@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { WebSocket } from 'ws';
 
-import type { BrowserViewer } from '../../domain/browser/index.ts';
+import { BrowserStartupError, type BrowserViewer } from '../../domain/browser/index.ts';
 import { webLink } from '../../shared/browser.ts';
 import type {
   BrowserClientMessage,
@@ -173,7 +173,8 @@ function registerTabs(app: FastifyInstance, services: BrowserServices, path: str
       try {
         await services.sessions.open(request.params.id);
         return { targetId: await services.browser.openLink(request.params.id, url) };
-      } catch {
+      } catch (error) {
+        if (error instanceof BrowserStartupError) throw new ApiError(409, error.message);
         throw new ApiError(409, 'Could not open the link in the shared browser');
       }
     },

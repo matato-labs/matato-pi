@@ -1,10 +1,14 @@
 import websocket from '@fastify/websocket';
 import Fastify from 'fastify';
 import WebSocket from 'ws';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 
 import { newView } from '../../../src/domain/sessions/state.ts';
-import { BrowserService, type BrowserDriver } from '../../../src/domain/browser/index.ts';
+import {
+  BrowserService,
+  BrowserStartupError,
+  type BrowserDriver,
+} from '../../../src/domain/browser/index.ts';
 import type { SessionRecord } from '../../../src/domain/sessions/index.ts';
 import type {
   BrowserFrameScope,
@@ -12,6 +16,7 @@ import type {
   BrowserViewerAdmission,
 } from '../../../src/shared/browser.ts';
 import { registerBrowser } from '../../../src/server/api/browser.ts';
+import { registerErrors } from '../../../src/server/api/errors.ts';
 import { protectLocalServer } from '../../../src/server/security.ts';
 
 function held<T>() {
@@ -38,7 +43,7 @@ const session: SessionRecord = {
   unread_turn_ids: [],
 };
 
-async function fixture() {
+async function fixture(launch?: () => Promise<BrowserDriver>) {
   const active = held<void>();
   const entered = held<void>();
   const applied: Array<string> = [];
@@ -79,12 +84,13 @@ async function fixture() {
     workspaceId: 'fixture',
     now: Date.now,
     secret: () => crypto.randomUUID(),
-    launch: async () => driver,
+    launch: launch ?? (async () => driver),
   });
   browser.track(session, 'g1');
-  await browser.bot('queue', 'g1', { type: 'list' });
+  if (!launch) await browser.bot('queue', 'g1', { type: 'list' });
   const app = Fastify({ forceCloseConnections: true });
   protectLocalServer(app);
+  registerErrors(app, () => {});
   await app.register(websocket, { options: { maxPayload: 16_384 } });
   registerBrowser(app, {
     browser,
@@ -148,6 +154,43 @@ test('opens and closes tabs alongside the bot tab without affecting a different 
     { url: 'https://example.com/again' },
   ]);
 });
+
+test.each([
+  ['unsupported version', new BrowserStartupError('version'), /supported system Chromium build/],
+  [
+    'unexpected failure',
+    new Error('https://user:secret@example.invalid /private/profile raw launch error'),
+    /^Could not open the link in the shared browser$/,
+  ],
+])(
+  'reports startup failure %s safely and does not open the link',
+  async (_case, failure, message) => {
+    let launches = 0;
+    const bed = await fixture(async () => {
+      launches++;
+      throw failure;
+    });
+    onTestFinished(async () => {
+      await bed.app.close();
+      await bed.browser.close();
+    });
+    const path = `${bed.url}/api/ui/sessions/queue/browser`;
+
+    for (const url of ['http://127.0.0.1/first', 'http://127.0.0.1/second']) {
+      const response = await fetch(`${path}/open`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+      expect(response.status).toBe(409);
+      const { error } = await response.json();
+      expect(error).toMatch(message);
+      expect(error).not.toMatch(/https?:|\/private\/|secret|raw launch error/);
+    }
+    expect(launches).toBe(1);
+    expect(await (await fetch(path)).json()).toMatchObject({ status: 'unsupported', tabs: [] });
+  },
+);
 
 test('queue overflow closes the viewer before a delayed close handshake and never executes unstarted input', async ({
   onTestFinished,

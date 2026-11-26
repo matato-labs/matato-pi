@@ -12,9 +12,23 @@ export type BrowserScope = Readonly<{
   browserId: string;
 }>;
 
-export class BrowserLaunchFailure extends Error {
+const startupMessages = {
+  host: 'Use non-root Linux with user namespaces, Bubblewrap, system Chromium, fonts, CA roots and the reference merged system layout.',
+  launch: 'Check that the host permits Bubblewrap and nested Chromium sandbox startup.',
+  version: 'Use a supported system Chromium build: 155.x or 158.0.8127.88.',
+  sandbox: 'Chromium sandbox verification failed. Check namespace and seccomp support.',
+  cleanup: 'Browser launch cleanup unconfirmed. End the affected runtime before restarting it.',
+} as const;
+
+export class BrowserStartupError extends Error {
+  constructor(reason: keyof typeof startupMessages) {
+    super(`Browser unavailable. ${startupMessages[reason]}`);
+  }
+}
+
+export class BrowserLaunchFailure extends BrowserStartupError {
   constructor(readonly close: () => Promise<void>) {
-    super('Browser launch cleanup unconfirmed');
+    super('cleanup');
   }
 }
 

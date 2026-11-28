@@ -1,12 +1,14 @@
 import { EventEmitter } from 'node:events';
 
-import { shell } from 'electron';
-import { expect, it, vi } from 'vitest';
+import { dialog, shell } from 'electron';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 import { registerWorkspaceIpc } from '../../src/desktop/workspaceIpc.ts';
 import { WorkspaceWindow } from '../../src/desktop/workspaceWindow.ts';
 import { RemoteConnections } from '../../src/domain/desktopConnections/index.ts';
 import type { RemotePreferences } from '../../src/shared/desktop.ts';
+
+const loadUrl = vi.fn<(url: string) => Promise<void>>(async () => {});
 
 const connections = new RemoteConnections({
   read: () => preferences,
@@ -36,7 +38,7 @@ vi.mock('electron', () => ({
     async whenReady() {},
   },
   Menu: { setApplicationMenu() {} },
-  dialog: { showMessageBox: async () => ({ response: 0 }), showErrorBox() {} },
+  dialog: { showMessageBox: vi.fn(async () => ({ response: 0 })), showErrorBox() {} },
   shell: { openExternal: vi.fn(async () => {}) },
   session: {
     fromPartition: () =>
@@ -56,7 +58,7 @@ vi.mock('electron', () => ({
       stop() {},
     });
 
-    async loadURL() {}
+    loadURL = loadUrl;
     hide() {}
     show() {}
     focus() {}
@@ -70,7 +72,9 @@ vi.mock('electron', () => ({
   },
 }));
 
-it('opens web links directly in the browser and rejects non-web links', async () => {
+beforeEach(() => vi.clearAllMocks());
+
+it('opens HTTP and HTTPS links directly in the browser and rejects non-web links', async () => {
   const workspace = new WorkspaceWindow(
     '',
     () => {},
@@ -87,15 +91,18 @@ it('opens web links directly in the browser and rejects non-web links', async ()
   } as const;
 
   expect(open(link)).toEqual({ action: 'deny' });
+  expect(open({ ...link, url: 'http://guide.example/help' })).toEqual({ action: 'deny' });
   expect(open({ ...link, url: 'file:///tmp/setup.html' })).toEqual({ action: 'deny' });
 
-  expect(shell.openExternal).toHaveBeenCalledExactlyOnceWith(
-    'https://guide.example/setup?mode=desktop#start',
-  );
+  expect(vi.mocked(shell.openExternal).mock.calls).toEqual([
+    ['https://guide.example/setup?mode=desktop#start'],
+    ['http://guide.example/help'],
+  ]);
+  expect(dialog.showMessageBox).not.toHaveBeenCalled();
   expect(workspace.targetOrigin).toBe('https://office.example');
 });
 
-it('switches from the loaded workspace to the selected remote and saves the selection', async () => {
+it('recovers to Local after a failed switch and saves the selection after a direct retry', async () => {
   await import('../../src/desktop/main.ts');
   const registration = vi.mocked(registerWorkspaceIpc);
   await vi.waitFor(() => expect(registration).toHaveBeenCalled());
@@ -104,11 +111,20 @@ it('switches from the loaded workspace to the selected remote and saves the sele
     expect(await bridge.workspaces.state()).toMatchObject({ loadedId: 'local', pendingId: null });
   });
 
+  loadUrl.mockRejectedValueOnce(new Error('Office is unavailable.'));
+  const failed = await bridge.workspaces.connect('office');
+
+  expect(failed).toMatchObject({ loadedId: 'local', pendingId: null, local: true });
+  expect(failed.error).toMatch(/could not connect.+local remains available/i);
+  expect(loadUrl).toHaveBeenLastCalledWith('http://127.0.0.1:4000/settings?section=connections');
+  expect(preferences.activeId).toBe('local');
+
   const result = await bridge.workspaces.connect('office');
 
   expect(result).toMatchObject({ loadedId: 'office', pendingId: null, local: false, error: null });
   expect(targetOrigin()).toBe('https://office.example');
   expect(preferences.activeId).toBe('office');
+  expect(dialog.showMessageBox).not.toHaveBeenCalled();
 });
 
 it('recovers without renderer support only for a fresh exact Ctrl/Cmd+Shift+L', async () => {

@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog, shell } from 'electron';
+import { BrowserWindow, shell } from 'electron';
 
 export class WorkspaceWindow {
   private window?: BrowserWindow;
@@ -140,15 +140,7 @@ export class WorkspaceWindow {
     try {
       const url = new URL(value);
       if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
-      const result = await dialog.showMessageBox({
-        type: 'question',
-        message: 'Open this link in your browser?',
-        detail: url.origin,
-        buttons: ['Cancel', 'Open link'],
-        defaultId: 0,
-        cancelId: 0,
-      });
-      if (result.response === 1) await shell.openExternal(url.href);
+      await shell.openExternal(url.href);
     } catch {
       // Invalid or unavailable external links do not change the workspace.
     }

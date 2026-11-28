@@ -21,7 +21,6 @@ let pendingId: string | null = null;
 let error: string | null = null;
 let registryError: string | null = null;
 let changingConnections = false;
-let confirming = false;
 let generation = 0;
 let quitting = false;
 let closing = false;
@@ -43,30 +42,6 @@ function state(): WorkspaceState {
 function ensureWritable() {
   if (shutdownRequested) throw new Error('Matato Pi is shutting down.');
   if (registryError) throw new Error(registryError);
-}
-
-function canConnect() {
-  return !shutdownRequested && !changingConnections && !confirming;
-}
-
-async function confirmSwitch(id: string) {
-  if (!canConnect()) return false;
-  if (!loadedId || id === loadedId) return true;
-  confirming = true;
-  try {
-    const result = await dialog.showMessageBox({
-      type: 'question',
-      message: 'Switch workspace?',
-      detail:
-        'Work continues on the previous server. Unsaved forms may be lost. Message drafts stay with their server.',
-      buttons: ['Cancel', 'Switch'],
-      defaultId: 0,
-      cancelId: 0,
-    });
-    return result.response === 1;
-  } finally {
-    confirming = false;
-  }
 }
 
 function isCurrent(attempt: number) {
@@ -100,7 +75,7 @@ async function recoverLocal(attempt: number) {
 }
 
 async function connect(id: string, settings = false): Promise<WorkspaceState> {
-  if (!(await confirmSwitch(id)) || !canConnect()) return state();
+  if (shutdownRequested || changingConnections) return state();
   const attempt = ++generation;
   pendingId = id;
   error = null;
@@ -125,7 +100,7 @@ async function connect(id: string, settings = false): Promise<WorkspaceState> {
 
 async function changeConnections(change: () => Promise<RemotePreferences>) {
   ensureWritable();
-  if (pendingId || changingConnections || confirming)
+  if (pendingId || changingConnections)
     throw new Error('Wait for the current operation to finish.');
   changingConnections = true;
   try {

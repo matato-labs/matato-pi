@@ -1,10 +1,43 @@
 import { EventEmitter } from 'node:events';
 
+import { shell } from 'electron';
 import { expect, it, vi } from 'vitest';
 
+import { registerWorkspaceIpc } from '../../src/desktop/workspaceIpc.ts';
 import { WorkspaceWindow } from '../../src/desktop/workspaceWindow.ts';
+import { RemoteConnections } from '../../src/domain/desktopConnections/index.ts';
+import type { RemotePreferences } from '../../src/shared/desktop.ts';
+
+const connections = new RemoteConnections({
+  read: () => preferences,
+  write: (value) => (preferences = value),
+});
+
+let preferences: RemotePreferences = {
+  activeId: 'local',
+  remotes: [{ id: 'office', name: 'Office', origin: 'https://office.example' }],
+};
+
+vi.mock('../../src/server/bootstrap.ts', () => ({
+  createApplication: () => ({
+    start: async () => ({
+      url: 'http://127.0.0.1:4000',
+      services: { desktopConnections: connections },
+    }),
+  }),
+}));
+
+vi.mock('../../src/desktop/workspaceIpc.ts', () => ({ registerWorkspaceIpc: vi.fn() }));
 
 vi.mock('electron', () => ({
+  app: {
+    requestSingleInstanceLock: () => true,
+    on() {},
+    async whenReady() {},
+  },
+  Menu: { setApplicationMenu() {} },
+  dialog: { showMessageBox: async () => ({ response: 0 }), showErrorBox() {} },
+  shell: { openExternal: vi.fn(async () => {}) },
   session: {
     fromPartition: () =>
       Object.assign(new EventEmitter(), {
@@ -19,7 +52,8 @@ vi.mock('electron', () => ({
         setPermissionRequestHandler() {},
         setPermissionCheckHandler() {},
       },
-      setWindowOpenHandler() {},
+      setWindowOpenHandler: vi.fn(),
+      stop() {},
     });
 
     async loadURL() {}
@@ -35,6 +69,47 @@ vi.mock('electron', () => ({
     }
   },
 }));
+
+it('opens web links directly in the browser and rejects non-web links', async () => {
+  const workspace = new WorkspaceWindow(
+    '',
+    () => {},
+    () => {},
+  );
+  await workspace.load('https://office.example', 'Office', () => true);
+  const open = vi.mocked(workspace.contents!.setWindowOpenHandler).mock.lastCall![0];
+  const link = {
+    url: 'https://guide.example/setup?mode=desktop#start',
+    frameName: '_blank',
+    features: '',
+    disposition: 'foreground-tab',
+    referrer: { url: '', policy: 'no-referrer' },
+  } as const;
+
+  expect(open(link)).toEqual({ action: 'deny' });
+  expect(open({ ...link, url: 'file:///tmp/setup.html' })).toEqual({ action: 'deny' });
+
+  expect(shell.openExternal).toHaveBeenCalledExactlyOnceWith(
+    'https://guide.example/setup?mode=desktop#start',
+  );
+  expect(workspace.targetOrigin).toBe('https://office.example');
+});
+
+it('switches from the loaded workspace to the selected remote and saves the selection', async () => {
+  await import('../../src/desktop/main.ts');
+  const registration = vi.mocked(registerWorkspaceIpc);
+  await vi.waitFor(() => expect(registration).toHaveBeenCalled());
+  const [, targetOrigin, , bridge] = registration.mock.lastCall!;
+  await vi.waitFor(async () => {
+    expect(await bridge.workspaces.state()).toMatchObject({ loadedId: 'local', pendingId: null });
+  });
+
+  const result = await bridge.workspaces.connect('office');
+
+  expect(result).toMatchObject({ loadedId: 'office', pendingId: null, local: false, error: null });
+  expect(targetOrigin()).toBe('https://office.example');
+  expect(preferences.activeId).toBe('office');
+});
 
 it('recovers without renderer support only for a fresh exact Ctrl/Cmd+Shift+L', async () => {
   let recovered = false;

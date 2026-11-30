@@ -78,6 +78,7 @@ export const agents = sqliteTable(
   {
     id: id(),
     name: text('name').notNull(),
+    role: text('role'),
     avatar_ref: text('avatar_ref'),
     bot_group_id: integer('bot_group_id').references(() => botGroups.id, { onDelete: 'restrict' }),
     is_main: integer('is_main', { mode: 'boolean' }).notNull().default(false),

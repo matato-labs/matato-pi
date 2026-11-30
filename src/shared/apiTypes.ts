@@ -50,6 +50,7 @@ export interface Model {
 
 export interface AgentInput {
   name: string;
+  role: string | null;
   instructions: string;
   avatar_ref: string | null;
   model: string | null;

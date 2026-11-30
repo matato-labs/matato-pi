@@ -8,6 +8,7 @@ import { type Agent } from '../apiTypes.ts';
 import type { WorkspaceState } from '../hooks/useWorkspace.ts';
 import { Action, ActionLink } from './actions.tsx';
 import { Feedback, useAction } from './common.tsx';
+import { BotRole } from './botRole.tsx';
 import { BotAvatar } from './botAvatar.tsx';
 
 const dragType = 'application/x-matato-pi';
@@ -15,12 +16,14 @@ const dragType = 'application/x-matato-pi';
 function BotLink({ agent, selected }: { agent: Agent; selected: boolean }) {
   const status = agent.is_working ? ' — Working' : agent.has_unread ? ' — New answer' : '';
 
+  const label = [agent.name, agent.role].filter(Boolean).join(' — ');
+
   return (
     <Link
       id={`select-agent-${agent.id}`}
       to={`/?agent=${agent.id}`}
-      aria-label={`${agent.name}${status}`}
-      title={`${agent.name}${agent.archived_at ? ' (archived)' : ''}${status}`}
+      aria-label={`${label}${status}`}
+      title={`${label}${agent.archived_at ? ' (archived)' : ''}${status}`}
       aria-current={selected ? 'page' : undefined}
       className="mb-1 flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-md p-2.5 text-muted hover:text-base-content aria-[current=page]:bg-base-content/10 aria-[current=page]:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       data-unread={agent.has_unread}
@@ -29,6 +32,7 @@ function BotLink({ agent, selected }: { agent: Agent; selected: boolean }) {
       <BotAvatar agent={agent} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium text-base-content">{agent.name}</span>
+        <BotRole role={agent.role} />
         {agent.archived_at && <span className="truncate text-[11px] text-muted">Archived</span>}
       </span>
       {status && (

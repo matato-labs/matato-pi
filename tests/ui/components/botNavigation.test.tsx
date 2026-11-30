@@ -10,7 +10,7 @@ import { renderUi, staticUi } from '../../support/ui/render.tsx';
 it('renders selected, working, unread, grouped and archived bots and collapses name-only categories', async () => {
   const state = workspace();
   state.catalog.agents = [
-    agent({ is_working: true }),
+    agent({ role: 'Chief Technology Officer', is_working: true }),
     agent({ id: 2, name: 'Research assistant', is_main: false, bot_group_id: 1, has_unread: true }),
     agent({ id: 3, name: 'Old planner', is_main: false, archived_at: '2026-01-01' }),
   ];
@@ -26,7 +26,9 @@ it('renders selected, working, unread, grouped and archived bots and collapses n
   expect(category.getAttribute('aria-expanded')).toBe('false');
   expect(document.getElementById(category.getAttribute('aria-controls')!)?.hidden).toBe(true);
   expect(screen.queryByRole('link', { name: 'Research assistant — New answer' })).toBeNull();
-  expect(screen.getByRole('link', { name: 'Travel planner — Working' })).toBeTruthy();
+  expect(
+    screen.getByRole('link', { name: 'Travel planner — Chief Technology Officer — Working' }),
+  ).toBeTruthy();
   await user.keyboard('{Enter}');
   expect(category.getAttribute('aria-expanded')).toBe('true');
   expect(screen.getByRole('link', { name: 'Research assistant — New answer' })).toBeTruthy();

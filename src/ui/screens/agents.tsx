@@ -25,6 +25,7 @@ import {
 } from '../hooks/useFormDraft.ts';
 
 import { Action, ActionLink } from '../components/actions.tsx';
+import { BotRole } from '../components/botRole.tsx';
 import { AvatarPicker } from '../components/avatarPicker.tsx';
 import { useInvalidFocus } from '../hooks/useInvalidFocus.ts';
 
@@ -38,25 +39,30 @@ function nullableDraftString(value: DraftValue, maxLength: number): value is str
   return value === null || draftString(value, maxLength);
 }
 
-function restoreAgent(value: DraftValue): AgentInput | null {
+function validDraftThinking(value: DraftValue): value is ThinkingLevel | null {
+  return value === null || thinkingLevels.includes(value as ThinkingLevel);
+}
+
+function restoreAgent(value: DraftValue, savedRole: string | null): AgentInput | null {
+  if (!draftFields(value)) return null;
+  const { role = savedRole } = value;
+
   if (
-    !draftFields(value) ||
     !draftString(value.name, 120) ||
+    !nullableDraftString(role, 80) ||
     !draftString(value.instructions, 131072) ||
     !nullableDraftString(value.avatar_ref, 64) ||
     !nullableDraftString(value.model, 512) ||
-    !(
-      value.thinking_level === null ||
-      thinkingLevels.includes(value.thinking_level as ThinkingLevel)
-    )
+    !validDraftThinking(value.thinking_level)
   )
     return null;
   return {
     name: value.name,
+    role,
     instructions: value.instructions,
     avatar_ref: value.avatar_ref,
     model: value.model,
-    thinking_level: value.thinking_level as ThinkingLevel | null,
+    thinking_level: value.thinking_level,
   };
 }
 
@@ -69,6 +75,7 @@ function agentValidationError(value: AgentInput): string {
 
 const emptyAgent: AgentInput = {
   name: '',
+  role: null,
   instructions: '',
   avatar_ref: 'image:1',
   model: null,
@@ -142,6 +149,7 @@ function AgentNavigation({ agents, selectedId }: { agents: Array<Agent>; selecte
           aria-current={selectedId === agent.id ? 'page' : undefined}
         >
           {agent.name}
+          <BotRole role={agent.role} />
           {agent.archived_at && <small className="block text-xs text-muted">Archived</small>}
         </Link>
       ))}
@@ -336,6 +344,17 @@ function AgentFields({
           onChange={(event) => setValue({ ...value, name: event.target.value })}
         />
       </Field>
+      <Field label="Role" errors={errors.role}>
+        <input
+          aria-invalid={!!errors.role}
+          id={`${prefix}-role`}
+          name="role"
+          placeholder="e.g. Software Engineer"
+          maxLength={80}
+          value={value.role ?? ''}
+          onChange={(event) => setValue({ ...value, role: event.target.value || null })}
+        />
+      </Field>
       <Field label="Instructions" errors={errors.instructions}>
         <textarea
           aria-invalid={!!errors.instructions}
@@ -391,8 +410,8 @@ interface AgentFormProps {
 
 function agentInput(profile?: Agent): AgentInput {
   if (!profile) return emptyAgent;
-  const { name, instructions, avatar_ref, model, thinking_level } = profile;
-  return { name, instructions, avatar_ref, model, thinking_level };
+  const { name, role, instructions, avatar_ref, model, thinking_level } = profile;
+  return { name, role, instructions, avatar_ref, model, thinking_level };
 }
 
 function AgentCategory({
@@ -463,7 +482,7 @@ export function AgentForm({
   const draft = useFormDraft<AgentInput>(
     `bot:${profile?.id ?? 'new'}`,
     agentInput(profile),
-    restoreAgent,
+    (value) => restoreAgent(value, profile?.role ?? null),
   );
   const { value, setValue } = draft;
   const unsavedWithoutStorage = draft.dirty && !draft.available;

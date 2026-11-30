@@ -307,13 +307,12 @@ function registerBots(app: FastifyInstance, services: ApiServices): void {
     async (request, reply) => {
       source(request, services, true);
 
-      const { id, name, model, thinking_level, bot_group_id, is_main } = services.agents.create(
-        request.body,
-      );
+      const { id, name, role, model, thinking_level, bot_group_id, is_main } =
+        services.agents.create(request.body);
 
       return reply
         .code(201)
-        .send({ agent: { id, name, model, thinking_level, bot_group_id, is_main } });
+        .send({ agent: { id, name, role, model, thinking_level, bot_group_id, is_main } });
     },
   );
 
@@ -329,12 +328,10 @@ function registerBots(app: FastifyInstance, services: ApiServices): void {
 
       services.agents.requireActive(target);
 
-      const { id, name, model, thinking_level, bot_group_id, is_main } = services.agents.update(
-        target,
-        request.body,
-      );
+      const { id, name, role, model, thinking_level, bot_group_id, is_main } =
+        services.agents.update(target, request.body);
 
-      return { agent: { id, name, model, thinking_level, bot_group_id, is_main } };
+      return { agent: { id, name, role, model, thinking_level, bot_group_id, is_main } };
     },
   );
 

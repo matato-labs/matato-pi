@@ -83,6 +83,7 @@ export interface BotMessagesRepository {
 export interface BotProfile {
   id: number;
   name: string;
+  role: string | null;
   model: string | null;
   archivedAt: string | null;
 }
@@ -294,6 +295,7 @@ export interface MessageReceipt {
 export interface BotListing {
   id: string;
   name: string;
+  role: string | null;
   model: string | null;
   team: null;
   status: 'busy' | 'idle';

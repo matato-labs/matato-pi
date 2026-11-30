@@ -99,6 +99,7 @@ function createDomainFixture() {
       instructions: '',
       model: null,
       thinking_level: null,
+      role: null,
       avatar_ref: null,
       bot_group_id: null,
       is_main: false,

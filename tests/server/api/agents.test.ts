@@ -13,7 +13,12 @@ test.concurrent('bot edits, categories, and main-bot settings survive restart an
   // Given a legacy avatar and conversation created through the public API.
   const { agent } = await bed.json<{ agent: Agent }>('/api/ui/agents', {
     method: 'POST',
-    json: { name: 'Travel planner', instructions: 'Plan trips.', avatar_ref: '旅A2' },
+    json: {
+      name: 'Travel planner',
+      role: '  Trip Advisor  ',
+      instructions: 'Plan trips.',
+      avatar_ref: '旅A2',
+    },
   });
   const { session } = await bed.json<{ session: SessionRecord }>('/api/ui/sessions', {
     method: 'POST',
@@ -32,6 +37,7 @@ test.concurrent('bot edits, categories, and main-bot settings survive restart an
   expect((await bed.json<{ agents: Array<Agent> }>('/api/ui/agents')).agents).toEqual([
     expect.objectContaining({
       id: agent.id,
+      role: 'Trip Advisor',
       avatar_ref: '旅A2',
       instructions: 'Keep the legacy avatar.',
     }),
@@ -52,6 +58,7 @@ test.concurrent('bot edits, categories, and main-bot settings survive restart an
   ).toBe(204);
   const edits = {
     name: '  Berlin guide  ',
+    role: 'Local Guide',
     avatar_ref: 'image:9:teal',
     instructions: 'Use local transit.',
     model: '  mock/travel  ',
@@ -107,6 +114,7 @@ test.concurrent('bot edits, categories, and main-bot settings survive restart an
   const { agent: cleared } = await bed.json<{ agent: Agent }>(`/api/ui/agents/${agent.id}`, {
     method: 'PATCH',
     json: {
+      role: ' ',
       avatar_ref: null,
       model: ' ',
       thinking_level: null,
@@ -123,6 +131,7 @@ test.concurrent('bot edits, categories, and main-bot settings survive restart an
   expect(cleared).toMatchObject({
     name: 'Berlin guide',
     instructions: edits.instructions,
+    role: null,
     avatar_ref: null,
     model: null,
     thinking_level: null,
@@ -158,6 +167,7 @@ test.concurrent('invalid bot and category changes leave the saved configuration 
   });
   const invalidEdits: Array<{ field: string; value: string | number }> = [
     { field: 'name', value: ' ' },
+    { field: 'role', value: 'r'.repeat(81) },
     { field: 'name', value: '🧭'.repeat(121) },
     { field: 'avatar_ref', value: 'four' },
     { field: 'avatar_ref', value: '!' },

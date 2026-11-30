@@ -276,6 +276,7 @@ export class BotAdmission {
       bots.push({
         id: String(bot.id),
         name: bot.name,
+        role: bot.role,
         model: bot.model,
         team: null,
         status: (await this.ledger.busyRecipient(bot.id)) ? ('busy' as const) : ('idle' as const),

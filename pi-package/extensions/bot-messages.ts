@@ -7,6 +7,9 @@ const emptySchema = Type.Object({}, { additionalProperties: false });
 const createBotSchema = Type.Object(
   {
     name: Type.String({ minLength: 1, maxLength: 120 }),
+    role: Type.Optional(
+      Type.String({ maxLength: 80, description: "Short responsibility, such as Tech Lead." }),
+    ),
     instructions: Type.Optional(Type.String()),
     model: Type.Optional(Type.String({ description: "Provider/model ID; omit for host default." })),
     thinking_level: Type.Optional(
@@ -32,6 +35,7 @@ const updateBotSchema = Type.Object(
       }),
     ),
     name: Type.Optional(createBotSchema.properties.name),
+    role: Type.Optional(Type.Union([createBotSchema.properties.role, Type.Null()])),
     instructions: Type.Optional(Type.String()),
     avatar_ref: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     model: Type.Optional(Type.Union([Type.String(), Type.Null()])),

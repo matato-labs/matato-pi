@@ -14,6 +14,7 @@ export type BotGroup = { id: number; name: string };
 export type Agent = {
   id: number;
   name: string;
+  role: string | null;
   avatar_ref: string | null;
   instructions: string;
   bot_group_id: number | null;
@@ -28,6 +29,7 @@ export type Agent = {
 
 export type AgentInput = {
   name?: string | null;
+  role?: string | null;
   avatar_ref?: string | null;
   instructions?: string | null;
   bot_group_id?: number | null;
@@ -38,7 +40,14 @@ export type AgentInput = {
 
 export type AgentAttributes = Pick<
   Agent,
-  'name' | 'avatar_ref' | 'instructions' | 'model' | 'thinking_level' | 'bot_group_id' | 'is_main'
+  | 'name'
+  | 'role'
+  | 'avatar_ref'
+  | 'instructions'
+  | 'model'
+  | 'thinking_level'
+  | 'bot_group_id'
+  | 'is_main'
 >;
 
 export type AgentsRepository = {
@@ -94,6 +103,7 @@ const normalizeThinking = (
 function normalizedAttributes(input: AgentInput, current?: Agent) {
   return {
     name: normalizeText(input.name, current?.name ?? '') ?? '',
+    role: normalizeText(input.role, current?.role ?? null),
     avatar_ref: normalizeText(input.avatar_ref, current?.avatar_ref ?? null),
     instructions:
       input.instructions === undefined ? (current?.instructions ?? '') : (input.instructions ?? ''),
@@ -132,6 +142,9 @@ function attributes(
   if (!normalized.name) errors.name = ["can't be blank"];
 
   if (textLength(normalized.name) > 120) errors.name = ['should be at most %{count} character(s)'];
+
+  if (normalized.role && textLength(normalized.role) > 80)
+    errors.role = ['must be at most 80 characters'];
 
   if (!isValidAvatarReference(normalized.avatar_ref)) errors.avatar_ref = ['choose a valid avatar'];
 

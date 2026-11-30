@@ -14,6 +14,7 @@ import { DetailsResize } from './detailsResize.tsx';
 import { Webhooks } from './webhooks.tsx';
 
 import { Automations } from './navigation.tsx';
+import { BotRole } from './botRole.tsx';
 import { BotAvatar } from './botAvatar.tsx';
 
 function AgentProfile({
@@ -36,6 +37,7 @@ function AgentProfile({
         <h3 className="text-base font-semibold wrap-anywhere">
           {agent?.name || 'No bot selected'}
         </h3>
+        <BotRole role={agent?.role} />
         {agent?.archived_at && <p className="text-xs text-muted">Archived bot</p>}
         {!agent && <p className="text-xs text-muted">Create a bot to start a conversation</p>}
       </div>

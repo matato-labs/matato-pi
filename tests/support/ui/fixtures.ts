@@ -35,6 +35,7 @@ export function agent(overrides: Partial<Agent> = {}): Agent {
     id: 1,
     name: 'Travel planner',
     instructions: 'Plan trips. Ask for dates and budget first.',
+    role: null,
     avatar_ref: null,
     model: 'anthropic/claude-sonnet',
     thinking_level: 'medium',

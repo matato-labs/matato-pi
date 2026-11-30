@@ -56,6 +56,7 @@ it('creates a bot from the workspace modal with its selected avatar and preserve
   await user.click(within(modal).getByRole('radio', { name: 'Wizard bird' }));
   await user.click(within(modal).getByRole('radio', { name: 'Teal' }));
   await user.type(within(modal).getByRole('textbox', { name: 'Name' }), 'Orbit helper');
+  await user.type(within(modal).getByRole('textbox', { name: 'Role' }), 'Tech Lead');
   await user.type(
     within(modal).getByRole('textbox', { name: 'Instructions' }),
     'Help with daily tasks.',
@@ -78,6 +79,7 @@ it('creates a bot from the workspace modal with its selected avatar and preserve
   expect(save).toHaveBeenLastCalledWith(
     {
       name: 'Orbit helper',
+      role: 'Tech Lead',
       instructions: 'Help with daily tasks.',
       avatar_ref: 'image:9:teal',
       model: null,

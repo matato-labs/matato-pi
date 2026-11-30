@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 
 import type { Agent } from '../apiTypes.ts';
 
+import { BotRole } from './botRole.tsx';
 import { BotAvatar } from './botAvatar.tsx';
 
 export function matchingBots(bots: Array<Agent>, query: string) {
@@ -56,7 +57,10 @@ export function BotPicker({
           onClick={() => select(bot)}
         >
           <BotAvatar agent={bot} />
-          <span className="min-w-0 flex-1 truncate">{bot.name}</span>
+          <span className="min-w-0 flex-1 truncate">
+            {bot.name}
+            <BotRole role={bot.role} />
+          </span>
           {bot.archived_at && <span className="text-xs text-muted">Archived</span>}
         </div>
       ))}

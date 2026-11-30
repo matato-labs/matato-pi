@@ -59,6 +59,7 @@ export const agentBody = object({
   is_main: boolean,
   name: nullableText,
   instructions: nullableText,
+  role: nullableText,
   avatar_ref: nullableText,
   model: nullableText,
   thinking_level: nullableText,

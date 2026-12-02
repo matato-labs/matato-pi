@@ -20,12 +20,12 @@ process.on("message", async (command: Command) => {
     });
 
     process.send!({ ok: !outcome.isError, text: resultText(outcome, outcome.isError) }, () =>
-      process.disconnect(),
+      process.disconnect!(),
     );
   } catch (error) {
     process.send!(
       { ok: false, text: error instanceof Error ? error.message : "Worker failed" },
-      () => process.disconnect(),
+      () => process.disconnect!(),
     );
   }
 });

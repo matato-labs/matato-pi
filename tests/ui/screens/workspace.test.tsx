@@ -210,7 +210,7 @@ it('keeps bot mentions reachable while the mobile keyboard shrinks the visible v
   await user.type(message, 'Ask @res');
 
   expect(workspace.style.position).toBe('fixed');
-  expect(workspace.style.inset).toBe('40px 0 auto');
+  expect(workspace.style.inset).toBe('40px 0px auto');
   expect(workspace.style.height).toBe('var(--workspace-height)');
   const mentions = screen.getByRole('listbox', { name: 'Bot mentions' });
   await user.click(within(mentions).getByRole('option', { name: 'Research' }));
@@ -230,7 +230,7 @@ it('keeps bot mentions reachable while the mobile keyboard shrinks the visible v
 
   vi.stubGlobal('innerWidth', 390);
   fireEvent(window, new Event('resize'));
-  expect(workspace.style.inset).toBe('40px 0 auto');
+  expect(workspace.style.inset).toBe('40px 0px auto');
 
   await user.click(screen.getByRole('heading', { name: 'Berlin weekend', level: 2 }));
   viewport.height = 844;

@@ -17,7 +17,7 @@ services:
     environment:
       CI: 'true'
       MATATO_TEST_BROWSER_COMPANION: '1'
-    command: [node_modules/.bin/vitest, run, --no-cache, tests/browser/companion.test.ts]
+    command: [node_modules/.bin/vitest, run, --no-cache, --no-fsModuleCache, tests/browser/companion.test.ts]
     networks:
       browserControl:
         aliases: [browser-control-server]

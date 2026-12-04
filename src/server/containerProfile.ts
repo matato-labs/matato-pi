@@ -51,6 +51,15 @@ export function containerProfile() {
 
   const dataDirectory = mountedDirectory('MATATO_DATA_DIR');
   const piDirectory = mountedDirectory('MATATO_PI_DIR');
+  if (
+    dataDirectory === piDirectory ||
+    dataDirectory.startsWith(`${piDirectory}/`) ||
+    piDirectory.startsWith(`${dataDirectory}/`)
+  )
+    throw new ProfileError(
+      'Use separate Matato data and Pi directories. One cannot contain the other.',
+    );
+
   if (!hasMigrationMarker(dataDirectory))
     throw new ProfileError(
       'Invalid Docker profile marker. Stop the legacy backend and prepare this profile.',

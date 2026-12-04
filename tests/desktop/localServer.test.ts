@@ -28,13 +28,24 @@ if (command === 'context') console.log('unix:///var/run/docker.sock');
 else if (command === 'info') console.log('linux/Arch Linux ' + (fs.existsSync(file('userns')) ? '["name=userns"]' : '[]'));
 else if (command === 'ps' && args.includes('--no-trunc')) {
   const token = JSON.parse(fs.readFileSync(file('started'))).env.MATATO_START_TOKEN;
-  if (args.includes('label=io.matato-pi.start-token=' + token)) console.log(args.includes('label=io.matato-pi.managed=server-v1') ? 'a'.repeat(64) : ['b','c'].map(x=>x.repeat(64)).join('\\n'));
+  if (args.includes('label=com.docker.compose.project=matato-pi') && args.includes('label=io.matato-pi.start-token=' + token)) {
+    if (args.includes('label=io.matato-pi.managed=server-v1') && !fs.existsSync(file('partial'))) console.log('a'.repeat(64));
+    if (args.includes('label=io.matato-pi.managed=browser-v1')) console.log(['b','c'].map(x=>x.repeat(64)).join('\\n'));
+  }
 } else if (command === 'ps') console.log(fs.existsSync(file('existing')) ? '0123456789ab' : '');
 else if (command === 'stop') fs.appendFileSync(file('stopped'),args.join(' ')+'\\n');
-else if (command === 'container') console.log(fs.readFileSync(file('existing'), 'utf8'));
+else if (command === 'rm') {
+  const stopped = fs.readFileSync(file('stopped'), 'utf8').trim().split(/\\s+/);
+  if (!args.every(id => stopped.includes(id))) process.exit(1);
+  fs.appendFileSync(file('removed'),args.join(' ')+'\\n');
+  if (fs.existsSync(file('partial')) && args.join(' ') === ['b','c'].map(x=>x.repeat(64)).join(' ')) fs.unlinkSync(file('existing'));
+} else if (command === 'container') console.log(fs.readFileSync(file('existing'), 'utf8'));
 else if (command === 'compose') {
   fs.writeFileSync(file('started'), JSON.stringify({ args, env: process.env }));
-  if(fs.existsSync(file('fail'))) process.exit(1);
+  if(fs.existsSync(file('fail'))) {
+    if (fs.existsSync(file('partial'))) fs.writeFileSync(file('existing'), '[]');
+    process.exit(1);
+  }
 } else process.exit(1);\n`;
   await writeFile(join(root, 'docker'), script, { mode: 0o700 });
   vi.stubEnv('PATH', root);
@@ -140,7 +151,7 @@ test('rejects writable mounts overlapping the trusted application, launcher or p
   expect(await host.started().catch(() => null)).toBeNull();
 });
 
-test('stops only a newly created container after failure, never an existing project', async (ctx) => {
+test('removes only containers created by a failed start and can retry a partial project', async (ctx) => {
   const host = await dockerHost(ctx);
   const stopped = join(host.root, 'stopped');
   await writeFile(join(host.root, 'fail'), '');
@@ -148,8 +159,20 @@ test('stops only a newly created container after failure, never an existing proj
   expect(await readFile(stopped, 'utf8')).toBe(
     `${'a'.repeat(64)}\n${'b'.repeat(64)} ${'c'.repeat(64)}\n`,
   );
+  const removed = join(host.root, 'removed');
+  expect(await readFile(removed, 'utf8')).toBe(await readFile(stopped, 'utf8'));
+  await writeFile(join(host.root, 'partial'), '');
+  await expect(host.start()).rejects.toThrow(/did not confirm startup/);
+  await rm(join(host.root, 'fail'));
+  await host.start();
+  expect((await host.started()).args).toContain('up');
+
   await rm(stopped);
+  await rm(removed);
+  await rm(join(host.root, 'partial'));
+  await writeFile(join(host.root, 'fail'), '');
   await host.existing(host.folders);
   await expect(host.start()).rejects.toThrow(/did not confirm startup/);
   expect(await lstat(stopped).catch(() => null)).toBeNull();
+  expect(await lstat(removed).catch(() => null)).toBeNull();
 });

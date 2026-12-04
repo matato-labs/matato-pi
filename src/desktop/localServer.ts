@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 
 import type { MountFolders } from '../shared/desktop.ts';
 
-import { checkDockerProject, stopNewProject } from './dockerProject.ts';
+import { checkDockerProject, removeNewContainers } from './dockerProject.ts';
 import { prepareFolders } from './profilePaths.ts';
 
 const run = promisify(execFile);
@@ -128,7 +128,7 @@ export async function startLocalServer(
   } catch (error) {
     if (!previous) {
       try {
-        await stopNewProject(local, token);
+        await removeNewContainers(local, token);
       } catch {
         throw new Error(
           'Startup failed and cleanup could not be confirmed. Check the matato-pi project logs and stop its server before retrying.',

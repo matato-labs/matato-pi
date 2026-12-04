@@ -13,10 +13,13 @@ function forwardWorker(client: Socket): void {
   client.pipe(backend).pipe(client);
 }
 
+const previewSocket =
+  process.env.MATATO_BROWSER_HOST_PREVIEW === '1' ? '/run/matato-host-preview.sock' : undefined;
+
 process.umask(0o077);
 for (const [name, handler, maximum] of [
   ['worker', forwardWorker, 2],
-  ['web', proxyPublicWeb, 256],
+  ['web', (client: Socket) => proxyPublicWeb(client, previewSocket), 256],
 ] as const) {
   const path = '/run/matato-browser/' + name + '.sock';
   await unlink(path).catch((error: NodeJS.ErrnoException) => {

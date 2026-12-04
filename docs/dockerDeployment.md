@@ -25,7 +25,17 @@ Use private, local filesystem directories owned by the account running the serve
 
 ## Start a headless server
 
-Desktop is not required on the Docker host. From the matching source tag, use the shipped `compose.yaml`. For a **new** profile on native Linux, set the release tag you downloaded in place of `vX.Y.Z`:
+Desktop is not required on the Docker host. Use the deployment files from the matching source tag, or extract them from the released image. The latter requires no checkout, Node installation, or running container. Replace `vX.Y.Z` with the actual release tag. Extract into a **new empty directory** so you do not overwrite local changes:
+
+```sh
+export MATATO_SERVER_IMAGE=ghcr.io/matato-labs/matato-pi:vX.Y.Z
+mkdir matato-deployment && cd matato-deployment || exit 1
+image_container=$(docker create "$MATATO_SERVER_IMAGE") || exit 1
+docker cp "$image_container:/opt/matato/deployment/." .
+docker rm "$image_container"
+```
+
+For a **new** profile on native Linux, configure the two writable folders and run Compose there:
 
 ```sh
 export MATATO_SERVER_IMAGE=ghcr.io/matato-labs/matato-pi:vX.Y.Z
@@ -53,6 +63,8 @@ The regular file beside the data folder prevents the old native binary from star
 Compose starts two isolated browser workers and a network gateway from the same server image. Desktop receives frames and sends input over the server connection; it does not use a local browser profile or display server for these tabs. Two sessions can use browsers at the same time. Other Pi work does not require an available browser worker.
 
 Use a Linux Docker host with working unprivileged user namespaces. Keep the supplied seccomp profile at `container/browser/chromiumSeccomp.json` relative to the Compose file. Do not disable Chromium's sandbox or run the containers in privileged mode. The shared browser permits public IPv4 web destinations on ports 80 and 443 by default. Port 47631 is reserved for internal worker registration and must not be published or used for the API.
+
+To let a bot reach an HTTP/MCP service on the Docker host, or let a browser display one local preview app, enable a [named host service grant](hostServices.md). Neither grant is active by default.
 
 Stop or replace the **whole Compose project**, not an individual worker during a live session. Browser history and profiles are temporary and do not belong in the backup. See the [isolation and recovery details](../container/browser/boundaries.md) and [shared-tab evidence](screenshots/dockerChromium/verification.md).
 

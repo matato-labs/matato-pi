@@ -1,0 +1,12 @@
+# Optional addition to the Chromium companion deployment. Do not mount the catalog socket.
+services:
+  browser-gateway:
+    environment:
+      MATATO_BROWSER_HOST_PREVIEW: "1"
+    group_add: ["${MATATO_GID:?set the host socket owner GID}"]
+    volumes:
+      - type: bind
+        source: ${XDG_RUNTIME_DIR:?run Compose on the Docker host}/matato-host-18342/service.sock
+        target: /run/matato-host-preview.sock
+        read_only: true
+        bind: { create_host_path: false }

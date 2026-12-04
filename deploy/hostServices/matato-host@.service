@@ -1,0 +1,8 @@
+[Unit]
+Description=Forward the Matato Pi socket to loopback port %i
+BindsTo=matato-host@%i.socket
+After=matato-host@%i.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=32 127.0.0.1:%i
+NoNewPrivileges=yes

@@ -30,6 +30,10 @@ COPY --from=build /opt/matato/package.json ./
 COPY --from=build /opt/matato/node_modules ./node_modules
 COPY --from=build /opt/matato/dist ./dist
 COPY container/browser/worker.sh ./container/browser/worker.sh
+# Headless hosts can extract version-matched deployment files without installing Desktop.
+COPY compose.yaml ./deployment/
+COPY container/browser/chromiumSeccomp.json container/browser/seccompLicense.txt container/browser/LICENSE.moby ./deployment/container/browser/
+COPY deploy ./deployment/deploy
 COPY --from=build /opt/matato/pi-package/node_modules /opt/pi/node_modules
 ENV MATATO_CONTAINER=1 NODE_ENV=production OTEL_ENDPOINT="" PATH="/opt/pi/node_modules/.bin:${PATH}"
 USER node

@@ -2,6 +2,8 @@ import { lookup } from 'node:dns/promises';
 import { BlockList, connect, isIPv4, type Socket } from 'node:net';
 import { networkInterfaces } from 'node:os';
 
+import { hostPreviewTarget } from './hostPreview.ts';
+
 // IANA non-public, special-use, documentation, multicast and reserved IPv4 ranges.
 // Do not forward IPv6, UDP, BIND, arbitrary ports or a hostname to the outbound socket.
 const privateAddresses = new BlockList();
@@ -33,7 +35,7 @@ for (const nic of Object.values(networkInterfaces()).flat()) {
     privateAddresses.addSubnet(nic.address, Number(nic.cidr.split('/')[1]));
 }
 
-async function connectPublic(client: Socket, host: string, port: number): Promise<void> {
+async function publicTarget(host: string, port: number) {
   const addresses = await lookup(host, { family: 4, all: true });
   const first = addresses[0];
   if (
@@ -41,8 +43,13 @@ async function connectPublic(client: Socket, host: string, port: number): Promis
     addresses.some(({ address }) => !isIPv4(address) || privateAddresses.check(address))
   )
     throw new Error('Public address required');
+  return { host: first.address, port, family: 4 };
+}
+
+async function connectWeb(client: Socket, host: string, port: number, previewSocket?: string) {
+  const target = hostPreviewTarget(host, port, previewSocket) ?? (await publicTarget(host, port));
   if (client.destroyed) return;
-  const peer = connect({ host: first.address, port, family: 4 });
+  const peer = connect(target);
   client.once('close', () => peer.destroy());
   peer.once('error', () => client.destroy());
   peer.once('close', () => client.destroy());
@@ -87,7 +94,7 @@ function greetingLength(packet: Buffer): number {
 }
 
 /** A SOCKS5 CONNECT subset. Pin the validated numeric address, including after redirection. */
-export function proxyPublicWeb(client: Socket): void {
+export function proxyPublicWeb(client: Socket, previewSocket?: string): void {
   let packet = Buffer.alloc(0);
   let greeted = false;
   client.on('error', () => client.destroy());
@@ -107,7 +114,9 @@ export function proxyPublicWeb(client: Socket): void {
       if (!target) return;
       client.pause();
       client.off('data', receive);
-      void connectPublic(client, target.host, target.port).catch(() => client.destroy());
+      void connectWeb(client, target.host, target.port, previewSocket).catch(() =>
+        client.destroy(),
+      );
     } catch {
       client.destroy();
     }

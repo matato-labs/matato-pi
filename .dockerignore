@@ -15,6 +15,10 @@ pi-package/**
 !scripts/
 scripts/**
 !scripts/build.mjs
+!container/
+container/**
+!container/browser/
+!container/browser/worker.sh
 !public/
 !public/**
 !index.html

@@ -28,9 +28,9 @@ if (command === 'context') console.log('unix:///var/run/docker.sock');
 else if (command === 'info') console.log('linux/Arch Linux ' + (fs.existsSync(file('userns')) ? '["name=userns"]' : '[]'));
 else if (command === 'ps' && args.includes('--no-trunc')) {
   const token = JSON.parse(fs.readFileSync(file('started'))).env.MATATO_START_TOKEN;
-  if (args.includes('label=io.matato-pi.start-token=' + token)) console.log('a'.repeat(64));
+  if (args.includes('label=io.matato-pi.start-token=' + token)) console.log(args.includes('label=io.matato-pi.managed=server-v1') ? 'a'.repeat(64) : ['b','c'].map(x=>x.repeat(64)).join('\\n'));
 } else if (command === 'ps') console.log(fs.existsSync(file('existing')) ? '0123456789ab' : '');
-else if (command === 'stop') fs.writeFileSync(file('stopped'),args.join(' '));
+else if (command === 'stop') fs.appendFileSync(file('stopped'),args.join(' ')+'\\n');
 else if (command === 'container') console.log(fs.readFileSync(file('existing'), 'utf8'));
 else if (command === 'compose') {
   fs.writeFileSync(file('started'), JSON.stringify({ args, env: process.env }));
@@ -145,7 +145,9 @@ test('stops only a newly created container after failure, never an existing proj
   const stopped = join(host.root, 'stopped');
   await writeFile(join(host.root, 'fail'), '');
   await expect(host.start()).rejects.toThrow(/did not confirm startup/);
-  expect(await readFile(stopped, 'utf8')).toBe('a'.repeat(64));
+  expect(await readFile(stopped, 'utf8')).toBe(
+    `${'a'.repeat(64)}\n${'b'.repeat(64)} ${'c'.repeat(64)}\n`,
+  );
   await rm(stopped);
   await host.existing(host.folders);
   await expect(host.start()).rejects.toThrow(/did not confirm startup/);

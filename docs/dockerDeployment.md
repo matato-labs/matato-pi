@@ -48,6 +48,14 @@ The regular file beside the data folder prevents the old native binary from star
 4. Choose those original folders in Desktop when starting the local container. The server must see the **same canonical absolute paths**: SQLite rows refer to transcript files by absolute path. Choosing an empty folder starts a different workspace; it does not import history.
 5. Open a known conversation. Check an older message, submit a new turn, and check its reply. Close Desktop, connect again, and verify that the same server and session are still available. Keep the pre-upgrade backup until you have tested a restore.
 
+## Shared Chromium tabs
+
+Compose starts two isolated browser workers and a network gateway from the same server image. Desktop receives frames and sends input over the server connection; it does not use a local browser profile or display server for these tabs. Two sessions can use browsers at the same time. Other Pi work does not require an available browser worker.
+
+Use a Linux Docker host with working unprivileged user namespaces. Keep the supplied seccomp profile at `container/browser/chromiumSeccomp.json` relative to the Compose file. Do not disable Chromium's sandbox or run the containers in privileged mode. The shared browser permits public IPv4 web destinations on ports 80 and 443 by default. Port 47631 is reserved for internal worker registration and must not be published or used for the API.
+
+Stop or replace the **whole Compose project**, not an individual worker during a live session. Browser history and profiles are temporary and do not belong in the backup. See the [isolation and recovery details](../container/browser/boundaries.md) and [shared-tab evidence](screenshots/dockerChromium/verification.md).
+
 ## Replace or restore a container
 
 Desktop starts a matching stopped project without recreating it. Installing a different Desktop version must not downgrade the database or replace server configuration. To upgrade the server, take a stopped backup, explicitly select the new server tag and its matching Compose configuration, then run `docker compose up -d --wait`. Keep the old image and backup until you have verified the new deployment.

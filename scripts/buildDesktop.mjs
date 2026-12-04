@@ -1,8 +1,14 @@
-import { cp, rm } from 'node:fs/promises';
+import { cp, mkdir, rm } from 'node:fs/promises';
 
 import { build } from 'esbuild';
 
 await rm('dist/desktop', { recursive: true, force: true });
+
+// Ship the Compose seccomp profile, not the browser worker or server source.
+const policy = 'dist/deployment/container/browser';
+await mkdir(policy, { recursive: true });
+for (const file of ['chromiumSeccomp.json', 'seccompLicense.txt', 'LICENSE.moby'])
+  await cp(`container/browser/${file}`, `${policy}/${file}`);
 
 const options = {
   bundle: true,

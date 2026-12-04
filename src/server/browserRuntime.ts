@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
+import { CompanionPool } from '../browser/companionPool.ts';
 import { createManagedBrowser } from '../browser/managedBrowser.ts';
 import { BrowserService } from '../domain/browser/index.ts';
 import type { PiPort, PiRuntime, RuntimeStart, Session } from '../domain/sessions/index.ts';
@@ -9,14 +10,24 @@ export type BrowserRuntimeOptions = {
   available?(session: Session): boolean;
 };
 
+class RuntimeBrowserService extends BrowserService {
+  constructor(
+    options: BrowserRuntimeOptions,
+    readonly pool?: CompanionPool,
+  ) {
+    super({
+      workspaceId: options.workspaceId,
+      available: options.available,
+      now: Date.now,
+      secret: () => randomBytes(32).toString('base64url'),
+      launch: (_scope, changed) => createManagedBrowser(changed, pool && (() => pool.launch())),
+    });
+  }
+}
+
 export function createBrowserRuntime(options: BrowserRuntimeOptions): BrowserService {
-  return new BrowserService({
-    workspaceId: options.workspaceId,
-    available: options.available,
-    now: Date.now,
-    secret: () => randomBytes(32).toString('base64url'),
-    launch: (_scope, changed) => createManagedBrowser(changed),
-  });
+  const pool = process.env.MATATO_PI_BROWSER_COMPANION === '1' ? new CompanionPool() : undefined;
+  return new RuntimeBrowserService(options, pool);
 }
 
 /** Revoke synchronously, then reap the browser before the existing Pi stop handle. */
@@ -75,6 +86,9 @@ export function withBrowserRuntime(
       } finally {
         await pi.close();
       }
+      // Never release the reverse listener while Pi processes can still claim its port,
+      // or while a failed browser cleanup needs a worker acknowledgement on retry.
+      if (browser instanceof RuntimeBrowserService) browser.pool?.close();
     },
   };
 }

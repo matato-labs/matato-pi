@@ -58,7 +58,11 @@ export async function checkDockerProject(
   return servers[0].Config.Labels['io.matato-pi.start-token'] || 'manual';
 }
 
-export async function stopNewServer(env: NodeJS.ProcessEnv, token: string) {
+async function stopCreated(
+  env: NodeJS.ProcessEnv,
+  token: string,
+  role: 'server-v1' | 'browser-v1',
+) {
   const args = [
     'ps',
     '-aq',
@@ -66,15 +70,20 @@ export async function stopNewServer(env: NodeJS.ProcessEnv, token: string) {
     '--filter',
     'label=com.docker.compose.project=matato-pi',
     '--filter',
-    'label=com.docker.compose.service=server',
-    '--filter',
-    'label=io.matato-pi.managed=server-v1',
+    `label=io.matato-pi.managed=${role}`,
     '--filter',
     `label=io.matato-pi.start-token=${token}`,
   ];
   const found = await run('docker', args, { env, timeout: 5000 });
-  const id = found.stdout.trim();
-  if (!id) return;
-  if (!/^[0-9a-f]{64}$/.test(id)) throw new Error('Unconfirmed server identity.');
-  await run('docker', ['stop', id], { env, timeout: 75_000 });
+  const ids = found.stdout.trim().split(/\s+/).filter(Boolean);
+  if (!ids.length) return;
+  if (!ids.every((id) => /^[0-9a-f]{64}$/.test(id)))
+    throw new Error('Unconfirmed container identity.');
+  await run('docker', ['stop', ...ids], { env, timeout: 75_000 });
+}
+
+export async function stopNewProject(env: NodeJS.ProcessEnv, token: string) {
+  // The backend must release its leases before the new workers are stopped.
+  await stopCreated(env, token, 'server-v1');
+  await stopCreated(env, token, 'browser-v1');
 }

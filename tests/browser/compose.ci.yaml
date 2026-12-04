@@ -1,0 +1,26 @@
+# Combine with compose.yaml. Workers and gateway use the release image and its sandbox policy.
+services:
+  server:
+    build:
+      context: .
+      args: { MATATO_PI_VERSION: 0.0.0 }
+    ports: !reset []
+
+  browser-test:
+    build:
+      context: .
+      target: dependencies
+    user: node
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      CI: 'true'
+      MATATO_TEST_BROWSER_COMPANION: '1'
+    command: [node_modules/.bin/vitest, run, --no-cache, tests/browser/companion.test.ts]
+    networks:
+      browserControl:
+        aliases: [browser-control-server]
+    volumes:
+      - ./src:/opt/matato/src:ro
+      - ./tests/browser/companion.test.ts:/opt/matato/tests/browser/companion.test.ts:ro

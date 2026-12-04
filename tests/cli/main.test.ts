@@ -132,6 +132,29 @@ test.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)(
 );
 
 test.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)(
+  'a headless server refuses nested profiles before it initializes either folder',
+  async ({ bed }) => {
+    const data = join(bed.root, 'selected-data');
+    const pi = join(data, 'nested-pi');
+    mkdirSync(pi, { recursive: true, mode: 0o700 });
+    writeFileSync(`${data}.lock`, 'matato-pi:docker-profile-v1\n', { flag: 'wx', mode: 0o600 });
+
+    const cli = runCli(['backend'], {
+      ...bed.environment,
+      MATATO_CONTAINER: '1',
+      MATATO_DATA_DIR: data,
+      MATATO_PI_DIR: pi,
+    });
+    onTestFinished(() => cli.stop());
+
+    await expect(listeningUrl(cli.child)).rejects.toThrow(/separate.*directories/i);
+    expect((await cli.exited).code).toBe(1);
+    expect(existsSync(join(data, 'matato-pi.sqlite3'))).toBe(false);
+    expect(existsSync(join(pi, 'agent'))).toBe(false);
+  },
+);
+
+test.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)(
   'a read-only transcript folder stops startup before database migration',
   async ({ bed }) => {
     const data = join(bed.root, 'selected-data');

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { dialog, shell } from 'electron';
+import { dialog, net, shell } from 'electron';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { registerWorkspaceIpc } from '../../src/desktop/workspaceIpc.ts';
@@ -94,7 +94,7 @@ it('opens HTTP and HTTPS links directly in the browser and rejects non-web links
   expect(workspace.targetOrigin).toBe('https://office.example');
 });
 
-it('rejects an incompatible listener, opens offline setup, then retries without running Docker', async (ctx) => {
+it('recovers in offline setup and connects to local and saved HTTPS servers without Docker', async (ctx) => {
   userData = mkdtempSync(join(tmpdir(), 'matato-desktop-'));
   ctx.onTestFinished(() => rmSync(userData, { recursive: true, force: true }));
   const remotes = [{ id: 'office', name: 'Office', origin: 'https://office.example' }];
@@ -140,11 +140,24 @@ it('rejects an incompatible listener, opens offline setup, then retries without 
     local: true,
   });
   expect(loadUrl).toHaveBeenLastCalledWith(`http://127.0.0.1:${port}/`);
-  expect(startLocalServer).not.toHaveBeenCalled();
-  expect(JSON.parse(readFileSync(join(userData, 'connections.json'), 'utf8'))).toEqual({
+  const saved = () => JSON.parse(readFileSync(join(userData, 'connections.json'), 'utf8'));
+  expect(saved()).toEqual({
     activeId: 'local',
     remotes: [{ id: 'office', name: 'Lab', origin: 'https://office.example' }],
   });
+
+  const transport = vi
+    .spyOn(net, 'fetch')
+    .mockImplementation(async (url) =>
+      url === 'https://office.example/api/ready'
+        ? Response.json({ product: 'matato-pi', protocol: 1, ready: true })
+        : new Response(null, { status: 404 }),
+    );
+  ctx.onTestFinished(() => transport.mockRestore());
+  expect(await bridge.connect('office')).toMatchObject({ loadedId: 'office', local: false });
+  expect(loadUrl).toHaveBeenLastCalledWith('https://office.example/');
+  expect(saved().activeId).toBe('office');
+  expect(startLocalServer).not.toHaveBeenCalled();
 });
 
 it('recovers without renderer support only for a fresh exact Ctrl/Cmd+Shift+L', async () => {

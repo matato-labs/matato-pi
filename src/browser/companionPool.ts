@@ -172,12 +172,15 @@ export class CompanionPool {
     try {
       await bounded(lease.ready.promise, 6000);
       const browser = await chromium.connectOverCDP(lease, { timeout: 8000 });
-      const context = await browser.newContext({
-        viewport: { width: 720, height: 1280 },
-        deviceScaleFactor: 1,
-        acceptDownloads: false,
-      });
-      await context.newPage();
+      const context = await bounded(
+        browser.newContext({
+          viewport: { width: 720, height: 1280 },
+          deviceScaleFactor: 1,
+          acceptDownloads: false,
+        }),
+        8000,
+      );
+      await bounded(context.newPage(), 8000);
       connected = true;
       await prepareSandbox({ context, close });
       return { context, close };

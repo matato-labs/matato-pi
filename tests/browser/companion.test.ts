@@ -2,7 +2,7 @@ import { lookup } from 'node:dns/promises';
 import { once } from 'node:events';
 import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { CompanionPool } from '../../src/browser/companionPool.ts';
 import { createManagedBrowser } from '../../src/browser/managedBrowser.ts';
@@ -71,6 +71,17 @@ test.skipIf(process.env.MATATO_TEST_BROWSER_COMPANION !== '1')(
     const otherOwner = await pool.launch();
     onTestFinished(() => otherOwner.close());
 
+    // Simulate a connected Chromium that never answers the first page request.
+    const contextPrototype: typeof otherOwner.context = Object.getPrototypeOf(otherOwner.context);
+    const firstPage = vi
+      .spyOn(contextPrototype, 'newPage')
+      .mockImplementationOnce(() => new Promise<never>(() => {}));
+    try {
+      await expect(pool.launch()).rejects.toThrow(/initialize browser controls/);
+    } finally {
+      firstPage.mockRestore();
+    }
+
     const driver = await createManagedBrowser(
       () => {},
       async () => {
@@ -101,5 +112,5 @@ test.skipIf(process.env.MATATO_TEST_BROWSER_COMPANION !== '1')(
       await next.close();
     }
   },
-  30_000,
+  45_000,
 );

@@ -58,7 +58,7 @@ export async function checkDockerProject(
   return servers[0].Config.Labels['io.matato-pi.start-token'] || 'manual';
 }
 
-async function stopCreated(
+async function removeCreated(
   env: NodeJS.ProcessEnv,
   token: string,
   role: 'server-v1' | 'browser-v1',
@@ -80,10 +80,11 @@ async function stopCreated(
   if (!ids.every((id) => /^[0-9a-f]{64}$/.test(id)))
     throw new Error('Unconfirmed container identity.');
   await run('docker', ['stop', ...ids], { env, timeout: 75_000 });
+  await run('docker', ['rm', ...ids], { env, timeout: 15_000 });
 }
 
-export async function stopNewProject(env: NodeJS.ProcessEnv, token: string) {
+export async function removeNewContainers(env: NodeJS.ProcessEnv, token: string) {
   // The backend must release its leases before the new workers are stopped.
-  await stopCreated(env, token, 'server-v1');
-  await stopCreated(env, token, 'browser-v1');
+  await removeCreated(env, token, 'server-v1');
+  await removeCreated(env, token, 'browser-v1');
 }

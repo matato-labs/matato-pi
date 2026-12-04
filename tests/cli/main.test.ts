@@ -18,7 +18,7 @@ test.for<Array<string>>([[], ['--help'], ['-h'], ['help']])(
     const result = await cli.exited;
 
     expect(result.code).toBe(0);
-    expect(cli.stdout).toContain('Usage: matato-pi backend [--tailscale]');
+    expect(cli.stdout).toContain('Development usage: tsx src/cli/main.ts backend [--tailscale]');
     expect(cli.stdout).not.toContain('listening on');
     expect(cli.stderr).toBe('');
   },
@@ -33,7 +33,7 @@ test.for<Array<string>>([['invalid'], ['backend', '--invalid'], ['backend', 'ext
     const result = await cli.exited;
 
     expect(result.code).toBe(1);
-    expect(cli.stderr).toContain('Invalid command. Run matato-pi --help.');
+    expect(cli.stderr).toContain('Invalid development command. Use --help.');
     expect(cli.stdout).toBe('');
   },
 );
@@ -148,16 +148,16 @@ test.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)(
       MATATO_DATA_DIR: data,
       MATATO_PI_DIR: pi,
     });
-    onTestFinished(async () => {
+    try {
+      expect((await cli.exited).code).toBe(1);
+      expect(cli.stderr).toMatch(/Pi sessions directory.*writable/);
+      expect(cli.stderr).not.toContain(bed.root);
+      expect(cli.stdout).not.toContain('listening on');
+      expect(existsSync(join(data, 'matato-pi.sqlite3'))).toBe(false);
+    } finally {
       await cli.stop();
       chmodSync(sessions, 0o700);
-    });
-
-    expect((await cli.exited).code).toBe(1);
-    expect(cli.stderr).toMatch(/Pi sessions directory.*writable/);
-    expect(cli.stderr).not.toContain(bed.root);
-    expect(cli.stdout).not.toContain('listening on');
-    expect(existsSync(join(data, 'matato-pi.sqlite3'))).toBe(false);
+    }
   },
 );
 

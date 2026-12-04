@@ -29,7 +29,7 @@ export interface MountFolders {
 }
 
 export interface SetupState {
-  folders: MountFolders;
+  folders: MountFolders | null;
   localOrigin: string;
   error: string | null;
   remotes: Array<RemoteConnection>;

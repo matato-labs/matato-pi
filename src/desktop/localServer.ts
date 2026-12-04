@@ -1,39 +1,32 @@
 import { execFile, spawn } from 'node:child_process';
 import { constants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, realpath } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { dirname, isAbsolute, relative, sep } from 'node:path';
+import { open } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { promisify } from 'node:util';
 
 import type { MountFolders } from '../shared/desktop.ts';
 
 import { checkDockerProject, stopNewServer } from './dockerProject.ts';
+import { prepareFolders } from './profilePaths.ts';
 
 const run = promisify(execFile);
 const marker = 'matato-pi:docker-profile-v1\n';
-
-function contains(parent: string, child: string) {
-  const path = relative(parent, child);
-  return !isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`);
-}
-
-async function checkFolderPaths({ data, pi }: MountFolders) {
-  const home = await realpath(homedir());
-  if (!isAbsolute(data) || !isAbsolute(pi) || contains(data, home) || contains(pi, home))
-    throw new Error('Choose dedicated folders, not your home folder or its parent.');
-  if (contains(data, pi) || contains(pi, data))
-    throw new Error('Choose separate data and Pi folders. One cannot contain the other.');
-}
 
 async function existingFence(path: string) {
   try {
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const stat = await file.stat();
-      return stat.isFile() && stat.size === marker.length && await file.readFile('utf8') === marker;
-    } finally { await file.close(); }
-  } catch { return false; }
+      return (
+        stat.isFile() && stat.size === marker.length && (await file.readFile('utf8')) === marker
+      );
+    } finally {
+      await file.close();
+    }
+  } catch {
+    return false;
+  }
 }
 
 async function fenceLegacyProfile(data: string) {
@@ -54,21 +47,26 @@ async function fenceLegacyProfile(data: string) {
   }
 }
 
-async function prepareFolders(folders: MountFolders): Promise<MountFolders> {
-  await checkFolderPaths(folders);
-  for (const folder of [folders.data, folders.pi])
-    await mkdir(folder, { recursive: true, mode: 0o700 });
-  const paths = { data: await realpath(folders.data), pi: await realpath(folders.pi) };
-  await checkFolderPaths(paths);
-  return paths;
-}
-
 async function contextHost(env: NodeJS.ProcessEnv) {
   const context = process.env.DOCKER_CONTEXT;
   if (!context && process.env.DOCKER_HOST) return process.env.DOCKER_HOST;
   const args = ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'];
   if (context) args.push('--', context);
-  return (await run('docker', args, {env, timeout: 5000})).stdout.trim();
+  return (await run('docker', args, { env, timeout: 5000 })).stdout.trim();
+}
+
+class UnsupportedDocker extends Error {}
+
+const nativeRequired =
+  'Managed start needs a native Linux Docker context with a local Unix socket.';
+
+function checkDaemon(info: string) {
+  if (!info.startsWith('linux/') || /docker desktop/i.test(info))
+    throw new UnsupportedDocker(nativeRequired);
+  if (/name=(?:rootless|userns)\b/i.test(info))
+    throw new UnsupportedDocker(
+      'Managed start does not support rootless Docker or user namespace remapping. Connect to an existing server instead.',
+    );
 }
 
 async function dockerEnvironment() {
@@ -79,20 +77,20 @@ async function dockerEnvironment() {
   try {
     // Resolve once, then pin every command to that socket. Do not follow a context switch.
     const host = await contextHost(env);
-    if (!host.startsWith('unix:///')) throw new Error('remote');
+    if (!host.startsWith('unix:///')) throw new UnsupportedDocker(nativeRequired);
     const local = { ...env, DOCKER_HOST: host };
-    const info = await run('docker', ['info', '--format', '{{.OSType}}/{{.OperatingSystem}}'], {
-      env: local,
-      timeout: 8000,
-    });
-    if (!info.stdout.startsWith('linux/') || /docker desktop/i.test(info.stdout))
-      throw new Error('remote');
+    const info = await run(
+      'docker',
+      ['info', '--format', '{{.OSType}}/{{.OperatingSystem}} {{json .SecurityOptions}}'],
+      {
+        env: local,
+        timeout: 8000,
+      },
+    );
+    checkDaemon(info.stdout);
     return local;
   } catch (error) {
-    if (error instanceof Error && error.message === 'remote')
-      throw new Error(
-        'Managed start needs a native Linux Docker context with a local Unix socket.',
-      );
+    if (error instanceof UnsupportedDocker) throw error;
     throw new Error(
       'Docker Engine is unavailable. Start Docker and check your access to its socket, then retry.',
     );
@@ -101,12 +99,16 @@ async function dockerEnvironment() {
 
 export async function startLocalServer(
   folders: MountFolders,
-  compose: string,
-  origin: string,
-  image: string,
+  {
+    compose,
+    origin,
+    image,
+    install,
+    userData,
+  }: { compose: string; origin: string; image: string; install: string; userData: string },
 ) {
   const local = await dockerEnvironment();
-  const paths = await prepareFolders(folders);
+  const paths = await prepareFolders(folders, install, userData);
   const port = new URL(origin).port || '80';
   const previous = await checkDockerProject(local, paths, port);
   const token = previous ?? randomUUID();
@@ -121,21 +123,27 @@ export async function startLocalServer(
     MATATO_START_TOKEN: token,
     PORT: port,
   };
-  try { await composeUp(compose, env); } catch (error) {
+  try {
+    await runCompose(compose, env, previous ? ['start', '--wait'] : ['up', '-d', '--wait']);
+  } catch (error) {
     if (!previous) {
-      try { await stopNewServer(local, token); } catch {
-        throw new Error('Startup failed and cleanup could not be confirmed. Check the matato-pi project logs and stop its server before retrying.');
+      try {
+        await stopNewServer(local, token);
+      } catch {
+        throw new Error(
+          'Startup failed and cleanup could not be confirmed. Check the matato-pi project logs and stop its server before retrying.',
+        );
       }
     }
     throw error;
   }
 }
 
-async function composeUp(compose: string, env: NodeJS.ProcessEnv) {
+async function runCompose(compose: string, env: NodeJS.ProcessEnv, command: Array<string>) {
   await new Promise<void>((resolve, reject) => {
     const child = spawn(
       'docker',
-      ['compose', '-p', 'matato-pi', '-f', compose, 'up', '-d', '--wait'],
+      ['compose', '-p', 'matato-pi', '-f', compose, ...command, '--wait-timeout', '90'],
       {
         cwd: dirname(compose),
         env,

@@ -15,7 +15,13 @@ interface CurrentWindow {
 
 function sourceUrl(current: CurrentWindow, event: Electron.IpcMainInvokeEvent) {
   const contents = current.contents;
-  if (!contents || event.sender !== contents || !event.senderFrame || event.senderFrame !== contents.mainFrame) return '';
+  if (
+    !contents ||
+    event.sender !== contents ||
+    !event.senderFrame ||
+    event.senderFrame !== contents.mainFrame
+  )
+    return '';
   return event.senderFrame.url;
 }
 
@@ -28,7 +34,8 @@ export function registerWorkspaceIpc(
   const authorize = (event: Electron.IpcMainInvokeEvent, access: 'workspace' | 'setup') => {
     const url = sourceUrl(current, event);
     if (!current.targetOrigin && url === setupUrl) return;
-    if (access === 'workspace' && URL.canParse(url) && new URL(url).origin === current.targetOrigin) return;
+    if (access === 'workspace' && URL.canParse(url) && new URL(url).origin === current.targetOrigin)
+      return;
     throw new Error('Desktop connection access denied.');
   };
   const checkedId = (id: string) => {

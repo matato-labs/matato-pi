@@ -102,6 +102,8 @@ it('rejects an incompatible listener, opens offline setup, then retries without 
     join(userData, 'remoteConnections.json'),
     JSON.stringify({ version: 1, activeId: 'local', remotes }),
   );
+  const broken = join(userData, 'mountFolders.json');
+  writeFileSync(broken, '{malformed');
   let protocol = 2;
   const server = createServer((request, response) => {
     response.writeHead(request.url === '/api/ready' ? 200 : 404, {
@@ -123,11 +125,14 @@ it('rejects an incompatible listener, opens offline setup, then retries without 
   const [workspace, bridge, , setup] = registration.mock.lastCall!;
   expect(await setup.state()).toMatchObject({
     error: expect.stringMatching(/compatible/),
+    folders: null,
     remotes,
   });
   expect(workspace.targetOrigin).toBe('');
   await expect(setup.start()).rejects.toThrow(/port is in use/);
 
+  await setup.save({ ...remotes[0], name: 'Lab' });
+  expect(readFileSync(broken, 'utf8')).toBe('{malformed');
   protocol = 1;
   expect(await bridge.connect('local')).toMatchObject({
     loadedId: 'local',
@@ -138,7 +143,7 @@ it('rejects an incompatible listener, opens offline setup, then retries without 
   expect(startLocalServer).not.toHaveBeenCalled();
   expect(JSON.parse(readFileSync(join(userData, 'connections.json'), 'utf8'))).toEqual({
     activeId: 'local',
-    remotes,
+    remotes: [{ id: 'office', name: 'Lab', origin: 'https://office.example' }],
   });
 });
 

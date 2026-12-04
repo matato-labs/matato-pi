@@ -4,7 +4,12 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import type { SetupBridge, SetupState, WorkspaceState } from '../shared/desktop.ts';
+import type {
+  RemoteConnection,
+  SetupBridge,
+  SetupState,
+  WorkspaceState,
+} from '../shared/desktop.ts';
 
 import { startLocalServer } from './localServer.ts';
 import { DesktopPreferences } from './preferences.ts';
@@ -41,7 +46,7 @@ function state(): WorkspaceState {
 }
 
 function setupState(): SetupState {
-  const folders = preferences.folders;
+  const folders = preferences.availableFolders();
   const { remotes } = preferences.connections.value;
   return {
     folders,
@@ -50,7 +55,10 @@ function setupState(): SetupState {
     remotes,
     remote: remoteSetup,
     canImport:
-      !registryError && !remotes.length && existsSync(join(folders.data, 'matato-pi.sqlite3')),
+      !!folders &&
+      !registryError &&
+      !remotes.length &&
+      existsSync(join(folders.data, 'matato-pi.sqlite3')),
   };
 }
 
@@ -63,33 +71,46 @@ async function recover(message: string | null, remote = false) {
 }
 
 function unavailable(status: 'offline' | 'incompatible', remote?: string) {
-  if (remote) return `Could not connect to ${remote}. Check the private HTTPS address, certificate, and server version.`;
+  if (remote)
+    return `Could not connect to ${remote}. Check the private HTTPS address, certificate, and server version.`;
   if (status === 'offline') return 'No server is listening on this computer.';
   return 'The local port did not return a compatible, ready Matato Pi server. Wait for startup or check the port.';
+}
+
+async function openTarget(
+  id: string,
+  remote: RemoteConnection | undefined,
+  current: () => boolean,
+) {
+  const origin = remote?.origin ?? localOrigin;
+  const status = await probeServer(origin);
+  if (!current()) return;
+  if (status !== 'ready') {
+    await recover(unavailable(status, remote?.name), !!remote);
+    return;
+  }
+  await workspace.load(origin, remote?.name ?? 'Local', current);
+  if (!current()) return;
+  loadedId = id;
+  if (!registryError) await preferences.connections.select(id);
+}
+
+function savedRemote(id: string) {
+  if (id === 'local') return;
+  const remote = preferences.connections.value.remotes.find((entry) => entry.id === id);
+  if (!remote) throw new Error('Connection not found.');
+  return remote;
 }
 
 async function connect(id: string): Promise<WorkspaceState> {
   if (quitting || busy || pendingId) return state();
   const attempt = ++generation;
   const current = () => generation === attempt && !quitting;
-  const remote = preferences.connections.value.remotes.find((entry) => entry.id === id);
-  if (id !== 'local' && !remote) throw new Error('Connection not found.');
+  const remote = savedRemote(id);
   pendingId = id;
   error = null;
-  const origin = remote?.origin ?? localOrigin;
   try {
-    const status = await probeServer(origin);
-    if (!current()) return state();
-    const label = remote?.name ?? 'Local';
-    if (status !== 'ready') {
-      await recover(unavailable(status, remote?.name), !!remote);
-      return state();
-    }
-    await workspace.load(origin, label, current);
-    if (current()) {
-      loadedId = id;
-      if (!registryError) await preferences.connections.select(id);
-    }
+    await openTarget(id, remote, current);
   } catch {
     if (current())
       await recover('Could not open the workspace. Check the server and retry.', !!remote);
@@ -153,7 +174,13 @@ function setupBridge(): SetupBridge {
           : join(app.getAppPath(), 'compose.yaml');
         const image =
           process.env.MATATO_SERVER_IMAGE ?? `ghcr.io/matato-labs/matato-pi:v${app.getVersion()}`;
-        await startLocalServer(preferences.folders, compose, localOrigin, image);
+        await startLocalServer(preferences.folders, {
+          compose,
+          origin: localOrigin,
+          image,
+          userData: app.getPath('userData'),
+          install: app.isPackaged ? dirname(process.resourcesPath) : app.getAppPath(),
+        });
       });
       const result = await connect('local');
       if (result.loadedId !== 'local')

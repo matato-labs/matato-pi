@@ -6,7 +6,7 @@ See [package installation and image distribution](packaging.md) and the [recorde
 
 ## Choose where the server runs
 
-For a local installation, install Docker Engine with Compose and the matching Matato Pi Desktop package. Open **Matato Pi Desktop** from the application menu. It checks for Matato Pi at `http://127.0.0.1:4000`. If no server is ready, use the packaged connection screen to start Docker or connect to a remote HTTPS origin. Do not start a second server when an incompatible service owns that port.
+For managed local startup, install native Linux Docker Engine with Compose and the matching Matato Pi Desktop package. The desktop user needs access to a local Docker socket. Managed startup does not support rootless Docker, UID remapping, or Docker Desktop's VM. These restrictions do not apply to a client connecting to an existing server. Open **Matato Pi Desktop** from the application menu. It checks for Matato Pi at `http://127.0.0.1:4000`. If no server is ready, use the packaged connection screen to start Docker or connect to a remote HTTPS origin. Do not start a second server when an incompatible service owns that port.
 
 For remote access, publish the server port only on the Docker host's loopback interface. Put a private, access-controlled HTTPS proxy in front of it. Configure `MATATO_PI_EXTERNAL_ORIGIN` as that exact HTTPS origin. The proxy must forward both ordinary HTTP and WebSocket upgrades and preserve the external Host. An allowed origin is **not** a login. Do not publish this API directly to a LAN or the internet.
 
@@ -50,7 +50,9 @@ The regular file beside the data folder prevents the old native binary from star
 
 ## Replace or restore a container
 
-Stop the Compose project cleanly. Keep the host folder bindings and version configuration. Replace the container, then start the project again with the same folders. A bind mount survives container removal. It does not survive accidental deletion, filesystem failure, or a bad migration.
+Desktop starts a matching stopped project without recreating it. Installing a different Desktop version must not downgrade the database or replace server configuration. To upgrade the server, take a stopped backup, explicitly select the new server tag and its matching Compose configuration, then run `docker compose up -d --wait`. Keep the old image and backup until you have verified the new deployment.
+
+To replace the container at the same version, stop the Compose project cleanly. Keep the host folder bindings and version configuration. Replace the container, then start the project again with the same folders. A bind mount survives container removal. It does not survive accidental deletion, filesystem failure, or a bad migration.
 
 For disaster recovery, restore the matching data and Pi profile backups **together**, while the server is stopped. Recreate the original absolute paths, ownership, and permissions on the recovery host. Start the matching server version first. Check conversation history and provider access before upgrading. Keep backups private: a Pi profile can contain credentials. Do not copy only a running SQLite database or start an old binary against a database upgraded by a newer image.
 

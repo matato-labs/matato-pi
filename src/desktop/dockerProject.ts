@@ -59,9 +59,19 @@ export async function checkDockerProject(
 }
 
 export async function stopNewServer(env: NodeJS.ProcessEnv, token: string) {
-  const args = ['ps', '-aq', '--no-trunc', '--filter', 'label=com.docker.compose.project=matato-pi',
-    '--filter', 'label=com.docker.compose.service=server', '--filter', 'label=io.matato-pi.managed=server-v1',
-    '--filter', `label=io.matato-pi.start-token=${token}`];
+  const args = [
+    'ps',
+    '-aq',
+    '--no-trunc',
+    '--filter',
+    'label=com.docker.compose.project=matato-pi',
+    '--filter',
+    'label=com.docker.compose.service=server',
+    '--filter',
+    'label=io.matato-pi.managed=server-v1',
+    '--filter',
+    `label=io.matato-pi.start-token=${token}`,
+  ];
   const found = await run('docker', args, { env, timeout: 5000 });
   const id = found.stdout.trim();
   if (!id) return;

@@ -9,8 +9,7 @@
   "scripts": {
     "postinstall": "install-electron",
     "dev": "tsx src/server/main.ts",
-    "start": "node dist/server/main.js",
-    "backend": "node dist/cli/main.js backend",
+    "start": "docker compose up -d --wait",
     "desktop": "npm run build:desktop && electron .",
     "build": "npm run build:server && npm run build:desktop",
     "build:server": "vite build && node scripts/build.mjs",

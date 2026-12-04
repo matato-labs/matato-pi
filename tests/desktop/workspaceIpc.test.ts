@@ -18,7 +18,12 @@ it('only the exact packaged main frame can start Docker, choose mounts, or edit 
   let origin = 'http://127.0.0.1:4000';
   const setup = { start: vi.fn(async () => {}) } as Partial<SetupBridge> as SetupBridge;
   registerWorkspaceIpc(
-    { contents, get targetOrigin() { return origin; } },
+    {
+      contents,
+      get targetOrigin() {
+        return origin;
+      },
+    },
     { openSetup: vi.fn(), state: vi.fn(), connect: vi.fn() },
     setupUrl,
     setup,

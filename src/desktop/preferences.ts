@@ -45,6 +45,14 @@ export class DesktopPreferences {
     return { data: value.data, pi: value.pi };
   }
 
+  availableFolders(): MountFolders | null {
+    try {
+      return this.folders;
+    } catch {
+      return null;
+    }
+  }
+
   set folders(value: MountFolders) {
     saveFile(this.foldersFile, value);
   }

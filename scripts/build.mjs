@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 
 await build({
-  entryPoints: ['src/server/main.ts', 'src/cli/main.ts'],
+  entryPoints: ['src/server/main.ts'],
   outdir: 'dist',
   outbase: 'src',
   bundle: true,

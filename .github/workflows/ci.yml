@@ -1,8 +1,8 @@
 name: ci
 
 on:
+  # Validate stacked changes against their actual base branch, not just main.
   pull_request:
-    branches: [main, feat/docker-deployment, feat/docker-chromium]
     types: [opened, edited, synchronize, reopened, ready_for_review]
   push:
     branches: [main]

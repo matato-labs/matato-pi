@@ -18,9 +18,9 @@ if (
   }
 } else if (args.length === 0 || (args.length === 1 && ['--help', '-h', 'help'].includes(args[0]))) {
   console.info(
-    'Usage: matato-pi backend [--tailscale]\n       matato-pi [--tailscale]\n\nRun backend without a desktop, or open the full app with the installed launcher.\n--tailscale allows the HTTPS origin from the local Tailscale hostname and PORT (default 4000).\nConfigure Tailscale Serve separately to proxy that HTTPS port to the local backend.',
+    'Development usage: tsx src/cli/main.ts backend [--tailscale]\nThe supported server deployment uses Docker Compose. Install Matato Pi Desktop separately.',
   );
 } else {
-  console.error('Invalid command. Run matato-pi --help.');
+  console.error('Invalid development command. Use --help.');
   process.exitCode = 1;
 }

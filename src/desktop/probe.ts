@@ -29,11 +29,12 @@ export async function probeServer(origin: string): Promise<'ready' | 'offline' |
       signal: controller.signal,
     });
     if (response.status !== 200 || !response.body) return 'incompatible';
-    return await readyPayload(response.body) ? 'ready' : 'incompatible';
+    return (await readyPayload(response.body)) ? 'ready' : 'incompatible';
   } catch (error) {
     // Timeouts, broken certificates, and bad responses never authorize a managed start.
     return error instanceof Error && error.message === 'net::ERR_CONNECTION_REFUSED'
-      ? 'offline' : 'incompatible';
+      ? 'offline'
+      : 'incompatible';
   } finally {
     controller.abort();
     clearTimeout(timer);

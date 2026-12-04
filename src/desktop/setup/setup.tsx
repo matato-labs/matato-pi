@@ -15,6 +15,14 @@ function DirectoryChoices({
   refresh: (s: SetupState) => void;
   run: Run;
 }) {
+  const folders = state.folders;
+  if (!folders)
+    return (
+      <p role="alert">
+        Could not read the desktop folder choices. Restore or rename mountFolders.json in your
+        Desktop profile and restart Desktop. Remote connections still work.
+      </p>
+    );
   return (
     <section>
       <h2>Start a local server</h2>
@@ -29,7 +37,7 @@ function DirectoryChoices({
             <div key={field} className="row">
               <div>
                 <strong>{label}</strong>
-                <code>{state.folders[field]}</code>
+                <code>{folders[field]}</code>
               </div>
               <Action
                 label="Choose folder"
@@ -86,11 +94,15 @@ function useSetup() {
 
   const refresh = async () => setState(await window.matatoSetup!.state());
   useEffect(() => {
-    if (!window.matatoSetup) { setError('Open connection setup in Matato Pi Desktop.'); return; }
+    if (!window.matatoSetup) {
+      setError('Open connection setup in Matato Pi Desktop.');
+      return;
+    }
     void window.matatoSetup
       .state()
       .then((initial) => {
         setRemote(initial.remote);
+        if (initial.remote && initial.error) setError(initial.error);
         setState(initial);
       })
       .catch(() => setError('Desktop setup is unavailable. Restart Matato Pi to retry.'));
@@ -122,18 +134,66 @@ function useSetup() {
   return { state, setState, remote, setRemote, pending, error, setError, refresh, connect, run };
 }
 
-function ServerLocation({remote, select}: {remote: boolean; select: (remote: boolean) => void}) {
-  return <div className="switch" role="radiogroup" aria-label="Server location">
-    {([false, true] as const).map((value) => <label key={String(value)}>
-      {value ? <Globe2 size={18} /> : <Monitor size={18} />}
-      <input type="radio" name="location" checked={remote === value} onChange={() => select(value)} />
-      {value ? 'Remote server' : 'This computer'}
-    </label>)}
-  </div>;
+function ServerLocation({
+  remote,
+  select,
+}: {
+  remote: boolean;
+  select: (remote: boolean) => void;
+}) {
+  return (
+    <div className="switch" role="radiogroup" aria-label="Server location">
+      {([false, true] as const).map((value) => (
+        <label key={String(value)}>
+          {value ? <Globe2 size={18} /> : <Monitor size={18} />}
+          <input
+            type="radio"
+            name="location"
+            checked={remote === value}
+            onChange={() => select(value)}
+          />
+          {value ? 'Remote server' : 'This computer'}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function LocalServer({
+  state,
+  refresh,
+  run,
+  connect,
+}: {
+  state: SetupState;
+  refresh: (s: SetupState) => void;
+  run: Run;
+  connect: (id: string) => Promise<void>;
+}) {
+  return (
+    <>
+      <div className="endpoint">
+        <div>
+          <strong>Local connection</strong>
+          <code>{state.localOrigin}</code>
+        </div>
+        <Action
+          icon={RotateCw}
+          label="Retry connection"
+          onClick={() => run('Checking the local server…', () => connect('local'))}
+        />
+      </div>
+      {state.error && <p role="status">{state.error}</p>}
+      {window.desktop?.platform === 'linux' && (
+        <DirectoryChoices state={state} refresh={refresh} run={run} />
+      )}
+    </>
+  );
 }
 
 function Setup() {
-  const { state, setState, remote, setRemote, pending, error, setError, refresh, connect, run } = useSetup();
+  const { state, setState, remote, setRemote, pending, error, setError, refresh, connect, run } =
+    useSetup();
   return (
     <main>
       <header>
@@ -142,31 +202,20 @@ function Setup() {
       <h1>Connect to a workspace</h1>
       <p>Choose the computer that runs your bots and stores your conversations.</p>
       <fieldset disabled={!!pending} aria-label="Connection setup">
-        <ServerLocation remote={remote} select={(value) => {setRemote(value); setError('');}} />
+        <ServerLocation
+          remote={remote}
+          select={(value) => {
+            setRemote(value);
+            setError('');
+          }}
+        />
         {state &&
           (remote ? (
             <RemoteServers state={state} refresh={refresh} run={run} connect={connect} />
           ) : (
-            <>
-              <div className="endpoint">
-                <div>
-                  <strong>Local connection</strong>
-                  <code>{state.localOrigin}</code>
-                </div>
-                <Action
-                  icon={RotateCw}
-                  label="Retry connection"
-                  onClick={() => run('Checking the local server…', () => connect('local'))}
-                />
-              </div>
-              {state.error && <p role="status">{state.error}</p>}
-              {window.desktop?.platform === 'linux' && (
-                <DirectoryChoices state={state} refresh={setState} run={run} />
-              )}
-            </>
+            <LocalServer state={state} refresh={setState} run={run} connect={connect} />
           ))}
       </fieldset>
-      {remote && state?.remote && state.error && !error && <p role="status">{state.error}</p>}
       {pending && <p role="status">{pending}</p>}
       {error && (
         <p role="alert" className="feedback">

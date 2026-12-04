@@ -91,6 +91,10 @@ The preview grant is independent of catalog. It works for all Chromium workers b
    systemctl --user disable --now matato-host@18342.socket
    ```
 
+## End-to-end result
+
+The [Desktop capture](screenshots/hostServices/desktop.png) shows an installed client connected to the integrated Docker stack. A real Pi session, driven by a deterministic test provider, opened the preview app on the host. Chromium rendered its JavaScript and streamed the tab to Desktop. The same Pi turn invoked the host MCP tool `mcp__catalog__catalog_version` and returned revision 7. Both host apps listened only on loopback. The run used Compose files extracted from the tested image, not a local override of the server code.
+
 ## Availability and isolation checks
 
 A socket can exist even if the host app is stopped. On failure check the app, the socket owner and mode, `systemctl --user status matato-host@18341.{socket,service}`, then `"${catalog[@]}" logs catalog-mcp-relay`. Do not open the host app to the LAN to fix a relay error.

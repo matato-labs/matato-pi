@@ -1,9 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Matato Pi
-Comment=Local Pi agent workspace
-Exec=matato-pi
-Icon=matatoPi
+Name=Matato Pi Desktop
+Comment=Connect to a Matato Pi server
+Exec=env -u ELECTRON_RUN_AS_NODE /opt/matato-pi-desktop/matato-pi-desktop
+Icon=matato-pi-desktop
 Terminal=false
 Categories=Development;
-StartupWMClass=matatoPi

@@ -1,33 +1,21 @@
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 
 import { dialog, shell } from 'electron';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { registerWorkspaceIpc } from '../../src/desktop/workspaceIpc.ts';
 import { WorkspaceWindow } from '../../src/desktop/workspaceWindow.ts';
-import { RemoteConnections } from '../../src/domain/desktopConnections/index.ts';
-import type { RemotePreferences } from '../../src/shared/desktop.ts';
+import { startLocalServer } from '../../src/desktop/localServer.ts';
 
 const loadUrl = vi.fn<(url: string) => Promise<void>>(async () => {});
 
-const connections = new RemoteConnections({
-  read: () => preferences,
-  write: (value) => (preferences = value),
-});
-
-let preferences: RemotePreferences = {
-  activeId: 'local',
-  remotes: [{ id: 'office', name: 'Office', origin: 'https://office.example' }],
-};
-
-vi.mock('../../src/server/bootstrap.ts', () => ({
-  createApplication: () => ({
-    start: async () => ({
-      url: 'http://127.0.0.1:4000',
-      services: { desktopConnections: connections },
-    }),
-  }),
-}));
+let userData: string;
+vi.mock('../../src/desktop/localServer.ts', () => ({ startLocalServer: vi.fn() }));
 
 vi.mock('../../src/desktop/workspaceIpc.ts', () => ({ registerWorkspaceIpc: vi.fn() }));
 
@@ -35,9 +23,11 @@ vi.mock('electron', () => ({
   app: {
     requestSingleInstanceLock: () => true,
     on() {},
+    getPath: () => userData,
     async whenReady() {},
   },
   Menu: { setApplicationMenu() {} },
+  net: { fetch: globalThis.fetch },
   dialog: { showMessageBox: vi.fn(async () => ({ response: 0 })), showErrorBox() {} },
   shell: { openExternal: vi.fn(async () => {}) },
   session: {
@@ -55,6 +45,8 @@ vi.mock('electron', () => ({
         setPermissionCheckHandler() {},
       },
       setWindowOpenHandler: vi.fn(),
+      getURL: () => loadUrl.mock.lastCall?.[0] ?? '',
+      isCrashed: () => false,
       stop() {},
     });
 
@@ -102,29 +94,52 @@ it('opens HTTP and HTTPS links directly in the browser and rejects non-web links
   expect(workspace.targetOrigin).toBe('https://office.example');
 });
 
-it('recovers to Local after a failed switch and saves the selection after a direct retry', async () => {
+it('rejects an incompatible listener, opens offline setup, then retries without running Docker', async (ctx) => {
+  userData = mkdtempSync(join(tmpdir(), 'matato-desktop-'));
+  ctx.onTestFinished(() => rmSync(userData, { recursive: true, force: true }));
+  const remotes = [{ id: 'office', name: 'Office', origin: 'https://office.example' }];
+  writeFileSync(
+    join(userData, 'remoteConnections.json'),
+    JSON.stringify({ version: 1, activeId: 'local', remotes }),
+  );
+  let protocol = 2;
+  const server = createServer((request, response) => {
+    response.writeHead(request.url === '/api/ready' ? 200 : 404, {
+      'Content-Type': 'application/json',
+    });
+    response.end(JSON.stringify({ product: 'matato-pi', protocol, ready: true }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  ctx.onTestFinished(() => {
+    server.closeAllConnections();
+    server.close();
+    vi.unstubAllEnvs();
+  });
+  const port = (server.address() as AddressInfo).port;
+  vi.stubEnv('PORT', String(port));
   await import('../../src/desktop/main.ts');
   const registration = vi.mocked(registerWorkspaceIpc);
-  await vi.waitFor(() => expect(registration).toHaveBeenCalled());
-  const [, targetOrigin, , bridge] = registration.mock.lastCall!;
-  await vi.waitFor(async () => {
-    expect(await bridge.workspaces.state()).toMatchObject({ loadedId: 'local', pendingId: null });
+  await vi.waitFor(() => expect(loadUrl.mock.lastCall?.[0]).toMatch(/^file:.*setup\/index.html$/));
+  const [workspace, bridge, , setup] = registration.mock.lastCall!;
+  expect(await setup.state()).toMatchObject({
+    error: expect.stringMatching(/compatible/),
+    remotes,
   });
+  expect(workspace.targetOrigin).toBe('');
+  await expect(setup.start()).rejects.toThrow(/port is in use/);
 
-  loadUrl.mockRejectedValueOnce(new Error('Office is unavailable.'));
-  const failed = await bridge.workspaces.connect('office');
-
-  expect(failed).toMatchObject({ loadedId: 'local', pendingId: null, local: true });
-  expect(failed.error).toMatch(/could not connect.+local remains available/i);
-  expect(loadUrl).toHaveBeenLastCalledWith('http://127.0.0.1:4000/settings?section=connections');
-  expect(preferences.activeId).toBe('local');
-
-  const result = await bridge.workspaces.connect('office');
-
-  expect(result).toMatchObject({ loadedId: 'office', pendingId: null, local: false, error: null });
-  expect(targetOrigin()).toBe('https://office.example');
-  expect(preferences.activeId).toBe('office');
-  expect(dialog.showMessageBox).not.toHaveBeenCalled();
+  protocol = 1;
+  expect(await bridge.connect('local')).toMatchObject({
+    loadedId: 'local',
+    pendingId: null,
+    local: true,
+  });
+  expect(loadUrl).toHaveBeenLastCalledWith(`http://127.0.0.1:${port}/`);
+  expect(startLocalServer).not.toHaveBeenCalled();
+  expect(JSON.parse(readFileSync(join(userData, 'connections.json'), 'utf8'))).toEqual({
+    activeId: 'local',
+    remotes,
+  });
 });
 
 it('recovers without renderer support only for a fresh exact Ctrl/Cmd+Shift+L', async () => {

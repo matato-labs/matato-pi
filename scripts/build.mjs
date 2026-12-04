@@ -6,10 +6,8 @@ import { dirname, join } from 'node:path';
 
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 
-await rm('dist/desktop', { recursive: true, force: true });
-
 await build({
-  entryPoints: ['src/server/main.ts', 'src/desktop/main.ts', 'src/cli/main.ts'],
+  entryPoints: ['src/server/main.ts', 'src/cli/main.ts'],
   outdir: 'dist',
   outbase: 'src',
   bundle: true,
@@ -82,13 +80,3 @@ await writeFile(
     },
   }),
 );
-await build({
-  entryPoints: ['src/desktop/preload.ts'],
-  outdir: 'dist/desktop',
-  outExtension: { '.js': '.cjs' },
-  bundle: true,
-  platform: 'node',
-  format: 'cjs',
-  external: ['electron'],
-  target: 'node22',
-});

@@ -1,0 +1,56 @@
+name: matato-pi
+
+services:
+  server:
+    image: ${MATATO_SERVER_IMAGE:?Select a versioned Matato Pi server image}
+    labels:
+      io.matato-pi.managed: server-v1
+      io.matato-pi.start-token: "${MATATO_START_TOKEN:-manual}"
+    init: true
+    user: "${MATATO_UID:?Set MATATO_UID to your numeric user ID}:${MATATO_GID:?Set MATATO_GID to your numeric group ID}"
+    restart: unless-stopped
+    stop_grace_period: 60s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:mode=1777
+    environment:
+      PORT: "${PORT:-4000}"
+      MATATO_DATA_DIR: "${MATATO_DATA_DIR:-${HOME}/.local/share/matato-pi/data}"
+      MATATO_PI_DIR: "${MATATO_PI_DIR:-${HOME}/.local/share/matato-pi/pi}"
+      PI_CODING_AGENT_DIR: "${MATATO_PI_DIR:-${HOME}/.local/share/matato-pi/pi}/agent"
+      MATATO_PI_EXTERNAL_ORIGIN: "${MATATO_PI_EXTERNAL_ORIGIN:-}"
+      HOME: "${MATATO_DATA_DIR:-${HOME}/.local/share/matato-pi/data}/home"
+    ports:
+      - "127.0.0.1:${PORT:-4000}:${PORT:-4000}"
+    volumes:
+      - type: bind
+        source: "${MATATO_DATA_DIR:-${HOME}/.local/share/matato-pi/data}"
+        target: "${MATATO_DATA_DIR:-${HOME}/.local/share/matato-pi/data}"
+        bind: { create_host_path: false }
+      - type: bind
+        source: "${MATATO_PI_DIR:-${HOME}/.local/share/matato-pi/pi}"
+        target: "${MATATO_PI_DIR:-${HOME}/.local/share/matato-pi/pi}"
+        bind: { create_host_path: false }
+      - type: bind
+        source: "${MATATO_DATA_DIR:-${HOME}/.local/share/matato-pi/data}.lock"
+        target: "${MATATO_DATA_DIR:-${HOME}/.local/share/matato-pi/data}.lock"
+        read_only: true
+        bind: { create_host_path: false }
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:'+process.env.PORT+'/api/ready')
+          .then(async response => {
+            const body = await response.json();
+            process.exitCode = response.ok && body.product === 'matato-pi'
+              && body.protocol === 1 && body.ready === true ? 0 : 1;
+          }).catch(() => { process.exitCode = 1; });
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 3

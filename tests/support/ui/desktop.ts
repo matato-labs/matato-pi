@@ -1,10 +1,6 @@
 import { vi } from 'vitest';
 
-import type {
-  DesktopBridge,
-  RemotePreferences,
-  WorkspaceState,
-} from '../../../src/shared/desktop.ts';
+import type { DesktopBridge, WorkspaceState } from '../../../src/shared/desktop.ts';
 
 export function desktop(overrides: Partial<WorkspaceState> = {}) {
   const state: WorkspaceState = {
@@ -18,22 +14,14 @@ export function desktop(overrides: Partial<WorkspaceState> = {}) {
     error: null,
     ...overrides,
   };
-  const preferences: RemotePreferences = {
-    activeId: 'local',
-    remotes: [{ id: 'office', name: 'Office server', origin: 'https://office.example.ts.net' }],
-  };
   const bridge: DesktopBridge = {
     platform: 'linux',
     sandboxed: true,
     contextIsolated: true,
     workspaces: {
       state: vi.fn(async () => state),
+      openSetup: vi.fn(async () => {}),
       connect: vi.fn(async () => state),
-    },
-    connections: {
-      list: vi.fn(async () => preferences),
-      save: vi.fn(async () => preferences),
-      remove: vi.fn(async () => preferences),
     },
   };
   Object.defineProperty(window, 'desktop', { configurable: true, value: bridge });

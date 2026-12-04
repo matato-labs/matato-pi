@@ -5,7 +5,6 @@ import { createAutomationsRepository } from './automationsRepository.ts';
 import { createWebhooksRepository } from './webhooksRepository.ts';
 import { createBotMessagesRepository } from './botMessagesRepository.ts';
 import { createChannelsRepository } from './channelsRepository.ts';
-import { createDesktopConnectionsRepository } from './desktopConnectionsRepository.ts';
 import { createSessionsRepository } from './sessionsRepository.ts';
 import { createSettingsRepository } from './settingsRepository.ts';
 
@@ -22,7 +21,6 @@ export function createRepositories(database: AppDatabase) {
     webhooks: createWebhooksRepository(database),
     botMessages: createBotMessagesRepository(database),
     channels: createChannelsRepository(database),
-    desktopConnections: createDesktopConnectionsRepository(database),
     sessions: createSessionsRepository(database.db),
     settings: createSettingsRepository(database),
   };

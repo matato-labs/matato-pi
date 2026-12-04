@@ -3,7 +3,6 @@ import { createBrowserRuntime, withBrowserRuntime } from './browserRuntime.ts';
 import { createWebhooksService } from '../domain/webhooks/index.ts';
 
 import { createAgentsService } from '../domain/agents/index.ts';
-import { RemoteConnections } from '../domain/desktopConnections/index.ts';
 import {
   createSettingsService,
   thinkingLevels,
@@ -225,7 +224,6 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
   return {
     ...services,
     database,
-    desktopConnections: new RemoteConnections(repositories.desktopConnections),
     scheduler,
     ...runtimeLifecycle(services, { database, scheduler, pi, channelOutputs }),
   };

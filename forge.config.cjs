@@ -1,25 +1,30 @@
-const { rename, symlink } = require('node:fs/promises');
+const { writeFile } = require('node:fs/promises');
 const { join } = require('node:path');
+const { main, name, productName, type, version } = require('./package.json');
+
+const appVersion = process.env.MATATO_DESKTOP_VERSION || version;
 
 module.exports = {
   hooks: {
-    postPackage: async (_config, { platform, outputPaths }) => {
-      if (platform !== 'linux') return;
-      for (const output of outputPaths) {
-        await rename(join(output, 'matatoPi'), join(output, 'matatoPi.bin'));
-        await symlink('resources/launcher.sh', join(output, 'matatoPi'));
-      }
+    packageAfterCopy: async (_config, buildPath) => {
+      await writeFile(
+        join(buildPath, 'package.json'),
+        JSON.stringify({ main, name, productName, type, version: appVersion }),
+      );
     },
   },
   packagerConfig: {
-    asar: { unpackDir: 'dist/piPackage' },
-    executableName: 'matatoPi',
-    extraResource: [join(__dirname, 'src/cli/launcher.sh')],
-    ignore: [
-      /^\/(src|tests|test|lib|priv|assets|config|docs|pi-package|\.git|\.github|\.impeccable|out)(\/|$)/,
-    ],
+    appVersion,
+    asar: true,
+    executableName: 'matato-pi-desktop',
+    extraResource: [join(__dirname, 'compose.yaml')],
+    // Everything the desktop needs, except Electron itself, is bundled under dist/desktop.
+    ignore: (path) =>
+      Boolean(path) &&
+      path !== '/package.json' &&
+      path !== '/dist' &&
+      !/^\/dist\/desktop(\/|$)/.test(path),
+    prune: false,
   },
-  rebuildConfig: {},
   makers: [],
-  plugins: [{ name: '@electron-forge/plugin-auto-unpack-natives', config: {} }],
 };

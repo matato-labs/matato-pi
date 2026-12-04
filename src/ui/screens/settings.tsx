@@ -81,7 +81,7 @@ export function SettingsLayout({ section, children }: { section: string; childre
               {link.label}
             </Link>
           ))}
-          {workspace.value?.local && (
+          {workspace.value && (
             <Link
               to="/settings?section=connections"
               className="block min-h-11 rounded-md px-3 py-2.5 text-sm text-muted wrap-anywhere hover:text-base-content aria-[current=page]:bg-base-content/10 aria-[current=page]:font-semibold aria-[current=page]:text-base-content"

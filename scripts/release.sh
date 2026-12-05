@@ -12,16 +12,12 @@ Build and publish a matched server image and Desktop installer for Linux x64.
 The main release requires a clean checkout, authenticated gh and a Docker login
 to ghcr.io. On CI, it skips published releases at HEAD and resumes drafts.
 
-Read-only or local-build commands:
+Read-only commands:
        bash scripts/release.sh version [--ci]
        bash scripts/release.sh status <version>
        bash scripts/release.sh draft-version
-       bash scripts/release.sh build <version>
 
-Build requires Node 24+, npm ci, Docker and dpkg-deb. It does not publish.
-Output: artifacts/matato-pi-desktop_<version>_<arch>.deb and the local image
-ghcr.io/matato-labs/matato-pi:v<version>. Use the application menu to start
-Desktop. Run the server with Docker Compose, not the desktop executable.
+For local builds without publication, see docs/packaging.md.
 HELP
 }
 
@@ -34,7 +30,7 @@ image=ghcr.io/matato-labs/matato-pi
 build() {
   local version=$1 revision
   revision=$(git rev-parse --verify HEAD)
-  MATATO_DESKTOP_VERSION="$version" npm run package
+  MATATO_DESKTOP_VERSION="$version" npm run build:desktop
   docker build --build-arg "MATATO_PI_VERSION=$version" \
     --label org.opencontainers.image.source=https://github.com/matato-labs/matato-pi \
     --label "org.opencontainers.image.revision=$revision" \
@@ -130,6 +126,5 @@ case $1 in
   version) [[ $# == 1 || ( $# == 2 && $2 == --ci ) ]] || fail 'version accepts only --ci'; shift; version "$@" ;;
   status) [[ $# == 2 ]] || fail 'status requires a version'; validate_version "$2"; release_status "$2" ;;
   draft-version) [[ $# == 1 ]] || fail 'draft-version takes no arguments'; draft_version ;;
-  build) [[ $# == 2 ]] || fail 'build requires a version'; validate_version "$2"; build "$2" ;;
   *) help >&2; exit 1 ;;
 esac

@@ -62,7 +62,7 @@ jobs:
       - run: npm run check
       - run: npm test
       - name: Build installable Desktop package
-        run: npm run package
+        run: npm run build:desktop
 
   serverImage:
     runs-on: blacksmith-4vcpu-ubuntu-2404

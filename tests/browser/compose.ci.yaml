@@ -26,6 +26,8 @@ services:
     networks:
       browserControl:
         aliases: [browser-control-server]
+      browserInternet:
+        aliases: [workspace-preview]
     volumes:
       - ./src:/opt/matato/src:ro
       - ./tests/browser/companion.test.ts:/opt/matato/tests/browser/companion.test.ts:ro

@@ -29,8 +29,6 @@ async function launch(owner: ProcessOwnership, socket: WebSocket): Promise<Writa
       '--no-first-run',
       '--renderer-process-limit=8',
       '--remote-debugging-pipe',
-      '--proxy-server=socks5://127.0.0.1:1080',
-      '--proxy-bypass-list=<-loopback>',
       '--user-data-dir=' + join(directory, 'profile'),
       'about:blank',
     ],

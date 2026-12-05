@@ -15,7 +15,6 @@ pi-package/**
 !container/
 container/**
 !container/browser/
-!container/browser/worker.sh
 !container/browser/chromiumSeccomp.json
 !container/browser/seccompLicense.txt
 !container/browser/LICENSE.moby

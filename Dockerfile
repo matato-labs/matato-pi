@@ -53,7 +53,6 @@ WORKDIR /opt/matato
 COPY --from=build /opt/matato/package.json ./
 COPY --from=build /opt/matato/node_modules ./node_modules
 COPY --from=build /opt/matato/dist ./dist
-COPY container/browser/worker.sh ./container/browser/worker.sh
 # Headless hosts can extract version-matched deployment files without installing Desktop.
 COPY compose.yaml ./deployment/
 COPY container/browser/chromiumSeccomp.json container/browser/seccompLicense.txt container/browser/LICENSE.moby ./deployment/container/browser/

@@ -1,12 +1,26 @@
-# Optional addition to the Chromium companion deployment. Do not mount the catalog socket.
+# Optional bridge to one host-loopback app. Other browser traffic goes directly to Docker.
 services:
-  browser-gateway:
-    environment:
-      MATATO_BROWSER_HOST_PREVIEW: "1"
+  host-preview:
+    image: ${MATATO_SERVER_IMAGE:?Select the deployed server image}
+    entrypoint: [/usr/bin/socat]
+    command:
+      - TCP4-LISTEN:80,reuseaddr,fork,max-children=32
+      - UNIX-CONNECT:/run/matato-host-preview.sock
+    user: "1000:1000"
     group_add: ["${MATATO_GID:?set the host socket owner GID}"]
+    networks:
+      browserInternet:
+        aliases: [preview.matato.invalid]
     volumes:
       - type: bind
         source: ${XDG_RUNTIME_DIR:?run Compose on the Docker host}/matato-host-18342/service.sock
         target: /run/matato-host-preview.sock
         read_only: true
         bind: { create_host_path: false }
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 80
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    pids_limit: 64
+    restart: unless-stopped

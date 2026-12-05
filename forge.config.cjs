@@ -19,6 +19,7 @@ module.exports = {
     executableName: 'matato-pi-desktop',
     extraResource: [
       join(__dirname, 'compose.yaml'),
+      join(__dirname, 'deploy'),
       join(__dirname, 'dist', 'deployment', 'container'),
     ],
     // Everything the desktop needs, except Electron itself, is bundled under dist/desktop.

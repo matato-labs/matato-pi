@@ -16,6 +16,16 @@ pi-package/**
 container/**
 !container/browser/
 !container/browser/worker.sh
+!container/browser/chromiumSeccomp.json
+!container/browser/seccompLicense.txt
+!container/browser/LICENSE.moby
+!compose.yaml
+!deploy/
+!deploy/host*.compose.yaml
+!deploy/hostServices/
+!deploy/hostServices/*.conf
+!deploy/hostServices/*.socket
+!deploy/hostServices/*.service
 !public/
 !public/**
 !index.html

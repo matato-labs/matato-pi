@@ -1,0 +1,11 @@
+[Unit]
+Description=Private socket for Matato Pi host service on port %i
+
+[Socket]
+ListenStream=%t/matato-host-%i/service.sock
+SocketMode=0600
+DirectoryMode=0700
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

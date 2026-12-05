@@ -1,0 +1,22 @@
+# Add to compose.yaml on the Docker host. This grant does not change the browser.
+services:
+  catalog-mcp-relay:
+    profiles: [host-catalog]
+    image: ${MATATO_SERVER_IMAGE:?Select the deployed server image}
+    entrypoint: [/usr/bin/socat]
+    network_mode: service:server
+    user: "${MATATO_UID:?set the host socket owner UID}:${MATATO_GID:?set the host socket owner GID}"
+    command:
+      - TCP4-LISTEN:18341,bind=127.0.0.1,reuseaddr,fork,max-children=32
+      - UNIX-CONNECT:/relay/service.sock
+    volumes:
+      - type: bind
+        source: ${XDG_RUNTIME_DIR:?run Compose on the Docker host}/matato-host-18341
+        target: /relay
+        read_only: true
+        bind: { create_host_path: false }
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    pids_limit: 64
+    restart: unless-stopped

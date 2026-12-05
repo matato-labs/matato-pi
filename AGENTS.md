@@ -18,6 +18,10 @@ Every PR title must use Conventional Commits with a required component scope:
 `fix(cli): preserve the service key`, `feat(backend): add setup`, and
 `chore(api): update tooling`.
 
+## Artifact builds
+
+Keep one build recipe per artifact: `Dockerfile` for the server image and `scripts/buildDesktop.sh` for the Desktop installer. CI and releases must use those recipes.
+
 ## Checks
 
 From the repository root:

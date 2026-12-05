@@ -2,6 +2,21 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+case "${1:-}" in
+  ""|--dev) [[ $# -le 1 ]] ;;
+  *) echo 'Usage: bash scripts/buildDesktop.sh [--dev]' >&2; exit 1 ;;
+esac
+export PATH="$PWD/node_modules/.bin:$PATH"
+
+rm -rf dist/desktop
+node_bundle=(--bundle --platform=node --target=node22 --external:electron)
+esbuild src/desktop/main.ts "${node_bundle[@]}" --format=esm --outfile=dist/desktop/main.js
+esbuild src/desktop/preload.ts "${node_bundle[@]}" --format=cjs --outfile=dist/desktop/preload.cjs
+esbuild src/desktop/setup/setup.tsx --bundle --platform=browser --format=iife \
+  --define:process.env.NODE_ENV='"production"' --outfile=dist/desktop/setup/setup.js
+cp src/desktop/setup/{index.html,setup.css} dist/desktop/setup/
+if [[ ${1:-} == --dev ]]; then exec electron .; fi
+
 version=${MATATO_DESKTOP_VERSION:-$(node -p 'require("./package.json").version')}
 [[ $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo 'Expected a stable version' >&2; exit 1; }
 case $(uname -sm) in
@@ -9,6 +24,13 @@ case $(uname -sm) in
   'Linux aarch64') arch=arm64; bundle_arch=arm64 ;;
   *) echo 'Debian packaging requires native Linux x64 or arm64' >&2; exit 1 ;;
 esac
+
+# Desktop needs the Compose policy files, not Chromium or worker source code.
+policy=dist/deployment/container/browser
+rm -rf dist/deployment/container
+install -d "$policy"
+install -m 644 container/browser/{chromiumSeccomp.json,seccompLicense.txt,LICENSE.moby} "$policy"
+electron-forge package
 
 name=matato-pi-desktop
 bundle="out/Matato Pi Desktop-linux-$bundle_arch"

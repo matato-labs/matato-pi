@@ -2,7 +2,7 @@
 
 ## Active application
 
-The Docker server serves the Fastify/WebSocket API and React workspace UI. The separately installed Electron client connects to that server or displays its own offline setup screen. Do not embed server workers in Desktop. See [deployment and recovery](docs/dockerDeployment.md).
+The Docker server serves the Fastify/WebSocket API and React workspace UI. The separately installed Electron client connects to that server or displays its own offline setup screen. Do not embed server workers in Desktop.
 
 ## Internal references
 

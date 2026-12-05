@@ -17,7 +17,7 @@ Read-only commands:
        bash scripts/release.sh status <version>
        bash scripts/release.sh draft-version
 
-For local builds without publication, see docs/packaging.md.
+For local builds without publication, use docker build or npm run build:desktop.
 HELP
 }
 

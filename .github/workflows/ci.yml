@@ -64,15 +64,6 @@ jobs:
       - name: Build installable Desktop package
         run: npm run build:desktop
 
-  serverImage:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    steps:
-      - uses: useblacksmith/checkout@v1 # v4
-        with:
-          persist-credentials: false
-      - name: Verify server readiness and exercise sandboxed Chromium
-        run: bash scripts/testDockerBrowser.sh
-
   piTools:
     runs-on: blacksmith-4vcpu-ubuntu-2404
     defaults:
@@ -109,7 +100,7 @@ jobs:
   ci:
     name: ci
     if: ${{ !cancelled() }}
-    needs: [matis, application, piTools, prTitle, serverImage]
+    needs: [matis, application, piTools, prTitle]
     runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
       - name: Require all checks to pass

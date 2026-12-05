@@ -12,10 +12,6 @@ pi-package/**
 !pi-package/skills/**
 !src/
 !src/**
-!container/
-container/**
-!container/browser/
-!container/browser/worker.sh
 !public/
 !public/**
 !index.html

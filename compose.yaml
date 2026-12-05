@@ -77,12 +77,12 @@ services:
     security_opt: [no-new-privileges:true]
     pids_limit: 64
     mem_limit: 128m
-    networks: [browserControl, browserInternet]
+    networks: [browserControl]
     volumes: [browserSockets:/run/matato-browser]
 
   browser:
     image: ${MATATO_SERVER_IMAGE:?Select a versioned Matato Pi server image}
-    entrypoint: [sh, /opt/matato/container/browser/worker.sh]
+    entrypoint: [node, --disable-sigusr1, /opt/matato/dist/browser/companion/worker.js]
     user: "1000:1000"
     labels:
       io.matato-pi.managed: browser-v1
@@ -95,7 +95,8 @@ services:
     security_opt:
       - no-new-privileges:true
       - seccomp=./container/browser/chromiumSeccomp.json
-    network_mode: none
+    # Browse through Docker directly. Browser control stays on the private Unix socket.
+    networks: [browserInternet]
     pids_limit: 256
     mem_limit: 1g
     shm_size: 128m

@@ -37,19 +37,17 @@ async function observeSharedTab(driver: BrowserDriver): Promise<void> {
 }
 
 async function checkNetwork(driver: BrowserDriver): Promise<void> {
-  const address = (await lookup('browser-control-server', { family: 4 })).address;
-  const privateUrl = new URL('http://' + address);
-  let requests = 0;
+  const host = 'workspace-preview';
+  const address = (await lookup(host, { family: 4 })).address;
   const internal = createServer((_req, reply) => {
-    requests++;
-    reply.end('internal canary');
+    reply.writeHead(200, { 'Content-Type': 'text/html' });
+    reply.end('<title>Workspace preview</title><h1>Preview on a private bridge</h1>');
   });
-  internal.listen(80, address);
+  internal.listen(8087, address);
   await once(internal, 'listening');
   try {
-    expect(await (await fetch(privateUrl)).text()).toBe('internal canary');
-    await expect(driver.openLink(privateUrl)).rejects.toThrow();
-    expect(requests).toBe(1);
+    const page = await driver.call('browser_navigate', { url: 'http://' + host + ':8087/' });
+    expect(JSON.stringify(page)).toContain('Preview on a private bridge');
   } finally {
     internal.close();
   }

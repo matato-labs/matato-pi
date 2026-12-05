@@ -98,7 +98,7 @@ server/runtime -> domain services + storage/Pi/channel adapters
 adapters -> domain ports
 ```
 
-Shared contracts and UI cannot import backend or Node/Electron modules, including
+Desktop cannot import the server, its workers, or its storage adapters. Its only legacy storage entry point reads saved connection preferences for an explicit import. The server cannot import Electron or Desktop modules. Shared contracts and UI cannot import backend or Node/Electron modules, including
 direct database, native-secret, and server-framework packages. Domains cannot
 import adapters, entrypoints, UI, or filesystem/process/network/database/native-secret
 implementations. Pure helpers such as `node:crypto`, Ajv, and Cron remain allowed.

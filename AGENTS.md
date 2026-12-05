@@ -2,7 +2,7 @@
 
 ## Active application
 
-The application is TypeScript: one Fastify/WebSocket backend and React UI serve both Electron and the private web app.
+The Docker server serves the Fastify/WebSocket API and React workspace UI. The separately installed Electron client connects to that server or displays its own offline setup screen. Do not embed server workers in Desktop.
 
 ## Internal references
 
@@ -17,6 +17,10 @@ Every PR title must use Conventional Commits with a required component scope:
 `refactor`, `test`, `build`, `ci`, `chore`, or `revert`. Examples:
 `fix(cli): preserve the service key`, `feat(backend): add setup`, and
 `chore(api): update tooling`.
+
+## Artifact builds
+
+Keep one build recipe per artifact: `Dockerfile` for the server image and `scripts/buildDesktop.sh` for the Desktop installer. CI and releases must use those recipes.
 
 ## Checks
 

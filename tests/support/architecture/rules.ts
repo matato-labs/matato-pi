@@ -46,6 +46,20 @@ const rules: Array<{ name: string; source: RegExp; forbidden: (edge: ModuleEdge)
     forbidden: ({ target }) => backend.test(target) || hostImplementation(target),
   },
   {
+    name: 'Desktop does not embed the server runtime or its workers',
+    source: /^src\/desktop\//,
+    forbidden: ({ target }) =>
+      /^src\/(server|pi|channel|browser|cli)\//.test(target) ||
+      (target.startsWith('src/storage/') && target !== 'src/storage/legacyDesktopPreferences.ts') ||
+      /^(?:fastify|@fastify\/|better-sqlite3|@napi-rs\/keyring)/.test(target) ||
+      browserImplementation.test(target),
+  },
+  {
+    name: 'server runs without Electron',
+    source: /^src\/server\//,
+    forbidden: ({ target }) => /^src\/desktop\/|^electron(?:\/|$)/.test(target),
+  },
+  {
     name: 'domains use ports, not adapter or I/O/framework implementations',
     source: /^src\/domain\//,
     forbidden: ({ target }) =>

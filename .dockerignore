@@ -1,0 +1,19 @@
+# Allow only build inputs. Never send local profiles, credentials, or Git history.
+**
+!package.json
+!package-lock.json
+!pi-package/
+pi-package/**
+!pi-package/package.json
+!pi-package/package-lock.json
+!pi-package/extensions/
+!pi-package/extensions/**
+!pi-package/skills/
+!pi-package/skills/**
+!src/
+!src/**
+!public/
+!public/**
+!index.html
+!vite.config.ts
+!tsconfig.json

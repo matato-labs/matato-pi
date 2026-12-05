@@ -94,6 +94,11 @@ test('rejects forbidden layer, implementation, and cross-domain dependencies', (
       `src/${layer}/consumer.ts`,
       targets(['server', 'desktop', 'cli', 'ui']),
     ]),
+    [
+      'src/desktop/client.ts',
+      [...targets(['server', 'pi', 'browser', 'storage', 'cli']), ...hostPackages],
+    ],
+    ['src/server/startup.ts', ['electron', 'src/desktop/index.ts']],
     ['src/server/browserRuntime.ts', ['src/domain/sessions/types.ts']],
     [
       'src/server/api/consumer.ts',
@@ -170,13 +175,7 @@ test('allows business helpers, injected ports, domain internals, and composition
     ],
     [
       'src/desktop/composition.ts',
-      [
-        'src/server/index.ts',
-        'src/cli/index.ts',
-        'src/domain/orders/index.ts',
-        'src/shared/types.ts',
-        'electron',
-      ],
+      ['src/domain/orders/index.ts', 'src/shared/types.ts', 'electron'],
     ],
   ];
   const config = projectFixture({

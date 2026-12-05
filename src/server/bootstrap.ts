@@ -8,7 +8,8 @@ import { join } from 'node:path';
 
 import lockfile from 'proper-lockfile';
 
-import { applicationPaths } from './paths.ts';
+import { checkContainerStorage } from './containerProfile.ts';
+import { applicationPaths, dataRoot } from './paths.ts';
 import { createBridge, protectLocalServer, validateExternalOrigin } from './security.ts';
 import { createOperations } from './operations.ts';
 import { createRuntime, type RuntimeOptions } from './runtime.ts';
@@ -16,6 +17,7 @@ import { registerApi } from './api/index.ts';
 import { trackHttpHandlers } from './httpLifecycle.ts';
 
 export interface ApplicationOptions {
+  container?: boolean;
   port?: number;
   externalOrigin?: string;
   dataDirectory?: string;
@@ -30,7 +32,7 @@ export interface ApplicationOptions {
 
 async function registerPages(app: FastifyInstance, directory: string) {
   if (!existsSync(join(directory, 'index.html')))
-    throw new Error('UI build missing; run npm run build before starting Matato Pi');
+    throw new Error('Workspace UI missing. Rebuild the server image from the Dockerfile.');
   await app.register(staticFiles, { root: directory, index: false, wildcard: false });
   for (const page of [
     '/',
@@ -136,14 +138,57 @@ export function startApplication(options: ApplicationOptions = {}) {
   return createApplication(options).start();
 }
 
+function registerRequests(
+  app: FastifyInstance,
+  services: ReturnType<typeof createRuntime>,
+  paths: ReturnType<typeof applicationPaths>,
+  logging: ReturnType<typeof createOperations>,
+) {
+  app.addHook('onResponse', async (request, reply) => {
+    logging.request(
+      `${request.method} ${request.routeOptions.url ?? 'not-found'}`,
+      reply.statusCode,
+      reply.elapsedTime,
+    );
+  });
+
+  return registerApi(app, {
+    ...services,
+    workspace: paths.workspace,
+    diagnostics: {
+      snapshot: () => diagnostics(services, logging, paths.database),
+      reportError: logging.reportError,
+    },
+  });
+}
+
+function registerReadiness(app: FastifyInstance, signal: AbortSignal) {
+  let started = false;
+  app.get('/api/ready', (_request, reply) => {
+    const ready = started && !signal.aborted;
+    return reply
+      .header('Cache-Control', 'no-store')
+      .code(ready ? 200 : 503)
+      .send({ product: 'matato-pi', protocol: 1, ready });
+  });
+  return () => {
+    started = true;
+  };
+}
+
 async function bootApplication(
   options: ApplicationOptions,
   cancellation: AbortController,
   own: (close: () => Promise<void>) => void,
 ) {
   cancellation.signal.throwIfAborted();
-  const paths = applicationPaths(options);
-  const release = await lockfile.lock(paths.data, { stale: 120_000, update: 10_000, retries: 0 });
+  const data = dataRoot(options.dataDirectory);
+  const release = await lockfile.lock(data, {
+    lockfilePath: options.container ? join(data, '.server.lock') : undefined,
+    stale: 120_000,
+    update: 10_000,
+    retries: 0,
+  });
   let operations: ReturnType<typeof createOperations> | undefined;
   let app: FastifyInstance | undefined;
   let fenceIngress = () => {};
@@ -178,8 +223,10 @@ async function bootApplication(
 
   try {
     cancellation.signal.throwIfAborted();
+    const paths = applicationPaths(options, data);
     const logging = createOperations(paths.data, options.telemetryEndpoint);
     operations = logging;
+    if (options.container) checkContainerStorage(paths);
     app = Fastify({
       logger: false,
       bodyLimit: 16_777_216,
@@ -202,29 +249,21 @@ async function bootApplication(
     const services = runtime;
 
     protectLocalServer(app, options.externalOrigin);
-    app.addHook('onResponse', async (request, reply) => {
-      logging.request(
-        `${request.method} ${request.routeOptions.url ?? 'not-found'}`,
-        reply.statusCode,
-        reply.elapsedTime,
-      );
-    });
-
-    await registerApi(app, {
-      ...services,
-      workspace: paths.workspace,
-      diagnostics: {
-        snapshot: () => diagnostics(services, logging, paths.database),
-        reportError: logging.reportError,
-      },
-    });
+    const setReady = registerReadiness(app, cancellation.signal);
+    await registerRequests(app, services, paths, logging);
     cancellation.signal.throwIfAborted();
     await registerPages(app, paths.ui);
     cancellation.signal.throwIfAborted();
-    url = await app.listen({ host: '127.0.0.1', port: options.port ?? 4000 });
+    const address = await app.listen({
+      host: options.container ? '0.0.0.0' : '127.0.0.1',
+      port: options.port ?? 4000,
+    });
+    // Workers call back through the protected loopback origin, never the Docker bind address.
+    url = `http://127.0.0.1:${new URL(address).port || '80'}`;
     cancellation.signal.throwIfAborted();
     if (options.startWorkers !== false) await runtime.start(cancellation.signal);
     cancellation.signal.throwIfAborted();
+    setReady();
     logging.log('info', `Matato Pi started at ${url}`);
 
     return { url, close, services, server: app };

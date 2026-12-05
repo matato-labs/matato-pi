@@ -32,30 +32,40 @@ function initializeCustomPackage(customPackage: string) {
   }
 }
 
+/** Resolve the data root before acquiring exclusive ownership of the profile. */
+export function dataRoot(directory?: string) {
+  const name = process.env.NODE_ENV === 'PROD' ? 'matato-pi' : 'matato-pi-dev';
+  const data = expand(directory ?? join(homedir(), '.config', name));
+  mkdirSync(data, { recursive: true, mode: 0o700 });
+  return realpathSync(data);
+}
+
 /**
  * Resolve application paths and create private storage, workspace, and custom package directories.
  * @param options - Optional data, session, and UI directory overrides.
+ * @param data - Already resolved root when the caller holds the profile lock.
  * @returns Canonical data/session paths and database, tools, and UI locations.
  * @throws If directories cannot be created or resolved.
  */
-export function applicationPaths(options: {
-  dataDirectory?: string;
-  sessionDirectory?: string;
-  uiDirectory?: string;
-}) {
+export function applicationPaths(
+  options: {
+    container?: boolean;
+    dataDirectory?: string;
+    sessionDirectory?: string;
+    uiDirectory?: string;
+  },
+  data = dataRoot(options.dataDirectory),
+) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
   const production = process.env.NODE_ENV === 'PROD';
-  let data = expand(
-    options.dataDirectory ?? join(homedir(), '.config', production ? 'matato-pi' : 'matato-pi-dev'),
-  );
   let sessions = expand(
     options.sessionDirectory ??
       (production ? join(homedir(), '.pi', 'agent', 'sessions') : join(data, 'sessions')),
   );
-  mkdirSync(data, { recursive: true, mode: 0o700 });
   mkdirSync(sessions, { recursive: true, mode: 0o700 });
-  data = realpathSync(data);
   sessions = realpathSync(sessions);
+
+  if (options.container) mkdirSync(join(data, 'home'), { recursive: true, mode: 0o700 });
 
   const memory = join(data, 'memory');
   for (const scope of ['global', 'bots', 'users'])

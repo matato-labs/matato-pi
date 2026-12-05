@@ -1,215 +1,239 @@
 import { app, BrowserWindow, Menu, dialog } from 'electron';
 
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { configureTailscale } from '../cli/tailscale.ts';
-import { createApplication } from '../server/bootstrap.ts';
-import type { RemoteConnections } from '../domain/desktopConnections/index.ts';
-import type { DesktopBridge, RemotePreferences, WorkspaceState } from '../shared/desktop.ts';
+import type {
+  RemoteConnection,
+  SetupBridge,
+  SetupState,
+  WorkspaceState,
+} from '../shared/desktop.ts';
 
+import { startLocalServer } from './localServer.ts';
+import { DesktopPreferences } from './preferences.ts';
+import { probeServer } from './probe.ts';
 import { registerWorkspaceIpc } from './workspaceIpc.ts';
 import { WorkspaceWindow } from './workspaceWindow.ts';
 
 const directory = dirname(fileURLToPath(import.meta.url));
-let application: ReturnType<typeof createApplication> | undefined;
-let backend: Awaited<ReturnType<ReturnType<typeof createApplication>['start']>>;
-let connections: RemoteConnections;
+const setupUrl = pathToFileURL(join(directory, 'setup', 'index.html')).href;
+const port = Number(process.env.PORT ?? 4000);
+let localOrigin: string;
+let preferences: DesktopPreferences;
 let workspace: WorkspaceWindow;
 let loadedId: string | null = null;
 let pendingId: string | null = null;
+let remoteSetup = false;
 let error: string | null = null;
 let registryError: string | null = null;
-let changingConnections = false;
+let busy = false;
 let generation = 0;
 let quitting = false;
-let closing = false;
-let shutdownRequested = false;
 
 function state(): WorkspaceState {
   return {
     targets: [
       { id: 'local', name: 'Local' },
-      ...connections.value.remotes.map(({ id, name }) => ({ id, name })),
+      ...preferences.connections.value.remotes.map(({ id, name }) => ({ id, name })),
     ],
     loadedId,
     pendingId,
-    local: workspace.targetOrigin === backend.url,
+    local: workspace.targetOrigin === localOrigin,
     error: registryError ?? error,
   };
 }
 
-function ensureWritable() {
-  if (shutdownRequested) throw new Error('Matato Pi is shutting down.');
-  if (registryError) throw new Error(registryError);
+function setupState(): SetupState {
+  const folders = preferences.availableFolders();
+  const { remotes } = preferences.connections.value;
+  return {
+    folders,
+    localOrigin,
+    error: registryError ?? error,
+    remotes,
+    remote: remoteSetup,
+    canImport:
+      !!folders &&
+      !registryError &&
+      !remotes.length &&
+      existsSync(join(folders.data, 'matato-pi.sqlite3')),
+  };
 }
 
-function isCurrent(attempt: number) {
-  return attempt === generation && !shutdownRequested;
+async function recover(message: string | null, remote = false) {
+  remoteSetup = remote;
+  generation++;
+  pendingId = loadedId = null;
+  error = message;
+  if (!quitting) await workspace.showSetup(setupUrl);
 }
 
-async function loadTarget(id: string, attempt: number, settings = false) {
-  const remote = connections.value.remotes.find((entry) => entry.id === id);
-  if (id !== 'local' && !remote) throw new Error('Connection not found.');
-  if (registryError && id !== 'local') throw new Error(registryError);
-  const current = () => isCurrent(attempt);
+function unavailable(status: 'offline' | 'incompatible', remote?: string) {
+  if (remote)
+    return `Could not connect to ${remote}. Check the private HTTPS address, certificate, and server version.`;
+  if (status === 'offline') return 'No server is listening on this computer.';
+  return 'The local port did not return a compatible, ready Matato Pi server. Wait for startup or check the port.';
+}
+
+async function openTarget(
+  id: string,
+  remote: RemoteConnection | undefined,
+  current: () => boolean,
+) {
+  const origin = remote?.origin ?? localOrigin;
+  const status = await probeServer(origin);
   if (!current()) return;
-  loadedId = null;
-  await workspace.load(
-    remote?.origin ?? backend.url,
-    remote?.name ?? 'Local',
-    current,
-    settings ? '/settings?section=connections' : '/',
-  );
-  if (current()) loadedId = id;
-}
-
-async function recoverLocal(attempt: number) {
-  try {
-    await loadTarget('local', attempt, true);
-  } catch {
-    if (!isCurrent(attempt)) return;
-    workspace.focus();
-    dialog.showErrorBox('Workspace unavailable', 'Restart Matato Pi to retry the Local workspace.');
+  if (status !== 'ready') {
+    await recover(unavailable(status, remote?.name), !!remote);
+    return;
   }
+  await workspace.load(origin, remote?.name ?? 'Local', current);
+  if (!current()) return;
+  loadedId = id;
+  if (!registryError) await preferences.connections.select(id);
 }
 
-async function connect(id: string, settings = false): Promise<WorkspaceState> {
-  if (shutdownRequested || changingConnections) return state();
+function savedRemote(id: string) {
+  if (id === 'local') return;
+  const remote = preferences.connections.value.remotes.find((entry) => entry.id === id);
+  if (!remote) throw new Error('Connection not found.');
+  return remote;
+}
+
+async function connect(id: string): Promise<WorkspaceState> {
+  if (quitting || busy || pendingId) return state();
   const attempt = ++generation;
+  const current = () => generation === attempt && !quitting;
+  const remote = savedRemote(id);
   pendingId = id;
   error = null;
-  workspace.stop();
-
   try {
-    await loadTarget(id, attempt, settings);
-    if (isCurrent(attempt) && !registryError) await connections.select(id);
+    await openTarget(id, remote, current);
   } catch {
-    if (!isCurrent(attempt)) return state();
-    error =
-      'Could not connect. Check the server, Tailscale, and certificate, then retry. Local remains available.';
-    await recoverLocal(attempt);
+    if (current())
+      await recover('Could not open the workspace. Check the server and retry.', !!remote);
   } finally {
-    if (isCurrent(attempt)) {
-      pendingId = null;
-    }
+    if (current()) pendingId = null;
   }
-
   return state();
 }
 
-async function changeConnections(change: () => Promise<RemotePreferences>) {
-  ensureWritable();
-  if (pendingId || changingConnections)
-    throw new Error('Wait for the current operation to finish.');
-  changingConnections = true;
+async function change<T>(operation: () => Promise<T>) {
+  if (quitting || pendingId || busy) throw new Error('Wait for the current operation to finish.');
+  if (registryError) throw new Error(registryError);
+  busy = true;
   try {
-    return await change();
+    return await operation();
   } finally {
-    changingConnections = false;
+    busy = false;
   }
 }
 
-function desktopBridge(): Pick<DesktopBridge, 'workspaces' | 'connections'> {
+function setupBridge(): SetupBridge {
   return {
-    workspaces: { state: async () => state(), connect },
-    connections: {
-      list: async () => {
-        ensureWritable();
-        return connections.value;
-      },
-      save: (input) => changeConnections(() => connections.save(input, loadedId)),
-      remove: (id) => changeConnections(() => connections.remove(id, loadedId)),
+    state: async () => setupState(),
+    save: (input) => change(() => preferences.connections.save(input, 'local')),
+    remove: (id) => change(() => preferences.connections.remove(id, 'local')),
+    choose: (folder) =>
+      change(async () => {
+        const result = await dialog.showOpenDialog({
+          title:
+            folder === 'pi'
+              ? 'Choose the Pi profile folder (parent of agent)'
+              : 'Choose the Matato data folder',
+          defaultPath: preferences.folders[folder],
+          properties: ['openDirectory', 'createDirectory'],
+        });
+        if (!result.canceled && result.filePaths.length === 1)
+          preferences.folders = { ...preferences.folders, [folder]: result.filePaths[0] };
+        return setupState();
+      }),
+    importLegacy: () =>
+      change(async () => {
+        try {
+          await preferences.importLegacy();
+        } catch {
+          throw new Error(
+            'Could not import connections from this data folder. The legacy database was not changed.',
+          );
+        }
+        return setupState();
+      }),
+    start: async () => {
+      await change(async () => {
+        const status = await probeServer(localOrigin);
+        if (status === 'ready') return;
+        if (status !== 'offline')
+          throw new Error(
+            'The local port is in use or the server is still starting. Check the port, then retry.',
+          );
+        const compose = app.isPackaged
+          ? join(process.resourcesPath, 'compose.yaml')
+          : join(app.getAppPath(), 'compose.yaml');
+        const image =
+          process.env.MATATO_SERVER_IMAGE ?? `ghcr.io/matato-labs/matato-pi:v${app.getVersion()}`;
+        await startLocalServer(preferences.folders, {
+          compose,
+          origin: localOrigin,
+          image,
+          userData: app.getPath('userData'),
+          install: app.isPackaged ? dirname(process.resourcesPath) : app.getAppPath(),
+        });
+      });
+      const result = await connect('local');
+      if (result.loadedId !== 'local')
+        throw new Error(result.error ?? 'The local server is not ready. Retry the connection.');
     },
   };
 }
 
 async function startDesktop() {
   Menu.setApplicationMenu(null);
-  if (process.argv.includes('--tailscale')) configureTailscale();
-  application = createApplication({
-    port: Number(process.env.PORT ?? 4000),
-    externalOrigin: process.env.MATATO_PI_EXTERNAL_ORIGIN,
-  });
-  backend = await application.start();
-  if (shutdownRequested) return;
-  connections = backend.services.desktopConnections;
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Error('PORT must be a valid TCP port.');
+  localOrigin = new URL(`http://127.0.0.1:${port}`).origin;
+  preferences = new DesktopPreferences(app.getPath('userData'));
   try {
-    await connections.load();
+    await preferences.connections.load();
   } catch {
     registryError =
-      'Local connection records could not be read. Restore the Local database before editing connections.';
+      'Could not read the desktop connection file. Restore it and restart Desktop. Your saved connections were not changed.';
   }
-  if (shutdownRequested) return;
   workspace = new WorkspaceWindow(
     join(directory, 'preload.cjs'),
-    () => {
-      if (shutdownRequested) return;
-      const attempt = ++generation;
-      pendingId = null;
-      loadedId = null;
-      error =
-        'The workspace stopped. Retry from the sidebar workspace switcher or press Ctrl/Cmd+Shift+L for Local connection settings.';
-      void recoverLocal(attempt);
-    },
-    () => void connect('local', true),
+    () => void recover('The workspace stopped. Retry the connection.'),
+    () => void recover(null),
   );
   registerWorkspaceIpc(
-    () => workspace.contents,
-    () => workspace.targetOrigin,
-    backend.url,
-    desktopBridge(),
+    workspace,
+    { state: async () => state(), connect, openSetup: () => recover(null, true) },
+    setupUrl,
+    setupBridge(),
   );
-  await connect(registryError ? 'local' : connections.value.activeId);
-}
-
-function requestQuit(event: Electron.Event) {
-  if (quitting) return;
-  event.preventDefault();
-  shutdownRequested = true;
-  generation++;
-  if (closing) return;
-  closing = true;
-  void (application?.close() ?? Promise.resolve()).then(
-    () => {
-      quitting = true;
-      app.quit();
-    },
-    () => {
-      closing = false;
-      dialog.showErrorBox(
-        'Shutdown not confirmed',
-        'Matato Pi has not quit: a worker may still be running. Try quitting again to retry cleanup. Do not restart or reuse the data directory until cleanup succeeds.',
-      );
-    },
-  );
+  await connect(preferences.connections.value.activeId);
 }
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (shutdownRequested || !workspace) return;
-    if (!workspace.focus()) void connect('local');
+  app.on('second-instance', () => workspace?.focus());
+  app.on('before-quit', () => {
+    quitting = true;
+    generation++;
   });
-  app.on('before-quit', requestQuit);
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });
   app.on('activate', () => {
-    if (shutdownRequested || !workspace) return;
-    if (BrowserWindow.getAllWindows().length === 0) void connect('local');
+    if (!quitting && workspace && BrowserWindow.getAllWindows().length === 0)
+      void connect(preferences.connections.value.activeId);
   });
   void app
     .whenReady()
     .then(startDesktop)
-    .catch((error: Error) => {
-      if (shutdownRequested) return;
-      dialog.showErrorBox(
-        'Matato Pi could not start',
-        application
-          ? 'Local startup failed. Quit Matato Pi to clean up before restarting.'
-          : error.message,
-      );
+    .catch((cause: Error) => {
+      if (!quitting) dialog.showErrorBox('Matato Pi could not start', cause.message);
     });
 }

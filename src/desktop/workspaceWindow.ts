@@ -28,6 +28,16 @@ export class WorkspaceWindow {
     return true;
   }
 
+  async showSetup(url: string) {
+    this.origin = '';
+    this.label = 'Connection setup';
+    const window = this.getWindow();
+    window.setTitle('Matato Pi · Connection setup');
+    if (window.webContents.getURL() !== url || window.webContents.isCrashed())
+      await window.loadURL(url);
+    this.focus();
+  }
+
   async load(origin: string, label: string, current: () => boolean, path = '/') {
     this.origin = new URL(origin).origin;
     this.label = label;
@@ -63,15 +73,6 @@ export class WorkspaceWindow {
     }
   }
 
-  setLabel(label: string) {
-    this.label = label;
-    if (this.window && !this.window.isDestroyed()) this.window.setTitle(`Matato Pi · ${label}`);
-  }
-
-  stop() {
-    this.window?.webContents.stop();
-  }
-
   private getWindow() {
     if (this.window && !this.window.isDestroyed()) return this.window;
 
@@ -80,7 +81,7 @@ export class WorkspaceWindow {
       height: 860,
       minWidth: 780,
       minHeight: 560,
-      backgroundColor: '#282421',
+      backgroundColor: '#f9faf9',
       show: false,
       webPreferences: {
         preload: this.preload,

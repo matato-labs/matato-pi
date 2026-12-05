@@ -23,27 +23,50 @@ export interface WorkspaceState {
   error: string | null;
 }
 
+export interface MountFolders {
+  data: string;
+  pi: string;
+}
+
+export interface SetupState {
+  folders: MountFolders | null;
+  localOrigin: string;
+  error: string | null;
+  remotes: Array<RemoteConnection>;
+  canImport: boolean;
+  remote: boolean;
+}
+
+export interface SetupBridge {
+  state(): Promise<SetupState>;
+  save(input: RemoteInput): Promise<RemotePreferences>;
+  remove(id: string): Promise<RemotePreferences>;
+  choose(folder: keyof MountFolders): Promise<SetupState>;
+  start(): Promise<void>;
+  importLegacy(): Promise<SetupState>;
+}
+
 export interface DesktopBridge {
   readonly platform: NodeJS.Platform;
   readonly sandboxed: boolean;
   readonly contextIsolated: boolean;
   readonly workspaces: {
     state(): Promise<WorkspaceState>;
+    openSetup(): Promise<void>;
     connect(id: string): Promise<WorkspaceState>;
   };
   readonly notifyBotCompleted?: () => Promise<void>;
-  readonly connections: {
-    list(): Promise<RemotePreferences>;
-    save(input: RemoteInput): Promise<RemotePreferences>;
-    remove(id: string): Promise<RemotePreferences>;
-  };
 }
 
 export const desktopChannels = {
+  setupState: 'setup:state',
+  choose: 'setup:choose',
+  start: 'setup:start',
+  importLegacy: 'setup:import',
   botCompleted: 'notifications:bot-completed',
   state: 'workspaces:state',
   connect: 'workspaces:connect',
-  list: 'connections:list',
+  openSetup: 'workspaces:setup',
   save: 'connections:save',
   remove: 'connections:remove',
 } as const;
@@ -51,5 +74,6 @@ export const desktopChannels = {
 declare global {
   interface Window {
     readonly desktop?: DesktopBridge;
+    readonly matatoSetup?: SetupBridge;
   }
 }

@@ -30,16 +30,17 @@ export function webSocketUpgrade(address: string, headers: Record<string, string
   const url = new URL(address);
   url.protocol = 'ws:';
 
-  return new Promise<number>((resolve, reject) => {
+  return new Promise<{ status: number; body: string }>((resolve, reject) => {
     const socket = new WebSocket(url, { headers, handshakeTimeout: 5000 });
     socket.once('open', () => {
       socket.terminate();
-      resolve(101);
+      resolve({ status: 101, body: '' });
     });
     socket.once('unexpected-response', (_request, response) => {
-      response.destroy();
-      socket.terminate();
-      resolve(response.statusCode ?? 0);
+      void text(response).then((body) => {
+        resolve({ status: response.statusCode ?? 0, body });
+        socket.terminate();
+      }, reject);
     });
     socket.on('error', reject);
   });

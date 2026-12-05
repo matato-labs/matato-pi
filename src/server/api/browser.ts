@@ -1,4 +1,6 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { HttpApp } from '../httpLifecycle.ts';
+import { guard, validate } from './input.ts';
+import { openSocket } from './socket.ts';
 import type { WebSocket } from 'ws';
 
 import { BrowserStartupError, type BrowserViewer } from '../../domain/browser/index.ts';
@@ -12,7 +14,7 @@ import type { ApiServices } from './index.ts';
 import { ApiError } from './errors.ts';
 import { parseBrowserMessage } from './browserValidation.ts';
 
-type BrowserRequest = { Params: { id: string } };
+const path = '/api/ui/sessions/:id/browser';
 type BrowserServices = Pick<ApiServices, 'browser' | 'browserOrigin'> & {
   sessions: Pick<ApiServices['sessions'], 'get' | 'open' | 'stop'>;
 };
@@ -23,11 +25,11 @@ const schema = {
     properties: { id: { type: 'string', minLength: 1, maxLength: 128 } },
     required: ['id'],
   },
-  querystring: empty,
+  query: empty,
 };
 
-function required(request: FastifyRequest<BrowserRequest>, services: BrowserServices): void {
-  const session = services.sessions.get(request.params.id);
+function required(id: string, services: BrowserServices): void {
+  const session = services.sessions.get(id);
   if (!session || session.archived_at) throw new ApiError(404, 'Session not found');
 }
 
@@ -151,11 +153,11 @@ const runtimeProperties = {
   browserId: { type: 'string', minLength: 1, maxLength: 128 },
 };
 
-function registerTabs(app: FastifyInstance, services: BrowserServices, path: string): void {
-  app.post<BrowserRequest & { Body: { url: string } }>(
+function registerTabs(app: HttpApp, services: BrowserServices): void {
+  app.post(
     `${path}/open`,
-    {
-      schema: {
+    validate<{ url: string }>(
+      {
         ...schema,
         body: {
           ...empty,
@@ -163,16 +165,16 @@ function registerTabs(app: FastifyInstance, services: BrowserServices, path: str
           required: ['url'],
         },
       },
-      bodyLimit: 16_384,
-    },
-    async (request, reply) => {
-      required(request, services);
-      const url = webLink(request.body.url);
+      { limit: 16_384 },
+    ),
+    async (c) => {
+      required(c.req.param('id'), services);
+      const url = webLink(c.req.valid('json').url);
       if (!url) throw new ApiError(400, 'Use an HTTP or HTTPS link without credentials');
-      reply.header('Cache-Control', 'no-store');
+      c.header('Cache-Control', 'no-store');
       try {
-        await services.sessions.open(request.params.id);
-        return { targetId: await services.browser.openLink(request.params.id, url) };
+        await services.sessions.open(c.req.param('id'));
+        return c.json({ targetId: await services.browser.openLink(c.req.param('id'), url) });
       } catch (error) {
         if (error instanceof BrowserStartupError) throw new ApiError(409, error.message);
         throw new ApiError(409, 'Could not open the link in the shared browser');
@@ -180,10 +182,10 @@ function registerTabs(app: FastifyInstance, services: BrowserServices, path: str
     },
   );
 
-  app.post<BrowserRequest & { Body: BrowserRuntimeScope & { targetId: string } }>(
+  app.post(
     `${path}/close-tab`,
-    {
-      schema: {
+    validate<BrowserRuntimeScope & { targetId: string }>(
+      {
         ...schema,
         body: {
           ...empty,
@@ -194,55 +196,54 @@ function registerTabs(app: FastifyInstance, services: BrowserServices, path: str
           required: ['generation', 'browserId', 'targetId'],
         },
       },
-      bodyLimit: 1024,
-    },
-    async (request, reply) => {
-      required(request, services);
+      { limit: 1024 },
+    ),
+    async (c) => {
+      required(c.req.param('id'), services);
       try {
-        await services.browser.closeTab(request.params.id, request.body, request.body.targetId);
+        await services.browser.closeTab(
+          c.req.param('id'),
+          c.req.valid('json'),
+          c.req.valid('json').targetId,
+        );
       } catch {
         throw new ApiError(409, 'Could not close the shared browser tab');
       }
-      return reply.code(204).send();
+      return c.body(null, 204);
     },
   );
 }
 
-export function registerBrowser(app: FastifyInstance, services: BrowserServices): void {
-  app.get('/api/ui/browser/status', { schema: { querystring: empty } }, async (_request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    return {
+export function registerBrowser(app: HttpApp, services: BrowserServices): void {
+  app.get('/api/ui/browser/status', validate({ query: empty }), (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json({
       sessions: services.browser.browsingSessions().filter((id) => {
         const session = services.sessions.get(id);
         return session && !session.archived_at;
       }),
-    };
+    });
   });
 
-  const path = '/api/ui/sessions/:id/browser';
-  app.get<BrowserRequest>(path, { schema }, async (request, reply) => {
-    required(request, services);
-    reply.header('Cache-Control', 'no-store');
-    return services.browser.inspect(request.params.id);
+  app.get(path, validate(schema), async (c) => {
+    required(c.req.param('id'), services);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await services.browser.inspect(c.req.param('id')));
   });
-  registerTabs(app, services, path);
-  app.post<BrowserRequest>(
-    `${path}/admission`,
-    { schema: { ...schema, body: empty }, bodyLimit: 128 },
-    async (request, reply) => {
-      required(request, services);
-      reply.header('Cache-Control', 'no-store');
-      try {
-        return services.browser.admission(request.params.id);
-      } catch {
-        throw new ApiError(409, 'Browser unavailable');
-      }
-    },
-  );
-  app.post<BrowserRequest & { Body: BrowserRuntimeScope }>(
+  registerTabs(app, services);
+  app.post(`${path}/admission`, validate({ ...schema, body: empty }, { limit: 128 }), (c) => {
+    required(c.req.param('id'), services);
+    c.header('Cache-Control', 'no-store');
+    try {
+      return c.json(services.browser.admission(c.req.param('id')));
+    } catch {
+      throw new ApiError(409, 'Browser unavailable');
+    }
+  });
+  app.post(
     `${path}/end`,
-    {
-      schema: {
+    validate<BrowserRuntimeScope>(
+      {
         ...schema,
         body: {
           type: 'object',
@@ -251,38 +252,36 @@ export function registerBrowser(app: FastifyInstance, services: BrowserServices)
           required: ['generation', 'browserId'],
         },
       },
-      bodyLimit: 512,
-    },
-    async (request, reply) => {
-      required(request, services);
+      { limit: 512 },
+    ),
+    async (c) => {
+      required(c.req.param('id'), services);
       try {
         services.browser.assertRuntime(
-          request.params.id,
-          request.body.generation,
-          request.body.browserId,
+          c.req.param('id'),
+          c.req.valid('json').generation,
+          c.req.valid('json').browserId,
         );
       } catch {
         throw new ApiError(409, 'Browser runtime changed; no runtime ended');
       }
-      await services.sessions.stop(request.params.id);
-      return reply.header('Cache-Control', 'no-store').code(204).send();
+      await services.sessions.stop(c.req.param('id'));
+      c.header('Cache-Control', 'no-store');
+      return c.body(null, 204);
     },
   );
-  app.get<BrowserRequest>(
+  app.get(
     `${path}/view`,
-    {
-      websocket: true,
-      schema,
-      preValidation: async (request) => {
-        required(request, services);
-        const origin = request.headers.origin;
-        if (
-          !origin ||
-          (origin !== `http://${request.headers.host}` && origin !== services.browserOrigin)
-        )
-          throw new ApiError(403, 'Invalid Origin');
-      },
-    },
-    (socket, request) => socketViewer(socket, request.params.id, services),
+    guard((c) => {
+      required(c.req.param('id')!, services);
+      const origin = c.req.header('origin');
+      if (
+        !origin ||
+        (origin !== `http://${c.req.header('host')}` && origin !== services.browserOrigin)
+      )
+        throw new ApiError(403, 'Invalid Origin');
+    }),
+    validate(schema, { websocket: true }),
+    (c) => openSocket(c, (socket) => socketViewer(socket, c.req.param('id'), services)),
   );
 }

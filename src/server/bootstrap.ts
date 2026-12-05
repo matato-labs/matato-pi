@@ -1,10 +1,9 @@
 import packageInfo from '../../package.json' with { type: 'json' };
 
-import Fastify, { type FastifyInstance } from 'fastify';
-import staticFiles from '@fastify/static';
+import { statSync } from 'node:fs';
+import { matchedRoutes } from 'hono/route';
 
-import { existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { registerPages } from './pages.ts';
 
 import lockfile from 'proper-lockfile';
 
@@ -13,7 +12,7 @@ import { createBridge, protectLocalServer, validateExternalOrigin } from './secu
 import { createOperations } from './operations.ts';
 import { createRuntime, type RuntimeOptions } from './runtime.ts';
 import { registerApi } from './api/index.ts';
-import { trackHttpHandlers } from './httpLifecycle.ts';
+import { createHttpServer } from './httpLifecycle.ts';
 
 export interface ApplicationOptions {
   port?: number;
@@ -26,38 +25,6 @@ export interface ApplicationOptions {
   providers?: RuntimeOptions['providers'];
   secretStore?: RuntimeOptions['secretStore'];
   telemetryEndpoint?: string;
-}
-
-async function registerPages(app: FastifyInstance, directory: string) {
-  if (!existsSync(join(directory, 'index.html')))
-    throw new Error('UI build missing; run npm run build before starting Matato Pi');
-  await app.register(staticFiles, { root: directory, index: false, wildcard: false });
-  for (const page of [
-    '/',
-    '/settings',
-    '/settings/channels',
-    '/agents',
-    '/agents/new',
-    '/agents/:id/edit',
-    '/sessions/:id',
-    '/dashboard',
-  ]) {
-    app.get(page, (_request, reply) => reply.sendFile('index.html', { cacheControl: false }));
-  }
-  app.setNotFoundHandler((request, reply) => {
-    reply.header('Cache-Control', 'no-store').header('Vary', 'Accept');
-    const path = request.url.split('?')[0] ?? '/';
-    const browserPage = request.method === 'GET' && request.headers.accept?.includes('text/html');
-    const servicePath = /^\/(api|internal|assets)(\/|$)/.test(path);
-    if (browserPage && !servicePath)
-      return reply.code(404).sendFile('index.html', { cacheControl: false });
-
-    return reply.code(404).send({
-      message: `Route ${request.method}:${request.url} not found`,
-      error: 'Not Found',
-      statusCode: 404,
-    });
-  });
 }
 
 function diagnostics(
@@ -145,8 +112,7 @@ async function bootApplication(
   const paths = applicationPaths(options);
   const release = await lockfile.lock(paths.data, { stale: 120_000, update: 10_000, retries: 0 });
   let operations: ReturnType<typeof createOperations> | undefined;
-  let app: FastifyInstance | undefined;
-  let fenceIngress = () => {};
+  let http: ReturnType<typeof createHttpServer> | undefined;
   let url = '';
   let runtime: ReturnType<typeof createRuntime> | undefined;
   let closing: Promise<void> | undefined;
@@ -156,8 +122,7 @@ async function bootApplication(
     cancellation.abort();
     // Keep ownership alive until cleanup succeeds.
     keepAlive ??= setInterval(() => {}, 60_000);
-    fenceIngress();
-    const ingressClosed = app?.close() ?? Promise.resolve();
+    const ingressClosed = http?.close() ?? Promise.resolve();
     await (runtime?.close(ingressClosed) ?? ingressClosed);
     await operations?.close();
     await release();
@@ -180,14 +145,8 @@ async function bootApplication(
     cancellation.signal.throwIfAborted();
     const logging = createOperations(paths.data, options.telemetryEndpoint);
     operations = logging;
-    app = Fastify({
-      logger: false,
-      bodyLimit: 16_777_216,
-      routerOptions: { maxParamLength: 16_384 },
-      forceCloseConnections: true,
-      requestTimeout: 30_000,
-    });
-    fenceIngress = trackHttpHandlers(app);
+    http = createHttpServer();
+    const { app } = http;
     runtime = createRuntime({
       paths,
       bridge: createBridge(),
@@ -201,16 +160,21 @@ async function bootApplication(
     });
     const services = runtime;
 
-    protectLocalServer(app, options.externalOrigin);
-    app.addHook('onResponse', async (request, reply) => {
-      logging.request(
-        `${request.method} ${request.routeOptions.url ?? 'not-found'}`,
-        reply.statusCode,
-        reply.elapsedTime,
+    app.use(async (c, next) => {
+      const start = performance.now();
+      const route = matchedRoutes(c).at(-1)?.path;
+      c.env.outgoing.once('finish', () =>
+        logging.request(
+          `${c.req.method} ${!route || route === '/*' ? 'not-found' : route}`,
+          c.env.outgoing.statusCode,
+          performance.now() - start,
+        ),
       );
+      await next();
     });
+    protectLocalServer(app, options.externalOrigin);
 
-    await registerApi(app, {
+    registerApi(app, {
       ...services,
       workspace: paths.workspace,
       diagnostics: {
@@ -219,15 +183,15 @@ async function bootApplication(
       },
     });
     cancellation.signal.throwIfAborted();
-    await registerPages(app, paths.ui);
+    registerPages(app, paths.ui);
     cancellation.signal.throwIfAborted();
-    url = await app.listen({ host: '127.0.0.1', port: options.port ?? 4000 });
+    url = await http.listen(options.port ?? 4000);
     cancellation.signal.throwIfAborted();
     if (options.startWorkers !== false) await runtime.start(cancellation.signal);
     cancellation.signal.throwIfAborted();
     logging.log('info', `Matato Pi started at ${url}`);
 
-    return { url, close, services, server: app };
+    return { url, close, services, server: http };
   } catch (error) {
     await close();
     throw error;

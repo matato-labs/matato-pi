@@ -1,4 +1,5 @@
-import type { FastifyInstance } from 'fastify';
+import type { HttpApp } from '../httpLifecycle.ts';
+import { validate } from './input.ts';
 
 import type { DialogResponse, RpcCommand, SessionFilters } from '../../domain/sessions/index.ts';
 import { thinkingLevels } from '../../domain/settings/index.ts';
@@ -11,8 +12,6 @@ import { sessionMetadata } from './sessionMetadata.ts';
 import { commandBody, idParams, nullableText, object, responseBody, text } from './schema.ts';
 import type { Snapshots } from './events.ts';
 import type { HistoryQuery } from './sessionHistory.ts';
-
-type Id = { id: string };
 
 type Metadata = { name?: string | null; pinned_at?: string | null; archived_at?: string | null };
 
@@ -69,142 +68,130 @@ function sessionCount(services: ApiServices, selection: SessionFilters): number 
 
 /**
  * Register session listing, lifecycle, metadata, command, snapshot, and model routes.
- * @param app - Fastify scope that receives the routes.
+ * @param app - Hono application that receives the routes.
  * @param services - Session services used by the route handlers.
  * @param snapshots - Shared snapshot lookup with cached display hints.
  * @returns Nothing; routes are registered on the supplied scope.
  */
-export function registerSessions(
-  app: FastifyInstance,
-  services: ApiServices,
-  snapshots: Snapshots,
-): void {
-  app.post('/api/sessions', async () => {
+export function registerSessions(app: HttpApp, services: ApiServices, snapshots: Snapshots): void {
+  app.post('/api/sessions', validate(), () => {
     throw new ApiError(422, 'Sessions belong to bots. Create a bot to start a conversation.');
   });
 
-  app.get<{ Querystring: ListQuery }>(
+  app.get(
     '/api/ui/sessions',
-    {
-      schema: {
-        querystring: object({
-          agent_id: text,
-          search: text,
-          archived: { enum: ['true', 'false'] },
-          page: text,
-        }),
-      },
-    },
-    async (request) => {
-      const page = pageNumber(request.query.page);
-      const selection = filters(request.query);
+    validate<never, ListQuery>({
+      query: object({
+        agent_id: text,
+        search: text,
+        archived: { enum: ['true', 'false'] },
+        page: text,
+      }),
+    }),
+    (c) => {
+      const page = pageNumber(c.req.valid('query').page);
+      const selection = filters(c.req.valid('query'));
       const total = sessionCount(services, selection);
 
-      return {
+      return c.json({
         sessions: services.sessions
           .list({ ...selection, limit: 50, offset: (page - 1) * 50 })
           .map(sessionMetadata),
         total,
         page,
         page_size: 50,
-      };
+      });
     },
   );
 
-  app.post<{ Body: { agent_id: number } }>(
+  app.post(
     '/api/ui/sessions',
-    { schema: { body: object({ agent_id: { type: 'integer', minimum: 1 } }, ['agent_id']) } },
-    async (request, reply) => {
-      const session = await services.sessions.createForAgent(request.body.agent_id, {
+    validate<{ agent_id: number }>({
+      body: object({ agent_id: { type: 'integer', minimum: 1 } }, ['agent_id']),
+    }),
+    async (c) => {
+      const session = await services.sessions.createForAgent(c.req.valid('json').agent_id, {
         start: false,
       });
 
-      return reply.code(200).send({ session: sessionMetadata(session) });
+      return c.json({ session: sessionMetadata(session) }, 200);
     },
   );
 
   registerMetadata(app, services);
   registerCommands(app, services);
 
-  app.get<{ Params: Id; Querystring: HistoryQuery }>(
+  app.get(
     '/api/ui/sessions/:id/snapshot',
-    { schema: { params: idParams, querystring: object({ history_limit: text, before: text }) } },
-    async (request) => snapshots.get(request.params.id, request.query),
+    validate<never, HistoryQuery>({
+      params: idParams,
+      query: object({ history_limit: text, before: text }),
+    }),
+    (c) => c.json(snapshots.get(c.req.param('id'), c.req.valid('query'))),
   );
 
   registerModels(app, services);
 }
 
-function registerMetadata(app: FastifyInstance, services: ApiServices): void {
-  app.post<{ Params: Id; Body: { turn_ids: Array<string> } }>(
+function registerMetadata(app: HttpApp, services: ApiServices): void {
+  app.post(
     '/api/ui/sessions/:id/read',
-    {
-      schema: {
-        params: idParams,
-        body: object({ turn_ids: { type: 'array', items: { type: 'string', minLength: 1 } } }, [
-          'turn_ids',
-        ]),
-      },
-    },
-    async (request) => {
-      required(services, request.params.id);
+    validate<{ turn_ids: Array<string> }>({
+      params: idParams,
+      body: object({ turn_ids: { type: 'array', items: { type: 'string', minLength: 1 } } }, [
+        'turn_ids',
+      ]),
+    }),
+    (c) => {
+      required(services, c.req.param('id'));
 
-      return {
+      return c.json({
         session: sessionMetadata(
-          services.sessions.markRead(request.params.id, request.body.turn_ids),
+          services.sessions.markRead(c.req.param('id'), c.req.valid('json').turn_ids),
         ),
-      };
+      });
     },
   );
 
-  app.patch<{ Params: Id; Body: Metadata }>(
+  app.patch(
     '/api/ui/sessions/:id',
-    {
-      schema: {
-        params: idParams,
-        body: object({ name: nullableText, pinned_at: nullableText, archived_at: nullableText }),
-      },
-    },
-    async (request) => {
-      required(services, request.params.id);
+    validate<Metadata>({
+      params: idParams,
+      body: object({ name: nullableText, pinned_at: nullableText, archived_at: nullableText }),
+    }),
+    (c) => {
+      required(services, c.req.param('id'));
 
-      if (request.body.name === null) throw new ApiError(422, 'Name is required');
+      const metadata = c.req.valid('json');
+      if (metadata.name === null) throw new ApiError(422, 'Name is required');
 
-      return {
+      return c.json({
         session: sessionMetadata(
-          services.sessions.updateMetadata(request.params.id, {
-            ...request.body,
-            name: request.body.name,
+          services.sessions.updateMetadata(c.req.param('id'), {
+            ...metadata,
+            name: metadata.name,
           }),
         ),
-      };
+      });
     },
   );
 
-  app.delete<{ Params: Id }>(
-    '/api/ui/sessions/:id',
-    { schema: { params: idParams } },
-    async (request) => {
-      required(services, request.params.id);
+  app.delete('/api/ui/sessions/:id', validate({ params: idParams }), (c) => {
+    required(services, c.req.param('id'));
 
-      throw new ApiError(
-        409,
-        'Bot conversations are permanent. Archive the bot to preserve its history.',
-      );
-    },
-  );
+    throw new ApiError(
+      409,
+      'Bot conversations are permanent. Archive the bot to preserve its history.',
+    );
+  });
 
   for (const action of ['open', 'stop'] as const) {
-    app.post<{ Params: Id }>(
-      `/api/ui/sessions/:id/${action}`,
-      { schema: { params: idParams } },
-      async (request, reply) => {
-        required(services, request.params.id);
-        await services.sessions[action](request.params.id);
+    app.post(`/api/ui/sessions/:id/${action}`, validate({ params: idParams }), async (c) => {
+      required(services, c.req.param('id'));
+      await services.sessions[action](c.req.param('id'));
 
-        return reply.code(204).send();
-      },
-    );
+      return c.body(null, 204);
+    });
   }
 }
 
@@ -228,66 +215,66 @@ async function submitPrompt(services: ApiServices, id: string, command: PromptCo
   }
 }
 
-function registerCommands(app: FastifyInstance, services: ApiServices): void {
-  app.delete<{ Params: Id & { turnId: string } }>(
+function registerCommands(app: HttpApp, services: ApiServices): void {
+  app.delete(
     '/api/ui/sessions/:id/queue/:turnId',
-    { schema: { params: object({ id: text, turnId: text }, ['id', 'turnId']) } },
-    async (request, reply) => {
-      services.sessions.cancelQueuedTurn(request.params.id, request.params.turnId);
+    validate({ params: object({ id: text, turnId: text }, ['id', 'turnId']) }),
+    (c) => {
+      services.sessions.cancelQueuedTurn(c.req.param('id'), c.req.param('turnId'));
 
-      return reply.code(204).send();
+      return c.body(null, 204);
     },
   );
 
-  app.post<{ Params: Id; Body: Command }>(
+  app.post(
     '/api/ui/sessions/:id/command',
-    { schema: { params: idParams, body: commandBody } },
-    async (request, reply) => {
-      const id = request.params.id;
+    validate<Command>({ params: idParams, body: commandBody }),
+    async (c) => {
+      const id = c.req.param('id');
 
       required(services, id);
 
-      const command = request.body;
+      const command = c.req.valid('json');
 
       if (command.type === 'prompt' || command.type === 'follow_up' || command.type === 'steer') {
         await submitPrompt(services, id, command);
 
-        return reply.code(204).send();
+        return c.body(null, 204);
       }
 
       const result = await services.sessions.command(id, command);
 
       if (!result.success) throw new ApiError(422, 'Command rejected');
 
-      return reply.code(204).send();
+      return c.body(null, 204);
     },
   );
 
-  app.post<{ Params: Id; Body: DialogResponse }>(
+  app.post(
     '/api/ui/sessions/:id/respond',
-    { schema: { params: idParams, body: responseBody } },
-    async (request, reply) => {
-      required(services, request.params.id);
-      await services.sessions.respond(request.params.id, request.body);
+    validate<DialogResponse>({ params: idParams, body: responseBody }),
+    async (c) => {
+      required(services, c.req.param('id'));
+      await services.sessions.respond(c.req.param('id'), c.req.valid('json'));
 
-      return reply.code(204).send();
+      return c.body(null, 204);
     },
   );
 }
 
-function registerModels(app: FastifyInstance, services: ApiServices): void {
-  app.get<{ Querystring: { session_id?: string } }>(
+function registerModels(app: HttpApp, services: ApiServices): void {
+  app.get(
     '/api/ui/models',
-    { schema: { querystring: object({ session_id: text }) } },
-    async (request) => {
-      const id = request.query.session_id;
+    validate<never, { session_id?: string }>({ query: object({ session_id: text }) }),
+    async (c) => {
+      const id = c.req.valid('query').session_id;
 
       if (id) required(services, id);
 
       const current = id ? services.sessions.snapshot(id).view.model : null;
       const models = await services.sessions.availableModels(id, current);
 
-      if (!id) return { models, thinking_levels: thinkingLevels };
+      if (!id) return c.json({ models, thinking_levels: thinkingLevels });
 
       const supported = await services.sessions.command(id, {
         type: 'get_available_thinking_levels',
@@ -295,7 +282,7 @@ function registerModels(app: FastifyInstance, services: ApiServices): void {
 
       if (!supported.success) throw new ApiError(422, 'Could not load supported thinking levels');
 
-      return { models, thinking_levels: supported.data?.levels ?? [] };
+      return c.json({ models, thinking_levels: supported.data?.levels ?? [] });
     },
   );
 }

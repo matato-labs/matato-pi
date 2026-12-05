@@ -1,5 +1,4 @@
-import websocket from '@fastify/websocket';
-import Fastify from 'fastify';
+import { createHttpServer } from '../../../src/server/httpLifecycle.ts';
 import WebSocket from 'ws';
 import { expect, onTestFinished, test } from 'vitest';
 
@@ -88,10 +87,10 @@ async function fixture(launch?: () => Promise<BrowserDriver>) {
   });
   browser.track(session, 'g1');
   if (!launch) await browser.bot('queue', 'g1', { type: 'list' });
-  const app = Fastify({ forceCloseConnections: true });
+  const server = createHttpServer();
+  const { app } = server;
   protectLocalServer(app);
   registerErrors(app, () => {});
-  await app.register(websocket, { options: { maxPayload: 16_384 } });
   registerBrowser(app, {
     browser,
     sessions: {
@@ -102,8 +101,8 @@ async function fixture(launch?: () => Promise<BrowserDriver>) {
       },
     },
   });
-  const url = await app.listen({ host: '127.0.0.1', port: 0 });
-  return { browser, app, url, active, entered, applied, released: () => released };
+  const url = await server.listen(0);
+  return { browser, app: server, url, active, entered, applied, released: () => released };
 }
 
 test('opens and closes tabs alongside the bot tab without affecting a different runtime', async ({
@@ -208,7 +207,6 @@ test('queue overflow closes the viewer before a delayed close handshake and neve
     bed.active.resolve();
     socket.terminate();
     await bed.browser.close();
-    for (const client of bed.app.websocketServer.clients) client.terminate();
     await bed.app.close();
   });
   const frame = held<BrowserFrameScope>();

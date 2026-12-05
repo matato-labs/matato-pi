@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import type { FastifyInstance } from 'fastify';
+import type { HttpApp } from './httpLifecycle.ts';
 
 export interface BridgeScope {
   sessionId: string;
@@ -121,37 +121,34 @@ function allowedOrigin(
  * @param externalOrigin - Optional exact external HTTPS origin served by a local proxy.
  * @returns Nothing; rejected requests receive HTTP 403.
  */
-export function protectLocalServer(app: FastifyInstance, externalOrigin?: string) {
+export function protectLocalServer(app: HttpApp, externalOrigin?: string) {
   const external = validateExternalOrigin(externalOrigin);
 
-  app.addHook('onResponse', async (request, reply) => {
-    // Rejected upgrades never reach the WebSocket plugin's request marker and cleanup.
-    if (request.headers.upgrade && reply.statusCode === 403) request.raw.socket.destroy();
-  });
-
-  app.addHook('onRequest', async (request, reply) => {
+  app.use(async (c, next) => {
+    const request = c.env.incoming;
     const host = request.headers.host;
     const match = host?.match(/^(127\.0\.0\.1|localhost|\[::1\])(?::(\d+))?$/);
     const localHost = Boolean(
-      match && (match[2] ? Number(match[2]) : 80) === request.raw.socket.localPort,
+      match && (match[2] ? Number(match[2]) : 80) === request.socket.localPort,
     );
     const externalHost = external !== undefined && host === external.host;
     if (!localHost && !externalHost) {
-      return reply.code(403).send({ error: 'Invalid Host' });
+      return c.json({ error: 'Invalid Host' }, 403);
     }
 
     const origin = request.headers.origin;
     if (!allowedOrigin(origin, host, localHost, external))
-      return reply.code(403).send({ error: 'Invalid Origin' });
+      return c.json({ error: 'Invalid Origin' }, 403);
     if (request.headers['sec-fetch-site'] === 'cross-site')
-      return reply.code(403).send({ error: 'Cross-site request blocked' });
+      return c.json({ error: 'Cross-site request blocked' }, 403);
 
-    reply.header('X-Content-Type-Options', 'nosniff');
-    reply.header('Referrer-Policy', 'no-referrer');
-    reply.header('Cross-Origin-Resource-Policy', 'same-origin');
-    reply.header(
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('Referrer-Policy', 'no-referrer');
+    c.header('Cross-Origin-Resource-Policy', 'same-origin');
+    c.header(
       'Content-Security-Policy',
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' ws: wss:; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
     );
+    await next();
   });
 }

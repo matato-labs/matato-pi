@@ -1,4 +1,5 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { HttpApp, HttpContext } from '../httpLifecycle.ts';
+import { guard, noStore, validate } from './input.ts';
 
 import type { WebhookInput } from '../../domain/webhooks/index.ts';
 
@@ -8,21 +9,14 @@ import { idParams, object, webhookFields } from './schema.ts';
 
 /** Register management scoped to the active bot authenticated by the internal API. */
 export function registerInternalWebhooks(
-  app: FastifyInstance,
+  app: HttpApp,
   services: ApiServices,
-  agentId: (request: FastifyRequest) => number,
+  agentId: (request: HttpContext) => number,
 ): void {
   const service = services.webhooks;
   const path = '/api/internal/webhooks';
-  const options = {
-    onRequest: async (request: FastifyRequest) => {
-      agentId(request);
-    },
-    onSend: async (_request: FastifyRequest, reply: FastifyReply) => {
-      reply.header('Cache-Control', 'no-store');
-    },
-  };
-  const owned = (request: FastifyRequest, id: string) => {
+  const authorize = guard(agentId);
+  const owned = (request: HttpContext, id: string) => {
     const owner = agentId(request);
 
     if (!service.list().some((webhook) => webhook.id === id && webhook.agent_id === owner))
@@ -30,66 +24,69 @@ export function registerInternalWebhooks(
   };
   const endpoint = (id: string) => `/api/webhooks/${id}/events`;
 
-  app.get(path, { ...options, schema: { querystring: object({}) } }, async (request) => {
-    const owner = agentId(request);
+  app.get(path, noStore, authorize, validate({ query: object({}) }), (c) => {
+    const owner = agentId(c);
 
-    return {
+    return c.json({
       webhooks: service
         .list()
         .filter((webhook) => webhook.agent_id === owner)
         .map((webhook) => ({ ...webhook, event_path: endpoint(webhook.id) })),
-    };
+    });
   });
-  app.post<{ Body: WebhookInput }>(
+  app.post(
     path,
-    {
-      ...options,
-      schema: {
-        body: object(webhookFields, ['name', 'instructions', 'enabled']),
-        querystring: object({}),
-      },
-    },
-    async (request, reply) => {
-      const result = service.create(agentId(request), request.body);
+    noStore,
+    authorize,
+    validate<WebhookInput>({
+      body: object(webhookFields, ['name', 'instructions', 'enabled']),
+      query: object({}),
+    }),
+    (c) => {
+      const result = service.create(agentId(c), c.req.valid('json'));
 
-      return reply.code(201).send({ ...result, event_path: endpoint(result.webhook.id) });
+      return c.json({ ...result, event_path: endpoint(result.webhook.id) }, 201);
     },
   );
-  app.patch<{ Params: { id: string }; Body: Partial<WebhookInput> }>(
+  app.patch(
     `${path}/:id`,
-    {
-      ...options,
-      schema: { params: idParams, body: object(webhookFields), querystring: object({}) },
-    },
-    async (request) => {
-      owned(request, request.params.id);
+    noStore,
+    authorize,
+    validate<Partial<WebhookInput>>({
+      params: idParams,
+      body: object(webhookFields),
+      query: object({}),
+    }),
+    (c) => {
+      owned(c, c.req.param('id'));
 
-      return { webhook: service.update(request.params.id, request.body) };
+      return c.json({ webhook: service.update(c.req.param('id'), c.req.valid('json')) });
     },
   );
-  app.post<{ Params: { id: string } }>(
+  app.post(
     `${path}/:id/rotate`,
-    {
-      ...options,
-      schema: { params: idParams, body: object({}), querystring: object({}) },
-    },
-    async (request) => {
-      owned(request, request.params.id);
+    noStore,
+    authorize,
+    validate({ params: idParams, body: object({}), query: object({}) }),
+    (c) => {
+      owned(c, c.req.param('id'));
 
-      return { ...service.rotate(request.params.id), event_path: endpoint(request.params.id) };
+      return c.json({
+        ...service.rotate(c.req.param('id')),
+        event_path: endpoint(c.req.param('id')),
+      });
     },
   );
-  app.delete<{ Params: { id: string } }>(
+  app.delete(
     `${path}/:id`,
-    {
-      ...options,
-      schema: { params: idParams, querystring: object({}) },
-    },
-    async (request, reply) => {
-      owned(request, request.params.id);
-      service.delete(request.params.id);
+    noStore,
+    authorize,
+    validate({ params: idParams, query: object({}) }),
+    (c) => {
+      owned(c, c.req.param('id'));
+      service.delete(c.req.param('id'));
 
-      return reply.code(204).send();
+      return c.body(null, 204);
     },
   );
 }

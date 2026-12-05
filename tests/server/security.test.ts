@@ -74,7 +74,7 @@ test.concurrent('HTTP and WebSocket ingress reject foreign Origins and cross-sit
   // When requests have no browser Origin or an exact same Origin.
   for (const headers of accepted) {
     expect((await httpRequest(httpAddress, headers)).status).toBe(200);
-    expect(await webSocketUpgrade(socketAddress, headers)).toBe(101);
+    expect((await webSocketUpgrade(socketAddress, headers)).status).toBe(101);
   }
 
   const rejected: Array<{ headers: Record<string, string>; error: string }> = [
@@ -98,8 +98,51 @@ test.concurrent('HTTP and WebSocket ingress reject foreign Origins and cross-sit
     // Then rejection happens before the route or WebSocket upgrade.
     expect(response.status).toBe(403);
     expect(JSON.parse(response.body)).toEqual({ error });
-    expect(await webSocketUpgrade(socketAddress, headers)).toBe(403);
+    const handshake = await webSocketUpgrade(socketAddress, headers);
+    expect(handshake.status).toBe(403);
+    expect(JSON.parse(handshake.body)).toEqual({ error });
   }
+});
+
+test('browser deep links load the shell, while missing API and asset URLs stay errors', async ({
+  bed,
+  expect,
+}) => {
+  const headers = { accept: 'text/html' };
+  const page = await bed.request('/settings/channels', { headers });
+  expect(page.status).toBe(200);
+  expect(page.headers.get('content-security-policy')).toBe(
+    securityHeaders['content-security-policy'],
+  );
+  const shell = await page.text();
+  expect(shell).toContain('<!doctype html>');
+
+  const missing = await bed.request('/missing-page', { headers });
+  expect(missing.status).toBe(404);
+  expect(missing.headers.get('cache-control')).toBe('no-store');
+  expect(missing.headers.get('vary')).toBe('Accept');
+  expect(await missing.text()).toBe(shell);
+  for (const path of ['/api/missing', '/assets/missing.js']) {
+    const response = await bed.request(path, { headers });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ message: `Route GET:${path} not found` });
+  }
+
+  const asset = '/fonts/nunitoSans.ttf';
+  const head = await bed.request(asset, { method: 'HEAD' });
+  expect(head.status).toBe(200);
+  expect(await head.text()).toBe('');
+  expect(Number(head.headers.get('content-length'))).toBeGreaterThan(8);
+  const cached = await httpRequest(`${bed.url}${asset}`, {
+    'If-None-Match': head.headers.get('etag')!,
+  });
+  expect(cached.status).toBe(304);
+  const partial = await bed.request(asset, { headers: { range: 'bytes=0-7' } });
+  expect(partial.status).toBe(206);
+  expect(partial.headers.get('content-range')).toBe(
+    `bytes 0-7/${head.headers.get('content-length')}`,
+  );
+  expect((await partial.arrayBuffer()).byteLength).toBe(8);
 });
 
 test.concurrent('configured external ingress allows only the exact proxy Host and HTTPS Origin', async ({
@@ -127,7 +170,7 @@ test.concurrent('configured external ingress allows only the exact proxy Host an
 
     expect(response.status).toBe(200);
     expect(response.headers).toMatchObject(securityHeaders);
-    expect(await webSocketUpgrade(socketAddress, headers)).toBe(101);
+    expect((await webSocketUpgrade(socketAddress, headers)).status).toBe(101);
   }
 
   const rejected: Array<Record<string, string>> = [
@@ -147,6 +190,6 @@ test.concurrent('configured external ingress allows only the exact proxy Host an
   for (const headers of rejected) {
     // Then neither HTTP nor WebSocket ingress trusts it.
     expect((await httpRequest(httpAddress, headers)).status).toBe(403);
-    expect(await webSocketUpgrade(socketAddress, headers)).toBe(403);
+    expect((await webSocketUpgrade(socketAddress, headers)).status).toBe(403);
   }
 });

@@ -32,7 +32,7 @@ export interface ApplicationOptions {
 
 async function registerPages(app: FastifyInstance, directory: string) {
   if (!existsSync(join(directory, 'index.html')))
-    throw new Error('UI build missing; run npm run build before starting Matato Pi');
+    throw new Error('Workspace UI missing. Rebuild the server image from the Dockerfile.');
   await app.register(staticFiles, { root: directory, index: false, wildcard: false });
   for (const page of [
     '/',

@@ -9,9 +9,32 @@ RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --no-audit --no
 
 COPY . .
 ARG MATATO_PI_VERSION
-RUN if [ -n "$MATATO_PI_VERSION" ]; then npm pkg set version="$MATATO_PI_VERSION"; fi \
-    && npm run build:server \
-    && npm prune --offline --omit=dev --ignore-scripts --no-audit --no-fund
+RUN <<'BUILD'
+set -eu
+export PATH="$PWD/node_modules/.bin:$PATH"
+if [ -n "$MATATO_PI_VERSION" ]; then npm pkg set version="$MATATO_PI_VERSION"; fi
+
+vite build
+esbuild src/server/main.ts --outbase=src --outdir=dist --bundle --platform=node \
+    --target=node22 --format=esm --packages=external --external:../../package.json --sourcemap
+mkdir -p dist/storage
+cp -R src/storage/migrations dist/storage/
+
+# Bundle Pi extensions and the separate PDF worker, then ship only their runtime manifest.
+esbuild pi-package/extensions/*.ts --outdir=dist/piPackage/extensions --bundle \
+    --platform=node --target=node22 --format=esm --external:@earendil-works/pi-coding-agent
+esbuild pi-package/extensions/pdf/worker.ts --outfile=dist/piPackage/extensions/pdf/worker.js \
+    --bundle --platform=node --target=node22 --format=esm \
+    --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"
+cp pi-package/node_modules/@libpdf/core/LICENSE.md dist/piPackage/extensions/pdf/LICENSE.LibPDF.md
+cp -R pi-package/skills dist/piPackage/
+node -e '
+  const { pi } = require("./pi-package/package.json");
+  pi.extensions = pi.extensions.map(file => file.replace(/\.ts$/, ".js"));
+  console.log(JSON.stringify({name: "matato-pi-tools", version: require("./package.json").version, private: true, type: "module", pi}));
+' > dist/piPackage/package.json
+npm prune --offline --omit=dev --ignore-scripts --no-audit --no-fund
+BUILD
 
 # Keep the Pi binary and its locked runtime tree, not the extension test tools.
 WORKDIR /opt/matato/pi-package

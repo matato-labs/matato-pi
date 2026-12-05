@@ -12,9 +12,6 @@ pi-package/**
 !pi-package/skills/**
 !src/
 !src/**
-!scripts/
-scripts/**
-!scripts/build.mjs
 !public/
 !public/**
 !index.html

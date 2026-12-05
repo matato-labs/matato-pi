@@ -20,16 +20,23 @@ To upgrade, close Desktop and install the new version the same way. The new menu
 
 ## Build locally without publishing
 
-Use Linux, Node.js 24 or newer, npm, and `dpkg-deb`. Run from the repository root:
+Build each artifact independently from the repository root. The server build needs only Docker. Set the version and tag to match the Desktop installer:
+
+```sh
+version=1.2.3
+docker build --build-arg MATATO_PI_VERSION="$version" -t "ghcr.io/matato-labs/matato-pi:v$version" .
+```
+
+The Desktop build needs Linux, Node.js 24 or newer, npm, and `dpkg-deb`. It does not need Docker:
 
 ```sh
 npm ci
-npm run package
+MATATO_DESKTOP_VERSION=1.2.3 npm run build:desktop
 ```
 
 The installer is in `artifacts/`. The unpacked Electron client is in `out/`. The installer includes Electron, the offline connection screen, and a Compose file. It does not need system Node.js or Pi. The build targets the host CPU (x64 or arm64). Published builds target x64.
 
-With Docker available, `bash scripts/release.sh build 1.2.3` builds both the local server image and installer with version `1.2.3`. It does not push an image or create a release. To build just the server, use the Dockerfile.
+Neither command publishes. The Dockerfile owns the complete server build. `scripts/buildDesktop.sh` owns the complete Desktop build, from source to `.deb`. `npm run desktop` uses the same script to start a development client without packaging it.
 
 ## Release automation
 

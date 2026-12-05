@@ -117,7 +117,16 @@ function launcher(directory: string, ownership: ProcessOwnership): string {
   return `#!/bin/sh\nset -eu\numask 077\nulimit -c 0\nexec /usr/bin/bwrap ${args.map(quote).join(' ')} "$@"\n`;
 }
 
-async function verifySandbox(context: BrowserContext): Promise<void> {
+export async function prepareSandbox({ context, close }: SandboxBrowser): Promise<void> {
+  context.setDefaultTimeout(5_000);
+  context.setDefaultNavigationTimeout(15_000);
+  context.on('close', () => {
+    void close().catch(() => {});
+  });
+  context.on('page', (page) => {
+    if (page.context().pages().length > 8) void page.close().catch(() => close().catch(() => {}));
+  });
+
   const page = context.pages()[0];
   if (!page) throw new Error('No browser page');
   await page.goto('chrome://sandbox');
@@ -182,16 +191,7 @@ export async function createSandboxBrowser(): Promise<SandboxBrowser> {
       timeout: 15_000,
       args: ['--disable-gpu', '--renderer-process-limit=8'],
     });
-    context.setDefaultTimeout(5_000);
-    context.setDefaultNavigationTimeout(15_000);
-    // Retain cleanup failure for the owner's explicit close(), without logging browser data.
-    context.on('close', () => {
-      void close().catch(() => {});
-    });
-    context.on('page', (page) => {
-      if (page.context().pages().length > 8) void page.close().catch(() => close().catch(() => {}));
-    });
-    await verifySandbox(context);
+    await prepareSandbox({ context, close });
     return { context, close };
   } catch (error) {
     try {

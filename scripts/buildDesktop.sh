@@ -25,6 +25,11 @@ case $(uname -sm) in
   *) echo 'Debian packaging requires native Linux x64 or arm64' >&2; exit 1 ;;
 esac
 
+# Desktop needs the Compose policy files, not Chromium or worker source code.
+policy=dist/deployment/container/browser
+rm -rf dist/deployment/container
+install -d "$policy"
+install -m 644 container/browser/{chromiumSeccomp.json,seccompLicense.txt,LICENSE.moby} "$policy"
 electron-forge package
 
 name=matato-pi-desktop

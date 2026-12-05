@@ -16,12 +16,20 @@ services:
     tmpfs:
       - /tmp:mode=1777
     environment:
+      MATATO_PI_BROWSER_COMPANION: "1"
+      NODE_OPTIONS: --disable-sigusr1
       PORT: "${PORT:-4000}"
       MATATO_DATA_DIR: "${MATATO_DATA_DIR:-${HOME}/.local/share/matato-pi/data}"
       MATATO_PI_DIR: "${MATATO_PI_DIR:-${HOME}/.local/share/matato-pi/pi}"
       PI_CODING_AGENT_DIR: "${MATATO_PI_DIR:-${HOME}/.local/share/matato-pi/pi}/agent"
       MATATO_PI_EXTERNAL_ORIGIN: "${MATATO_PI_EXTERNAL_ORIGIN:-}"
       HOME: "${MATATO_DATA_DIR:-${HOME}/.local/share/matato-pi/data}/home"
+    # Stop the server before its workers so active sessions can acknowledge cleanup.
+    depends_on: [browser-gateway, browser]
+    networks:
+      default: {}
+      browserControl:
+        aliases: [browser-control-server]
     ports:
       - "127.0.0.1:${PORT:-4000}:${PORT:-4000}"
     volumes:
@@ -54,3 +62,57 @@ services:
       timeout: 5s
       start_period: 30s
       retries: 3
+
+  browser-gateway:
+    image: ${MATATO_SERVER_IMAGE:?Select a versioned Matato Pi server image}
+    entrypoint: [node, --disable-sigusr1, /opt/matato/dist/browser/companion/gateway.js]
+    user: "1000:1000"
+    labels:
+      io.matato-pi.managed: browser-v1
+      io.matato-pi.start-token: "${MATATO_START_TOKEN:-manual}"
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 128m
+    networks: [browserControl, browserInternet]
+    volumes: [browserSockets:/run/matato-browser]
+
+  browser:
+    image: ${MATATO_SERVER_IMAGE:?Select a versioned Matato Pi server image}
+    entrypoint: [sh, /opt/matato/container/browser/worker.sh]
+    user: "1000:1000"
+    labels:
+      io.matato-pi.managed: browser-v1
+      io.matato-pi.start-token: "${MATATO_START_TOKEN:-manual}"
+    init: true
+    restart: unless-stopped
+    deploy: { replicas: 2 }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./container/browser/chromiumSeccomp.json
+    network_mode: none
+    pids_limit: 256
+    mem_limit: 1g
+    shm_size: 128m
+    tmpfs:
+      - /tmp:mode=1777,size=256m
+    volumes: [browserSockets:/run/matato-browser:ro]
+
+networks:
+  browserControl:
+    internal: true
+  browserInternet: {}
+
+volumes:
+  # Runtime socket inodes only. Neither user data nor credentials.
+  browserSockets:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=1m,mode=0700,uid=1000,gid=1000"

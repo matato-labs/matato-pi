@@ -10,7 +10,10 @@ import {
 import { ManagedBrowserDriver } from './driver.ts';
 import { createSandboxBrowser, type SandboxBrowser } from './sandboxBrowser.ts';
 
-export async function createManagedBrowser(changed: () => void): Promise<BrowserDriver> {
+export async function createManagedBrowser(
+  changed: () => void,
+  launch: () => Promise<SandboxBrowser> = createSandboxBrowser,
+): Promise<BrowserDriver> {
   const directory = await mkdtemp(join(tmpdir(), 'matato-browser-runtime-'));
   let browser: SandboxBrowser | undefined;
   let failedSandboxClose: (() => Promise<void>) | undefined;
@@ -22,7 +25,7 @@ export async function createManagedBrowser(changed: () => void): Promise<Browser
     closed = true;
   };
   try {
-    browser = await createSandboxBrowser();
+    browser = await launch();
     const driver = new ManagedBrowserDriver(
       browser.context,
       join(directory, 'output'),

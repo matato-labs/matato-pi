@@ -1,0 +1,6 @@
+chromiumSeccomp.json derives from the Moby default seccomp profile, Apache-2.0:
+https://github.com/moby/profiles/blob/a0fa70805f742f7da15b367770d802ea2a86c68b/seccomp/default.json
+Copyright 2013-2018 Docker, Inc.
+The Matato rules permit clone with additional USER, PID and NET namespace flags,
+unshare(CLONE_NEWUSER), and chroot inside the child user namespace.
+Other Docker capability, architecture and errno conditions are unchanged.

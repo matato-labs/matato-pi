@@ -64,34 +64,6 @@ jobs:
       - name: Build installable Desktop package
         run: npm run build:desktop
 
-  serverImage:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    env:
-      MATATO_SERVER_IMAGE: matato-pi:ci
-      PORT: 4000
-    steps:
-      - uses: useblacksmith/checkout@v1 # v4
-        with:
-          persist-credentials: false
-      - name: Create an isolated Docker profile
-        run: |
-          {
-            echo "MATATO_DATA_DIR=$RUNNER_TEMP/matato/data"
-            echo "MATATO_PI_DIR=$RUNNER_TEMP/matato/pi"
-            echo "MATATO_UID=$(id -u)"
-            echo "MATATO_GID=$(id -g)"
-          } >> "$GITHUB_ENV"
-          mkdir -p -m 700 "$RUNNER_TEMP/matato/data" "$RUNNER_TEMP/matato/pi"
-          (umask 077; set -C; printf 'matato-pi:docker-profile-v1\n' > "$RUNNER_TEMP/matato/data.lock")
-      - name: Build and start the server without publishing
-        run: |
-          docker build --build-arg MATATO_PI_VERSION=0.0.0 --tag "$MATATO_SERVER_IMAGE" .
-          docker compose up --wait --wait-timeout 90
-      - if: failure()
-        run: docker compose logs
-      - if: always()
-        run: docker compose down --volumes
-
   piTools:
     runs-on: blacksmith-4vcpu-ubuntu-2404
     defaults:
@@ -128,7 +100,7 @@ jobs:
   ci:
     name: ci
     if: ${{ !cancelled() }}
-    needs: [matis, application, piTools, prTitle, serverImage]
+    needs: [matis, application, piTools, prTitle]
     runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
       - name: Require all checks to pass

@@ -42,7 +42,7 @@ test('rejects forbidden layer, implementation, and cross-domain dependencies', (
   const targets = (names: Array<string>) => names.map((name) => `src/${name}/index.ts`);
   const hostPackages = [
     'better-sqlite3',
-    'fastify',
+    'hono',
     '@napi-rs/keyring',
     '@playwright/mcp',
     'playwright',
@@ -80,8 +80,8 @@ test('rejects forbidden layer, implementation, and cross-domain dependencies', (
         'better-sqlite3',
         '@napi-rs/keyring',
         'drizzle-orm/sqlite-core',
-        'fastify',
-        '@fastify/websocket',
+        'hono',
+        '@hono/node-server',
         'react',
         'electron',
         'proper-lockfile',
@@ -154,7 +154,7 @@ test('allows business helpers, injected ports, domain internals, and composition
         'node:net',
       ],
     ],
-    ['src/server/api/frameworks.ts', ['src/domain/sessions/index.ts', 'fastify', 'ws', 'ajv']],
+    ['src/server/api/frameworks.ts', ['src/domain/sessions/index.ts', 'hono', 'ws', 'ajv']],
     [
       'src/server/composition.ts',
       [

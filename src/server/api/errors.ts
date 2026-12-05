@@ -1,11 +1,11 @@
-import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import type { HttpApp, HttpContext } from '../httpLifecycle.ts';
 
+import { BodyError } from '../requestBody.ts';
 import { DomainError, ValidationError } from '../../domain/settings/index.ts';
 import { BotMessagingError } from '../../domain/botMessages/index.ts';
 import { WebhookError } from '../../domain/webhooks/index.ts';
 import { ChannelError } from '../../channel/index.ts';
-
-import { invalid } from './validation.ts';
 
 export class ApiError extends Error {
   /**
@@ -15,7 +15,7 @@ export class ApiError extends Error {
    * @returns An API error with the supplied status and message.
    */
   constructor(
-    readonly status: number,
+    readonly status: ContentfulStatusCode,
     message: string,
   ) {
     super(message);
@@ -36,7 +36,7 @@ export function numericId(id: string, label: string): number {
   return Number(id);
 }
 
-const sessionErrors = new Map(
+const sessionErrors = new Map<string, ContentfulStatusCode>(
   Object.entries({
     'Session not found': 404,
     'Turn not found': 404,
@@ -56,7 +56,7 @@ const sessionErrors = new Map(
     'Agent session cannot be externally registered': 422,
     'Session creation rate limit exceeded': 422,
     'Prompt rate limit exceeded': 422,
-  }),
+  } as const),
 );
 
 const validationErrors = new Set([
@@ -96,21 +96,18 @@ const channelErrors = new Set([
   'inactive_binding',
 ]);
 
-function channelMessage(error: ChannelError, request: FastifyRequest): string {
-  if (
-    request.routeOptions.url === '/api/internal/channel-actions' &&
-    error.code === 'unbound_session'
-  )
+function channelMessage(error: ChannelError, c: HttpContext): string {
+  if (c.req.routePath === '/api/internal/channel-actions' && error.code === 'unbound_session')
     return 'forbidden_or_stale';
 
   return channelErrors.has(error.code) ? error.code : 'channel_action_rejected';
 }
 
-function channelFailure(error: ChannelError, request: FastifyRequest, reply: FastifyReply) {
-  if (error.code === 'idempotency_conflict') return reply.code(409).send({ error: error.code });
-  if (request.routeOptions.url?.startsWith('/api/internal/'))
-    return reply.code(422).send({ error: channelMessage(error, request) });
-  if (error.code === 'not_found') return reply.code(404).send({ error: 'Connection not found' });
+function channelFailure(error: ChannelError, c: HttpContext) {
+  if (error.code === 'idempotency_conflict') return c.json({ error: error.code }, 409);
+  if (c.req.routePath?.startsWith('/api/internal/'))
+    return c.json({ error: channelMessage(error, c) }, 422);
+  if (error.code === 'not_found') return c.json({ error: 'Connection not found' }, 404);
 
   const conflict = [
     'disconnect_first',
@@ -119,18 +116,18 @@ function channelFailure(error: ChannelError, request: FastifyRequest, reply: Fas
     'bot_identity_already_connected',
   ].includes(error.code);
 
-  return reply.code(conflict ? 409 : 422).send({ error: 'Connection change rejected' });
+  return c.json({ error: 'Connection change rejected' }, conflict ? 409 : 422);
 }
 
-function domainFailure(error: DomainError, request: FastifyRequest, reply: FastifyReply) {
+function domainFailure(error: DomainError, c: HttpContext) {
   if (error.code === 'not_found') {
-    const resource = request.routeOptions.url?.includes('/automations')
+    const resource = c.req.routePath?.includes('/automations')
       ? 'Automation'
-      : request.routeOptions.url?.includes('/agents')
+      : c.req.routePath?.includes('/agents')
         ? 'Agent'
         : 'Resource';
 
-    return reply.code(404).send({ error: `${resource} not found` });
+    return c.json({ error: `${resource} not found` }, 404);
   }
 
   const messages = {
@@ -140,22 +137,22 @@ function domainFailure(error: DomainError, request: FastifyRequest, reply: Fasti
     archived: 'Agent is archived or missing',
   };
 
-  return reply.code(422).send({ error: messages[error.code] });
+  return c.json({ error: messages[error.code] }, 422);
 }
 
-function fallback(error: FastifyError, reply: FastifyReply, reportError: (error: Error) => void) {
+function bodyFailure(error: BodyError, c: HttpContext) {
+  if (error.statusCode === 400) return c.json({ error: 'Invalid JSON' }, 400);
+  if (error.statusCode === 413) return c.json({ error: 'Request body too large' }, 413);
+}
+
+function fallback(error: Error, c: HttpContext, reportError: (error: Error) => void) {
+  const body = error instanceof BodyError && bodyFailure(error, c);
+  if (body) return body;
+
   const status = sessionErrors.get(error.message);
 
-  if (status) return reply.code(status).send({ error: error.message });
-  if (validationErrors.has(error.message))
-    return reply.code(422).send({ error: 'Operation failed' });
-  if (
-    error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' ||
-    error.code === 'FST_ERR_CTP_EMPTY_JSON_BODY'
-  )
-    return reply.code(400).send({ error: 'Invalid JSON' });
-  if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE')
-    return reply.code(413).send({ error: 'Request body too large' });
+  if (status) return c.json({ error: error.message }, status);
+  if (validationErrors.has(error.message)) return c.json({ error: 'Operation failed' }, 422);
 
   try {
     reportError(error);
@@ -163,33 +160,32 @@ function fallback(error: FastifyError, reply: FastifyReply, reportError: (error:
     console.error('API error reporting failed');
   }
 
-  return reply.code(operationalFailure(error) ? 422 : 500).send({ error: 'Operation failed' });
+  return c.json({ error: 'Operation failed' }, operationalFailure(error) ? 422 : 500);
 }
 
-function webhookFailure(error: WebhookError, reply: FastifyReply) {
-  const status = { unauthorized: 401, disabled: 403, conflict: 409 }[error.code];
+function webhookFailure(error: WebhookError, c: HttpContext) {
+  const status = ({ unauthorized: 401, disabled: 403, conflict: 409 } as const)[error.code];
 
-  if (status === 401) reply.header('WWW-Authenticate', 'Bearer');
+  if (status === 401) c.header('WWW-Authenticate', 'Bearer');
 
-  return reply.code(status).send({ error: error.message });
+  return c.json({ error: error.message }, status);
 }
 
 /**
  * Install API error mapping that hides unexpected failures from clients.
- * @param app - Fastify scope whose errors are handled.
+ * @param app - Hono application whose errors are handled.
  * @param reportError - Reporter for unclassified failures; reporter errors are contained.
  * @returns Nothing; installs the scope's error handler.
  */
-export function registerErrors(app: FastifyInstance, reportError: (error: Error) => void): void {
-  app.setErrorHandler<FastifyError>((error, request, reply) => {
-    if (error instanceof ApiError) return reply.code(error.status).send({ error: error.message });
-    if (error instanceof WebhookError) return webhookFailure(error, reply);
-    if (error instanceof ValidationError) return reply.code(422).send({ errors: error.errors });
-    if (error.validation) return invalid(error, request, reply);
-    if (error instanceof BotMessagingError) return reply.code(422).send({ error: error.message });
-    if (error instanceof ChannelError) return channelFailure(error, request, reply);
-    if (error instanceof DomainError) return domainFailure(error, request, reply);
+export function registerErrors(app: HttpApp, reportError: (error: Error) => void): void {
+  app.onError((error, c) => {
+    if (error instanceof ApiError) return c.json({ error: error.message }, error.status);
+    if (error instanceof WebhookError) return webhookFailure(error, c);
+    if (error instanceof ValidationError) return c.json({ errors: error.errors }, 422);
+    if (error instanceof BotMessagingError) return c.json({ error: error.message }, 422);
+    if (error instanceof ChannelError) return channelFailure(error, c);
+    if (error instanceof DomainError) return domainFailure(error, c);
 
-    return fallback(error, reply, reportError);
+    return fallback(error, c, reportError);
   });
 }

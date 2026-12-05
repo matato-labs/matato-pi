@@ -1,4 +1,6 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { httpOnly } from '../webSocketTransport.ts';
+import type { HttpApp, HttpContext } from '../httpLifecycle.ts';
+import { guard, noStore, validate } from './input.ts';
 
 import type { Destination, SessionContext } from '../../channel/index.ts';
 import type { AgentInput } from '../../domain/agents/index.ts';
@@ -24,8 +26,8 @@ type Action = {
   name?: string;
 };
 
-function scope(request: FastifyRequest, services: ApiServices): BridgeScope {
-  const credential = services.bridge.scope(request.headers.authorization);
+function scope(request: HttpContext, services: ApiServices): BridgeScope {
+  const credential = services.bridge.scope(request.req.header('authorization'));
 
   if (!credential) throw new ApiError(401, 'unauthorized');
 
@@ -43,13 +45,13 @@ function peer(credential: BridgeScope, services: ApiServices, message: string): 
   }
 }
 
-function source(request: FastifyRequest, services: ApiServices, bot: boolean): SessionContext {
+function source(request: HttpContext, services: ApiServices, bot: boolean): SessionContext {
   const credential = scope(request, services);
   const message = bot
     ? 'Source session does not match bridge credential'
     : 'invalid_session_context';
 
-  if (!credential.sessionId || request.headers['x-matato-pi-session'] !== credential.sessionId)
+  if (!credential.sessionId || request.req.header('x-matato-pi-session') !== credential.sessionId)
     throw new ApiError(403, message);
 
   peer(credential, services, message);
@@ -61,7 +63,7 @@ function source(request: FastifyRequest, services: ApiServices, bot: boolean): S
   };
 }
 
-function caller(request: FastifyRequest, services: ApiServices): string {
+function caller(request: HttpContext, services: ApiServices): string {
   const credential = scope(request, services);
 
   if (credential.sessionId) peer(credential, services, 'invalid_session_context');
@@ -107,100 +109,88 @@ function validAction(action: Action): void {
 
 /**
  * Register bridge-authenticated internal message, channel action, bot, and secret routes.
- * @param app - Fastify scope that receives an encapsulated authenticated scope.
+ * @param app - Hono application that receives the authenticated routes.
  * @param services - Bridge, session, channel, and bot services used by the routes.
- * @returns A promise that resolves after internal route registration is requested.
- * @throws {Error} If Fastify cannot register the internal scope or its routes.
  */
-export async function registerInternal(app: FastifyInstance, services: ApiServices): Promise<void> {
-  await app.register(async (internal) => {
-    internal.addHook('onRequest', async (request) => {
-      scope(request, services);
-    });
+export function registerInternal(app: HttpApp, services: ApiServices): void {
+  registerMessages(app, services);
+  registerActions(app, services);
+  registerBots(app, services);
+  registerBotDeletion(app, services);
+  registerSecrets(app, services);
+  registerInternalWebhooks(app, services, (request) => {
+    const context = source(request, services, true);
 
-    registerMessages(internal, services);
-    registerActions(internal, services);
-    registerBots(internal, services);
-    registerBotDeletion(internal, services);
-    registerSecrets(internal, services);
-    registerInternalWebhooks(internal, services, (request) => {
-      const context = source(request, services, true);
+    if (context.agent_id === null) throw new ApiError(403, 'Bot profile required');
+
+    services.agents.requireActive(context.agent_id);
+
+    return context.agent_id;
+  });
+}
+
+function registerSecrets(app: HttpApp, services: ApiServices): void {
+  app.post(
+    '/api/internal/secrets/get',
+    noStore,
+    guard((c) => {
+      const context = source(c, services, true);
 
       if (context.agent_id === null) throw new ApiError(403, 'Bot profile required');
 
       services.agents.requireActive(context.agent_id);
-
-      return context.agent_id;
-    });
-  });
-}
-
-function registerSecrets(app: FastifyInstance, services: ApiServices): void {
-  app.post<{ Body: { key: string } }>(
-    '/api/internal/secrets/get',
-    {
-      onRequest: async (request) => {
-        const context = source(request, services, true);
-
-        if (context.agent_id === null) throw new ApiError(403, 'Bot profile required');
-
-        services.agents.requireActive(context.agent_id);
-      },
-      onSend: async (_request, reply, payload) => {
-        reply.header('Cache-Control', 'no-store');
-
-        return payload;
-      },
-      schema: {
-        body: object(
-          {
-            key: {
-              type: 'string',
-              minLength: 1,
-            },
+    }),
+    validate<{ key: string }>({
+      body: object(
+        {
+          key: {
+            type: 'string',
+            minLength: 1,
           },
-          ['key'],
-        ),
-        querystring: object({}),
-      },
-    },
-    async (request) => {
-      const context = source(request, services, true);
+        },
+        ['key'],
+      ),
+      query: object({}),
+    }),
+    (c) => {
+      const context = source(c, services, true);
 
       if (context.agent_id === null) throw new ApiError(403, 'Bot profile required');
 
       services.agents.requireActive(context.agent_id);
 
       // shortcut: Any active bot can read all named secrets until per-bot grants are needed.
-      const { key } = request.body;
+      const { key } = c.req.valid('json');
 
       if (textLength(key) > 255) throw new ApiError(422, 'Invalid secret key');
 
-      return { key, value: services.settings.fetchSecret(key) };
+      return c.json({ key, value: services.settings.fetchSecret(key) });
     },
   );
 }
 
-function registerMessages(app: FastifyInstance, services: ApiServices): void {
+function registerMessages(app: HttpApp, services: ApiServices): void {
   app.get(
     '/api/internal/message-destinations',
-    { schema: { querystring: object({}) } },
-    async (request) => {
-      caller(request, services);
+    guard((c) => scope(c, services)),
+    validate({ query: object({}) }),
+    async (c) => {
+      caller(c, services);
 
-      return { destinations: await services.channels.messageDestinations() };
+      return c.json({ destinations: await services.channels.messageDestinations() });
     },
   );
 
-  app.post<{ Body: { destination: Destination; text: string; request_key: string } }>(
+  app.post(
     '/api/internal/message-send',
-    { schema: { body: sendBody } },
-    async (request) => {
-      const owner = caller(request, services);
+    guard((c) => scope(c, services)),
+    validate<{ destination: Destination; text: string; request_key: string }>({ body: sendBody }),
+    async (c) => {
+      const owner = caller(c, services);
 
-      validSend(request.body);
+      validSend(c.req.valid('json'));
 
-      const { destination, text: message, request_key } = request.body;
+      const { destination, text: message, request_key } = c.req.valid('json');
       const { id, state } = await services.channels.sendMessage(
         owner,
         request_key,
@@ -208,20 +198,21 @@ function registerMessages(app: FastifyInstance, services: ApiServices): void {
         message,
       );
 
-      return { id, state };
+      return c.json({ id, state });
     },
   );
 
-  app.get<{ Querystring: { id: string } }>(
+  app.get(
     '/api/internal/message-status',
-    { schema: { querystring: object({ id: text }, ['id']) } },
-    async (request) => {
+    guard((c) => scope(c, services)),
+    validate<never, { id: string }>({ query: object({ id: text }, ['id']) }),
+    (c) => {
       const { id, state } = services.channels.messageStatus(
-        caller(request, services),
-        deliveryId(request.query.id),
+        caller(c, services),
+        deliveryId(c.req.valid('query').id),
       );
 
-      return { id, state };
+      return c.json({ id, state });
     },
   );
 }
@@ -240,116 +231,122 @@ async function channelDeliveryStatus(
   }
 }
 
-function registerActions(app: FastifyInstance, services: ApiServices): void {
-  const onRequest = async (request: FastifyRequest) => {
-    source(request, services, false);
-  };
+function registerActions(app: HttpApp, services: ApiServices): void {
+  const authorize = guard((c) => source(c, services, false));
 
-  app.get<{ Querystring: { id?: string } }>(
+  app.get(
     '/api/internal/channel-status',
-    { onRequest, schema: { querystring: object({ id: text }) } },
-    async (request) => {
-      const context = source(request, services, false);
+    authorize,
+    validate<never, { id?: string }>({ query: object({ id: text }) }),
+    async (c) => {
+      const context = source(c, services, false);
 
-      if (request.query.id !== undefined)
-        return channelDeliveryStatus(services, context, request.query.id);
+      const { id } = c.req.valid('query');
+      if (id !== undefined) return c.json(await channelDeliveryStatus(services, context, id));
 
-      return services.channels.channelStatus(context);
+      return c.json(await services.channels.channelStatus(context));
     },
   );
 
-  app.post<{ Body: Action }>(
+  app.post(
     '/api/internal/channel-actions',
-    { onRequest, schema: { body: actionBody } },
-    async (request) => {
-      validAction(request.body);
+    authorize,
+    validate<Action>({ body: actionBody }),
+    async (c) => {
+      validAction(c.req.valid('json'));
 
-      return services.channels.performAction(source(request, services, false), request.body);
+      return c.json(
+        await services.channels.performAction(source(c, services, false), c.req.valid('json')),
+      );
     },
   );
 }
 
-function registerBotDeletion(app: FastifyInstance, services: ApiServices): void {
-  app.delete<{ Params: { id: string } }>(
+function registerBotDeletion(app: HttpApp, services: ApiServices): void {
+  app.delete(
     '/api/internal/agents/:id',
-    {
-      onRequest: async (request) => {
-        source(request, services, true);
-      },
-      schema: { params: idParams },
-    },
-    async (request, reply) => {
-      const context = source(request, services, true);
+    guard((c) => {
+      source(c, services, true);
+    }),
+    validate({ params: idParams }),
+    async (c) => {
+      const context = source(c, services, true);
       const id =
-        request.params.id === 'self' ? context.agent_id : numericId(request.params.id, 'Agent');
+        c.req.param('id') === 'self' ? context.agent_id : numericId(c.req.param('id'), 'Agent');
 
       if (id === null) throw new ApiError(403, 'Bot profile required');
 
       await services.deleteAgent(id);
 
-      return reply.code(204).send();
+      return c.body(null, 204);
     },
   );
 }
 
-function registerBots(app: FastifyInstance, services: ApiServices): void {
-  const onRequest = async (request: FastifyRequest) => {
-    source(request, services, true);
-  };
+function registerBots(app: HttpApp, services: ApiServices): void {
+  const authorize = guard((c) => source(c, services, true));
 
-  app.get('/api/internal/agents', { onRequest }, async (request) =>
-    services.botMessages.listBots(source(request, services, true).session_id),
+  app.get('/api/internal/agents', authorize, httpOnly, async (c) =>
+    c.json(await services.botMessages.listBots(source(c, services, true).session_id)),
   );
 
-  app.post<{ Body: AgentInput }>(
-    '/api/internal/agents',
-    { onRequest, schema: { body: agentBody } },
-    async (request, reply) => {
-      source(request, services, true);
+  app.post('/api/internal/agents', authorize, validate<AgentInput>({ body: agentBody }), (c) => {
+    source(c, services, true);
 
-      const { id, name, role, model, thinking_level, bot_group_id, is_main } =
-        services.agents.create(request.body);
+    const { id, name, role, model, thinking_level, bot_group_id, is_main } = services.agents.create(
+      c.req.valid('json'),
+    );
 
-      return reply
-        .code(201)
-        .send({ agent: { id, name, role, model, thinking_level, bot_group_id, is_main } });
-    },
-  );
+    return c.json({ agent: { id, name, role, model, thinking_level, bot_group_id, is_main } }, 201);
+  });
 
-  app.patch<{ Params: { id: string }; Body: AgentInput }>(
+  app.patch(
     '/api/internal/agents/:id',
-    { onRequest, schema: { params: idParams, body: agentBody } },
-    async (request) => {
-      const context = source(request, services, true);
+    authorize,
+    validate<AgentInput>({ params: idParams, body: agentBody }),
+    (c) => {
+      const context = source(c, services, true);
       const target =
-        request.params.id === 'self' ? context.agent_id : numericId(request.params.id, 'Agent');
+        c.req.param('id') === 'self' ? context.agent_id : numericId(c.req.param('id'), 'Agent');
 
       if (target === null) throw new ApiError(403, 'Bot profile required');
 
       services.agents.requireActive(target);
 
       const { id, name, role, model, thinking_level, bot_group_id, is_main } =
-        services.agents.update(target, request.body);
+        services.agents.update(target, c.req.valid('json'));
 
-      return { agent: { id, name, role, model, thinking_level, bot_group_id, is_main } };
+      return c.json({ agent: { id, name, role, model, thinking_level, bot_group_id, is_main } });
     },
   );
 
-  app.get('/api/internal/threads', { onRequest }, async (request) =>
-    services.botMessages.listThreads(source(request, services, true).session_id),
+  app.get('/api/internal/threads', authorize, httpOnly, async (c) =>
+    c.json(await services.botMessages.listThreads(source(c, services, true).session_id)),
   );
 
-  app.get<{ Querystring: MessageStatusParams }>(
+  app.get(
     '/api/internal/bot-messages',
-    { onRequest, schema: { querystring: object({ id: text, wait_ms: text }) } },
-    async (request) =>
-      services.botMessages.messageStatus(source(request, services, true).session_id, request.query),
+    authorize,
+    validate<never, MessageStatusParams>({ query: object({ id: text, wait_ms: text }) }),
+    async (c) =>
+      c.json(
+        await services.botMessages.messageStatus(
+          source(c, services, true).session_id,
+          c.req.valid('query'),
+        ),
+      ),
   );
 
-  app.post<{ Body: SendMessageParams }>(
+  app.post(
     '/api/internal/bot-messages',
-    { onRequest, schema: { body: botBody } },
-    async (request) =>
-      services.botMessages.sendMessage(source(request, services, true).session_id, request.body),
+    authorize,
+    validate<SendMessageParams>({ body: botBody }),
+    async (c) =>
+      c.json(
+        await services.botMessages.sendMessage(
+          source(c, services, true).session_id,
+          c.req.valid('json'),
+        ),
+      ),
   );
 }

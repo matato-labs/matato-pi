@@ -2,7 +2,7 @@
 
 ## Active application
 
-The application is TypeScript: one Fastify/WebSocket backend and React UI serve both Electron and the private web app.
+The application is TypeScript: one Hono/WebSocket backend and React UI serve both Electron and the private web app.
 
 ## Internal references
 

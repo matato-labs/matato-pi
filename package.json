@@ -27,15 +27,15 @@
     "rebuild:node": "npm rebuild better-sqlite3"
   },
   "dependencies": {
-    "@fastify/static": "11.0.0",
-    "@fastify/websocket": "11.3.8",
+    "@fastify/send": "4.2.1",
+    "@hono/node-server": "2.1.11",
     "@napi-rs/keyring": "2.1.2",
     "@playwright/mcp": "0.0.86",
     "ajv": "^8.20.0",
     "better-sqlite3": "13.2.0",
     "croner": "11.0.1",
     "drizzle-orm": "0.45.4",
-    "fastify": "5.12.8",
+    "hono": "4.13.23",
     "lucide-react": "^1.86.0",
     "mermaid": "^12.4.1",
     "playwright": "1.66.0-alpha-2026-11-18",
@@ -47,6 +47,7 @@
     "rehype-raw": "^7.0.0",
     "rehype-sanitize": "^6.0.0",
     "remark-gfm": "^4.0.1",
+    "secure-json-parse": "4.1.1",
     "ws": "^8.23.1"
   },
   "devDependencies": {

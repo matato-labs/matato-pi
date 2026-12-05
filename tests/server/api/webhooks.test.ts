@@ -291,6 +291,16 @@ test.concurrent(
       expect(retainedData(bed, agent.id).turns).toEqual([]);
       expect(bed.pi.records()).toEqual([]);
     }
+    // Streaming clients do not declare a Content-Length. Enforce the budget while reading.
+    const streamRequest = {
+      method: 'POST',
+      headers,
+      duplex: 'half',
+      body: new Blob([JSON.stringify({ payload: 'é'.repeat(16_384) })]).stream(),
+    };
+    const oversized = await bed.request(path, streamRequest);
+    expect(oversized.status).toBe(413);
+    expect(await oversized.json()).toEqual({ error: 'Request body too large' });
     for (const authorization of [
       '',
       'Bearer forged',

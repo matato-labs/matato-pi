@@ -1,4 +1,5 @@
-import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
+import type { ErrorObject } from 'ajv';
+import type { HttpContext } from '../httpLifecycle.ts';
 
 const invalidMessages: Record<string, string> = {
   '/api/internal/message-send': 'invalid_message',
@@ -8,16 +9,14 @@ const invalidMessages: Record<string, string> = {
   '/api/internal/message-status': 'unsupported_status_options',
 };
 
-function field(error: NonNullable<FastifyError['validation']>[number]): string {
+function field(error: ErrorObject): string {
   return (
     error.instancePath?.split('/').filter(Boolean)[0] ||
     String(error.params.missingProperty ?? 'body')
   );
 }
 
-function botInvalid(error: FastifyError, method: string): string {
-  const problem = error.validation![0];
-
+function botInvalid(problem: ErrorObject, method: string): string {
   if (method === 'GET')
     return field(problem) === 'id' ? 'id must be a messageId' : 'Unsupported status option';
   if (problem.keyword === 'additionalProperties')
@@ -41,24 +40,18 @@ function botInvalid(error: FastifyError, method: string): string {
 
 /**
  * Send route-specific validation errors without exposing schema details.
- * @param error - Fastify validation failure; bot messaging requires a validation entry.
- * @param request - Request whose route and method determine the error format.
- * @param reply - Reply used to send the validation response.
- * @returns The reply with a 422 error response.
  */
-export function invalid(error: FastifyError, request: FastifyRequest, reply: FastifyReply) {
-  const path = request.routeOptions.url ?? '';
+export function invalid(errors: Array<ErrorObject>, c: HttpContext) {
+  const path = c.req.routePath;
 
   if (path === '/api/internal/bot-messages')
-    return reply.code(422).send({ error: botInvalid(error, request.method) });
-  if (invalidMessages[path]) return reply.code(422).send({ error: invalidMessages[path] });
+    return c.json({ error: botInvalid(errors[0], c.req.method) }, 422);
+  if (invalidMessages[path]) return c.json({ error: invalidMessages[path] }, 422);
 
-  const fields = Object.fromEntries(
-    (error.validation ?? []).map((problem) => [field(problem), ['is invalid']]),
-  );
+  const fields = Object.fromEntries(errors.map((problem) => [field(problem), ['is invalid']]));
 
   if (path === '/api/sessions' && fields.session_file)
-    return reply.code(422).send({ error: 'Invalid session path' });
+    return c.json({ error: 'Invalid session path' }, 422);
 
-  return reply.code(422).send({ errors: fields });
+  return c.json({ errors: fields }, 422);
 }

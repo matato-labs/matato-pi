@@ -1,49 +1,78 @@
-import type { FastifyInstance } from 'fastify';
+import { getRequestListener, type HttpBindings } from '@hono/node-server';
+import { Hono, type Context } from 'hono';
+import { createServer } from 'node:http';
 
-/**
- * Track admitted handlers so server shutdown waits for their actual completion.
- * @param app - Server whose routes and close lifecycle must be tracked.
- * @returns An idempotent fence that rejects new work with HTTP 503 and returns nothing.
- */
-export function trackHttpHandlers(app: FastifyInstance) {
-  let closing = false;
+import { attachWebSockets, type AcceptSocket } from './webSocketTransport.ts';
+
+import { invalidTarget, requestPath } from './requestTarget.ts';
+
+export type ServerEnv = {
+  Bindings: HttpBindings & { acceptSocket?: AcceptSocket };
+  Variables: { isClosing: () => boolean };
+};
+export type HttpApp = Hono<ServerEnv>;
+export type HttpContext = Context<ServerEnv>;
+
+/** Own the loopback listener, upgraded sockets and admitted HTTP handlers together. */
+export function createHttpServer() {
+  const app = new Hono<ServerEnv>({ getPath: requestPath });
   const active = new Set<Promise<void>>();
-  /**
-   * Stop admitting requests while existing handlers finish.
-   * @returns Nothing.
-   */
-  const fence = () => {
-    closing = true;
-  };
-  app.addHook('preClose', async () => {
-    fence();
-  });
-  app.addHook('onRequest', async (_request, reply) => {
-    if (closing) return reply.code(503).send({ error: 'Application is closing' });
-  });
-  app.addHook('preValidation', async (_request, reply) => {
-    if (closing) return reply.code(503).send({ error: 'Application is closing' });
-  });
-  app.addHook('onRoute', (route) => {
-    const handler = route.handler;
-    route.handler = async function (request, reply) {
-      if (closing) return reply.code(503).send({ error: 'Application is closing' });
-      let done = () => {};
-      const completed = new Promise<void>((resolve) => {
-        done = resolve;
-      });
-      active.add(completed);
-      try {
-        return await handler.call(this, request, reply);
-      } finally {
-        active.delete(completed);
-        done();
+  let closing = false;
+  let starting: Promise<void> | undefined;
+
+  app.use(async (c, next) => {
+    if (closing) return c.json({ error: 'Application is closing' }, 503);
+    const invalid = invalidTarget(c);
+    if (invalid) return invalid;
+    c.set('isClosing', () => closing);
+    const work = next();
+    active.add(work);
+    try {
+      await work;
+      if (c.res.headers.get('content-type') === 'application/json') {
+        c.res.headers.set('content-type', 'application/json; charset=utf-8');
+        if (c.req.method === 'HEAD')
+          c.res.headers.set('content-length', String((await c.res.arrayBuffer()).byteLength));
       }
-    };
+    } finally {
+      active.delete(work);
+    }
   });
-  app.addHook('onClose', async () => {
-    // Socket closure/onResponse may precede completion of the actual admitted handler.
-    while (active.size) await Promise.all(active);
-  });
-  return fence;
+
+  const listener = createServer(
+    { requestTimeout: 30_000, keepAliveTimeout: 72_000 },
+    getRequestListener(app.fetch, { overrideGlobalObjects: false }),
+  );
+
+  const websocketServer = attachWebSockets(listener, app);
+  return {
+    app,
+    websocketServer,
+    async listen(port: number) {
+      starting = new Promise<void>((resolve, reject) => {
+        listener.once('error', reject);
+        listener.listen(port, '127.0.0.1', () => {
+          listener.off('error', reject);
+          resolve();
+        });
+      });
+      await starting;
+      const address = listener.address();
+      if (!address || typeof address === 'string') throw new Error('Expected loopback address');
+      return `http://127.0.0.1:${address.port}`;
+    },
+    async close() {
+      closing = true;
+      await starting?.catch(() => {});
+      const stopped = listener.listening
+        ? new Promise<void>((resolve, reject) => {
+            listener.close((error) => (error ? reject(error) : resolve()));
+          })
+        : Promise.resolve();
+      websocketServer.close();
+      listener.closeAllConnections();
+      await stopped;
+      await Promise.all(active);
+    },
+  };
 }

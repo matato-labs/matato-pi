@@ -1,4 +1,6 @@
-import type { FastifyInstance } from 'fastify';
+import { httpOnly } from '../webSocketTransport.ts';
+import type { HttpApp } from '../httpLifecycle.ts';
+import { validate } from './input.ts';
 
 import type { Connection, Provider } from '../../channel/index.ts';
 
@@ -11,8 +13,6 @@ type Input = {
   bot_token?: string;
   allowed_sender_ids: Array<string>;
 };
-
-type Id = { id: string };
 
 function publicConnection(connection: Connection, services: ApiServices) {
   const {
@@ -54,73 +54,63 @@ function required(services: ApiServices, value: string): Connection {
 
 /**
  * Register connection management routes with credential-free public responses.
- * @param app - Fastify scope that receives the routes.
+ * @param app - Hono application that receives the routes.
  * @param services - Channel and secret services used to manage connections.
  * @returns Nothing; routes are registered on the supplied scope.
  */
-export function registerConnections(app: FastifyInstance, services: ApiServices): void {
-  app.get('/api/ui/connections', async () => ({
-    connections: services.channels
-      .listConnections()
-      .map((connection) => publicConnection(connection, services)),
-  }));
-
-  app.post<{ Body: Input }>(
-    '/api/ui/connections',
-    { schema: { body: connectionBody } },
-    async (request, reply) => {
-      const { provider, bot_token: token, allowed_sender_ids: senders } = request.body;
-      const connection = await services.channels.saveIntegration(provider, token ?? '', senders);
-
-      return reply.code(201).send({ connection: publicConnection(connection, services) });
-    },
+export function registerConnections(app: HttpApp, services: ApiServices): void {
+  app.get('/api/ui/connections', httpOnly, (c) =>
+    c.json({
+      connections: services.channels
+        .listConnections()
+        .map((connection) => publicConnection(connection, services)),
+    }),
   );
 
-  app.patch<{ Params: Id; Body: Input }>(
-    '/api/ui/connections/:id',
-    { schema: { params: idParams, body: connectionBody } },
-    async (request) => {
-      const connection = required(services, request.params.id);
+  app.post('/api/ui/connections', validate<Input>({ body: connectionBody }), async (c) => {
+    const { provider, bot_token: token, allowed_sender_ids: senders } = c.req.valid('json');
+    const connection = await services.channels.saveIntegration(provider, token ?? '', senders);
 
-      if (connection.provider !== request.body.provider)
+    return c.json({ connection: publicConnection(connection, services) }, 201);
+  });
+
+  app.patch(
+    '/api/ui/connections/:id',
+    validate<Input>({ params: idParams, body: connectionBody }),
+    async (c) => {
+      const connection = required(services, c.req.param('id'));
+
+      if (connection.provider !== c.req.valid('json').provider)
         throw new ApiError(409, 'Provider cannot be changed');
 
-      return {
+      return c.json({
         connection: publicConnection(
           await services.channels.saveIntegration(
             connection.provider,
-            request.body.bot_token ?? '',
-            request.body.allowed_sender_ids,
+            c.req.valid('json').bot_token ?? '',
+            c.req.valid('json').allowed_sender_ids,
           ),
           services,
         ),
-      };
+      });
     },
   );
 
   for (const action of ['connect', 'disconnect'] as const) {
-    app.post<{ Params: Id }>(
-      `/api/ui/connections/:id/${action}`,
-      { schema: { params: idParams } },
-      async (request, reply) => {
-        await services.channels[action](required(services, request.params.id).id);
+    app.post(`/api/ui/connections/:id/${action}`, validate({ params: idParams }), async (c) => {
+      await services.channels[action](required(services, c.req.param('id')).id);
 
-        return reply.code(204).send();
-      },
-    );
+      return c.body(null, 204);
+    });
   }
 
-  app.delete<{ Params: Id }>(
-    '/api/ui/connections/:id',
-    { schema: { params: idParams } },
-    async (request, reply) => {
-      const connection = required(services, request.params.id);
+  app.delete('/api/ui/connections/:id', validate({ params: idParams }), async (c) => {
+    const connection = required(services, c.req.param('id'));
 
-      await services.channels.disconnect(connection.id);
-      services.channels.configureConnection({ id: connection.id, enabled: false });
-      services.settings.deleteSecret(connection.secret_ref);
+    await services.channels.disconnect(connection.id);
+    services.channels.configureConnection({ id: connection.id, enabled: false });
+    services.settings.deleteSecret(connection.secret_ref);
 
-      return reply.code(204).send();
-    },
-  );
+    return c.body(null, 204);
+  });
 }

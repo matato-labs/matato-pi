@@ -1,6 +1,4 @@
-import { Ajv } from 'ajv';
-import websocket from '@fastify/websocket';
-import type { FastifyInstance } from 'fastify';
+import type { HttpApp } from '../httpLifecycle.ts';
 
 import type { BrowserService } from '../../domain/browser/index.ts';
 import { registerBrowser } from './browser.ts';
@@ -71,41 +69,23 @@ export interface ApiServices {
 
 /**
  * Register API routes, strict schema validation, error mapping, and WebSocket support.
- * @param app - Fastify instance that receives an encapsulated API scope.
+ * @param app - Hono application.
  * @param services - Application services shared by route handlers.
- * @returns A promise that resolves after route registration is requested.
- * @throws {Error} If plugin or route registration fails.
  */
-export async function registerApi(app: FastifyInstance, services: ApiServices): Promise<void> {
-  // This plugin version has no route wsOptions. Bound the transport globally,
-  // then retain the smaller transcript budget on its existing connection.
-  await app.register(websocket, { options: { maxPayload: 16_384 } });
-  app.websocketServer.on('connection', (socket, request) => {
-    if (request.url?.split('?')[0] !== '/api/ui/events') return;
-    socket.prependListener('message', (data) => {
-      if (!(data instanceof Buffer) || data.length > 1024) socket.close(1009);
-    });
-  });
+export function registerApi(app: HttpApp, services: ApiServices): void {
+  registerErrors(app, (error) => services.diagnostics.reportError(error));
 
-  await app.register(async (routes) => {
-    // Internal tool payloads must not be silently coerced or have forged fields stripped.
-    const validator = new Ajv({ coerceTypes: false, removeAdditional: false, allErrors: false });
+  const snapshots = createSnapshots(services.sessions);
 
-    routes.setValidatorCompiler(({ schema }) => validator.compile(schema));
-    registerErrors(routes, (error) => services.diagnostics.reportError(error));
-
-    const snapshots = createSnapshots(services.sessions);
-
-    registerAutomations(routes, services);
-    registerWebhooks(routes, services);
-    registerAgents(routes, services);
-    registerSettings(routes, services);
-    registerSessions(routes, services, snapshots);
-    registerConnections(routes, services);
-    await registerInternal(routes, services);
-    registerEvents(routes, services, snapshots);
-    registerCompletions(routes, services.subscribeCompletions);
-    registerBrowser(routes, services);
-    registerBrowserTools(routes, services);
-  });
+  registerAutomations(app, services);
+  registerWebhooks(app, services);
+  registerAgents(app, services);
+  registerSettings(app, services);
+  registerSessions(app, services, snapshots);
+  registerConnections(app, services);
+  registerInternal(app, services);
+  registerEvents(app, services, snapshots);
+  registerCompletions(app, services.subscribeCompletions);
+  registerBrowser(app, services);
+  registerBrowserTools(app, services);
 }

@@ -618,6 +618,7 @@ test.concurrent('session catalog pagination has stable fifty-item boundaries and
     'page=-1',
     'page=1.5',
     'page=1e2',
+    'page=1&page=2',
     'page=9007199254740992',
     'agent_id=1.5',
     'agent_id=9007199254740992',

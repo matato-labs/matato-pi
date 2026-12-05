@@ -36,7 +36,7 @@ export type Schema = {
  * @param properties - Schemas for recognized properties.
  * @param required - Required property names; defaults to none.
  * @param additionalProperties - Whether unlisted properties are allowed; defaults to false.
- * @returns An object schema for Fastify's API validator.
+ * @returns An object schema for Hono's API validator.
  */
 export function object(
   properties: Record<string, Schema>,

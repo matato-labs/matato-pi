@@ -1,4 +1,6 @@
-import type { FastifyInstance } from 'fastify';
+import type { HttpApp } from '../httpLifecycle.ts';
+import { guard, validate } from './input.ts';
+import { openSocket } from './socket.ts';
 import type { WebSocket } from 'ws';
 
 import type { SessionReadRequest, SnapshotEvent } from '../../shared/apiTypes.ts';
@@ -264,48 +266,46 @@ function registerReads(socket: WebSocket, snapshots: Snapshots, id: string, quer
 
 /**
  * Register WebSocket session reads with session validation. Commands remain HTTP.
- * @param app - Fastify scope with the WebSocket plugin installed.
+ * @param app - Hono application.
  * @param services - Session services used to validate and subscribe to sessions.
  * @param snapshots - Shared snapshot lookup and display hint cache.
  * @returns Nothing; registers the event route.
  */
-export function registerEvents(
-  app: FastifyInstance,
-  services: ApiServices,
-  snapshots: Snapshots,
-): void {
-  app.get<{ Querystring: { session_id: string; history_limit?: string } }>(
+export function registerEvents(app: HttpApp, services: ApiServices, snapshots: Snapshots): void {
+  app.get(
     '/api/ui/events',
-    {
-      websocket: true,
-      schema: {
-        querystring: object({ session_id: { ...text, minLength: 1 }, history_limit: text }, [
+    guard((c) => {
+      const ids = c.req.queries('session_id');
+      const limits = c.req.queries('history_limit');
+      if (limits && limits.length !== 1) throw new ApiError(422, 'Invalid history_limit');
+      historyOptions(c.req.query());
+      if (ids?.length !== 1 || !ids[0]) throw new ApiError(422, 'Invalid session_id');
+      if (!services.sessions.get(ids[0])) throw new ApiError(404, 'Session not found');
+    }),
+    validate<never, { session_id: string; history_limit?: string }>(
+      {
+        query: object({ session_id: { ...text, minLength: 1 }, history_limit: text }, [
           'session_id',
         ]),
       },
-      preValidation: async (request) => {
-        historyOptions(request.query);
+      { websocket: true },
+    ),
+    (c) =>
+      openSocket(c, (socket) => {
+        const { session_id: id, history_limit } = c.req.valid('query');
+        socket.on('message', (data) => {
+          if (!(data instanceof Buffer) || data.length > 1024) socket.close(1009);
+        });
+        const unsubscribe = subscribe(socket, id, {
+          services,
+          snapshots,
+          query: { history_limit },
+        });
 
-        if (typeof request.query.session_id !== 'string' || !request.query.session_id)
-          throw new ApiError(422, 'Invalid session_id');
+        socket.on('close', unsubscribe);
+        socket.on('error', unsubscribe);
 
-        if (!services.sessions.get(request.query.session_id))
-          throw new ApiError(404, 'Session not found');
-      },
-    },
-    (socket, request) => {
-      const unsubscribe = subscribe(socket, request.query.session_id, {
-        services,
-        snapshots,
-        query: { history_limit: request.query.history_limit },
-      });
-
-      socket.on('close', unsubscribe);
-      socket.on('error', unsubscribe);
-
-      registerReads(socket, snapshots, request.query.session_id, {
-        history_limit: request.query.history_limit,
-      });
-    },
+        registerReads(socket, snapshots, id, { history_limit });
+      }),
   );
 }

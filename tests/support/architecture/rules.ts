@@ -5,20 +5,20 @@ import { runtimeCycles, type ModuleEdge, type SourceGraph } from './graph.ts';
 const backend = /^src\/(domain|storage|pi|channel|browser|server|desktop|cli)\//;
 const entrypoints = /^src\/(server|desktop|cli|ui)\//;
 const outer = /^src\/(storage|pi|channel|browser|server|desktop|cli|ui)\//;
-const filesystem = /^(?:node:)?fs(?:\/|$)|^proper-lockfile(?:\/|$)/;
+const filesystem = /^(?:node:)?fs(?:\/|$)|^(?:proper-lockfile|@fastify\/send)(?:\/|$)/;
 const database = /^(?:node:sqlite|better-sqlite3|drizzle-orm|drizzle-kit)(?:\/|$)/;
 const nativeSecrets = /^@napi-rs\/keyring(?:\/|$)/;
 const processNetwork =
   /^(?:node:)?(?:child_process|process|cluster|worker_threads|http2?|https|net|tls|dns|dgram|inspector)(?:\/|$)|^(?:undici|ws)(?:\/|$)/;
 const browserImplementation = /^(?:@playwright\/mcp|playwright|playwright-core)(?:\/|$)/;
 const framework =
-  /^(?:electron|fastify|react|react-dom|react-router-dom)(?:\/|$)|^@(?:electron|fastify)\//;
+  /^(?:electron|fastify|hono|react|react-dom|react-router-dom)(?:\/|$)|^@(?:electron|fastify|hono)\//;
 
 function hostImplementation(target: string): boolean {
   return (
     isBuiltin(target) ||
     target.startsWith('node:') ||
-    /^(?:electron|fastify)(?:\/|$)|^@(?:electron|fastify)\//.test(target) ||
+    /^(?:electron|fastify|hono)(?:\/|$)|^@(?:electron|fastify|hono)\//.test(target) ||
     [filesystem, database, processNetwork, nativeSecrets, browserImplementation].some((pattern) =>
       pattern.test(target),
     )

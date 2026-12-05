@@ -61,11 +61,13 @@ test('viewers cannot start browsers, require exact Origin, and admit only a firs
       })
     ).status,
   ).toBe(422);
-  expect(await webSocketUpgrade(`${bed.url}${browserPath}/view`)).toBe(403);
-  expect(await webSocketUpgrade(`${bed.url}${browserPath}/view`, { Origin: 'null' })).toBe(403);
+  expect(await webSocketUpgrade(`${bed.url}${browserPath}/view`)).toMatchObject({ status: 403 });
+  expect(await webSocketUpgrade(`${bed.url}${browserPath}/view`, { Origin: 'null' })).toMatchObject(
+    { status: 403 },
+  );
   expect(
     await webSocketUpgrade(`${bed.url}${browserPath}/view?token=forged`, { Origin: bed.url }),
-  ).toBe(422);
+  ).toMatchObject({ status: 422 });
 
   const url = new URL(`${browserPath}/view`, bed.url);
   url.protocol = 'ws:';

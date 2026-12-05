@@ -6,6 +6,7 @@ import { join, relative, sep } from 'node:path';
 import { Readable } from 'node:stream';
 
 import { BodyError, readBody } from './requestBody.ts';
+import { decodeRequestPath } from './requestTarget.ts';
 import { httpOnly } from './webSocketTransport.ts';
 import type { HttpApp, HttpContext } from './httpLifecycle.ts';
 
@@ -47,7 +48,7 @@ export function registerPages(app: HttpApp, directory: string) {
     const path = relative(directory, join(entry.parentPath, entry.name)).split(sep);
     if (path.some((part) => part.startsWith('.'))) continue;
     const url = `/${path.map(encodeURIComponent).join('/')}`;
-    app.get(url, httpOnly, (c) => file(c, directory, url));
+    app.get(decodeRequestPath(url), httpOnly, (c) => file(c, directory, url));
   }
   for (const page of [
     '/',

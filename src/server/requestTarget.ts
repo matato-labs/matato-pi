@@ -8,7 +8,11 @@ import type { HttpContext } from './httpLifecycle.ts';
 export function requestPath(request: Request, options?: { env?: HttpBindings }) {
   const target = options?.env?.incoming.url;
   if (!target?.startsWith('/')) return getPath(request);
-  const path = target.split(/[?#]/, 1)[0];
+  return decodeRequestPath(target.split(/[?#]/, 1)[0]);
+}
+
+/** Use the same path spelling for request matching and literal route registration. */
+export function decodeRequestPath(path: string) {
   if (!path.includes('%')) return path;
   try {
     // Leave encoded percent signs for Hono's single route-parameter decode.

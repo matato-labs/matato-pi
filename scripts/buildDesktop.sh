@@ -44,7 +44,7 @@ chmod 755 "$stage" "$stage/opt/$name"
 # that restrict unprivileged user namespaces.
 chmod 4755 "$stage/opt/$name/chrome-sandbox"
 install -Dm644 scripts/matatoPi.desktop "$stage/usr/share/applications/$name.desktop"
-install -Dm644 scripts/matatoPi.png "$stage/usr/share/icons/hicolor/128x128/apps/$name.png"
+install -Dm644 public/favicon.ico "$stage/usr/share/icons/hicolor/64x64/apps/$name.png"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: $name

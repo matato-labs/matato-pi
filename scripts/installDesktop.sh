@@ -34,7 +34,7 @@ chmod 755 "$app/chrome-sandbox"
 desktop-file-install --dir="$stage/menu" \
   --set-key=Exec --set-value="env -u ELECTRON_RUN_AS_NODE \"$dest/$name\"" \
   "$stage/usr/share/applications/$name.desktop"
-install -Dm644 "$stage/usr/share/icons/hicolor/128x128/apps/$name.png" "$data/icons/hicolor/128x128/apps/$name.png"
+install -Dm644 "$stage/usr/share/icons/hicolor/64x64/apps/$name.png" "$data/icons/hicolor/64x64/apps/$name.png"
 mkdir -p "$data/applications"
 mv -T "$app" "$dest"
 mv -f "$stage/menu/$name.desktop" "$data/applications/$name.desktop"

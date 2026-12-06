@@ -22,6 +22,44 @@
   display: none;
 }
 
+/* Keep the platform picker when the browser cannot style a native select. */
+@utility soft-select {
+  @apply min-h-11 w-full min-w-0 cursor-pointer rounded-lg bg-base-200 px-3 py-2 text-start disabled:cursor-not-allowed disabled:opacity-45;
+
+  @supports (appearance: base-select) {
+    &,
+    &::picker(select) {
+      appearance: base-select;
+    }
+
+    & {
+      @apply items-center gap-3 border-0 wrap-anywhere whitespace-normal;
+    }
+
+    &::picker-icon {
+      content: '';
+      @apply me-1 ms-auto size-2 shrink-0 -translate-y-0.5 rotate-45 border-e-2 border-b-2 border-muted;
+    }
+
+    &:open::picker-icon {
+      @apply translate-y-0.5 rotate-225;
+    }
+
+    &::picker(select) {
+      @apply my-1 max-h-[min(20rem,50dvh)] overflow-y-auto rounded-lg border-0 bg-base-100 p-1 text-base-content shadow-lg ring-1 ring-base-content/10;
+      inline-size: anchor-size(self-inline);
+    }
+
+    & option {
+      @apply min-h-9 cursor-pointer gap-3 rounded-md px-2 py-1.5 wrap-anywhere whitespace-normal checked:bg-base-200 checked:font-semibold hover:bg-base-content/10 focus-visible:bg-base-content/10 focus-visible:-outline-offset-2 max-[900px]:min-h-11;
+    }
+
+    & option::checkmark {
+      @apply order-last ms-auto shrink-0 text-primary;
+    }
+  }
+}
+
 @theme inline {
   --color-base-100: var(--panel);
   --color-base-200: var(--subtle);

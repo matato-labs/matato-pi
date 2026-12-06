@@ -31,7 +31,7 @@ const controls = [
   '[:where(&)_a]:transition-colors [:where(&)_button]:transition-colors motion-reduce:[:where(&)_button]:transition-none',
   '[:where(&)_:focus-visible]:outline-2 [:where(&)_:focus-visible]:outline-offset-3 [:where(&)_:focus-visible]:outline-primary',
   '[:where(&)_:where(input:not([type=checkbox]):not([type=radio]))]:w-full [:where(&)_:where(input:not([type=checkbox]):not([type=radio]))]:min-w-0 [:where(&)_:where(input:not([type=checkbox]):not([type=radio]))]:rounded-lg [:where(&)_:where(input:not([type=checkbox]):not([type=radio]))]:bg-base-200 [:where(&)_:where(input:not([type=checkbox]):not([type=radio]))]:px-3 [:where(&)_:where(input:not([type=checkbox]):not([type=radio]))]:py-2.5',
-  '[:where(&)_select]:min-h-11 [:where(&)_select]:w-full [:where(&)_select]:min-w-0 [:where(&)_select]:rounded-lg [:where(&)_select]:bg-base-200 [:where(&)_select]:px-3 [:where(&)_select]:py-2',
+  '[:where(&)_select]:soft-select',
   '[:where(&)_textarea]:w-full [:where(&)_textarea]:min-w-0 [:where(&)_textarea]:rounded-lg [:where(&)_textarea]:bg-base-200 [:where(&)_textarea]:px-3 [:where(&)_textarea]:py-2.5',
   '[:where(&)_input]:accent-primary [:where(&)_input]:caret-primary [:where(&)_textarea]:caret-primary [:where(&)_input]:placeholder:text-muted [:where(&)_textarea]:placeholder:text-muted',
   '[:where(&)_option]:bg-base-100 [:where(&)_small]:text-xs [:where(&)_small]:text-muted [:where(&)_h1]:text-2xl [:where(&)_h1]:font-semibold [:where(&)_h1]:tracking-tight [:where(&)_h2]:text-lg [:where(&)_h2]:font-semibold [:where(&)_h3]:font-semibold [:where(&)_pre]:overflow-x-auto [:where(&)_svg]:shrink-0',

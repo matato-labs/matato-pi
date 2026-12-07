@@ -1,51 +1,22 @@
 {
-  "version": 2,
+  "kind": "http",
   "id": "bot-creation",
-  "approval": {
-    "revision": 2,
-    "reference": "This conversation: user's reply to the explicit bot-creation revision 2 approval request.",
-    "plan": "**`bot-creation`, revision 2 — `bot.settings-persist`**\n\n1. Use a running, disposable Matato Pi instance with no active bots. If it has active bots, report `blocked` without making changes.\n2. Create `Transit helper` with the instructions `Suggest public transit routes.` Expect HTTP `201` and capture the new bot ID.\n3. List bots again and verify the saved name and instructions. Afterward, delete only the captured bot through the API. Matato Pi archives the bot rather than erasing its data.\n\nThis plan does not check dialogs, navigation, or conversation creation."
-  },
   "scenarios": [
     {
       "id": "bot.settings-persist",
+      "description": "Create and edit a bot, reject an invalid edit without a partial save, then verify deletion hides it from the active list.",
       "steps": [
-        {
-          "id": "require-empty-bot-list",
-          "method": "GET",
-          "path": "/api/ui/agents",
-          "status": 200,
-          "json": { "/agents": [] },
-          "precondition": true
-        },
-        {
-          "id": "create-bot",
-          "method": "POST",
-          "path": "/api/ui/agents",
-          "body": {
-            "name": "Transit helper",
-            "instructions": "Suggest public transit routes."
-          },
-          "status": 201,
-          "capture": { "name": "bot", "pointer": "/agent/id" }
-        },
-        {
-          "id": "read-saved-bot-settings",
-          "method": "GET",
-          "path": "/api/ui/agents",
-          "status": 200,
-          "json": {
-            "/agents/0/name": "Transit helper",
-            "/agents/0/instructions": "Suggest public transit routes."
-          }
-        }
-      ],
-      "cleanup": {
-        "id": "archive-created-bot",
-        "method": "DELETE",
-        "path": "/api/ui/agents/{bot}",
-        "status": 204
-      }
+        {"id": "require-empty-bot-list", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents": []}, "precondition": true},
+        {"id": "reject-blank-name", "method": "POST", "path": "/api/ui/agents", "status": 422, "body": {"name": "   ", "instructions": "Suggest public transit routes."}},
+        {"id": "no-bot-created", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents": []}},
+        {"id": "create-bot", "method": "POST", "path": "/api/ui/agents", "status": 201, "body": {"name": "Transit helper", "instructions": "Suggest public transit routes."}, "capture": {"name": "bot", "pointer": "/agent/id"}},
+        {"id": "read-saved-bot-settings", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents/0/name": "Transit helper", "/agents/0/instructions": "Suggest public transit routes."}},
+        {"id": "edit-bot", "method": "PATCH", "path": "/api/ui/agents/{bot}", "status": 200, "body": {"name": "  Berlin transit helper  ", "role": "Trip adviser", "instructions": "Prefer trains.", "is_main": true}, "json": {"/agent/name": "Berlin transit helper", "/agent/is_main": true}},
+        {"id": "reject-invalid-model-override", "method": "PATCH", "path": "/api/ui/agents/{bot}", "status": 422, "body": {"name": "Do not save", "thinking_level": "invalid"}},
+        {"id": "verify-edit-is-atomic", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents/0/name": "Berlin transit helper", "/agents/0/instructions": "Prefer trains.", "/agents/0/role": "Trip adviser", "/agents/0/is_main": true}},
+        {"id": "archive-created-bot", "method": "DELETE", "path": "/api/ui/agents/{bot}", "status": 204},
+        {"id": "exclude-archived-bot", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents": []}}
+      ]
     }
   ]
 }

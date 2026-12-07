@@ -39,6 +39,21 @@ test('HTTP and WebSocket snapshots retain user and agent message dates', async (
   }
 });
 
+test('a deleted bot cannot open a standing conversation', async ({ bed, expect }) => {
+  const { agent } = await createConversation(bed);
+
+  const deleted = await bed.request(`/api/ui/agents/${agent.id}`, { method: 'DELETE' });
+  expect(deleted.status).toBe(204);
+
+  const response = await bed.request('/api/ui/sessions', {
+    method: 'POST',
+    json: { agent_id: agent.id },
+  });
+
+  expect(response.status).toBe(422);
+  expect(await response.json()).toEqual({ error: 'Agent not found' });
+});
+
 // Exercise real HTTP, services, SQLite, transcripts, and the Pi subprocess protocol.
 test('a conversation completes a turn and retains its history after a backend restart', async ({
   bed,

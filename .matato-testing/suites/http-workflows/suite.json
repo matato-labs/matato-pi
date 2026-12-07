@@ -291,7 +291,7 @@
         {"id": "create-bot", "method": "POST", "path": "/api/ui/agents", "status": 201, "body": {"name": "Deleted conversation owner", "instructions": "Use trains."}, "capture": {"name": "bot", "pointer": "/agent/id"}},
         {"id": "get-standing-session", "method": "POST", "path": "/api/ui/sessions", "status": 200, "body": {"agent_id": null}, "body_captures": {"/agent_id": "bot"}, "capture": {"name": "thread", "pointer": "/session/id"}},
         {"id": "archive-created-bot", "method": "DELETE", "path": "/api/ui/agents/{bot}", "status": 204},
-        {"id": "reject-conversation-for-deleted-bot", "method": "POST", "path": "/api/ui/sessions", "status": 422, "body": {"agent_id": null}, "body_captures": {"/agent_id": "bot"}}
+        {"id": "reject-conversation-for-deleted-bot", "method": "POST", "path": "/api/ui/sessions", "status": 422, "body": {"agent_id": null}, "body_captures": {"/agent_id": "bot"}, "json": {"/error": "Agent not found"}}
       ]
     }
   ]

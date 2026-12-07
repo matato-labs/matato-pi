@@ -110,9 +110,10 @@ export function registerSessions(app: HttpApp, services: ApiServices, snapshots:
       body: object({ agent_id: { type: 'integer', minimum: 1 } }, ['agent_id']),
     }),
     async (c) => {
-      const session = await services.sessions.createForAgent(c.req.valid('json').agent_id, {
-        start: false,
-      });
+      const { agent_id: agentId } = c.req.valid('json');
+      if (!services.agents.get(agentId)) throw new ApiError(422, 'Agent not found');
+
+      const session = await services.sessions.createForAgent(agentId, { start: false });
 
       return c.json({ session: sessionMetadata(session) }, 200);
     },

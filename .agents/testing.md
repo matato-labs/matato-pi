@@ -137,10 +137,6 @@ webhook delivery, duplicate delivery, and token revocation; MatatoTesting cannot
 insert a captured token into a later request header. Real models, external
 providers, and native OS credential stores are not part of this fixture.
 
-Known failure: `conversation.deleted-bot` expects HTTP 422 when opening a
-conversation for a deleted bot. The current backend returns HTTP 500. The
-scenario retains the expected client error so replay reports the defect.
-
 ## Architecture
 
 `npm run architecture` runs `architecture.test.ts` against the real source and

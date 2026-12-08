@@ -1,7 +1,7 @@
 import type { AttachmentUpload } from './attachments.ts';
 
 /** Shared desktop/web HTTP contract. No Electron or backend imports.
- * All /api/ui responses are JSON; mutations may return 204. Errors: {error?: string,
+ * /api/ui responses are JSON except speech playback (audio); mutations may return 204. Errors: {error?: string,
  * errors?: Record<string, string[]>}. IDs/timestamps retain their SQLite/API forms.
  * GET agents?include_archived=true -> {agents}; POST/PATCH -> {agent}; DELETE -> 204.
  * GET sessions?agent_id=&search=&archived=false&page=1 -> {sessions,total,page,page_size}.

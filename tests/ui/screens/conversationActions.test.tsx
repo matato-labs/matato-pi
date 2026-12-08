@@ -4,29 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
 import { attachmentPrompt } from '../../../src/shared/attachments.ts';
-import type { SessionView } from '../../../src/ui/apiTypes.ts';
+import { openConversation, pendingResponse } from '../../support/ui/conversation.tsx';
 import { Conversation } from '../../../src/ui/screens/conversation.tsx';
 import { snapshot, view } from '../../support/ui/fixtures.ts';
 import { renderUi } from '../../support/ui/render.tsx';
 import { controlSession } from '../../support/ui/socket.ts';
-
-function openConversation(current: SessionView = view()) {
-  const sockets = controlSession();
-  renderUi(<Conversation id="trip" onMetadata={() => {}} />);
-  const socket = sockets[0]!;
-  act(() => socket.emit({ type: 'snapshot', ...snapshot({ view: current }) }));
-  return socket;
-}
-
-function pendingResponse() {
-  let resolve!: (response: Response) => void;
-  const promise = new Promise<Response>((done) => {
-    resolve = done;
-  });
-  const request = vi.fn<typeof fetch>().mockReturnValue(promise);
-  vi.stubGlobal('fetch', request);
-  return { request, resolve };
-}
 
 it('picks and drops attachments, submits an image, and keeps it after rejection', async () => {
   const response = pendingResponse();

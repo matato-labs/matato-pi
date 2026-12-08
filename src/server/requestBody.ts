@@ -27,7 +27,10 @@ export class BodyError extends Error {
   }
 }
 
-async function readText(c: HttpContext, limit: number): Promise<string> {
+export async function readBytes(c: HttpContext, limit: number) {
+  if (Number(c.req.header('content-length')) > limit)
+    throw new BodyError('FST_ERR_CTP_BODY_TOO_LARGE');
+
   const chunks: Array<Uint8Array> = [];
   let size = 0;
   const reader = c.req.raw.body?.getReader();
@@ -42,7 +45,7 @@ async function readText(c: HttpContext, limit: number): Promise<string> {
   } finally {
     reader?.releaseLock();
   }
-  return Buffer.concat(chunks, size).toString('utf8');
+  return Buffer.concat(chunks, size);
 }
 
 function parseJson(text: string): JsonValue {
@@ -66,8 +69,6 @@ export async function readBody(c: HttpContext, limit = 16_777_216): Promise<Json
   if (['GET', 'HEAD', 'TRACE'].includes(c.req.method)) return;
   const media = mediaType(c);
   if (!media) return;
-  if (Number(c.req.header('content-length')) > limit)
-    throw new BodyError('FST_ERR_CTP_BODY_TOO_LARGE');
-  const text = await readText(c, limit);
+  const text = (await readBytes(c, limit)).toString('utf8');
   return media === 'text/plain' ? text : parseJson(text);
 }

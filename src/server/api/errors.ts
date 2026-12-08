@@ -1,6 +1,7 @@
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { HttpApp, HttpContext } from '../httpLifecycle.ts';
 
+import { SpeechError } from '../../domain/speech/index.ts';
 import { BodyError } from '../requestBody.ts';
 import { DomainError, ValidationError } from '../../domain/settings/index.ts';
 import { BotMessagingError } from '../../domain/botMessages/index.ts';
@@ -181,6 +182,10 @@ export function registerErrors(app: HttpApp, reportError: (error: Error) => void
   app.onError((error, c) => {
     if (error instanceof ApiError) return c.json({ error: error.message }, error.status);
     if (error instanceof WebhookError) return webhookFailure(error, c);
+    if (error instanceof SpeechError) {
+      const status = { unavailable: 503, cancelled: 408, timeout: 504, provider: 502 } as const;
+      return c.json({ error: error.message }, status[error.code]);
+    }
     if (error instanceof ValidationError) return c.json({ errors: error.errors }, 422);
     if (error instanceof BotMessagingError) return c.json({ error: error.message }, 422);
     if (error instanceof ChannelError) return channelFailure(error, c);

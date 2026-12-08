@@ -23,9 +23,12 @@ function message(value: Message) {
     ...(value.timestamp === undefined ? {} : { timestamp: value.timestamp }),
     content: typeof value.content === 'string' ? value.content : value.content?.flatMap(block),
     ...(value.summary === undefined ? {} : { summary: value.summary }),
-    ...(value.stopReason === 'error'
-      ? { stopReason: value.stopReason, errorMessage: value.errorMessage }
+    ...(value.stopReason === 'aborted' ||
+    value.stopReason === 'toolUse' ||
+    value.stopReason === 'error'
+      ? { stopReason: value.stopReason }
       : {}),
+    ...(value.stopReason === 'error' ? { errorMessage: value.errorMessage } : {}),
   };
 }
 

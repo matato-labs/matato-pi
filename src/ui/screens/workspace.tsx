@@ -185,14 +185,22 @@ function useVisibleWorkspace(narrow: boolean) {
   return workspace;
 }
 
-function WorkspaceMain({ state, covered }: { state: State; covered: boolean }) {
+function WorkspaceMain({
+  state,
+  covered,
+  paused,
+}: {
+  state: State;
+  covered: boolean;
+  paused: boolean;
+}) {
   return (
     <main
       className="relative col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden pt-16 max-[900px]:col-start-1"
       aria-hidden={covered}
     >
       <WorkspaceControls state={state} docked={state.utility.open} />
-      <WorkspaceConversation state={state} covered={covered} />
+      <WorkspaceConversation state={state} covered={covered || paused} />
     </main>
   );
 }
@@ -267,7 +275,7 @@ export function Workspace({ pauseNavigation = false }: { pauseNavigation?: boole
     >
       <SessionSidebar state={state} covered={browserExpanded} />
       <SidebarBackdrops state={state} />
-      <WorkspaceMain state={state} covered={covered} />
+      <WorkspaceMain state={state} covered={covered} paused={pauseNavigation} />
       <UtilityPanel
         state={state}
         detailsWidth={{ value: detailsWidth, set: setDetailsWidth }}

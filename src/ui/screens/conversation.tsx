@@ -85,7 +85,9 @@ function ConversationComposer({
   state,
   name,
   bots,
+  visible,
 }: {
+  visible: boolean;
   state: ReturnType<typeof useConversation>;
   name?: string;
   bots?: Array<Agent>;
@@ -102,6 +104,8 @@ function ConversationComposer({
       attachments={state.attachments}
       draft={draft.draft}
       setDraft={draft.setDraft}
+      appendTranscript={draft.appendTranscript}
+      visible={visible}
       pending={action.pending}
       send={state.send}
       stop={state.stop}
@@ -216,7 +220,7 @@ export function Conversation({
       {readOnly ? (
         <ArchivedConversationControls state={state} />
       ) : (
-        <ConversationComposer state={state} name={name} bots={bots} />
+        <ConversationComposer state={state} name={name} bots={bots} visible={visible} />
       )}
     </>
   );

@@ -1,3 +1,5 @@
+import { createSpeechService, type SpeechService } from '../domain/speech/index.ts';
+import { createSpeechGateway } from './speechGateway.ts';
 import { createAgentDeletion } from './agentDeletion.ts';
 import { createBrowserRuntime, withBrowserRuntime } from './browserRuntime.ts';
 import { createWebhooksService } from '../domain/webhooks/index.ts';
@@ -211,6 +213,11 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     botMessages,
     channels: channelService,
     browser,
+    speech: createSpeechService({
+      env: process.env,
+      fetchSecret: settings.fetchSecret,
+      gateway: createSpeechGateway(),
+    }),
     browserOrigin: options.externalOrigin ? new URL(options.externalOrigin).origin : undefined,
     bridge,
     deleteAgent: createAgentDeletion({
@@ -291,7 +298,13 @@ function runtimeProviders(
 }
 
 function runtimeLifecycle(
-  services: { sessions: Sessions; botMessages: BotMessages; channels: Channels; bridge: Bridge },
+  services: {
+    sessions: Sessions;
+    botMessages: BotMessages;
+    channels: Channels;
+    bridge: Bridge;
+    speech: SpeechService;
+  },
   resources: {
     database: AppDatabase;
     scheduler: ReturnType<typeof createAutomationRuntime>;
@@ -328,6 +341,7 @@ function runtimeLifecycle(
      */
     async close(ingressClosed: Promise<void>) {
       if (closed) return;
+      services.speech.close();
       scheduler.stop();
       const sessionsClosed = sessions.close();
       const workers = await Promise.allSettled([

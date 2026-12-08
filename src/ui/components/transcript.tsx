@@ -1,8 +1,10 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 
-import { History } from 'lucide-react';
+import { History, Square, Volume2 } from 'lucide-react';
 
 import { displayDocumentPrompt } from '../../shared/attachments.ts';
+import { speakableText } from '../../shared/speakableText.ts';
+import { useSpeechPlayback } from '../hooks/useSpeechPlayback.ts';
 import type { Message, MessageBlock, SessionView, Tool } from '../apiTypes.ts';
 
 import { CopyButton } from './common.tsx';
@@ -15,6 +17,7 @@ export interface TextItem {
   role: 'user' | 'agent';
   text: string;
   timestamp?: number;
+  completedReply?: boolean;
   images?: Array<{ data: string; mimeType: string }>;
 }
 
@@ -172,7 +175,15 @@ function messageItems(
     items.push({ id: `${id}-error`, kind: 'error', text: message.errorMessage });
 
   return items.map((item) =>
-    item.kind === 'message' ? { ...item, timestamp: message.timestamp } : item,
+    item.kind === 'message'
+      ? {
+          ...item,
+          timestamp: message.timestamp,
+          completedReply:
+            message.role === 'assistant' &&
+            (!message.stopReason || ['stop', 'length'].includes(message.stopReason)),
+        }
+      : item,
   );
 }
 
@@ -279,7 +290,56 @@ function MessageTimestamp({ timestamp }: { timestamp?: number }) {
   return <time dateTime={date.toISOString()}>{label}</time>;
 }
 
-function TextMessage({ item }: { item: TextItem }) {
+type SpeechPlayback = ReturnType<typeof useSpeechPlayback>;
+
+function ListenAction({
+  item,
+  active,
+  toggle,
+}: {
+  item: TextItem;
+  active: boolean;
+  toggle: SpeechPlayback['toggle'];
+}) {
+  const speech = useMemo(
+    () => (item.completedReply ? speakableText(item.text) : ''),
+    [item.completedReply, item.text],
+  );
+  if (!speech) return null;
+
+  return (
+    <Action
+      label={active ? 'Stop playback' : 'Listen'}
+      icon={active ? Square : Volume2}
+      iconOnly
+      onClick={() => toggle(item.id, speech)}
+    />
+  );
+}
+
+function MessageActions({ item, playback }: { item: TextItem; playback: SpeechPlayback }) {
+  const active = playback.activeId === item.id;
+
+  return (
+    <>
+      <div
+        className={`flex items-center gap-2 text-xs text-muted ${active ? '' : '[@media(hover:hover)]:opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100'}`}
+      >
+        {item.role === 'agent' && item.text && <CopyButton text={item.text} />}
+        <ListenAction item={item} active={active} toggle={playback.toggle} />
+        <MessageTimestamp timestamp={item.timestamp} />
+        {item.role === 'user' && item.text && <CopyButton text={item.text} />}
+      </div>
+      {playback.error?.id === item.id && (
+        <p className="text-sm text-error" role="alert">
+          {playback.error.message}
+        </p>
+      )}
+    </>
+  );
+}
+
+function TextMessage({ item, playback }: { item: TextItem; playback: SpeechPlayback }) {
   return (
     <div
       id={item.id}
@@ -310,11 +370,7 @@ function TextMessage({ item }: { item: TextItem }) {
             />
           ))}
       </article>
-      <div className="flex items-center gap-2 text-xs text-muted [@media(hover:hover)]:opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100">
-        {item.role === 'agent' && item.text && <CopyButton text={item.text} />}
-        <MessageTimestamp timestamp={item.timestamp} />
-        {item.role === 'user' && item.text && <CopyButton text={item.text} />}
-      </div>
+      <MessageActions item={item} playback={playback} />
     </div>
   );
 }
@@ -342,8 +398,8 @@ function WorkTurn({ item }: { item: Extract<TimelineItem, { kind: 'work' }> }) {
   );
 }
 
-function Item({ item }: { item: TimelineItem }) {
-  if (item.kind === 'message') return <TextMessage item={item} />;
+function Item({ item, playback }: { item: TimelineItem; playback: SpeechPlayback }) {
+  if (item.kind === 'message') return <TextMessage item={item} playback={playback} />;
 
   if (item.kind === 'error')
     return (
@@ -465,6 +521,7 @@ export function Transcript({
 } & Partial<TranscriptHistory>) {
   const { ref, onScroll, restore } = useTranscriptScroll();
   const items = transcriptItems(view, start);
+  const playback = useSpeechPlayback();
 
   return (
     <section
@@ -511,7 +568,7 @@ export function Transcript({
         )}
         <div id="messages" role="log" aria-live="polite" aria-relevant="additions text">
           {items.map((item) => (
-            <Item key={item.id} item={item} />
+            <Item key={item.id} item={item} playback={playback} />
           ))}
         </div>
         {view.error && (

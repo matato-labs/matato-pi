@@ -140,6 +140,10 @@ export function useConversationDraft(id: string, view?: SessionView) {
     draft,
     current,
     setDraft,
+    appendTranscript: (text: string) => {
+      const latest = current.current;
+      setDraft(latest + (latest && !/\s$/u.test(latest) ? ' ' : '') + text);
+    },
     expectAttachmentHint: (summary: string | null) => {
       attachmentHint.current = summary;
     },

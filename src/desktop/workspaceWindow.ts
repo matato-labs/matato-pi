@@ -1,5 +1,7 @@
 import { BrowserWindow, shell } from 'electron';
 
+import { registerWorkspaceMicrophone } from './workspaceMicrophone.ts';
+
 export class WorkspaceWindow {
   private window?: BrowserWindow;
   private origin = '';
@@ -92,10 +94,7 @@ export class WorkspaceWindow {
       },
     });
 
-    window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
-      callback(false),
-    );
-    window.webContents.session.setPermissionCheckHandler(() => false);
+    registerWorkspaceMicrophone(window, () => this.origin);
     window.webContents.on('page-title-updated', (event) => {
       event.preventDefault();
       window.setTitle(`Matato Pi · ${this.label}`);

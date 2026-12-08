@@ -20,6 +20,8 @@ import {
 } from './composerAttachments.tsx';
 import { BotPicker, botOptionId, matchingBots } from './botPicker.tsx';
 import { activeStatus } from './transcript.tsx';
+import { DictationAction, DictationFeedback } from './composerDictation.tsx';
+import { useDictation } from '../hooks/useDictation.ts';
 
 /**
  * Restore steering and follow-up messages before the current draft.
@@ -69,6 +71,8 @@ interface ComposerProps {
   bots?: Array<Agent>;
   attachments: AttachmentDraft;
   draft: string;
+  appendTranscript: (text: string) => void;
+  visible?: boolean;
   /**
    * Replace the editor text.
    * @param text - New draft.
@@ -400,6 +404,7 @@ function pickerAccessibility(picker: PickerState<SlashCommand>, mentions: Picker
 export function Composer(props: ComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const attachments = useAttachmentControls(props.attachments, props.pending);
+  const dictation = useDictation(props.appendTranscript, props.visible ?? true);
   const { picker, mentions, keydown, moveCaret, change } = useComposerKeyboard(props, input);
   const active = activeStatus(props.view.status);
 
@@ -466,8 +471,10 @@ export function Composer(props: ComposerProps) {
               onSelect={(event) => moveCaret(event.currentTarget.selectionStart)}
               onKeyDown={keydown}
             />
+            <DictationAction dictation={dictation} />
             <ComposerToolbar props={props} />
           </div>
+          <DictationFeedback dictation={dictation} />
           {props.view.dialog && (
             <p className="mt-2 text-sm text-muted">
               This follow-up does not answer the request above.

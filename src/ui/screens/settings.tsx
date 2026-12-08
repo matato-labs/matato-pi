@@ -322,6 +322,11 @@ function Secrets() {
       <h2 id="secrets-heading" tabIndex={-1} className="mb-3 text-xl font-semibold">
         Secrets
       </h2>
+      <p className="mb-3 text-sm text-muted">
+        For speech, save the API key for each provider you use. By default, dictation uses{' '}
+        <code>GROQ_API_KEY</code> and Listen uses <code>OPENAI_API_KEY</code>. Each provider
+        receives only the recording or reply text for the action you select.
+      </p>
       <ActionLink to="/settings/channels" label="Channels" icon={PlugZap} />
       <Feedback error={resource.error || action.error} notice={action.notice} />
       {resource.error && <Action label="Retry" icon={RotateCw} onClick={resource.reload} />}

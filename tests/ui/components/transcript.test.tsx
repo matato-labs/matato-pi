@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
 import { openConversation } from '../../support/ui/conversation.tsx';
@@ -269,6 +269,23 @@ it('renders active thinking without exposing tool traces as replies', () => {
     },
   });
   expect(staticUi(<Transcript view={current} />)).toMatchSnapshot();
+});
+
+it('adds accessible working text to the existing transcript log until the turn ends', () => {
+  const idle = view({ messages: [{ role: 'user', content: 'Check travel alerts.' }] });
+  const { rerender } = render(<Transcript view={idle} />);
+  const log = screen.getByRole('log');
+
+  expect(within(log).queryByText('Working')).toBeNull();
+
+  rerender(<Transcript view={{ ...idle, status: 'working' }} />);
+
+  expect(screen.getByRole('log')).toBe(log);
+  expect(within(log).getByText('Working').closest('[aria-hidden="true"]')).toBeNull();
+
+  rerender(<Transcript view={idle} />);
+
+  expect(within(log).queryByText('Working')).toBeNull();
 });
 
 it('renders errors and retries older history with an accessible loading action', () => {

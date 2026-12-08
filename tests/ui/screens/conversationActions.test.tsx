@@ -83,7 +83,7 @@ it.each(['settled', 'working'] as const)(
     expect(input.value).toBe('');
     expect(screen.getByText('Plan Berlin')).toBeTruthy();
     if (status === 'settled') {
-      expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
+      expect(within(screen.getByRole('log')).getByText('Working')).toBeTruthy();
       expect(screen.queryByText('Ready for a task')).toBeNull();
     } else {
       expect(screen.getByText('Up next')).toBeTruthy();
@@ -135,7 +135,7 @@ it.each(['settled', 'working'] as const)(
         }),
       );
       expect(within(transcript).getByText('Berlin is ready.')).toBeTruthy();
-      expect(screen.queryByRole('status', { name: 'Bot is working' })).toBeNull();
+      expect(within(screen.getByRole('log')).queryByText('Working')).toBeNull();
     }
     expect(screen.queryByRole('alert')).toBeNull();
   },
@@ -148,7 +148,7 @@ it('keeps a starting prompt in the transcript without duplicating it in the queu
   const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
   await user.type(input, 'Plan Berlin{Enter}');
   const message = screen.getByText('Plan Berlin');
-  const working = screen.getByRole('status', { name: 'Bot is working' });
+  const working = within(screen.getByRole('log')).getByText('Working');
 
   act(() =>
     socket.emit({
@@ -169,7 +169,7 @@ it('keeps a starting prompt in the transcript without duplicating it in the queu
   expect(screen.getAllByText('Plan Berlin')).toEqual([message]);
   expect(screen.getByText('Visit museums')).toBeTruthy();
   expect(screen.queryByText('Starting Pi…')).toBeNull();
-  expect(screen.getByRole('status', { name: 'Bot is working' })).toBe(working);
+  expect(within(screen.getByRole('log')).getByText('Working')).toBe(working);
   expect(screen.getByRole('textbox', { name: 'Message' })).toBe(input);
   await act(async () => response.resolve(new Response(null, { status: 204 })));
 
@@ -188,7 +188,7 @@ it('keeps a starting prompt in the transcript without duplicating it in the queu
     }),
   );
   expect(screen.getAllByText('Plan Berlin')).toEqual([message]);
-  expect(screen.getByRole('status', { name: 'Bot is working' })).toBe(working);
+  expect(within(screen.getByRole('log')).getByText('Working')).toBe(working);
   expect(screen.getByText('Visit museums')).toBeTruthy();
 });
 
@@ -229,13 +229,13 @@ it('removes optimistic feedback and restores the submitted draft when Pi rejects
   const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
   await user.type(input, '  Keep my request  {Enter}');
   expect(input.value).toBe('');
-  expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
+  expect(within(screen.getByRole('log')).getByText('Working')).toBeTruthy();
   await act(async () =>
     response.resolve(new Response(JSON.stringify({ error: 'Pi unavailable' }), { status: 503 })),
   );
   expect(screen.getByRole('alert').textContent).toContain('Pi unavailable');
   expect(input.value).toBe('  Keep my request  ');
-  expect(screen.queryByRole('status', { name: 'Bot is working' })).toBeNull();
+  expect(within(screen.getByRole('log')).queryByText('Working')).toBeNull();
   expect(within(screen.getByRole('log')).queryByText('Keep my request')).toBeNull();
   act(() => window.dispatchEvent(new Event('pagehide')));
   expect(localStorage.getItem('pi-draft:trip')).toBe('  Keep my request  ');
@@ -248,7 +248,7 @@ it('shows a live Pi rejection after HTTP acceptance and lets the user retry', as
   const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
   await user.type(input, 'Plan Berlin{Enter}');
   await act(async () => response.resolve(new Response(null, { status: 204 })));
-  expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
+  expect(within(screen.getByRole('log')).getByText('Working')).toBeTruthy();
   act(() =>
     socket.emit({
       type: 'change',
@@ -258,7 +258,7 @@ it('shows a live Pi rejection after HTTP acceptance and lets the user retry', as
   );
   expect(screen.getByRole('alert').textContent).toContain('Pi rejected');
   expect(input.value).toBe('Plan Berlin');
-  expect(screen.queryByRole('status', { name: 'Bot is working' })).toBeNull();
+  expect(within(screen.getByRole('log')).queryByText('Working')).toBeNull();
   expect(within(screen.getByRole('log')).queryByText('Plan Berlin')).toBeNull();
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send' }).disabled).toBe(false);
 
@@ -429,7 +429,7 @@ it('reconciles a repeated prompt against new history, not an older identical mes
   const user = userEvent.setup();
   await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Plan Berlin{Enter}');
   expect(screen.getAllByText('Plan Berlin')).toHaveLength(2);
-  expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
+  expect(within(screen.getByRole('log')).getByText('Working')).toBeTruthy();
   act(() =>
     socket.emit({
       type: 'change',
@@ -442,7 +442,7 @@ it('reconciles a repeated prompt against new history, not an older identical mes
   );
   await act(async () => response.resolve(new Response(null, { status: 204 })));
   expect(screen.getAllByText('Plan Berlin')).toHaveLength(2);
-  expect(screen.getByRole('status', { name: 'Bot is working' })).toBeTruthy();
+  expect(within(screen.getByRole('log')).getByText('Working')).toBeTruthy();
   expect(socket.sent).toEqual([]);
 });
 

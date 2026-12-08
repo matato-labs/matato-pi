@@ -101,6 +101,7 @@
     "forge": "./forge.config.cjs"
   },
   "allowScripts": {
+    "https://codeload.github.com/Portkey-AI/gateway/tar.gz/ca7712947ec8c0887803990b746740d36011c697": false,
     "better-sqlite3": true,
     "esbuild": true
   },

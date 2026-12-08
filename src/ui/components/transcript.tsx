@@ -293,42 +293,29 @@ function MessageTimestamp({ timestamp }: { timestamp?: number }) {
 
 type SpeechPlayback = ReturnType<typeof useSpeechPlayback>;
 
-function ListenAction({
-  item,
-  active,
-  toggle,
-}: {
-  item: TextItem;
-  active: boolean;
-  toggle: SpeechPlayback['toggle'];
-}) {
+function MessageActions({ item, playback }: { item: TextItem; playback: SpeechPlayback }) {
+  const active = playback.activeId === item.id;
+  const copy = item.text && <CopyButton text={item.text} />;
   const speech = useMemo(
     () => (item.completedReply ? speakableText(item.text) : ''),
     [item.completedReply, item.text],
   );
-  if (!speech) return null;
-
-  return (
-    <Action
-      label={active ? 'Stop playback' : 'Listen'}
-      icon={active ? Square : Volume2}
-      iconOnly
-      onClick={() => toggle(item.id, speech)}
-    />
-  );
-}
-
-function MessageActions({ item, playback }: { item: TextItem; playback: SpeechPlayback }) {
-  const active = playback.activeId === item.id;
 
   return (
     <div
       className={`flex items-center gap-2 text-xs text-muted ${active ? '' : '[@media(hover:hover)]:opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100'}`}
     >
-      {item.role === 'agent' && item.text && <CopyButton text={item.text} />}
-      <ListenAction item={item} active={active} toggle={playback.toggle} />
+      {item.role === 'agent' && copy}
+      {speech && (
+        <Action
+          label={active ? 'Stop playback' : 'Listen'}
+          icon={active ? Square : Volume2}
+          iconOnly
+          onClick={() => playback.toggle(item.id, speech)}
+        />
+      )}
       <MessageTimestamp timestamp={item.timestamp} />
-      {item.role === 'user' && item.text && <CopyButton text={item.text} />}
+      {item.role === 'user' && copy}
     </div>
   );
 }

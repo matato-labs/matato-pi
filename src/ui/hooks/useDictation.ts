@@ -6,11 +6,7 @@ import { ApiError, responseError } from '../apiRequest.ts';
 
 class RecordingError extends Error {}
 
-type Phase = 'idle' | 'requesting' | 'recording' | 'transcribing';
-
-function stopTracks(stream: MediaStream) {
-  for (const track of stream.getTracks()) track.stop();
-}
+type DictationState = 'idle' | 'requesting' | 'transcribing' | { stop: () => void };
 
 /** Release the microphone on every exit, including a late permission grant after navigation. */
 async function recordAudio(signal: AbortSignal, ready: (stop: () => void) => void): Promise<Blob> {
@@ -29,7 +25,7 @@ async function recordAudio(signal: AbortSignal, ready: (stop: () => void) => voi
     const recorder = new MediaRecorder(stream, { mimeType });
     return await collectAudio(recorder, signal, ready);
   } finally {
-    stopTracks(stream);
+    for (const track of stream.getTracks()) track.stop();
   }
 }
 
@@ -44,11 +40,9 @@ function collectAudio(
     if (recorder.state !== 'inactive') recorder.stop();
   };
 
-  let abort: () => void;
   const timeout = window.setTimeout(stop, maxRecordingSeconds * 1000);
   return new Promise<Blob>((resolve, reject) => {
-    abort = () => reject(new DOMException('Canceled', 'AbortError'));
-    signal.addEventListener('abort', abort, { once: true });
+    signal.onabort = () => reject(signal.reason);
     recorder.onerror = () => reject(new RecordingError('Recording failed. Try dictating again.'));
     recorder.ondataavailable = ({ data }) => {
       bytes += data.size;
@@ -64,7 +58,7 @@ function collectAudio(
     ready(stop);
   }).finally(() => {
     clearTimeout(timeout);
-    signal.removeEventListener('abort', abort);
+    signal.onabort = null;
     recorder.ondataavailable = recorder.onstop = recorder.onerror = null;
     stop();
   });
@@ -96,16 +90,14 @@ function dictationError(error: Error) {
 }
 
 export function useDictation(appendTranscript: (text: string) => void, visible: boolean) {
-  const [phase, setPhase] = useState<Phase>('idle');
+  const [state, setState] = useState<DictationState>('idle');
   const reportError = useChatError();
   const active = useRef<AbortController | null>(null);
-  const stopRecording = useRef<(() => void) | null>(null);
 
   const cancel = () => {
     active.current?.abort();
     active.current = null;
-    stopRecording.current = null;
-    setPhase('idle');
+    setState('idle');
   };
 
   useLayoutEffect(() => {
@@ -122,14 +114,11 @@ export function useDictation(appendTranscript: (text: string) => void, visible: 
     const operation = new AbortController();
     const { signal } = operation;
     active.current = operation;
-    setPhase('requesting');
+    setState('requesting');
     try {
-      const audio = await recordAudio(signal, (stop) => {
-        stopRecording.current = stop;
-        setPhase('recording');
-      });
+      const audio = await recordAudio(signal, (stop) => setState({ stop }));
       signal.throwIfAborted();
-      setPhase('transcribing');
+      setState('transcribing');
       const text = await transcribe(audio, signal);
       signal.throwIfAborted();
       appendTranscript(text);
@@ -139,14 +128,12 @@ export function useDictation(appendTranscript: (text: string) => void, visible: 
       reportError?.(dictationError(error), error instanceof ApiError && error.status === 503);
     }
     active.current = null;
-    stopRecording.current = null;
-    setPhase('idle');
+    setState('idle');
   };
 
   return {
-    phase,
-    start,
-    stop: () => stopRecording.current?.(),
+    phase: typeof state === 'string' ? state : 'recording',
+    toggleRecording: typeof state === 'string' ? start : state.stop,
     cancel,
-  };
+  } as const;
 }

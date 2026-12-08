@@ -38,19 +38,14 @@ function inlineFile(children: Array<SpeechNode>): string {
   return fileName.test(name) || filePath.test(name) ? name : '';
 }
 
-function excluded(node: Extract<SpeechNode, { type: 'element' }>) {
-  return (
-    node.tagName === 'pre' ||
-    node.properties.hidden ||
-    String(node.properties.ariaHidden) === 'true'
-  );
+function excluded({ tagName, properties }: Extract<SpeechNode, { type: 'element' }>) {
+  return tagName === 'pre' || properties.hidden || String(properties.ariaHidden) === 'true';
 }
 
 function readNode(node: SpeechNode): string {
   if (node.type === 'text') return node.value;
-  if (node.type !== 'element') return '';
+  if (node.type !== 'element' || excluded(node)) return '';
 
-  if (excluded(node)) return '';
   const { tagName, children } = node;
   if (['br', 'hr'].includes(tagName)) return '\n';
   if (tagName === 'code') return inlineFile(children);

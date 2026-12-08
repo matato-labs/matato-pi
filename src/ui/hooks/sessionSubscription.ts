@@ -11,7 +11,7 @@ export type ConnectionState = 'connecting' | 'live' | 'reconnecting';
 type Change = Extract<SnapshotEvent, { type: 'change' }>;
 
 interface SessionSetters {
-  reportError: (message: string) => void;
+  reportError: ((message: string) => void) | null;
   setSnapshot: (snapshot: Snapshot | null) => void;
   setError: (error: string) => void;
   setConnection: (connection: ConnectionState) => void;
@@ -135,9 +135,10 @@ class SessionReader {
   }
 
   reportViewError(fields: Change['change']['fields'], previous?: Snapshot['view']) {
-    if (fields?.error && fields.error !== previous?.error) this.setters.reportError(fields.error);
-    else if (fields?.commands_error && fields.commands_error !== previous?.commands_error)
-      this.setters.reportError(fields.commands_error);
+    for (const field of ['error', 'commands_error'] as const) {
+      const message = fields?.[field];
+      if (message && message !== previous?.[field]) return this.setters.reportError?.(message);
+    }
   }
 
   change(event: Change) {

@@ -1,16 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 import { maxPlaybackCharacters } from '../../shared/speech.ts';
 import { useChatError } from '../components/chatError.tsx';
 import { ApiError, responseError } from '../apiRequest.ts';
-
-interface Playback {
-  id: string;
-  controller: AbortController;
-  audio: HTMLAudioElement;
-  chunks: Generator<string>;
-  url?: string;
-}
 
 function chunkEnd(points: Array<string>, start: number) {
   const limit = start + maxPlaybackCharacters;
@@ -39,22 +31,6 @@ function* speechChunks(text: string) {
   }
 }
 
-function releaseAudio(playback: Playback) {
-  if (!playback.url) return;
-  URL.revokeObjectURL(playback.url);
-  playback.url = undefined;
-}
-
-function dispose(playback: Playback | null) {
-  if (!playback) return;
-  playback.controller.abort();
-  playback.audio.onended = null;
-  playback.audio.onerror = null;
-  playback.audio.pause();
-  playback.audio.removeAttribute('src');
-  releaseAudio(playback);
-}
-
 async function fetchAudio(text: string, signal: AbortSignal) {
   const response = await fetch('/api/ui/speech/playback', {
     method: 'POST',
@@ -69,70 +45,63 @@ async function fetchAudio(text: string, signal: AbortSignal) {
 
 /** A transcript owns one player. The conversation's session key also scopes its cleanup. */
 export function useSpeechPlayback(visible: boolean) {
-  const current = useRef<Playback | null>(null);
-  const [activeId, setActiveId] = useState('');
+  const [reply, setReply] = useState<{ id: string; text: string } | null>(null);
   const reportError = useChatError();
 
   useLayoutEffect(() => {
-    if (!visible) setActiveId('');
-
-    return () => {
-      dispose(current.current);
-      current.current = null;
-    };
-  }, [visible]);
-
-  function stop() {
-    dispose(current.current);
-    current.current = null;
-    setActiveId('');
-  }
-
-  function fail(playback: Playback, error?: ApiError) {
-    if (current.current !== playback) return;
-    stop();
-    reportError?.(
-      error?.message ?? 'Could not play this reply. Try Listen again.',
-      error?.status === 503,
-    );
-  }
-
-  async function playNext(playback: Playback) {
-    if (current.current !== playback) return;
-    releaseAudio(playback);
-    try {
-      const chunk = playback.chunks.next();
-      if (chunk.done) return stop();
-      const blob = await fetchAudio(chunk.value, playback.controller.signal);
-      if (current.current !== playback) return;
-      playback.url = URL.createObjectURL(blob);
-      playback.audio.src = playback.url;
-      await playback.audio.play();
-    } catch (reason) {
-      fail(playback, reason instanceof ApiError ? reason : undefined);
-    }
-  }
-
-  function toggle(id: string, text: string) {
-    if (!visible) return;
-
-    const wasPlaying = current.current?.id === id;
-    stop();
-    if (wasPlaying) return;
+    if (!reply) return;
+    if (!visible) return setReply(null);
 
     const controller = new AbortController();
-    const playback = {
-      id,
-      controller,
-      audio: new Audio(),
-      chunks: speechChunks(text),
+    const { signal } = controller;
+    const audio = new Audio();
+    const chunks = speechChunks(reply.text);
+
+    function releaseAudio() {
+      const url = audio.getAttribute('src');
+      if (!url) return;
+      audio.removeAttribute('src');
+      URL.revokeObjectURL(url);
+    }
+
+    function fail(error?: ApiError) {
+      if (signal.aborted) return;
+      setReply(null);
+      reportError?.(
+        error?.message ?? 'Could not play this reply. Try Listen again.',
+        error?.status === 503,
+      );
+    }
+
+    async function playNext() {
+      if (signal.aborted) return;
+      releaseAudio();
+      try {
+        const chunk = chunks.next();
+        if (chunk.done) return setReply(null);
+        const blob = await fetchAudio(chunk.value, signal);
+        if (signal.aborted) return;
+        audio.src = URL.createObjectURL(blob);
+        await audio.play();
+      } catch (reason) {
+        fail(reason instanceof ApiError ? reason : undefined);
+      }
+    }
+
+    audio.onended = () => void playNext();
+    audio.onerror = () => fail();
+    void playNext();
+    return () => {
+      controller.abort();
+      audio.onended = audio.onerror = null;
+      audio.pause();
+      releaseAudio();
     };
-    current.current = playback;
-    playback.audio.onended = () => void playNext(playback);
-    playback.audio.onerror = () => fail(playback);
-    setActiveId(id);
-    void playNext(playback);
+  }, [visible, reply, reportError]);
+
+  function toggle(id: string, text: string) {
+    if (visible) setReply((current) => (current?.id === id ? null : { id, text }));
   }
 
-  return { activeId, toggle };
+  return { activeId: reply?.id ?? '', toggle };
 }

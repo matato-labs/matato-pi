@@ -1,5 +1,5 @@
 import { createSpeechService, type SpeechService } from '../domain/speech/index.ts';
-import { createSpeechGateway } from './speechGateway.ts';
+import { speechGateway } from './speechGateway.ts';
 import { createAgentDeletion } from './agentDeletion.ts';
 import { createBrowserRuntime, withBrowserRuntime } from './browserRuntime.ts';
 import { createWebhooksService } from '../domain/webhooks/index.ts';
@@ -215,7 +215,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     browser,
     speech: createSpeechService({
       fetchSecret: settings.fetchSecret,
-      gateway: createSpeechGateway(),
+      gateway: speechGateway,
     }),
     browserOrigin: options.externalOrigin ? new URL(options.externalOrigin).origin : undefined,
     bridge,

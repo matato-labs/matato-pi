@@ -1,22 +1,22 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
 import { Conversation } from '../../../src/ui/screens/conversation.tsx';
 import { openConversation, pendingResponse } from '../../support/ui/conversation.tsx';
-import { snapshot } from '../../support/ui/fixtures.ts';
-import { renderUi } from '../../support/ui/render.tsx';
-import { controlSession } from '../../support/ui/socket.ts';
+import { seedSession } from '../../support/ui/socket.ts';
 
-function microphone(data = new Blob(['audio bytes'])) {
+function microphone() {
   const stopTrack = vi.fn();
-  const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] });
+  const stream = { getTracks: () => [{ stop: stopTrack }] };
+  const getUserMedia = vi.fn(async () => stream);
   vi.stubGlobal(
     'navigator',
     Object.create(navigator, { mediaDevices: { value: { getUserMedia } } }),
   );
-  let chunk: (data: Blob) => void = () => {};
+  let emit: BrowserRecorder['ondataavailable'] = null;
   class BrowserRecorder {
     static isTypeSupported = (type: string) => type === 'audio/webm';
     mimeType = 'audio/webm;codecs=opus';
@@ -25,16 +25,17 @@ function microphone(data = new Blob(['audio bytes'])) {
     onstop: (() => void) | null = null;
     start() {
       this.state = 'recording';
-      chunk = (data) => this.ondataavailable?.({ data });
+      emit = this.ondataavailable;
     }
     stop() {
       this.state = 'inactive';
-      this.ondataavailable?.({ data });
+      this.ondataavailable?.({ data: new Blob(['audio bytes']) });
       this.onstop?.();
     }
   }
   vi.stubGlobal('MediaRecorder', BrowserRecorder);
-  return { getUserMedia, stopTrack, chunk: (data: Blob) => chunk(data) };
+  const chunk = (data: Blob) => emit?.({ data });
+  return { stream, getUserMedia, stopTrack, chunk };
 }
 
 it('transcribes raw audio into the latest editable draft without sending a turn', async () => {
@@ -101,18 +102,16 @@ it('preserves the draft when the microphone is denied or the gateway needs setup
 it('cancels the upload when the conversation changes and ignores its late transcript', async () => {
   microphone();
   const response = pendingResponse();
-  const sockets = controlSession();
-  const conversation = (id: string) => <Conversation key={id} id={id} onMetadata={() => {}} />;
-  const ui = renderUi(conversation('trip'));
-  act(() => sockets[0]!.emit({ type: 'snapshot', ...snapshot() }));
-  fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), {
+  seedSession();
+  const conversation = (id: string) => <Conversation id={id} onMetadata={() => {}} />;
+  const ui = render(conversation('trip'), { wrapper: MemoryRouter });
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Message' }), {
     target: { value: 'My notes' },
   });
   await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Stop recording' }));
 
   ui.rerender(conversation('other'));
-  act(() => sockets[1]!.emit({ type: 'snapshot', ...snapshot() }));
   expect(response.request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
   await act(async () => response.resolve(Response.json({ text: 'Late transcript' })));
   expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' }).value).toBe('');
@@ -124,7 +123,7 @@ it('releases a microphone granted after cancellation without uploading audio', a
   let grant!: () => void;
   mic.getUserMedia.mockReturnValueOnce(
     new Promise((resolve) => {
-      grant = () => resolve({ getTracks: () => [{ stop: mic.stopTrack }] });
+      grant = () => resolve(mic.stream);
     }),
   );
   const response = pendingResponse();
@@ -142,9 +141,12 @@ it('stops at two minutes and refuses to upload a recording over 10 MiB', async (
   const response = pendingResponse();
   openConversation();
   vi.useFakeTimers();
-  await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
-  });
+  const dictate = () =>
+    act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    });
+
+  await dictate();
   await act(async () => vi.advanceTimersByTimeAsync(119_999));
   expect(screen.getByRole('button', { name: 'Stop recording' })).toBeTruthy();
   expect(response.request).not.toHaveBeenCalled();
@@ -154,12 +156,8 @@ it('stops at two minutes and refuses to upload a recording over 10 MiB', async (
   await act(async () => response.resolve(Response.json({ text: '' })));
   expect(screen.getByRole('alert').textContent).toMatch(/no speech/i);
 
-  await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
-  });
-  await act(async () => {
-    mic.chunk(new Blob([new Uint8Array(10 * 1024 * 1024 + 1)]));
-  });
+  await dictate();
+  await act(async () => mic.chunk(new Blob([new Uint8Array(10 * 1024 * 1024 + 1)])));
   expect(screen.getByRole('alert').textContent).toMatch(/10 MiB/);
   expect(response.request).toHaveBeenCalledOnce();
   expect(mic.stopTrack).toHaveBeenCalledTimes(2);

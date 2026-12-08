@@ -35,7 +35,7 @@ export function DictationAction({ dictation }: { dictation: ReturnType<typeof us
         title={message}
         aria-describedby="dictation-status"
         aria-busy={phase === 'requesting' || phase === 'transcribing'}
-        onClick={phase === 'recording' ? dictation.stop : () => void dictation.start()}
+        onClick={dictation.toggleRecording}
       />
       {phase !== 'idle' && (
         <Action

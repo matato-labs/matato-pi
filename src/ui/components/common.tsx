@@ -12,7 +12,7 @@ import { ArrowLeft, Check, Copy } from 'lucide-react';
 
 import { ApiError } from '../apiRequest.ts';
 import { type Model } from '../apiTypes.ts';
-import { useChatError } from './chatError.tsx';
+import { useChatError, useReportedError } from './chatError.tsx';
 import { Action, ActionLink } from './actions.tsx';
 
 /**
@@ -20,13 +20,8 @@ import { Action, ActionLink } from './actions.tsx';
  * @returns Action status, feedback setters, and a guarded action runner.
  */
 export function useAction() {
-  const onError = useChatError();
   const [pending, setPending] = useState(false);
-  const [error, updateError] = useState('');
-  const setError = (message: string) => {
-    updateError(message);
-    if (message) onError?.(message);
-  };
+  const [error, setError] = useReportedError();
   const [notice, setNotice] = useState('');
   const [fields, setFields] = useState<Record<string, Array<string>>>({});
 
@@ -317,6 +312,7 @@ export async function copyText(text: string): Promise<void> {
  */
 export function CopyButton({ text, label = 'Copy message' }: { text: string; label?: string }) {
   const reportError = useChatError();
+  const failed = 'Could not copy. Select and copy the text.';
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   useEffect(() => {
@@ -340,18 +336,12 @@ export function CopyButton({ text, label = 'Copy message' }: { text: string; lab
             .catch(() => {
               if (reportError) {
                 setState('idle');
-                reportError('Could not copy. Select and copy the text.');
+                reportError(failed);
               } else setState('failed');
             });
         }}
       />
-      <span role="status">
-        {state === 'copied'
-          ? 'Copied'
-          : state === 'failed'
-            ? 'Could not copy. Select and copy the text.'
-            : ''}
-      </span>
+      <span role="status">{state === 'copied' ? 'Copied' : state === 'failed' ? failed : ''}</span>
     </span>
   );
 }

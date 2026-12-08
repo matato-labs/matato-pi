@@ -1,8 +1,8 @@
 {
+  "id": "8443454b-8d35-401f-a985-ea86c5bd853b",
+  "prevId": "9d035a2b-db06-4d17-8827-43ba6beef591",
   "version": "6",
   "dialect": "sqlite",
-  "id": "07e9c42c-dcd7-4546-b12e-d6bf052b9c71",
-  "prevId": "9d035a2b-db06-4d17-8827-43ba6beef591",
   "tables": {
     "agents": {
       "name": "agents",
@@ -105,8 +105,8 @@
         "agents_name_index": {
           "name": "agents_name_index",
           "columns": ["name"],
-          "isUnique": true,
-          "where": "\"agents\".\"deleted_at\" IS NULL"
+          "where": "\"agents\".\"deleted_at\" IS NULL",
+          "isUnique": true
         },
         "agents_deleted_at_name_id_index": {
           "name": "agents_deleted_at_name_id_index",
@@ -123,11 +123,11 @@
         "agents_bot_group_id_bot_groups_id_fk": {
           "name": "agents_bot_group_id_bot_groups_id_fk",
           "tableFrom": "agents",
-          "tableTo": "bot_groups",
           "columnsFrom": ["bot_group_id"],
+          "tableTo": "bot_groups",
           "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         }
       },
       "compositePrimaryKeys": {},
@@ -231,20 +231,20 @@
         "automations_agent_id_agents_id_fk": {
           "name": "automations_agent_id_agents_id_fk",
           "tableFrom": "automations",
-          "tableTo": "agents",
           "columnsFrom": ["agent_id"],
+          "tableTo": "agents",
           "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         },
         "automations_session_id_remote_sessions_id_fk": {
           "name": "automations_session_id_remote_sessions_id_fk",
           "tableFrom": "automations",
-          "tableTo": "remote_sessions",
           "columnsFrom": ["session_id"],
+          "tableTo": "remote_sessions",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -507,8 +507,8 @@
         "channel_route": {
           "name": "channel_route",
           "columns": ["connection_id", "channel_key", "guild_key", "thread_key", "scope_key"],
-          "isUnique": true,
-          "where": "state = 'active'"
+          "where": "state = 'active'",
+          "isUnique": true
         },
         "channel_bindings_session_id_index": {
           "name": "channel_bindings_session_id_index",
@@ -520,11 +520,11 @@
         "channel_bindings_connection_id_channel_connections_id_fk": {
           "name": "channel_bindings_connection_id_channel_connections_id_fk",
           "tableFrom": "channel_bindings",
-          "tableTo": "channel_connections",
           "columnsFrom": ["connection_id"],
+          "tableTo": "channel_connections",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -678,19 +678,19 @@
         "channel_connections_provider_bot_id_index": {
           "name": "channel_connections_provider_bot_id_index",
           "columns": ["provider", "bot_id"],
-          "isUnique": true,
-          "where": "state = 'connected'"
+          "where": "state = 'connected'",
+          "isUnique": true
         }
       },
       "foreignKeys": {
         "channel_connections_agent_id_agents_id_fk": {
           "name": "channel_connections_agent_id_agents_id_fk",
           "tableFrom": "channel_connections",
-          "tableTo": "agents",
           "columnsFrom": ["agent_id"],
+          "tableTo": "agents",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -819,28 +819,28 @@
         "channel_explicit_source": {
           "name": "channel_explicit_source",
           "columns": ["source_key"],
-          "isUnique": true,
-          "where": "binding_id IS NULL"
+          "where": "binding_id IS NULL",
+          "isUnique": true
         }
       },
       "foreignKeys": {
         "channel_deliveries_connection_id_channel_connections_id_fk": {
           "name": "channel_deliveries_connection_id_channel_connections_id_fk",
           "tableFrom": "channel_deliveries",
-          "tableTo": "channel_connections",
           "columnsFrom": ["connection_id"],
+          "tableTo": "channel_connections",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "channel_deliveries_binding_id_channel_bindings_id_fk": {
           "name": "channel_deliveries_binding_id_channel_bindings_id_fk",
           "tableFrom": "channel_deliveries",
-          "tableTo": "channel_bindings",
           "columnsFrom": ["binding_id"],
+          "tableTo": "channel_bindings",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -976,20 +976,20 @@
         "channel_events_connection_id_channel_connections_id_fk": {
           "name": "channel_events_connection_id_channel_connections_id_fk",
           "tableFrom": "channel_events",
-          "tableTo": "channel_connections",
           "columnsFrom": ["connection_id"],
+          "tableTo": "channel_connections",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "channel_events_binding_id_channel_bindings_id_fk": {
           "name": "channel_events_binding_id_channel_bindings_id_fk",
           "tableFrom": "channel_events",
-          "tableTo": "channel_bindings",
           "columnsFrom": ["binding_id"],
+          "tableTo": "channel_bindings",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1217,8 +1217,8 @@
         "remote_sessions_agent_id_index": {
           "name": "remote_sessions_agent_id_index",
           "columns": ["agent_id"],
-          "isUnique": true,
-          "where": "\"remote_sessions\".\"source\" NOT IN ('automation', 'history')"
+          "where": "\"remote_sessions\".\"source\" NOT IN ('automation', 'history')",
+          "isUnique": true
         },
         "remote_sessions_agent_id_archived_at_pinned_at_last_activity_at_id_index": {
           "name": "remote_sessions_agent_id_archived_at_pinned_at_last_activity_at_id_index",
@@ -1230,11 +1230,11 @@
         "remote_sessions_agent_id_agents_id_fk": {
           "name": "remote_sessions_agent_id_agents_id_fk",
           "tableFrom": "remote_sessions",
-          "tableTo": "agents",
           "columnsFrom": ["agent_id"],
+          "tableTo": "agents",
           "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         }
       },
       "compositePrimaryKeys": {},
@@ -1381,19 +1381,19 @@
         "session_turns_admitted": {
           "name": "session_turns_admitted",
           "columns": ["session_id"],
-          "isUnique": true,
-          "where": "status IN ('dispatching', 'running', 'waiting', 'uncertain')"
+          "where": "status IN ('dispatching', 'running', 'waiting', 'uncertain')",
+          "isUnique": true
         }
       },
       "foreignKeys": {
         "session_turns_session_id_remote_sessions_id_fk": {
           "name": "session_turns_session_id_remote_sessions_id_fk",
           "tableFrom": "session_turns",
-          "tableTo": "remote_sessions",
           "columnsFrom": ["session_id"],
+          "tableTo": "remote_sessions",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1432,22 +1432,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'Europe/Berlin'"
-        },
-        "stt_provider": {
-          "name": "stt_provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'groq'"
-        },
-        "tts_provider": {
-          "name": "tts_provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'openai'"
         },
         "inserted_at": {
           "name": "inserted_at",
@@ -1554,20 +1538,20 @@
         "webhooks_agent_id_agents_id_fk": {
           "name": "webhooks_agent_id_agents_id_fk",
           "tableFrom": "webhooks",
-          "tableTo": "agents",
           "columnsFrom": ["agent_id"],
+          "tableTo": "agents",
           "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         },
         "webhooks_session_id_remote_sessions_id_fk": {
           "name": "webhooks_session_id_remote_sessions_id_fk",
           "tableFrom": "webhooks",
-          "tableTo": "remote_sessions",
           "columnsFrom": ["session_id"],
+          "tableTo": "remote_sessions",
           "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "restrict"
         }
       },
       "compositePrimaryKeys": {},
@@ -1578,9 +1562,9 @@
   "views": {},
   "enums": {},
   "_meta": {
+    "columns": {},
     "schemas": {},
-    "tables": {},
-    "columns": {}
+    "tables": {}
   },
   "internal": {
     "indexes": {

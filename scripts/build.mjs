@@ -20,6 +20,7 @@ await build({
   external: ['../../package.json'],
   sourcemap: true,
 });
+await rm('dist/storage/migrations', { recursive: true, force: true });
 await cp('src/storage/migrations', 'dist/storage/migrations', { recursive: true });
 await rm('dist/piPackage', { recursive: true, force: true });
 await mkdir('dist/piPackage', { recursive: true });

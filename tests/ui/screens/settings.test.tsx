@@ -227,6 +227,7 @@ it('opens Voice from Settings and manages the write-only OpenAI key for dictatio
   await user.click(screen.getByRole('link', { name: 'Voice' }));
 
   const openaiKey = await screen.findByLabelText<HTMLInputElement>('OpenAI API key');
+  const click = (name: string) => user.click(screen.getByRole('button', { name }));
   expect(screen.getByRole('link', { name: 'Voice' }).getAttribute('aria-current')).toBe('page');
   expect(screen.queryByRole('combobox')).toBeNull();
   expect(screen.queryByLabelText('Groq API key')).toBeNull();
@@ -235,7 +236,7 @@ it('opens Voice from Settings and manages the write-only OpenAI key for dictatio
   expect(openaiKey.type).toBe('password');
 
   await user.type(openaiKey, 'initial-key');
-  await user.click(screen.getByRole('button', { name: 'Save OpenAI key' }));
+  await click('Save OpenAI key');
   expect(await screen.findByText('OpenAI key saved')).toBeTruthy();
   expect(await screen.findByText('OPENAI_API_KEY · Configured')).toBeTruthy();
   expect(request).toHaveBeenLastCalledWith(
@@ -249,16 +250,20 @@ it('opens Voice from Settings and manages the write-only OpenAI key for dictatio
   expect(openaiKey.value).toBe('');
 
   fireEvent.change(openaiKey, { target: { value: 'test-openai-key' } });
-  await user.click(screen.getByRole('button', { name: 'Replace OpenAI key' }));
+  await click('Replace OpenAI key');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel replacement' }));
+  await click('Cancel replacement');
+  expect(openaiKey.value).toBe('test-openai-key');
+  await click('Replace OpenAI key');
   expect(request).toHaveBeenCalledTimes(1);
-  await user.click(screen.getByRole('button', { name: 'Confirm OpenAI key replacement' }));
+  await click('Confirm OpenAI key replacement');
   expect((await screen.findByRole('alert')).textContent).toContain('Could not save OPENAI_API_KEY');
   expect(container.innerHTML).not.toContain('test-openai-key');
   act(() => window.dispatchEvent(new Event('pagehide')));
   expect(JSON.stringify([localStorage, sessionStorage])).not.toContain('test-openai-key');
 
-  await user.click(screen.getByRole('button', { name: 'Replace OpenAI key' }));
-  await user.click(screen.getByRole('button', { name: 'Confirm OpenAI key replacement' }));
+  await click('Replace OpenAI key');
+  await click('Confirm OpenAI key replacement');
   expect(await screen.findByText('OpenAI key saved')).toBeTruthy();
   expect(request).toHaveBeenLastCalledWith(
     '/api/ui/secrets/OPENAI_API_KEY',

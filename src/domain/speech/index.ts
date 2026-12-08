@@ -1,11 +1,6 @@
-import { SpeechProviderFailure } from './providerFailure.ts';
-
-export { SpeechProviderFailure };
-
 export interface SpeechGateway {
-  transcribe(key: string, file: Blob, signal: AbortSignal): Promise<string>;
-  speak(key: string, text: string, signal: AbortSignal): Promise<Response>;
-  close(): void;
+  transcribe(key: string, file: File, signal: AbortSignal): Promise<string>;
+  speak(key: string, text: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>;
 }
 
 export class SpeechError extends Error {
@@ -59,11 +54,10 @@ export function createSpeechService(options: SpeechOptions) {
     } catch (error) {
       if (timeout.aborted) throw new SpeechError('timeout', 'Speech request timed out.');
       if (signal.aborted) throw new SpeechError('cancelled', 'Speech request cancelled.');
+      if (error instanceof SpeechError) throw error;
       throw new SpeechError(
         'provider',
-        error instanceof SpeechProviderFailure
-          ? error.message
-          : 'Speech provider unavailable. Try again or check Settings → Voice.',
+        'Speech provider unavailable. Try again or check Settings → Voice.',
       );
     } finally {
       signal.removeEventListener('abort', abort);
@@ -71,16 +65,14 @@ export function createSpeechService(options: SpeechOptions) {
   }
 
   return {
-    transcribe(file: Blob, signal: AbortSignal) {
+    transcribe(file: File, signal: AbortSignal) {
       return run(signal, (key, active) => options.gateway.transcribe(key, file, active));
     },
     speak(text: string, signal: AbortSignal) {
       return run(signal, (key, active) => options.gateway.speak(key, text, active));
     },
     close() {
-      if (shutdown.signal.aborted) return;
       shutdown.abort();
-      options.gateway.close();
     },
   };
 }

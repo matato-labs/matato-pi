@@ -75,15 +75,8 @@
     {
       "idx": 10,
       "version": "6",
-      "when": 1796761617657,
-      "tag": "0010_voiceSettings",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "6",
-      "when": 1796763951500,
-      "tag": "0011_removeSpeechProviderSelection",
+      "when": 1796764381196,
+      "tag": "0010_reconcileVoiceSettings",
       "breakpoints": true
     }
   ]

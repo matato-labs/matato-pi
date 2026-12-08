@@ -18,6 +18,21 @@ const ChatErrorContext = createContext<ReportError | null>(null);
 
 export const useChatError = () => useContext(ChatErrorContext);
 
+/** Keep inline error state and announce new failures when a conversation is active. */
+export function useReportedError() {
+  const report = useChatError();
+  const [error, setError] = useState('');
+  const update = useCallback(
+    (message: string, announce = true) => {
+      setError(message);
+      if (announce && message) report?.(message);
+    },
+    [report],
+  );
+
+  return [error, update] as const;
+}
+
 /** One nonblocking alert per conversation. A fresh report restarts the full reading time. */
 export function ChatErrorProvider({
   visible = true,
@@ -31,10 +46,10 @@ export function ChatErrorProvider({
     voiceSettings?: boolean;
     id: number;
   } | null>(null);
-  const sequence = useRef(0);
   const active = useRef(visible);
   const report = useCallback<ReportError>((message, voiceSettings) => {
-    if (active.current) setError({ message, voiceSettings, id: ++sequence.current });
+    if (active.current)
+      setError((previous) => ({ message, voiceSettings, id: (previous?.id ?? 0) + 1 }));
   }, []);
 
   useLayoutEffect(() => {

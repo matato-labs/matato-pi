@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
-import { maxGroqPlaybackCharacters, maxPlaybackCharacters } from '../../shared/speech.ts';
-import { api } from '../api.ts';
+import { maxPlaybackCharacters } from '../../shared/speech.ts';
 import { useChatError } from '../components/chatError.tsx';
 import { ApiError, responseError } from '../apiRequest.ts';
 
@@ -9,12 +8,12 @@ interface Playback {
   id: string;
   controller: AbortController;
   audio: HTMLAudioElement;
-  chunks: Generator<string> | Promise<Generator<string>>;
+  chunks: Generator<string>;
   url?: string;
 }
 
-function chunkEnd(points: Array<string>, start: number, size: number) {
-  const limit = start + size;
+function chunkEnd(points: Array<string>, start: number) {
+  const limit = start + maxPlaybackCharacters;
   if (limit >= points.length) return points.length;
 
   const window = points.slice(start, limit);
@@ -29,28 +28,15 @@ function chunkEnd(points: Array<string>, start: number, size: number) {
 
 // The API limit counts Unicode code points, not UTF-16 code units. Prefer complete
 // sentences, then complete words. A single oversized word still makes progress.
-function* speechChunks(text: string, size: number) {
+function* speechChunks(text: string) {
   const points = Array.from(text);
   let start = 0;
   while (start < points.length) {
-    const end = chunkEnd(points, start, size);
+    const end = chunkEnd(points, start);
     const chunk = points.slice(start, end).join('').trim();
     start = end;
     if (chunk) yield chunk;
   }
-}
-
-function playbackChunks(text: string, signal: AbortSignal) {
-  if (text.length <= maxGroqPlaybackCharacters)
-    return speechChunks(text, maxGroqPlaybackCharacters);
-  return api
-    .voiceSettings(signal)
-    .then(({ voice }) =>
-      speechChunks(
-        text,
-        voice.ttsProvider === 'groq' ? maxGroqPlaybackCharacters : maxPlaybackCharacters,
-      ),
-    );
 }
 
 function releaseAudio(playback: Playback) {
@@ -115,8 +101,6 @@ export function useSpeechPlayback(visible: boolean) {
     if (current.current !== playback) return;
     releaseAudio(playback);
     try {
-      if (playback.chunks instanceof Promise) playback.chunks = await playback.chunks;
-      if (current.current !== playback) return;
       const chunk = playback.chunks.next();
       if (chunk.done) return stop();
       const blob = await fetchAudio(chunk.value, playback.controller.signal);
@@ -141,7 +125,7 @@ export function useSpeechPlayback(visible: boolean) {
       id,
       controller,
       audio: new Audio(),
-      chunks: playbackChunks(text, controller.signal),
+      chunks: speechChunks(text),
     };
     current.current = playback;
     playback.audio.onended = () => void playNext(playback);

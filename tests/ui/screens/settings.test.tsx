@@ -210,51 +210,11 @@ it('preserves a rejected settings draft across remount, focuses the invalid fiel
   expect(localStorage.getItem(key)).toBeNull();
 });
 
-it('opens Voice from Settings and saves dictation and Listen providers independently', async () => {
-  const initial = { sttProvider: 'openai', ttsProvider: 'groq' };
-  const first = { sttProvider: 'groq', ttsProvider: 'groq' };
-  const second = { sttProvider: 'groq', ttsProvider: 'openai' };
-  const request = vi
-    .fn<typeof fetch>()
-    .mockResolvedValueOnce(Response.json({ voice: initial }))
-    .mockResolvedValueOnce(Response.json({ voice: first }))
-    .mockResolvedValueOnce(Response.json({ voice: second }));
-  vi.stubGlobal('fetch', request);
-  controlSession();
-  renderUi(<App />, '/settings');
-  const user = userEvent.setup();
-  await user.click(screen.getByRole('link', { name: 'Voice' }));
-
-  const dictation = await screen.findByLabelText<HTMLSelectElement>('Dictation provider');
-  const listen = screen.getByLabelText<HTMLSelectElement>('Listen provider');
-  expect(screen.getByRole('link', { name: 'Voice' }).getAttribute('aria-current')).toBe('page');
-  expect(dictation.value).toBe('openai');
-  expect(listen.value).toBe('groq');
-  await user.selectOptions(dictation, 'groq');
-  await user.click(screen.getByRole('button', { name: 'Save providers' }));
-  await screen.findByText('Voice providers saved');
-  expect(request).toHaveBeenLastCalledWith(
-    '/api/ui/settings/voice',
-    expect.objectContaining({ method: 'PUT', body: JSON.stringify(first) }),
-  );
-
-  await user.selectOptions(listen, 'openai');
-  await user.click(screen.getByRole('button', { name: 'Save providers' }));
-  expect(request).toHaveBeenLastCalledWith(
-    '/api/ui/settings/voice',
-    expect.objectContaining({ method: 'PUT', body: JSON.stringify(second) }),
-  );
-});
-
-it('stores only the submitted voice key, confirms replacements, and never redisplays key values', async () => {
-  vi.spyOn(api, 'voiceSettings').mockResolvedValue({
-    voice: { sttProvider: 'openai', ttsProvider: 'groq' },
-  });
+it('opens Voice from Settings and manages the write-only OpenAI key for dictation and Listen', async () => {
   const openai = { key: 'OPENAI_API_KEY', updated_at: timestamp };
-  const groq = { key: 'GROQ_API_KEY', updated_at: timestamp };
   vi.mocked(api.secrets)
-    .mockResolvedValueOnce({ secrets: [openai], configured: true })
-    .mockResolvedValue({ secrets: [openai, groq], configured: true });
+    .mockResolvedValueOnce({ secrets: [], configured: true })
+    .mockResolvedValue({ secrets: [openai], configured: true });
   const request = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
@@ -262,28 +222,33 @@ it('stores only the submitted voice key, confirms replacements, and never redisp
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
   vi.stubGlobal('fetch', request);
   controlSession();
-  const { container } = renderUi(<App />, '/settings/voice');
+  const { container } = renderUi(<App />, '/settings');
   const user = userEvent.setup();
-  const groqKey = await screen.findByLabelText<HTMLInputElement>('Groq API key');
-  const openaiKey = screen.getByLabelText<HTMLInputElement>('OpenAI API key');
+  await user.click(screen.getByRole('link', { name: 'Voice' }));
+
+  const openaiKey = await screen.findByLabelText<HTMLInputElement>('OpenAI API key');
+  expect(screen.getByRole('link', { name: 'Voice' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(screen.queryByLabelText('Groq API key')).toBeNull();
+  expect(screen.getByText('OPENAI_API_KEY · Not configured')).toBeTruthy();
   expect(openaiKey.value).toBe('');
   expect(openaiKey.type).toBe('password');
-  expect(groqKey.type).toBe('password');
-  await user.type(groqKey, 'test-groq-key');
-  await user.type(openaiKey, 'test-openai-key');
-  await user.click(screen.getByRole('button', { name: 'Save Groq key' }));
 
-  expect(await screen.findByText('Groq key saved')).toBeTruthy();
+  await user.type(openaiKey, 'initial-key');
+  await user.click(screen.getByRole('button', { name: 'Save OpenAI key' }));
+  expect(await screen.findByText('OpenAI key saved')).toBeTruthy();
+  expect(await screen.findByText('OPENAI_API_KEY · Configured')).toBeTruthy();
   expect(request).toHaveBeenLastCalledWith(
-    '/api/ui/secrets/GROQ_API_KEY',
+    '/api/ui/secrets/OPENAI_API_KEY',
     expect.objectContaining({
       method: 'PUT',
-      body: JSON.stringify({ value: 'test-groq-key' }),
+      body: JSON.stringify({ value: 'initial-key' }),
       headers: expect.objectContaining({ 'If-None-Match': '*' }),
     }),
   );
-  expect(groqKey.value).toBe('');
-  expect(openaiKey.value).toBe('test-openai-key');
+  expect(openaiKey.value).toBe('');
+
+  fireEvent.change(openaiKey, { target: { value: 'test-openai-key' } });
   await user.click(screen.getByRole('button', { name: 'Replace OpenAI key' }));
   expect(request).toHaveBeenCalledTimes(1);
   await user.click(screen.getByRole('button', { name: 'Confirm OpenAI key replacement' }));

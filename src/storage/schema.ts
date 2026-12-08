@@ -1,5 +1,4 @@
 import { sql } from 'drizzle-orm';
-import { speechProviders } from '../shared/speech.ts';
 import type { ThinkingLevel } from '../domain/settings/index.ts';
 import {
   check,
@@ -25,8 +24,6 @@ export const settings = sqliteTable(
     model: text('model'),
     thinking_level: text('thinking_level').$type<ThinkingLevel>().notNull().default('off'),
     timezone: text('timezone').notNull().default('Europe/Berlin'),
-    sttProvider: text('stt_provider', { enum: speechProviders }).notNull().default('groq'),
-    ttsProvider: text('tts_provider', { enum: speechProviders }).notNull().default('openai'),
     ...timestamps(),
   },
   (table) => [check('settings_singleton', sql`${table.id} = 1`)],

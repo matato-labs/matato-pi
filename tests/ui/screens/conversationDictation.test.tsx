@@ -88,10 +88,10 @@ it('preserves the draft when the microphone is denied or the gateway needs setup
   await userEvent.click(await screen.findByRole('button', { name: 'Stop recording' }));
   await act(async () =>
     response.resolve(
-      Response.json({ error: 'Set GROQ_API_KEY in Settings → Voice.' }, { status: 503 }),
+      Response.json({ error: 'Set OPENAI_API_KEY in Settings → Voice.' }, { status: 503 }),
     ),
   );
-  expect(screen.getByRole('alert').textContent).toMatch(/GROQ_API_KEY/);
+  expect(screen.getByRole('alert').textContent).toMatch(/OPENAI_API_KEY/);
   expect(screen.getByRole('link', { name: 'Open speech settings' }).getAttribute('href')).toBe(
     '/settings/voice',
   );

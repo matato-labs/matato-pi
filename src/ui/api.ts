@@ -19,7 +19,6 @@ import type {
   WebhookInput,
   WebhookSecret,
 } from './apiTypes.ts';
-import type { VoiceSettings } from '../shared/speech.ts';
 import { request } from './apiRequest.ts';
 
 const base = '/api/ui';
@@ -170,12 +169,6 @@ export const api = {
    */
   settings: () =>
     request<{ configuration: Configuration; secrets_configured: boolean }>(`${base}/settings`),
-
-  voiceSettings: (signal?: AbortSignal) =>
-    request<{ voice: VoiceSettings }>(`${base}/settings/voice`, 'GET', undefined, { signal }),
-
-  saveVoiceSettings: (value: VoiceSettings) =>
-    request<{ voice: VoiceSettings }>(`${base}/settings/voice`, 'PUT', value),
 
   /**
    * Replace the project defaults.

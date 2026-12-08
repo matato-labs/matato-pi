@@ -6,15 +6,13 @@
 
 Add two independent actions to the shared Electron and private web UI. **Dictate** records until the user presses Stop. Transcribe the finished recording into the current draft. Only **Send** submits a turn. **Listen**, next to **Copy** on a completed bot reply, reads that reply on request. Do not speak session completion events, queue background replies, or read code aloud. Keep file names and paths in spoken explanations.
 
-Pi remains the reasoning engine. Dictation and playback use cloud speech providers through the open-source [Portkey gateway](https://github.com/Portkey-AI/gateway). They do not use the Pi model credentials implicitly. Neither action needs MCP, a conversational audio model, or a new chat transport.
+Pi remains the reasoning engine. Dictation and playback use OpenAI through the open-source [Portkey gateway](https://github.com/Portkey-AI/gateway). They do not use the Pi model credentials implicitly. Neither action needs MCP, a conversational audio model, or a new chat transport.
 
 ## Configure voice for a workspace
 
-Open **Settings → Voice**. Choose OpenAI or Groq separately for dictation and playback. The defaults are Groq for dictation and OpenAI for playback. Save the provider choices to use them on the next speech request; no restart is needed. The Pi model does not change.
+Open **Settings → Voice** and save an OpenAI API key. Both dictation and playback use `OPENAI_API_KEY` from the workspace Secrets service. An existing key works without re-entry. The page shows whether the key is configured but never fetches or displays its saved value. Speech does not read credentials from environment variables or change the Pi model.
 
-Enter the token for each provider you use in its password field. The page saves `OPENAI_API_KEY` and `GROQ_API_KEY` through the existing workspace Secrets service. Previously saved keys still work. Each field indicates whether a token is configured, without fetching or displaying its value. Provider tokens are never loaded from environment variables. Selecting the same provider for both actions requires only one token.
-
-The host needs an unlocked OS credential store and network access to the selected provider. Dictation sends the finished recording. Listen sends filtered reply text. Provider charges and retention policies apply. No Portkey account or separate speech service is required.
+The host needs an unlocked OS credential store and network access to OpenAI. Dictation sends the finished recording. Listen sends filtered reply text. Provider charges and retention policies apply. No Portkey account or separate speech service is required.
 
 ## Entry points: record first, send separately
 
@@ -44,13 +42,12 @@ flowchart LR
   API --> S[Speech service]
   S --> G[Portkey on the Matato host]
   K[Host credential store] --> S
-  G --> STT[Transcription provider]
-  G --> TTS[Playback provider]
+  G --> O[OpenAI speech API]
 ```
 
 1. Provide two narrow backend operations, not a general proxy. The browser sends the recording as a binary `POST /api/ui/speech/transcriptions`; a valid response is `{ "text": "…" }`. For `POST /api/ui/speech/playback`, the browser sends `{ "text": "…" }` and receives audio. Between Matato and Portkey, send a bounded multipart recording to Portkey’s [`/v1/audio/transcriptions`](https://portkey.ai/docs/product/ai-gateway/multimodal-capabilities/speech-to-text). For playback, send bounded speakable text to [`/v1/audio/speech`](https://portkey.ai/docs/product/ai-gateway/multimodal-capabilities/text-to-speech). Limit request size and duration, apply timeouts, and cancel upstream requests where supported.
 2. Build Portkey’s pinned upstream audio handlers into a private module (`dist/speech/portkey.mjs`). The backend loads it on the first speech request. The public Portkey console, HTTP listener, and request logger do not run. Keep it private; do not expose an unauthenticated gateway or accept arbitrary upstream URLs, headers, or credentials from the browser. Do not enable speech if gateway startup or isolation fails. Text chat must still work.
-3. Select a provider separately for each operation. Each selection uses a compatible model and, for playback, a compatible voice. For example, Groq can transcribe while OpenAI generates speech, even if Pi uses Claude. Use the host’s existing OS credential store for keys. Provider availability, model names, voice IDs, and accepted recording formats depend on the route; verify the first supported combinations in the packaged app. A provider with chat support does not necessarily support speech.
+3. Route transcription to OpenAI `whisper-1` and playback to `tts-1` with the `alloy` voice. Read the key from the host credential store on each request so replacements take effect without restarting.
 
 ## Outputs: one selected reply, one player
 
@@ -70,7 +67,7 @@ sequenceDiagram
 
 1. Parse reply Markdown rather than reading the transcript DOM. Keep visible prose, link labels, and inline file names. Skip fenced or indented code, commands, and tool traces. For example, “Edit `src/ui/App.tsx`, then run `npm test`” should retain the path but not read the command. Do not offer playback for a code-only reply. Copy must still return the original text.
 2. One playback controller owns the active request and player. Listen becomes Stop. Selecting a different reply stops the first, and late responses cannot restart it. Never request speech from a completion notification, session snapshot, or history replay. Use the shared `Action` control with an accessible name and a mobile touch target of at least 44 × 44 px.
-3. Do not persist recordings or generated audio in Matato. Do not log audio, reply contents, or credentials at the gateway. Explain that the selected provider receives audio for dictation or the filtered reply text for playback. Provider retention is separate from Matato retention.
+3. Do not persist recordings or generated audio in Matato. Do not log audio, reply contents, or credentials at the gateway. Explain that OpenAI receives audio for dictation or the filtered reply text for playback. Provider retention is separate from Matato retention.
 
 ## Implementation map
 
@@ -91,7 +88,7 @@ src/storage/nativeSecrets.ts          REUSE: store provider credentials on the h
 src/domain/sessions/presentation.ts   MODIFIED: distinguish interrupted/tool replies from final ones
 ```
 
-Workspace settings store only the provider selections in SQLite. An incremental Drizzle migration gives existing workspaces their original defaults. Tokens remain in the OS credential store; neither recordings nor generated audio are stored in the workspace database.
+Tokens remain in the OS credential store. The workspace database does not store speech provider selections, recordings, or generated audio.
 
 ## Before and after
 

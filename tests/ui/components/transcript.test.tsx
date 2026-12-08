@@ -258,43 +258,28 @@ it('stops speech when the conversation is covered and ignores late audio', async
   expect(sockets).toHaveLength(1);
 });
 
-it.each([
-  ['openai', 4096],
-  ['groq', 200],
-] as const)(
-  'reads a long reply in %s-sized Unicode segments, one at a time',
-  async (ttsProvider, limit) => {
-    const { play } = observeAudio();
-    const fetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockImplementation(async (url) =>
-        url === '/api/ui/settings/voice'
-          ? Response.json({ voice: { sttProvider: 'groq', ttsProvider } })
-          : new Response('audio'),
-      );
-    vi.stubGlobal('fetch', fetch);
-    const first = `Start ${'😀'.repeat(limit - 8)}.`;
-    const last = 'Last sentence.';
-    renderUi(
-      <Transcript
-        view={view({ messages: [{ role: 'assistant', content: `${first} ${last}` }] })}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
-    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
-    expect(fetch.mock.calls.map(([, options]) => options?.body)).toEqual([
-      undefined,
-      JSON.stringify({ text: first }),
-    ]);
-    const audio = play.mock.contexts[0] as HTMLAudioElement;
-    fireEvent.ended(audio);
-    await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
-    expect(play.mock.contexts[1]).toBe(audio);
-    expect(fetch.mock.calls[2]?.[1]?.body).toBe(JSON.stringify({ text: last }));
-    fireEvent.ended(audio);
-    expect(screen.getByRole('button', { name: 'Listen' })).toBeDefined();
-  },
-);
+it('reads a long reply in Unicode segments of up to 4096 characters, one at a time', async () => {
+  const { play } = observeAudio();
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('audio'));
+  vi.stubGlobal('fetch', fetch);
+  const first = `Start ${'😀'.repeat(4096 - 8)}.`;
+  const last = 'Last sentence.';
+  renderUi(
+    <Transcript view={view({ messages: [{ role: 'assistant', content: `${first} ${last}` }] })} />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  expect(fetch.mock.calls.map(([, options]) => options?.body)).toEqual([
+    JSON.stringify({ text: first }),
+  ]);
+  const audio = play.mock.contexts[0] as HTMLAudioElement;
+  fireEvent.ended(audio);
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+  expect(play.mock.contexts[1]).toBe(audio);
+  expect(fetch.mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ text: last }));
+  fireEvent.ended(audio);
+  expect(screen.getByRole('button', { name: 'Listen' })).toBeDefined();
+});
 
 it('renders active thinking without exposing tool traces as replies', () => {
   const current = view({

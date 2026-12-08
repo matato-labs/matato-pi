@@ -1,16 +1,9 @@
-import {
-  SpeechProviderFailure,
-  type SpeechGateway,
-  type SpeechRoute,
-} from '../domain/speech/index.ts';
-
-export type { SpeechRoute } from '../domain/speech/index.ts';
+import { SpeechProviderFailure, type SpeechGateway } from '../domain/speech/index.ts';
 
 type Operation = 'transcriptions' | 'speech';
 type ProviderFetch = (url: string, init: RequestInit) => Promise<Response>;
 type Portkey = { routeSpeechRequest(request: Request, send: ProviderFetch): Promise<Response> };
 
-const bases = { groq: 'https://api.groq.com/openai/v1', openai: 'https://api.openai.com/v1' };
 const extensions = new Map([
   ['audio/webm', 'webm'],
   ['audio/mp4', 'mp4'],
@@ -75,12 +68,11 @@ async function readProviderResponse(response: Response, playback: boolean) {
 }
 
 function providerFetch(
-  route: SpeechRoute,
   operation: Operation,
   signal: AbortSignal,
   rejected: (status: number) => void,
 ): ProviderFetch {
-  const endpoint = `${bases[route.provider]}/audio/${operation}`;
+  const endpoint = `https://api.openai.com/v1/audio/${operation}`;
   return async (url, init) => {
     if (url !== endpoint || init.method !== 'POST') throw new Error('Invalid speech route.');
     signal.throwIfAborted();
@@ -95,7 +87,7 @@ export function createSpeechGateway(): SpeechGateway {
   const shutdown = new AbortController();
 
   async function send(
-    route: SpeechRoute,
+    key: string,
     operation: Operation,
     body: FormData | string,
     client: AbortSignal,
@@ -107,8 +99,8 @@ export function createSpeechGateway(): SpeechGateway {
     const portkey: Portkey = await import(path.href);
     signal.throwIfAborted();
     const headers = new Headers({
-      authorization: `Bearer ${route.key}`,
-      'x-portkey-provider': route.provider,
+      authorization: `Bearer ${key}`,
+      'x-portkey-provider': 'openai',
     });
     if (typeof body === 'string') headers.set('content-type', 'application/json');
     const request = new Request(`https://gateway.invalid/v1/audio/${operation}`, {
@@ -121,41 +113,38 @@ export function createSpeechGateway(): SpeechGateway {
     let rejectedStatus: number | undefined;
     const response = await portkey.routeSpeechRequest(
       request,
-      providerFetch(route, operation, signal, (status) => {
+      providerFetch(operation, signal, (status) => {
         rejectedStatus = status;
       }),
     );
     signal.throwIfAborted();
     if (rejectedStatus !== undefined && !response.ok)
-      throw new SpeechProviderFailure(
-        route.provider === 'openai' ? 'OpenAI' : 'Groq',
-        rejectedStatus,
-      );
+      throw new SpeechProviderFailure(rejectedStatus);
     if (!response.ok) throw invalidResponse();
     return response;
   }
 
   return {
-    async transcribe(route, file, signal) {
+    async transcribe(key, file, signal) {
       const extension = extensions.get(file.type.split(';')[0].trim().toLowerCase());
       if (!extension) throw new Error('Unsupported recording format.');
       const form = new FormData();
       form.set('file', file, `recording.${extension}`);
-      form.set('model', route.model);
+      form.set('model', 'whisper-1');
       form.set('response_format', 'json');
-      const response = await send(route, 'transcriptions', form, signal);
+      const response = await send(key, 'transcriptions', form, signal);
       const result = (await response.json()) as { text?: string } | null;
       if (typeof result?.text !== 'string') throw invalidResponse();
       return result.text;
     },
-    async speak(route, text, signal) {
+    async speak(key, text, signal) {
       const body = JSON.stringify({
-        model: route.model,
-        voice: route.voice,
+        model: 'tts-1',
+        voice: 'alloy',
         input: text,
         response_format: 'wav',
       });
-      const response = await send(route, 'speech', body, signal);
+      const response = await send(key, 'speech', body, signal);
       if (response.headers.get('content-type') !== 'audio/wav') throw invalidResponse();
       return new Response(response.body, { headers: { 'content-type': 'audio/wav' } });
     },

@@ -1,11 +1,10 @@
 import { httpOnly } from '../webSocketTransport.ts';
 import type { HttpApp } from '../httpLifecycle.ts';
-import { noStore, validate } from './input.ts';
+import { validate } from './input.ts';
 
 import type { AgentInput } from '../../domain/agents/index.ts';
 import type { Automation, AutomationInput } from '../../domain/automations/index.ts';
 import type { SettingsInput } from '../../domain/settings/index.ts';
-import { speechProviders, type VoiceSettings } from '../../shared/speech.ts';
 
 import type { ApiServices } from './index.ts';
 import { ApiError, numericId } from './errors.ts';
@@ -193,23 +192,6 @@ export function registerSettings(app: HttpApp, services: ApiServices): void {
 
       return c.body(null, 204);
     },
-  );
-
-  const provider = { enum: [...speechProviders] };
-
-  app.get('/api/ui/settings/voice', httpOnly, noStore, (c) =>
-    c.json({ voice: service.getVoice() }),
-  );
-
-  app.put(
-    '/api/ui/settings/voice',
-    validate<VoiceSettings>({
-      body: object({ sttProvider: provider, ttsProvider: provider }, [
-        'sttProvider',
-        'ttsProvider',
-      ]),
-    }),
-    (c) => c.json({ voice: service.updateVoice(c.req.valid('json')) }),
   );
 
   app.get('/api/ui/secrets', httpOnly, (c) =>

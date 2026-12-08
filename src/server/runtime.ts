@@ -214,7 +214,6 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     channels: channelService,
     browser,
     speech: createSpeechService({
-      getVoice: settings.getVoice,
       fetchSecret: settings.fetchSecret,
       gateway: createSpeechGateway(),
     }),

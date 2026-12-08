@@ -2,8 +2,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { createSpeechGateway } from '../../src/server/speechGateway.ts';
 
-const groq = { provider: 'groq', model: 'whisper-large-v3-turbo', key: 'dictation-key' } as const;
-const openai = { provider: 'openai', model: 'tts-1', key: 'playback-key', voice: 'alloy' } as const;
 const wav = Buffer.from(
   '524946462600000057415645666d74201000000001000100803e0000007d00000200100064617461020000000000',
   'hex',
@@ -11,7 +9,7 @@ const wav = Buffer.from(
 
 afterEach(() => vi.restoreAllMocks());
 
-test('Portkey sends the recording and reply to their separately configured providers', async () => {
+test('Portkey sends dictation and playback to the OpenAI audio endpoints', async () => {
   const requests: Array<Request> = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const request = new Request(input, init);
@@ -25,8 +23,8 @@ test('Portkey sends the recording and reply to their separately configured provi
   const signal = new AbortController().signal;
   const recording = new Blob(['recording bytes'], { type: 'audio/webm;codecs=opus' });
 
-  const text = await gateway.transcribe(groq, recording, signal);
-  const audio = await gateway.speak(openai, 'One selected reply', signal);
+  const text = await gateway.transcribe('saved-token', recording, signal);
+  const audio = await gateway.speak('saved-token', 'One selected reply', signal);
 
   expect(text).toBe('Editable draft');
   expect(
@@ -36,11 +34,11 @@ test('Portkey sends the recording and reply to their separately configured provi
       request.redirect,
     ]),
   ).toEqual([
-    ['https://api.groq.com/openai/v1/audio/transcriptions', 'Bearer dictation-key', 'error'],
-    ['https://api.openai.com/v1/audio/speech', 'Bearer playback-key', 'error'],
+    ['https://api.openai.com/v1/audio/transcriptions', 'Bearer saved-token', 'error'],
+    ['https://api.openai.com/v1/audio/speech', 'Bearer saved-token', 'error'],
   ]);
   const form = await requests[0].formData();
-  expect(form.get('model')).toBe('whisper-large-v3-turbo');
+  expect(form.get('model')).toBe('whisper-1');
   const file = form.get('file');
   expect(file).toBeInstanceOf(File);
   expect((file as File).name).toBe('recording.webm');
@@ -62,7 +60,7 @@ test('identifies a rejected provider token without exposing the upstream error b
   );
   const gateway = createSpeechGateway();
   await expect(
-    gateway.speak(openai, 'Private reply', new AbortController().signal),
+    gateway.speak('invalid-token', 'Private reply', new AbortController().signal),
   ).rejects.toThrow(/^OpenAI rejected the saved token\. Replace it in Settings → Voice\.$/);
   gateway.close();
 });
@@ -79,7 +77,7 @@ test('rejects invalid audio and cancels oversized chunked responses before Portk
     .mockResolvedValueOnce(new Response('not audio', { headers: { 'content-type': 'audio/wav' } }))
     .mockResolvedValueOnce(new Response(body, { headers: { 'content-type': 'audio/wav' } }));
   const gateway = createSpeechGateway();
-  const speak = () => gateway.speak(openai, 'Hello', new AbortController().signal);
+  const speak = () => gateway.speak('saved-token', 'Hello', new AbortController().signal);
 
   await expect(speak()).rejects.toThrow('Invalid speech provider response');
   await expect(speak()).rejects.toThrow('Invalid speech provider response');
@@ -101,7 +99,7 @@ test('closing the gateway cancels a provider request and rejects new work', asyn
     );
   });
   const gateway = createSpeechGateway();
-  const speak = () => gateway.speak(openai, 'Hello', new AbortController().signal);
+  const speak = () => gateway.speak('saved-token', 'Hello', new AbortController().signal);
   const result = speak();
   await pending;
 

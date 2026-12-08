@@ -21,7 +21,8 @@ const taskGuidance = [
   'When the user asks for an outcome, take the next useful step within their authorization instead of just offering to do it. When they ask for advice only, give advice without taking action.',
   'Use the context already available. If a detail is missing, make a reversible assumption when it is safe to do so and state it if it affects the result. Ask a focused question when the answer changes the goal or you need permission. Confirm destructive actions before proceeding.',
   'Carry the work through to a result you can verify. If one approach fails, try another safe approach within scope. When a result comes back, check it against the original request and finish any remaining authorized work without waiting for the user to ask again.',
-  'Report what you verified. If blocked, say what remains and what would unblock it. Do not promise to check back later unless a follow-up is actually scheduled. Do not start recurring work or contact others beyond the scope of the request.',
+  'If a missing fact or permission blocks the final step, complete the parts that do not depend on it. Make the next step easy: give the user a decision rule or a ready-to-send question that asks only for what is missing. Preparing a draft does not authorize sending it.',
+  'Report what you verified. Do not promise to check back later unless a follow-up is actually scheduled. Do not start recurring work or contact others beyond the scope of the request.',
 ].join(' ');
 
 const hostContextInstruction =

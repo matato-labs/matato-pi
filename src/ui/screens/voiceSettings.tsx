@@ -34,9 +34,6 @@ export function VoiceSettingsScreen() {
     <SettingsLayout section="voice">
       <section id="settings-voice">
         <h2 className="mb-3 text-xl font-semibold">Voice</h2>
-        <p className="mb-6 text-sm text-muted">
-          Choose which provider handles each voice action in this workspace.
-        </p>
         <Feedback error={settings.error} />
         {settings.error && (
           <Action label="Retry voice settings" icon={RotateCw} onClick={settings.reload} />
@@ -78,19 +75,11 @@ function ProviderForm({ initial }: { initial: VoiceSettings }) {
       <div className="grid w-full gap-5 lg:grid-cols-2">
         {(
           [
-            [
-              'sttProvider',
-              'Dictation provider',
-              'Dictation sends your microphone recording to this provider for transcription.',
-            ],
-            [
-              'ttsProvider',
-              'Listen provider',
-              'Listen sends the text of the selected reply to this provider to create audio.',
-            ],
+            ['sttProvider', 'Dictation provider'],
+            ['ttsProvider', 'Listen provider'],
           ] as const
-        ).map(([field, label, hint]) => (
-          <Field key={field} label={label} hint={hint} errors={action.fields[field]}>
+        ).map(([field, label]) => (
+          <Field key={field} label={label} errors={action.fields[field]}>
             <select
               id={`voice-${field}`}
               value={draft.value[field]}
@@ -127,10 +116,6 @@ function ProviderKeys() {
   return (
     <section className="mt-10">
       <h3 className="mb-2 text-lg font-semibold">Provider API keys</h3>
-      <p className="mb-5 text-sm text-muted">
-        Save a key for each provider you use. Keys stay in the server’s credential store. Saved
-        values are never shown.
-      </p>
       <Feedback error={secrets.error} />
       {secrets.error && <Action label="Retry API keys" icon={RotateCw} onClick={secrets.reload} />}
       {!secrets.value && !secrets.error && <Loading label="Checking API keys…" />}

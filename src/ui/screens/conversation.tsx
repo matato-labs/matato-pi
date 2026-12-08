@@ -62,13 +62,15 @@ function SessionNotices({ view }: { view: SessionView }) {
 const ConversationTranscript = memo(function ConversationTranscript({
   view,
   readOnly,
+  visible,
   ...history
 }: {
   view: SessionView;
   readOnly: boolean;
+  visible: boolean;
 } & TranscriptHistory) {
   return (
-    <Transcript view={view} {...history}>
+    <Transcript view={view} visible={visible} {...history}>
       {!readOnly && <SessionNotices view={view} />}
     </Transcript>
   );
@@ -195,6 +197,7 @@ function ConversationContent({
       <ConversationTranscript
         view={view}
         readOnly={readOnly}
+        visible={visible}
         start={session.snapshot?.history?.start ?? 0}
         loadOlder={session.loadOlder}
         loadingOlder={session.loadingOlder}

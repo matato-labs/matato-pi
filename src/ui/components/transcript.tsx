@@ -491,6 +491,7 @@ function useTranscriptScroll() {
 
 export function Transcript({
   view,
+  visible = true,
   children,
   start = 0,
   loadOlder,
@@ -498,11 +499,12 @@ export function Transcript({
   historyError,
 }: {
   view: SessionView;
+  visible?: boolean;
   children?: ReactNode;
 } & Partial<TranscriptHistory>) {
   const { ref, onScroll, restore } = useTranscriptScroll();
   const items = transcriptItems(view, start);
-  const playback = useSpeechPlayback();
+  const playback = useSpeechPlayback(visible);
 
   return (
     <section

@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 
 import { openConversation } from '../../support/ui/conversation.tsx';
 import { Transcript } from '../../../src/ui/components/transcript.tsx';
-import { populatedView, view } from '../../support/ui/fixtures.ts';
+import { Conversation } from '../../../src/ui/screens/conversation.tsx';
+import { populatedView, snapshot, view } from '../../support/ui/fixtures.ts';
 import { renderUi, staticUi } from '../../support/ui/render.tsx';
+import { controlSession } from '../../support/ui/socket.ts';
 
 it('renders the ready empty transcript', () => {
   expect(staticUi(<Transcript view={view()} />)).toMatchSnapshot();
@@ -217,6 +220,42 @@ it('stops previous speech and discards late audio after switching replies or lea
   expect(fetch.mock.calls[2]?.[1]?.signal?.aborted).toBe(true);
   await act(async () => held[1]!(new Response('previous session audio')));
   expect(play).toHaveBeenCalledTimes(1);
+});
+
+it('stops speech when the conversation is covered and ignores late audio', async () => {
+  const { play, pause, revoke } = observeAudio();
+  let resolve!: (response: Response) => void;
+  const pending = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockReturnValueOnce(pending)
+    .mockResolvedValueOnce(new Response('new audio'));
+  vi.stubGlobal('fetch', fetch);
+  const sockets = controlSession();
+  const conversation = (visible: boolean) => (
+    <MemoryRouter>
+      <Conversation id="trip" visible={visible} onMetadata={() => {}} />
+    </MemoryRouter>
+  );
+  const { rerender } = render(conversation(true));
+  const current = view({ messages: [{ role: 'assistant', content: 'A reply.' }] });
+  act(() => sockets[0]!.emit({ type: 'snapshot', ...snapshot({ view: current }) }));
+  fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
+
+  rerender(conversation(false));
+  expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  await act(async () => resolve(new Response('late audio')));
+  expect(play).not.toHaveBeenCalled();
+
+  rerender(conversation(true));
+  fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
+  await waitFor(() => expect(play).toHaveBeenCalledOnce());
+  rerender(conversation(false));
+  expect(pause.mock.contexts).toContain(play.mock.contexts[0]);
+  expect(revoke).toHaveBeenCalledWith('blob:reply');
+  expect(sockets).toHaveLength(1);
 });
 
 it.each([

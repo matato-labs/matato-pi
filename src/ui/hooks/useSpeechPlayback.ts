@@ -82,18 +82,19 @@ async function fetchAudio(text: string, signal: AbortSignal) {
 }
 
 /** A transcript owns one player. The conversation's session key also scopes its cleanup. */
-export function useSpeechPlayback() {
+export function useSpeechPlayback(visible: boolean) {
   const current = useRef<Playback | null>(null);
   const [activeId, setActiveId] = useState('');
   const reportError = useChatError();
 
-  useLayoutEffect(
-    () => () => {
+  useLayoutEffect(() => {
+    if (!visible) setActiveId('');
+
+    return () => {
       dispose(current.current);
       current.current = null;
-    },
-    [],
-  );
+    };
+  }, [visible]);
 
   function stop() {
     dispose(current.current);
@@ -129,6 +130,8 @@ export function useSpeechPlayback() {
   }
 
   function toggle(id: string, text: string) {
+    if (!visible) return;
+
     const wasPlaying = current.current?.id === id;
     stop();
     if (wasPlaying) return;

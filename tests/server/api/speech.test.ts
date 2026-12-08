@@ -9,10 +9,13 @@ import { registerErrors } from '../../../src/server/api/errors.ts';
 import { registerSpeech } from '../../../src/server/api/speech.ts';
 import { createHttpServer } from '../../../src/server/httpLifecycle.ts';
 import { protectLocalServer } from '../../../src/server/security.ts';
+import type { VoiceSettings } from '../../../src/shared/speech.ts';
+import { createChannelBed } from '../../support/channels/fixtures.ts';
+import { expectDatabaseRedacted } from '../../support/security/storage.ts';
 
 async function startSpeech(
   gateway: Partial<SpeechGateway> = {},
-  env: Record<string, string> = {},
+  voice: VoiceSettings = { sttProvider: 'groq', ttsProvider: 'openai' },
   keys: Record<string, string> = { GROQ_API_KEY: 'test-groq', OPENAI_API_KEY: 'test-openai' },
 ) {
   const reads: Array<string> = [];
@@ -21,7 +24,7 @@ async function startSpeech(
     throw new Error('Unexpected gateway request');
   };
   const speech = createSpeechService({
-    env,
+    getVoice: () => voice,
     fetchSecret(name) {
       reads.push(name);
       if (!keys[name]) throw new Error('private credential store details');
@@ -123,22 +126,21 @@ test('rejects disallowed speech input before reading credentials, including over
   expect(await largest.json()).toEqual({ text: '10485760 bytes' });
 });
 
-test('uses host-selected routes, never environment keys, and hides private failures from diagnostics', async () => {
+test('uses the saved providers and hides credential and provider failures from diagnostics', async () => {
   const keys: Record<string, string> = {};
   const routes: Array<SpeechRoute> = [];
   const bed = await startSpeech(
     {
+      async transcribe(route) {
+        routes.push(route);
+        return 'Transcribed.';
+      },
       async speak(route, text) {
         routes.push(route);
         throw new Error(`provider ${route.key}: ${text}`);
       },
     },
-    {
-      GROQ_API_KEY: 'environment decoy',
-      MATATO_SPEECH_TTS_PROVIDER: 'groq',
-      MATATO_SPEECH_TTS_MODEL: 'some-model',
-      MATATO_SPEECH_TTS_VOICE: 'some-voice',
-    },
+    { sttProvider: 'openai', ttsProvider: 'groq' },
     keys,
   );
 
@@ -155,10 +157,63 @@ test('uses host-selected routes, never environment keys, and hides private failu
   expect(await failure.json()).toEqual({
     error: expect.stringMatching(/^Speech provider unavailable/),
   });
+  keys.OPENAI_API_KEY = 'dictation-secret';
+  const transcript = await fetch(`${bed.url}/transcriptions`, {
+    method: 'POST',
+    body: new Blob(['recording'], { type: 'audio/webm' }),
+  });
+  expect(await transcript.json()).toEqual({ text: 'Transcribed.' });
   expect(routes).toEqual([
-    { provider: 'groq', model: 'some-model', voice: 'some-voice', key: 'test-secret' },
+    { provider: 'groq', model: 'canopylabs/orpheus-v1-english', voice: 'troy', key: 'test-secret' },
+    { provider: 'openai', model: 'whisper-1', key: 'dictation-secret' },
   ]);
   expect(bed.diagnostics).toEqual([]);
+});
+
+test('voice selections apply immediately and survive restart without changing saved credentials', async () => {
+  const bed = await createChannelBed({
+    environment: { MATATO_SPEECH_TTS_PROVIDER: 'invalid', OPENAI_API_KEY: 'environment-decoy' },
+  });
+  onTestFinished(bed.close);
+  const path = '/api/ui/settings/voice';
+  const voice = { sttProvider: 'openai', ttsProvider: 'groq' };
+  const playback = () =>
+    bed.request('/api/ui/speech/playback', { method: 'POST', json: { text: 'Hello.' } });
+
+  // Credentials already stored through Secrets work without re-entry in Voice.
+  const token = 'prior-groq-token';
+  const saved = await bed.request('/api/ui/secrets/GROQ_API_KEY', {
+    method: 'PUT',
+    json: { value: token },
+  });
+  expect(saved.status).toBe(204);
+  expect(await bed.json(path)).toEqual({ voice: { sttProvider: 'groq', ttsProvider: 'openai' } });
+  const missing = await playback();
+  expect(missing.status).toBe(503);
+  expect(await missing.json()).toEqual({ error: expect.stringContaining('OPENAI_API_KEY') });
+
+  expect(await bed.json(path, { method: 'PUT', json: voice })).toEqual({ voice });
+  // The keyring now supplies the saved Groq token. The fixture blocks the external provider.
+  expect((await playback()).status).toBe(502);
+  const transcript = await bed.request('/api/ui/speech/transcriptions', {
+    method: 'POST',
+    body: new Blob(['recording'], { type: 'audio/webm' }),
+  });
+  expect(transcript.status).toBe(503);
+  expect(await transcript.json()).toEqual({ error: expect.stringContaining('OPENAI_API_KEY') });
+
+  const rejected = await bed.request(path, {
+    method: 'PUT',
+    json: { sttProvider: 'groq', ttsProvider: 'other' },
+  });
+  expect(rejected.status).toBe(422);
+  expect(await rejected.json()).toEqual({ errors: { ttsProvider: ['is invalid'] } });
+  expect((await bed.request(path, { method: 'PUT', json: { ...voice, token } })).status).toBe(422);
+  expectDatabaseRedacted(bed, [token], expect);
+  expect(bed.cli.stdout + bed.cli.stderr).not.toContain(token);
+
+  await bed.restart();
+  expect(await bed.json(path)).toEqual({ voice });
 });
 
 test('bounds simultaneous speech requests across both operations and cancels admitted work on shutdown', async () => {

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { maxRecordingBytes, maxRecordingSeconds } from '../../shared/speech.ts';
+import { useChatError } from '../components/chatError.tsx';
 import { ApiError, responseError } from '../apiRequest.ts';
 
 class RecordingError extends Error {}
@@ -96,7 +97,7 @@ function dictationError(error: Error) {
 
 export function useDictation(appendTranscript: (text: string) => void, visible: boolean) {
   const [phase, setPhase] = useState<Phase>('idle');
-  const [error, setError] = useState<Error | null>(null);
+  const reportError = useChatError();
   const active = useRef<AbortController | null>(null);
   const stopRecording = useRef<(() => void) | null>(null);
 
@@ -121,7 +122,6 @@ export function useDictation(appendTranscript: (text: string) => void, visible: 
     const operation = new AbortController();
     const { signal } = operation;
     active.current = operation;
-    setError(null);
     setPhase('requesting');
     try {
       const audio = await recordAudio(signal, (stop) => {
@@ -135,7 +135,8 @@ export function useDictation(appendTranscript: (text: string) => void, visible: 
       appendTranscript(text);
     } catch (cause) {
       if (signal.aborted) return;
-      setError(cause instanceof DOMException || cause instanceof Error ? cause : new Error());
+      const error = cause instanceof DOMException || cause instanceof Error ? cause : new Error();
+      reportError?.(dictationError(error), error instanceof ApiError && error.status === 503);
     }
     active.current = null;
     stopRecording.current = null;
@@ -144,8 +145,6 @@ export function useDictation(appendTranscript: (text: string) => void, visible: 
 
   return {
     phase,
-    error: error && dictationError(error),
-    needsSettings: error instanceof ApiError && error.status === 503,
     start,
     stop: () => stopRecording.current?.(),
     cancel,

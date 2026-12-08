@@ -54,6 +54,7 @@ export function registerPages(app: HttpApp, directory: string) {
     '/',
     '/settings',
     '/settings/channels',
+    '/settings/voice',
     '/agents',
     '/agents/new',
     '/agents/:id/edit',

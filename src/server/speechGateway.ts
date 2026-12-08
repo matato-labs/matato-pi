@@ -1,4 +1,8 @@
-import type { SpeechGateway, SpeechRoute } from '../domain/speech/index.ts';
+import {
+  SpeechProviderFailure,
+  type SpeechGateway,
+  type SpeechRoute,
+} from '../domain/speech/index.ts';
 
 export type { SpeechRoute } from '../domain/speech/index.ts';
 
@@ -74,12 +78,14 @@ function providerFetch(
   route: SpeechRoute,
   operation: Operation,
   signal: AbortSignal,
+  rejected: (status: number) => void,
 ): ProviderFetch {
   const endpoint = `${bases[route.provider]}/audio/${operation}`;
   return async (url, init) => {
     if (url !== endpoint || init.method !== 'POST') throw new Error('Invalid speech route.');
     signal.throwIfAborted();
     const response = await fetch(url, { ...init, signal, redirect: 'error' });
+    if (!response.ok) rejected(response.status);
     return readProviderResponse(response, operation === 'speech');
   };
 }
@@ -111,11 +117,20 @@ export function createSpeechGateway(): SpeechGateway {
       body,
       signal,
     });
+    // Portkey wraps upstream errors. Retain the HTTP status, never its body or headers.
+    let rejectedStatus: number | undefined;
     const response = await portkey.routeSpeechRequest(
       request,
-      providerFetch(route, operation, signal),
+      providerFetch(route, operation, signal, (status) => {
+        rejectedStatus = status;
+      }),
     );
     signal.throwIfAborted();
+    if (rejectedStatus !== undefined && !response.ok)
+      throw new SpeechProviderFailure(
+        route.provider === 'openai' ? 'OpenAI' : 'Groq',
+        rejectedStatus,
+      );
     if (!response.ok) throw invalidResponse();
     return response;
   }

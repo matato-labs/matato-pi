@@ -43,9 +43,17 @@ it('transcribes raw audio into the latest editable draft without sending a turn'
   openConversation();
   const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
   fireEvent.change(input, { target: { value: 'Plan' } });
-  expect(screen.getByText(/sends audio to your speech provider/i)).toBeTruthy();
-  await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
-  await userEvent.click(await screen.findByRole('button', { name: 'Stop recording' }));
+  const toolbar = input.parentElement!;
+  expect(toolbar.nextElementSibling).toBeNull();
+  const dictate = within(toolbar).getByRole('button', {
+    name: 'Dictate',
+    description: /sends audio to your speech provider/i,
+  });
+  await userEvent.click(dictate);
+  expect(within(toolbar).getByRole('button', { name: 'Cancel dictation' })).toBeTruthy();
+  await userEvent.click(
+    within(toolbar).getByRole('button', { name: 'Stop recording', description: /2 minutes/ }),
+  );
   expect(screen.getByRole('button', { name: 'Transcribing' })).toBeTruthy();
   expect(mic.stopTrack).toHaveBeenCalledOnce();
   const [path, upload] = response.request.mock.calls[0]!;
@@ -79,11 +87,13 @@ it('preserves the draft when the microphone is denied or the gateway needs setup
   await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Stop recording' }));
   await act(async () =>
-    response.resolve(Response.json({ error: 'Set GROQ_API_KEY in Secrets.' }, { status: 503 })),
+    response.resolve(
+      Response.json({ error: 'Set GROQ_API_KEY in Settings → Voice.' }, { status: 503 }),
+    ),
   );
   expect(screen.getByRole('alert').textContent).toMatch(/GROQ_API_KEY/);
   expect(screen.getByRole('link', { name: 'Open speech settings' }).getAttribute('href')).toBe(
-    '/settings?section=secrets',
+    '/settings/voice',
   );
   expect(input.value).toBe('Existing plan');
 });

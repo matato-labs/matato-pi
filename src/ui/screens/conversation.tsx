@@ -5,6 +5,7 @@ import { RotateCw, Square } from 'lucide-react';
 import { api } from '../api.ts';
 import { type Agent, type SessionRecord, type SessionView } from '../apiTypes.ts';
 
+import { ChatErrorProvider } from '../components/chatError.tsx';
 import { Action } from '../components/actions.tsx';
 
 import { AgentDialog, Composer } from '../components/composer.tsx';
@@ -72,14 +73,6 @@ const ConversationTranscript = memo(function ConversationTranscript({
     </Transcript>
   );
 });
-
-function ConversationFeedback({ state }: { state: ReturnType<typeof useConversation> }) {
-  return (
-    <div id="session-error" className="px-3 empty:hidden sm:px-6">
-      <Feedback error={state.action.error || state.session.error} notice={state.action.notice} />
-    </div>
-  );
-}
 
 function ConversationComposer({
   state,
@@ -153,15 +146,7 @@ function ConversationLoading({
  * @param props - Session ID, agent label, read-only state, and metadata callback.
  * @returns Loading feedback or the transcript and conversation controls.
  */
-export function Conversation({
-  id,
-  name,
-  bots,
-  readOnly = false,
-  visible = true,
-  onRead,
-  onMetadata,
-}: {
+interface ConversationProps {
   id: string;
   name?: string;
   bots?: Array<Agent>;
@@ -169,15 +154,28 @@ export function Conversation({
   visible?: boolean;
   onRead?: () => void;
   onMetadata: (metadata: SessionRecord) => void;
-}) {
+}
+
+export function Conversation(props: ConversationProps) {
+  return (
+    <ChatErrorProvider key={props.id} visible={props.visible}>
+      <ConversationContent {...props} />
+    </ChatErrorProvider>
+  );
+}
+
+function ConversationContent({
+  id,
+  name,
+  bots,
+  readOnly = false,
+  visible = true,
+  onRead,
+  onMetadata,
+}: ConversationProps) {
   const state = useConversation(id, onMetadata, readOnly);
   const { session, view, action } = state;
-  const readError = useReadAnswers(
-    id,
-    session.snapshot?.metadata?.unread_turn_ids,
-    visible && !!view,
-    onRead,
-  );
+  useReadAnswers(id, session.snapshot?.metadata?.unread_turn_ids, visible && !!view, onRead);
 
   if (!view) return <ConversationLoading session={session} />;
 
@@ -202,8 +200,7 @@ export function Conversation({
         loadingOlder={session.loadingOlder}
         historyError={session.historyError}
       />
-      <ConversationFeedback state={state} />
-      <Feedback error={readError} />
+      {action.notice && <Feedback notice={action.notice} />}
       {view.dialog && (
         <AgentDialog
           key={view.dialog.id}

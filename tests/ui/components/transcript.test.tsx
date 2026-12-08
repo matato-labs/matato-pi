@@ -2,6 +2,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
+import { openConversation } from '../../support/ui/conversation.tsx';
 import { Transcript } from '../../../src/ui/components/transcript.tsx';
 import { populatedView, view } from '../../support/ui/fixtures.ts';
 import { renderUi, staticUi } from '../../support/ui/render.tsx';
@@ -148,7 +149,7 @@ it('sends only the selected reply’s prose and file paths for speech and copies
       { role: 'assistant', content: 'Not a completed reply', stopReason: 'aborted' },
     ],
   });
-  renderUi(<Transcript view={current} />);
+  openConversation(current);
   const listen = screen.getByRole('button', { name: 'Listen' });
   expect(fetch).not.toHaveBeenCalled();
   fireEvent.click(within(listen.parentElement!).getByRole('button', { name: 'Copy message' }));
@@ -157,6 +158,7 @@ it('sends only the selected reply’s prose and file paths for speech and copies
 
   fireEvent.click(listen);
   expect((await screen.findByRole('alert')).textContent).toBe('Configure playback in Settings.');
+  expect(within(screen.getByRole('log')).queryByRole('alert')).toBeNull();
   expect(fetch).toHaveBeenCalledWith(
     '/api/ui/speech/playback',
     expect.objectContaining({
@@ -217,30 +219,43 @@ it('stops previous speech and discards late audio after switching replies or lea
   expect(play).toHaveBeenCalledTimes(1);
 });
 
-it('reads an oversized reply in bounded Unicode segments, requesting the next only when the player finishes', async () => {
-  const { play } = observeAudio();
-  const fetch = vi
-    .fn<typeof globalThis.fetch>()
-    .mockImplementation(async () => new Response('audio'));
-  vi.stubGlobal('fetch', fetch);
-  const first = `Start ${'😀'.repeat(4088)}.`;
-  const last = 'Last sentence.';
-  renderUi(
-    <Transcript view={view({ messages: [{ role: 'assistant', content: `${first} ${last}` }] })} />,
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
-  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
-  expect(fetch.mock.calls.map(([, options]) => options?.body)).toEqual([
-    JSON.stringify({ text: first }),
-  ]);
-  const audio = play.mock.contexts[0] as HTMLAudioElement;
-  fireEvent.ended(audio);
-  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
-  expect(play.mock.contexts[1]).toBe(audio);
-  expect(fetch.mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ text: last }));
-  fireEvent.ended(audio);
-  expect(screen.getByRole('button', { name: 'Listen' })).toBeDefined();
-});
+it.each([
+  ['openai', 4096],
+  ['groq', 200],
+] as const)(
+  'reads a long reply in %s-sized Unicode segments, one at a time',
+  async (ttsProvider, limit) => {
+    const { play } = observeAudio();
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockImplementation(async (url) =>
+        url === '/api/ui/settings/voice'
+          ? Response.json({ voice: { sttProvider: 'groq', ttsProvider } })
+          : new Response('audio'),
+      );
+    vi.stubGlobal('fetch', fetch);
+    const first = `Start ${'😀'.repeat(limit - 8)}.`;
+    const last = 'Last sentence.';
+    renderUi(
+      <Transcript
+        view={view({ messages: [{ role: 'assistant', content: `${first} ${last}` }] })}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    expect(fetch.mock.calls.map(([, options]) => options?.body)).toEqual([
+      undefined,
+      JSON.stringify({ text: first }),
+    ]);
+    const audio = play.mock.contexts[0] as HTMLAudioElement;
+    fireEvent.ended(audio);
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+    expect(play.mock.contexts[1]).toBe(audio);
+    expect(fetch.mock.calls[2]?.[1]?.body).toBe(JSON.stringify({ text: last }));
+    fireEvent.ended(audio);
+    expect(screen.getByRole('button', { name: 'Listen' })).toBeDefined();
+  },
+);
 
 it('renders active thinking without exposing tool traces as replies', () => {
   const current = view({
@@ -277,11 +292,8 @@ it('renders errors and retries older history with an accessible loading action',
   expect(staticUi(transcript)).toMatchSnapshot();
 
   const { rerender } = renderUi(transcript);
-  expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
-    'Could not load older messages.',
-    'Bot errorRequest timed out.',
-    'The provider is unavailable.',
-  ]);
+  expect(within(screen.getByRole('log')).getByText('Request timed out.')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Load older messages' }));
   expect(loadOlder).toHaveBeenCalledTimes(1);
 

@@ -71,6 +71,13 @@
       "when": 1796027029545,
       "tag": "0009_botRole",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796761617657,
+      "tag": "0010_voiceSettings",
+      "breakpoints": true
     }
   ]
 }

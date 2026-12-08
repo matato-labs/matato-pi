@@ -116,6 +116,9 @@ test('browser deep links load the shell, while missing API and asset URLs stay e
   );
   const shell = await page.text();
   expect(shell).toContain('<!doctype html>');
+  const voice = await bed.request('/settings/voice', { headers });
+  expect(voice.status).toBe(200);
+  expect(await voice.text()).toBe(shell);
 
   const missing = await bed.request('/missing-page', { headers });
   expect(missing.status).toBe(404);

@@ -1,5 +1,10 @@
+import type { SpeechProvider, VoiceSettings } from '../../shared/speech.ts';
+import { SpeechProviderFailure } from './providerFailure.ts';
+
+export { SpeechProviderFailure };
+
 export type SpeechRoute = {
-  provider: 'groq' | 'openai';
+  provider: SpeechProvider;
   model: string;
   key: string;
   voice?: string;
@@ -21,14 +26,17 @@ export class SpeechError extends Error {
 }
 
 type SpeechOptions = {
-  env: Readonly<Record<string, string | undefined>>;
+  getVoice(): VoiceSettings;
   fetchSecret(key: string): string;
   gateway: SpeechGateway;
 };
 
 const defaults = {
-  STT: { provider: 'groq', model: 'whisper-large-v3-turbo' },
-  TTS: { provider: 'openai', model: 'tts-1' },
+  STT: { groq: { model: 'whisper-large-v3-turbo' }, openai: { model: 'whisper-1' } },
+  TTS: {
+    groq: { model: 'canopylabs/orpheus-v1-english', voice: 'troy' },
+    openai: { model: 'tts-1', voice: 'alloy' },
+  },
 } as const;
 
 function credential(provider: SpeechRoute['provider'], fetchSecret: SpeechOptions['fetchSecret']) {
@@ -41,26 +49,21 @@ function credential(provider: SpeechRoute['provider'], fetchSecret: SpeechOption
   }
   throw new SpeechError(
     'unavailable',
-    `Set ${name} in Secrets and unlock the host credential store.`,
+    `Set ${name} in Settings → Voice and unlock the host credential store.`,
   );
 }
 
-function route({ env, fetchSecret }: SpeechOptions, operation: keyof typeof defaults): SpeechRoute {
-  const prefix = `MATATO_SPEECH_${operation}_`;
-  const provider = env[`${prefix}PROVIDER`] ?? defaults[operation].provider;
-  if (provider !== 'groq' && provider !== 'openai')
-    throw new SpeechError('unavailable', 'Check the speech provider on the host.');
+function route(
+  { getVoice, fetchSecret }: SpeechOptions,
+  operation: keyof typeof defaults,
+): SpeechRoute {
+  const voice = getVoice();
+  const provider = operation === 'STT' ? voice.sttProvider : voice.ttsProvider;
 
-  const model = env[`${prefix}MODEL`] ?? defaults[operation].model;
-  const voice = operation === 'TTS' ? (env.MATATO_SPEECH_TTS_VOICE ?? 'alloy') : undefined;
-  const identifier = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/;
-  if (!identifier.test(model) || (voice !== undefined && !identifier.test(voice)))
-    throw new SpeechError('unavailable', 'Check the speech model and voice on the host.');
-
-  return { provider, model, voice, key: credential(provider, fetchSecret) };
+  return { provider, ...defaults[operation][provider], key: credential(provider, fetchSecret) };
 }
 
-/** Resolve only host-selected routes, and cancel upstream work on disconnect, timeout, or shutdown. */
+/** Resolve the saved provider on each request, and cancel upstream work on disconnect, timeout, or shutdown. */
 export function createSpeechService(options: SpeechOptions) {
   const shutdown = new AbortController();
 
@@ -82,12 +85,14 @@ export function createSpeechService(options: SpeechOptions) {
     });
     try {
       return await Promise.race([call(target, signal), interrupted]);
-    } catch {
+    } catch (error) {
       if (timeout.aborted) throw new SpeechError('timeout', 'Speech request timed out.');
       if (signal.aborted) throw new SpeechError('cancelled', 'Speech request cancelled.');
       throw new SpeechError(
         'provider',
-        'Speech provider unavailable. Check the host configuration.',
+        error instanceof SpeechProviderFailure
+          ? error.message
+          : 'Speech provider unavailable. Try again or check Settings → Voice.',
       );
     } finally {
       signal.removeEventListener('abort', abort);

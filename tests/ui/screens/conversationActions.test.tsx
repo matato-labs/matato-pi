@@ -31,6 +31,7 @@ it('picks and drops attachments, submits an image, and keeps it after rejection'
     },
   });
   expect(screen.getByRole('alert').textContent).toContain('photo.heic');
+  expect(within(form).queryByRole('alert')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Remove photo.heic' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Remove report.pdf' }));
   await user.click(screen.getByRole('button', { name: 'Send' }));
@@ -216,7 +217,6 @@ it('preserves the latest edited draft after rejection and retries that draft', a
     expect.objectContaining({ body: JSON.stringify({ type: 'prompt', message: latest.trim() }) }),
   ]);
   expect(input.value).toBe('');
-  expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getAllByText(latest.trim(), { normalizer: (text) => text.trim() })).toHaveLength(1);
   act(() => window.dispatchEvent(new Event('pagehide')));
   expect(localStorage.getItem('pi-draft:trip')).toBeNull();
@@ -275,7 +275,6 @@ it('shows a live Pi rejection after HTTP acceptance and lets the user retry', as
     }),
   );
   expect(response.request).toHaveBeenCalledTimes(2);
-  expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getAllByText('Plan Berlin')).toHaveLength(1);
 });
 

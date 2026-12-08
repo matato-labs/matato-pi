@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 
+import { useChatError } from '../components/chatError.tsx';
 import { api } from '../api.ts';
 
 /** Acknowledge displayed answers only while this conversation is visible and focused. */
@@ -9,7 +10,7 @@ export function useReadAnswers(
   enabled: boolean,
   onRead?: () => void,
 ) {
-  const [error, setError] = useState('');
+  const reportError = useChatError();
   const key = JSON.stringify(turnIds ?? []);
 
   useEffect(() => {
@@ -30,13 +31,10 @@ export function useReadAnswers(
         await api.readAnswers(id, ids);
         acknowledged = true;
 
-        if (!disposed) {
-          setError('');
-          onRead?.();
-        }
+        if (!disposed) onRead?.();
       } catch {
         if (!disposed)
-          setError('Could not mark answers as read. Reopen the conversation to retry.');
+          reportError?.('Could not mark answers as read. Reopen the conversation to retry.');
       } finally {
         pending = false;
       }
@@ -54,7 +52,5 @@ export function useReadAnswers(
       window.removeEventListener('focus', acknowledge);
       document.removeEventListener('visibilitychange', acknowledge);
     };
-  }, [id, key, enabled, onRead]);
-
-  return error;
+  }, [id, key, enabled, onRead, reportError]);
 }

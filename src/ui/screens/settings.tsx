@@ -58,6 +58,7 @@ export function SettingsLayout({ section, children }: { section: string; childre
   const links = [
     { key: 'general', label: 'Settings', path: '/settings' },
     { key: 'channels', label: 'Channels', path: '/settings/channels' },
+    { key: 'voice', label: 'Voice', path: '/settings/voice' },
     { key: 'secrets', label: 'Secrets', path: '/settings?section=secrets' },
     { key: 'diagnostics', label: 'Diagnostics', path: '/dashboard' },
   ];
@@ -289,7 +290,7 @@ export function secretUpdatedAt(value: string): string {
   return `${new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(new Date(value))} UTC`;
 }
 
-function SecretStorageNotice({ configured }: { configured?: boolean }) {
+export function SecretStorageNotice({ configured }: { configured?: boolean }) {
   if (configured !== false) return null;
 
   return (
@@ -323,9 +324,11 @@ function Secrets() {
         Secrets
       </h2>
       <p className="mb-3 text-sm text-muted">
-        For speech, save the API key for each provider you use. By default, dictation uses{' '}
-        <code>GROQ_API_KEY</code> and Listen uses <code>OPENAI_API_KEY</code>. Each provider
-        receives only the recording or reply text for the action you select.
+        To set up dictation and Listen, open{' '}
+        <Link className="underline" to="/settings/voice">
+          Voice settings
+        </Link>
+        .
       </p>
       <ActionLink to="/settings/channels" label="Channels" icon={PlugZap} />
       <Feedback error={resource.error || action.error} notice={action.notice} />

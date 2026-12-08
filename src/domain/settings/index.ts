@@ -1,3 +1,5 @@
+import type { VoiceSettings } from '../../shared/speech.ts';
+
 export const thinkingLevels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 export type ThinkingLevel = (typeof thinkingLevels)[number];
@@ -30,7 +32,7 @@ export class DomainError extends Error {
   }
 }
 
-export type Settings = {
+export type Settings = VoiceSettings & {
   id: number;
   model: string | null;
   thinking_level: ThinkingLevel;
@@ -56,10 +58,10 @@ export type SettingsRepository = {
 
   /**
    * Persist validated application defaults.
-   * @param attributes - The resolved model, thinking level, and timezone.
+   * @param attributes - The validated model defaults or voice settings.
    * @returns The updated settings.
    */
-  update(attributes: ResolvedSettings & { timezone: string }): Settings;
+  update(attributes: (ResolvedSettings & { timezone: string }) | VoiceSettings): Settings;
 
   /**
    * List secret metadata without secret values.
@@ -109,6 +111,10 @@ export function validateOverrides(attributes: AgentOverridesInput, errors: Valid
     errors.thinking_level = ['is invalid'];
 }
 
+function voiceSettings({ sttProvider, ttsProvider }: VoiceSettings): VoiceSettings {
+  return { sttProvider, ttsProvider };
+}
+
 function validateTimezone(
   value: string | null | undefined,
   current: string,
@@ -145,6 +151,10 @@ export function createSettingsService({
      * @returns The stored settings.
      */
     get: () => repository.get(),
+
+    getVoice: () => voiceSettings(repository.get()),
+
+    updateVoice: (settings: VoiceSettings) => voiceSettings(repository.update(settings)),
 
     /**
      * Validate and persist changed application defaults.

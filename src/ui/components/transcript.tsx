@@ -321,21 +321,14 @@ function MessageActions({ item, playback }: { item: TextItem; playback: SpeechPl
   const active = playback.activeId === item.id;
 
   return (
-    <>
-      <div
-        className={`flex items-center gap-2 text-xs text-muted ${active ? '' : '[@media(hover:hover)]:opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100'}`}
-      >
-        {item.role === 'agent' && item.text && <CopyButton text={item.text} />}
-        <ListenAction item={item} active={active} toggle={playback.toggle} />
-        <MessageTimestamp timestamp={item.timestamp} />
-        {item.role === 'user' && item.text && <CopyButton text={item.text} />}
-      </div>
-      {playback.error?.id === item.id && (
-        <p className="text-sm text-error" role="alert">
-          {playback.error.message}
-        </p>
-      )}
-    </>
+    <div
+      className={`flex items-center gap-2 text-xs text-muted ${active ? '' : '[@media(hover:hover)]:opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100'}`}
+    >
+      {item.role === 'agent' && item.text && <CopyButton text={item.text} />}
+      <ListenAction item={item} active={active} toggle={playback.toggle} />
+      <MessageTimestamp timestamp={item.timestamp} />
+      {item.role === 'user' && item.text && <CopyButton text={item.text} />}
+    </div>
   );
 }
 
@@ -406,7 +399,6 @@ function Item({ item, playback }: { item: TimelineItem; playback: SpeechPlayback
       <section
         id={item.id}
         className="my-3 rounded-lg bg-error/6 px-4 py-3 text-error [overflow-wrap:anywhere]"
-        role="alert"
       >
         <strong>Bot error</strong>
         <p>{item.text}</p>
@@ -550,7 +542,6 @@ export function Transcript({
             <span className="sr-only" role="status">
               {loadingOlder ? 'Loading older messages…' : ''}
             </span>
-            {historyError && <p role="alert">{historyError}</p>}
           </div>
         )}
         {items.length === 0 && (
@@ -571,14 +562,6 @@ export function Transcript({
             <Item key={item.id} item={item} playback={playback} />
           ))}
         </div>
-        {view.error && (
-          <p
-            className="my-3 rounded-lg bg-error/6 px-4 py-3 text-error [overflow-wrap:anywhere]"
-            role="alert"
-          >
-            {view.error}
-          </p>
-        )}
       </div>
     </section>
   );

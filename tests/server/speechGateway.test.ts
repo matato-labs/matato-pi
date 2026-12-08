@@ -56,6 +56,17 @@ test('Portkey sends the recording and reply to their separately configured provi
   gateway.close();
 });
 
+test('identifies a rejected provider token without exposing the upstream error body', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    new Response('private provider details', { status: 401 }),
+  );
+  const gateway = createSpeechGateway();
+  await expect(
+    gateway.speak(openai, 'Private reply', new AbortController().signal),
+  ).rejects.toThrow(/^OpenAI rejected the saved token\. Replace it in Settings → Voice\.$/);
+  gateway.close();
+});
+
 test('rejects invalid audio and cancels oversized chunked responses before Portkey buffers them', async () => {
   const cancelled = vi.fn();
   const body = new ReadableStream<Uint8Array>({

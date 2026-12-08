@@ -12,6 +12,7 @@ import { ArrowLeft, Check, Copy } from 'lucide-react';
 
 import { ApiError } from '../apiRequest.ts';
 import { type Model } from '../apiTypes.ts';
+import { useChatError } from './chatError.tsx';
 import { Action, ActionLink } from './actions.tsx';
 
 /**
@@ -19,8 +20,13 @@ import { Action, ActionLink } from './actions.tsx';
  * @returns Action status, feedback setters, and a guarded action runner.
  */
 export function useAction() {
+  const onError = useChatError();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
+  const [error, updateError] = useState('');
+  const setError = (message: string) => {
+    updateError(message);
+    if (message) onError?.(message);
+  };
   const [notice, setNotice] = useState('');
   const [fields, setFields] = useState<Record<string, Array<string>>>({});
 
@@ -310,6 +316,7 @@ export async function copyText(text: string): Promise<void> {
  * @returns The copy control and status announcement.
  */
 export function CopyButton({ text, label = 'Copy message' }: { text: string; label?: string }) {
+  const reportError = useChatError();
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   useEffect(() => {
@@ -330,7 +337,12 @@ export function CopyButton({ text, label = 'Copy message' }: { text: string; lab
         onClick={() => {
           copyText(text)
             .then(() => setState('copied'))
-            .catch(() => setState('failed'));
+            .catch(() => {
+              if (reportError) {
+                setState('idle');
+                reportError('Could not copy. Select and copy the text.');
+              } else setState('failed');
+            });
         }}
       />
       <span role="status">

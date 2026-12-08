@@ -1,18 +1,20 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
-import { maxPlaybackCharacters } from '../../shared/speech.ts';
+import { maxGroqPlaybackCharacters, maxPlaybackCharacters } from '../../shared/speech.ts';
+import { api } from '../api.ts';
+import { useChatError } from '../components/chatError.tsx';
 import { ApiError, responseError } from '../apiRequest.ts';
 
 interface Playback {
   id: string;
   controller: AbortController;
   audio: HTMLAudioElement;
-  chunks: Generator<string>;
+  chunks: Generator<string> | Promise<Generator<string>>;
   url?: string;
 }
 
-function chunkEnd(points: Array<string>, start: number) {
-  const limit = start + maxPlaybackCharacters;
+function chunkEnd(points: Array<string>, start: number, size: number) {
+  const limit = start + size;
   if (limit >= points.length) return points.length;
 
   const window = points.slice(start, limit);
@@ -27,15 +29,28 @@ function chunkEnd(points: Array<string>, start: number) {
 
 // The API limit counts Unicode code points, not UTF-16 code units. Prefer complete
 // sentences, then complete words. A single oversized word still makes progress.
-function* speechChunks(text: string) {
+function* speechChunks(text: string, size: number) {
   const points = Array.from(text);
   let start = 0;
   while (start < points.length) {
-    const end = chunkEnd(points, start);
+    const end = chunkEnd(points, start, size);
     const chunk = points.slice(start, end).join('').trim();
     start = end;
     if (chunk) yield chunk;
   }
+}
+
+function playbackChunks(text: string, signal: AbortSignal) {
+  if (text.length <= maxGroqPlaybackCharacters)
+    return speechChunks(text, maxGroqPlaybackCharacters);
+  return api
+    .voiceSettings(signal)
+    .then(({ voice }) =>
+      speechChunks(
+        text,
+        voice.ttsProvider === 'groq' ? maxGroqPlaybackCharacters : maxPlaybackCharacters,
+      ),
+    );
 }
 
 function releaseAudio(playback: Playback) {
@@ -70,7 +85,7 @@ async function fetchAudio(text: string, signal: AbortSignal) {
 export function useSpeechPlayback() {
   const current = useRef<Playback | null>(null);
   const [activeId, setActiveId] = useState('');
-  const [error, setError] = useState<{ id: string; message: string } | null>(null);
+  const reportError = useChatError();
 
   useLayoutEffect(
     () => () => {
@@ -86,52 +101,51 @@ export function useSpeechPlayback() {
     setActiveId('');
   }
 
-  function fail(playback: Playback, message: string) {
+  function fail(playback: Playback, error?: ApiError) {
     if (current.current !== playback) return;
     stop();
-    setError({ id: playback.id, message });
+    reportError?.(
+      error?.message ?? 'Could not play this reply. Try Listen again.',
+      error?.status === 503,
+    );
   }
 
   async function playNext(playback: Playback) {
     if (current.current !== playback) return;
     releaseAudio(playback);
-    const chunk = playback.chunks.next();
-    if (chunk.done) return stop();
-
     try {
+      if (playback.chunks instanceof Promise) playback.chunks = await playback.chunks;
+      if (current.current !== playback) return;
+      const chunk = playback.chunks.next();
+      if (chunk.done) return stop();
       const blob = await fetchAudio(chunk.value, playback.controller.signal);
       if (current.current !== playback) return;
       playback.url = URL.createObjectURL(blob);
       playback.audio.src = playback.url;
       await playback.audio.play();
     } catch (reason) {
-      fail(
-        playback,
-        reason instanceof ApiError
-          ? reason.message
-          : 'Could not play this reply. Try Listen again.',
-      );
+      fail(playback, reason instanceof ApiError ? reason : undefined);
     }
   }
 
   function toggle(id: string, text: string) {
     const wasPlaying = current.current?.id === id;
     stop();
-    setError(null);
     if (wasPlaying) return;
 
+    const controller = new AbortController();
     const playback = {
       id,
-      controller: new AbortController(),
+      controller,
       audio: new Audio(),
-      chunks: speechChunks(text),
+      chunks: playbackChunks(text, controller.signal),
     };
     current.current = playback;
     playback.audio.onended = () => void playNext(playback);
-    playback.audio.onerror = () => fail(playback, 'Could not play this reply. Try Listen again.');
+    playback.audio.onerror = () => fail(playback);
     setActiveId(id);
     void playNext(playback);
   }
 
-  return { activeId, error, toggle };
+  return { activeId, toggle };
 }

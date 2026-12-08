@@ -1,3 +1,5 @@
+import { botMessagePrompt } from '../../prompt.ts';
+
 import type { BotMessage, BotSessionEvent, BotTurn, MessageChanges } from './types.ts';
 
 import { BotLedger } from './ledger.ts';
@@ -170,7 +172,7 @@ export class BotExecution {
    * @returns The recipient prompt with its source.
    */
   async prompt(message: BotMessage): Promise<string> {
-    return `Harness bot message ${message.id} from bot ${await this.ledger.sourceAgent(message)}:\n${message.message}`;
+    return botMessagePrompt(message.id, await this.ledger.sourceAgent(message), message.message);
   }
 
   /**

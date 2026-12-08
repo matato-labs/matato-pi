@@ -4,6 +4,12 @@
 
 The application is TypeScript: one Hono/WebSocket backend and React UI serve both Electron and the private web app.
 
+## Agent prompts
+
+Edit [src/prompt.ts](src/prompt.ts) to change Matato's built-in agent instructions. `taskGuidance` controls how bots take initiative and follow up. `systemPrompt` adds the session's workspace, timezone, memory settings, identity, and bot instructions when the Pi worker starts.
+
+The same file formats host context, bot messages, webhook events, automation results, and document references. Keep persisted turn formats compatible with retry checks and transcript display. Pi's own prompt, tool descriptions, installed skills, and user-authored instructions remain separate inputs.
+
 ## Internal references
 
 Read the [testing guide](.agents/testing.md) only when you need details on test layout, rules, or commands.

@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
-import { attachmentPrompt } from '../../../src/shared/attachments.ts';
+import { attachmentPrompt } from '../../../src/prompt.ts';
 import type { SessionView } from '../../../src/ui/apiTypes.ts';
 import { Conversation } from '../../../src/ui/screens/conversation.tsx';
 import { snapshot, view } from '../../support/ui/fixtures.ts';

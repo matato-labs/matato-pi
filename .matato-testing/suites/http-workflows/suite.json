@@ -1,0 +1,298 @@
+{
+  "kind": "http",
+  "id": "http-workflows",
+  "scenarios": [
+    {
+      "id": "bot.category",
+      "description": "A named category persists, rejects a duplicate, and can be assigned to and removed from a bot.",
+      "steps": [
+        {"id": "require-empty-bot-list", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents": []}, "precondition": true},
+        {"id": "require-no-groups", "method": "GET", "path": "/api/ui/bot-groups", "status": 200, "json": {"/groups": []}, "precondition": true},
+        {"id": "create-group", "method": "POST", "path": "/api/ui/bot-groups", "status": 201, "body": {"name": "  Transit planning  "}, "json": {"/group/name": "Transit planning"}, "capture": {"name": "group", "pointer": "/group/id"}},
+        {"id": "reject-duplicate-group", "method": "POST", "path": "/api/ui/bot-groups", "status": 422, "body": {"name": "Transit planning"}, "json": {"/errors/name/0": "has already been taken"}},
+        {"id": "only-one-group", "method": "GET", "path": "/api/ui/bot-groups", "status": 200, "expect_body": {"groups": [{"id": "{{number}}", "name": "Transit planning"}]}},
+        {"id": "create-bot", "method": "POST", "path": "/api/ui/agents", "status": 201, "body": {"name": "Grouped bot", "instructions": "Use public transit."}, "capture": {"name": "bot", "pointer": "/agent/id"}},
+        {"id": "assign-group", "method": "PATCH", "path": "/api/ui/agents/{bot}", "status": 200, "body": {"bot_group_id": null, "is_main": false}, "body_captures": {"/bot_group_id": "group"}, "json": {"/agent/is_main": false}},
+        {"id": "move-to-main", "method": "PATCH", "path": "/api/ui/agents/{bot}", "status": 200, "body": {"bot_group_id": null, "is_main": true}, "json": {"/agent/bot_group_id": null, "/agent/is_main": true}},
+        {"id": "read-main-bot", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents/0/name": "Grouped bot", "/agents/0/bot_group_id": null, "/agents/0/is_main": true}}
+      ],
+      "cleanup": {"id": "archive-created-bot", "method": "DELETE", "path": "/api/ui/agents/{bot}", "status": 204}
+    },
+    {
+      "id": "conversation.turns",
+      "description": "Send a prompt, observe a completion over WebSocket, clear unread state, page history, and resolve a dialog without executing a cancelled follow-up.",
+      "steps": [
+        {"id": "require-empty-bot-list", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents": []}, "precondition": true},
+        {"id": "create-bot", "method": "POST", "path": "/api/ui/agents", "status": 201, "body": {"name": "Conversation bot", "instructions": "Use public transit."}, "capture": {"name": "bot", "pointer": "/agent/id"}},
+        {"id": "get-standing-session", "method": "POST", "path": "/api/ui/sessions", "status": 200, "body": {"agent_id": null}, "body_captures": {"/agent_id": "bot"}, "capture": {"name": "thread", "pointer": "/session/id"}},
+        {"id": "initial-snapshot", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "json": {"/view/messages": [], "/history/total": 0}, "query": [["history_limit", "50"]]},
+        {"id": "reject-non-bot-session", "method": "POST", "path": "/api/sessions", "status": 422, "json": {"/error": "Sessions belong to bots. Create a bot to start a conversation."}},
+        {"id": "find-fixture-model", "method": "GET", "path": "/api/ui/models", "status": 200, "json": {"/models/0/provider": "mock", "/models/0/id": "test"}},
+        {"id": "open-worker", "method": "POST", "path": "/api/ui/sessions/{thread}/open", "status": 204},
+        {"id": "select-session-model", "method": "POST", "path": "/api/ui/sessions/{thread}/command", "status": 204, "body": {"type": "set_model", "provider": "mock", "modelId": "test"}},
+        {"id": "set-session-thinking-level", "method": "POST", "path": "/api/ui/sessions/{thread}/command", "status": 204, "body": {"type": "set_thinking_level", "level": "high"}},
+        {"id": "reject-invalid-thinking-level", "method": "POST", "path": "/api/ui/sessions/{thread}/command", "status": 422, "body": {"type": "set_thinking_level", "level": "invalid"}},
+        {"id": "connect-completions", "connection": "completions", "websocket": {"action": "connect", "path": "/api/ui/completions"}},
+        {"id": "send-first-prompt", "method": "POST", "path": "/api/ui/sessions/{thread}/command", "status": 204, "body": {"type": "prompt", "message": "Which line goes to Alexanderplatz?"}},
+        {"id": "receive-turn-completion", "connection": "completions", "websocket": {"action": "receive"}, "timeout_ms": 7500},
+        {"id": "close-completions", "connection": "completions", "websocket": {"action": "close"}},
+        {"id": "read-completed-turn", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "json": {"/view/status": "settled", "/view/messages/0/role": "user", "/view/messages/1/content/0/text": "Take the U2 to Alexanderplatz.", "/history/total": 2}, "poll": {"timeout_ms": 7500, "interval_ms": 100}, "query": [["history_limit", "50"]]},
+        {"id": "capture-unread-turn", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "capture": {"name": "turn", "pointer": "/metadata/unread_turn_ids/0"}},
+        {"id": "bot-has-unread-answer", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents/0/has_unread": true}},
+        {"id": "mark-answer-read", "method": "POST", "path": "/api/ui/sessions/{thread}/read", "status": 200, "body": {"turn_ids": [null]}, "body_captures": {"/turn_ids/0": "turn"}, "json": {"/session/unread_turn_ids": []}},
+        {"id": "clear-bot-unread-badge", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents/0/has_unread": false}},
+        {"id": "read-most-recent-message", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "query": [["history_limit", "1"]], "json": {"/view/messages/0/role": "assistant", "/history/start": 1, "/history/total": 2}},
+        {"id": "read-earlier-message", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "query": [["history_limit", "1"], ["before", "1"]], "json": {"/view/messages/0/role": "user", "/history/end": 1, "/history/total": 2}},
+        {"id": "reject-invalid-page-size", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 422, "query": [["history_limit", "101"]]},
+        {"id": "start-held-turn", "method": "POST", "path": "/api/ui/sessions/{thread}/command", "status": 204, "body": {"type": "prompt", "message": "Confirm the route."}},
+        {"id": "wait-for-confirmation", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "json": {"/view/status": "waiting_for_input", "/view/dialog/id": "hold"}, "poll": {"timeout_ms": 7500, "interval_ms": 100}},
+        {"id": "queue-follow-up", "method": "POST", "path": "/api/ui/sessions/{thread}/command", "status": 204, "body": {"type": "follow_up", "message": "Do not run this."}},
+        {"id": "capture-queued-turn", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "json": {"/view/queued_turns/0/message": "Do not run this."}, "capture": {"name": "queued", "pointer": "/view/queued_turns/0/id"}},
+        {"id": "cancel-queued-turn", "method": "DELETE", "path": "/api/ui/sessions/{thread}/queue/{queued}", "status": 204},
+        {"id": "reject-stale-cancellation", "method": "DELETE", "path": "/api/ui/sessions/{thread}/queue/{queued}", "status": 409},
+        {"id": "confirm-dialog", "method": "POST", "path": "/api/ui/sessions/{thread}/respond", "status": 204, "body": {"type": "extension_ui_response", "id": "hold", "confirmed": true}},
+        {"id": "reject-stale-response", "method": "POST", "path": "/api/ui/sessions/{thread}/respond", "status": 409, "body": {"type": "extension_ui_response", "id": "hold", "confirmed": true}},
+        {"id": "verify-queue-stayed-empty", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "json": {"/view/status": "settled", "/view/queued_turns": [], "/view/dialog": null, "/view/messages/3/content/0/text": "The route is confirmed.", "/history/total": 4}, "poll": {"timeout_ms": 7500, "interval_ms": 100}, "query": [["history_limit", "50"]]},
+        {"id": "stop-worker", "method": "POST", "path": "/api/ui/sessions/{thread}/stop", "status": 204},
+        {"id": "verify-stopped-history", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "json": {"/view/messages/1/content/0/text": "Take the U2 to Alexanderplatz.", "/view/messages/3/content/0/text": "The route is confirmed.", "/history/total": 4}, "query": [["history_limit", "50"]]},
+        {"id": "reset-bot-session", "method": "POST", "path": "/api/ui/agents/{bot}/reset-session", "status": 204},
+        {"id": "read-empty-standing-session", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "json": {"/view/messages": [], "/metadata/unread_turn_ids": []}},
+        {"id": "find-archived-transcript", "method": "GET", "path": "/api/ui/sessions", "status": 200, "query": [["archived", "true"]], "json": {"/total": 1}, "capture": {"name": "archived-thread", "pointer": "/sessions/0/id"}},
+        {"id": "read-retained-transcript", "method": "GET", "path": "/api/ui/sessions/{archived-thread}/snapshot", "status": 200, "json": {"/view/messages/1/content/0/text": "Take the U2 to Alexanderplatz.", "/history/total": 4}, "query": [["history_limit", "50"]]}
+      ],
+      "cleanup": {"id": "archive-created-bot", "method": "DELETE", "path": "/api/ui/agents/{bot}", "status": 204}
+    },
+    {
+      "id": "conversation.attachments-and-abort",
+      "description": "Reject an invalid attachment before admitting a turn, accept a valid text attachment, and abort held work without keeping its queued follow-up.",
+      "steps": [
+        {"id": "require-empty-bot-list", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents": []}, "precondition": true},
+        {"id": "create-bot", "method": "POST", "path": "/api/ui/agents", "status": 201, "body": {"name": "Attachment bot", "instructions": "Read the supplied schedule."}, "capture": {"name": "bot", "pointer": "/agent/id"}},
+        {"id": "get-standing-session", "method": "POST", "path": "/api/ui/sessions", "status": 200, "body": {"agent_id": null}, "body_captures": {"/agent_id": "bot"}, "capture": {"name": "thread", "pointer": "/session/id"}},
+        {"id": "reject-invalid-base64", "method": "POST", "path": "/api/ui/sessions/{thread}/command", "status": 422, "body": {"type": "prompt", "message": "Do not run.", "attachments": [{"name": "notes.txt", "data": "not-base64!"}]}},
+        {"id": "leave-history-and-queue-empty", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "json": {"/view/messages": [], "/view/queued_turns": []}},
+        {"id": "send-text-attachment", "method": "POST", "path": "/api/ui/sessions/{thread}/command", "status": 204, "body": {"type": "prompt", "message": "Read the attached notes.", "attachments": [{"name": "notes.txt", "data": "VHJhaW5zIGxlYXZlIGF0IDA5OjAwLg=="}]}},
+        {"id": "verify-attached-turn-completes", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "json": {"/view/status": "settled", "/view/messages/1/content/0/text": "Take the U2 to Alexanderplatz.", "/history/total": 2}, "poll": {"timeout_ms": 7500, "interval_ms": 100}, "query": [["history_limit", "50"]]},
+        {"id": "start-held-turn", "method": "POST", "path": "/api/ui/sessions/{thread}/command", "status": 204, "body": {"type": "prompt", "message": "Hold while I check the schedule."}},
+        {"id": "wait-for-held-turn", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "json": {"/view/dialog/id": "hold", "/view/status": "waiting_for_input"}, "poll": {"timeout_ms": 7500, "interval_ms": 100}},
+        {"id": "queue-follow-up", "method": "POST", "path": "/api/ui/sessions/{thread}/command", "status": 204, "body": {"type": "steer", "message": "Discard this request."}},
+        {"id": "observe-queued-request", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "json": {"/view/queued_turns/0/message": "Discard this request."}},
+        {"id": "abort-current-turn", "method": "POST", "path": "/api/ui/sessions/{thread}/command", "status": 204, "body": {"type": "abort"}},
+        {"id": "check-aborted-work-was-not-replayed", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "json": {"/view/status": "settled", "/view/dialog": null, "/view/queued_turns": [], "/history/total": 3}, "poll": {"timeout_ms": 7500, "interval_ms": 100}, "query": [["history_limit", "50"]]}
+      ],
+      "cleanup": {"id": "archive-created-bot", "method": "DELETE", "path": "/api/ui/agents/{bot}", "status": 204}
+    },
+    {
+      "id": "conversation.metadata",
+      "description": "Rename and pin a conversation, reject invalid metadata atomically, and verify archive, search, restore, and permanent-conversation rules.",
+      "steps": [
+        {"id": "require-empty-bot-list", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents": []}, "precondition": true},
+        {"id": "create-bot", "method": "POST", "path": "/api/ui/agents", "status": 201, "body": {"name": "Metadata bot", "instructions": "Use public transit."}, "capture": {"name": "bot", "pointer": "/agent/id"}},
+        {"id": "get-standing-session", "method": "POST", "path": "/api/ui/sessions", "status": 200, "body": {"agent_id": null}, "body_captures": {"/agent_id": "bot"}, "capture": {"name": "thread", "pointer": "/session/id"}},
+        {"id": "rename-and-pin", "method": "PATCH", "path": "/api/ui/sessions/{thread}", "status": 200, "body": {"name": "  Transit %_ itinerary  ", "pinned_at": "2026-01-02T12:00:00.000Z"}, "json": {"/session/name": "Transit %_ itinerary", "/session/pinned_at": "2026-01-02T12:00:00.000Z"}},
+        {"id": "reject-invalid-timestamp", "method": "PATCH", "path": "/api/ui/sessions/{thread}", "status": 422, "body": {"name": "Not committed", "pinned_at": "not a timestamp"}},
+        {"id": "find-literal-search-term", "method": "GET", "path": "/api/ui/sessions", "status": 200, "query": [["search", "TRANSIT %_"]], "json": {"/total": 1, "/sessions/0/name": "Transit %_ itinerary", "/sessions/0/pinned_at": "2026-01-02T12:00:00.000Z"}},
+        {"id": "reject-invalid-page", "method": "GET", "path": "/api/ui/sessions", "status": 422, "query": [["page", "0"]]},
+        {"id": "archive-conversation", "method": "PATCH", "path": "/api/ui/sessions/{thread}", "status": 200, "body": {"archived_at": "2026-01-02T12:00:00.000Z"}, "json": {"/session/archived_at": "2026-01-02T12:00:00.000Z"}},
+        {"id": "exclude-archived-from-search", "method": "GET", "path": "/api/ui/sessions", "status": 200, "query": [["search", "Transit %_ itinerary"]], "json": {"/total": 0, "/sessions": []}},
+        {"id": "include-archived-in-search", "method": "GET", "path": "/api/ui/sessions", "status": 200, "query": [["search", "Transit %_ itinerary"], ["archived", "true"]], "json": {"/total": 1, "/sessions/0/archived_at": "2026-01-02T12:00:00.000Z"}},
+        {"id": "refuse-permanent-deletion", "method": "DELETE", "path": "/api/ui/sessions/{thread}", "status": 409},
+        {"id": "restore-and-unpin", "method": "PATCH", "path": "/api/ui/sessions/{thread}", "status": 200, "body": {"archived_at": null, "pinned_at": null}, "json": {"/session/name": "Transit %_ itinerary", "/session/archived_at": null, "/session/pinned_at": null}},
+        {"id": "find-restored-session", "method": "GET", "path": "/api/ui/sessions", "status": 200, "query": [["search", "Transit %_ itinerary"]], "json": {"/total": 1, "/sessions/0/name": "Transit %_ itinerary"}}
+      ],
+      "cleanup": {"id": "archive-created-bot", "method": "DELETE", "path": "/api/ui/agents/{bot}", "status": 204}
+    },
+    {
+      "id": "automation.schedule",
+      "description": "Persist normalized schedule settings, reject invalid changes, then delete the job without deleting its conversation.",
+      "steps": [
+        {"id": "require-empty-automation-list", "method": "GET", "path": "/api/automations", "status": 200, "json": {"/automations": []}, "precondition": true},
+        {"id": "require-empty-bot-list", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents": []}, "precondition": true},
+        {"id": "create-owner", "method": "POST", "path": "/api/ui/agents", "status": 201, "body": {"name": "Automation owner", "instructions": "Use public transit."}, "capture": {"name": "bot", "pointer": "/agent/id"}},
+        {"id": "get-standing-session", "method": "POST", "path": "/api/ui/sessions", "status": 200, "body": {"agent_id": null}, "body_captures": {"/agent_id": "bot"}, "capture": {"name": "thread", "pointer": "/session/id"}},
+        {"id": "create-disabled-job", "method": "POST", "path": "/api/automations", "status": 201, "body": {"agent_id": null, "job_name": "Transit reminder", "enabled": "0", "schedule": "0 9 * * *", "user_prompt": "Check train departures.", "can_overlap": "1"}, "body_captures": {"/agent_id": "bot"}, "json": {"/automation/enabled": false, "/automation/can_overlap": true}, "capture": {"name": "job", "pointer": "/automation/id"}},
+        {"id": "read-job-from-list", "method": "GET", "path": "/api/automations", "status": 200, "json": {"/automations/0/job_name": "Transit reminder", "/automations/0/schedule": "0 9 * * *"}},
+        {"id": "rename-job", "method": "PATCH", "path": "/api/automations/{job}", "status": 200, "body": {"job_name": "Weekday reminder"}, "json": {"/automation/job_name": "Weekday reminder", "/automation/enabled": false}},
+        {"id": "update-schedule", "method": "PUT", "path": "/api/automations/{job}", "status": 200, "body": {"schedule": "30 8 * * 1-5", "can_overlap": "false"}, "json": {"/automation/schedule": "30 8 * * 1-5", "/automation/can_overlap": false}},
+        {"id": "reject-invalid-cron", "method": "PATCH", "path": "/api/automations/{job}", "status": 422, "body": {"schedule": "not cron", "job_name": "Do not save"}, "json": {"/errors/schedule/0": "is invalid"}},
+        {"id": "verify-saved-schedule", "method": "GET", "path": "/api/automations/{job}", "status": 200, "json": {"/automation/job_name": "Weekday reminder", "/automation/schedule": "30 8 * * 1-5", "/automation/user_prompt": "Check train departures."}},
+        {"id": "delete-job", "method": "DELETE", "path": "/api/automations/{job}", "status": 204},
+        {"id": "job-is-gone", "method": "GET", "path": "/api/automations/{job}", "status": 404},
+        {"id": "catalog-is-empty", "method": "GET", "path": "/api/automations", "status": 200, "json": {"/automations": []}},
+        {"id": "conversation-is-retained", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "json": {"/history/total": 0, "/view/messages": []}, "query": [["history_limit", "50"]]}
+      ],
+      "cleanup": {"id": "archive-created-bot", "method": "DELETE", "path": "/api/ui/agents/{bot}", "status": 204}
+    },
+    {
+      "id": "automation.execution",
+      "description": "Enable a short synthetic schedule, observe the separate run and delivery to the standing conversation, and retain the run after removing the job.",
+      "steps": [
+        {"id": "require-empty-bot-list", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents": []}, "precondition": true},
+        {"id": "create-bot", "method": "POST", "path": "/api/ui/agents", "status": 201, "body": {"name": "Scheduled bot", "instructions": "Summarize transit changes."}, "capture": {"name": "bot", "pointer": "/agent/id"}},
+        {"id": "get-standing-session", "method": "POST", "path": "/api/ui/sessions", "status": 200, "body": {"agent_id": null}, "body_captures": {"/agent_id": "bot"}, "capture": {"name": "thread", "pointer": "/session/id"}},
+        {"id": "create-disabled-job", "method": "POST", "path": "/api/automations", "status": 201, "body": {"agent_id": null, "job_name": "Synthetic departures", "enabled": false, "schedule": "*/5 * * * * *", "user_prompt": "Check departures."}, "body_captures": {"/agent_id": "bot"}, "capture": {"name": "job", "pointer": "/automation/id"}},
+        {"id": "enable-scheduled-job", "method": "PATCH", "path": "/api/automations/{job}", "status": 200, "body": {"enabled": true}, "json": {"/automation/enabled": true}},
+        {"id": "find-separate-run", "method": "GET", "path": "/api/ui/sessions", "status": 200, "query": [["search", "Automation run"]], "json": {"/sessions/0/name": "Automation run"}, "poll": {"timeout_ms": 15000, "interval_ms": 100}},
+        {"id": "capture-run-session", "method": "GET", "path": "/api/ui/sessions", "status": 200, "query": [["search", "Automation run"]], "capture": {"name": "run", "pointer": "/sessions/0/id"}},
+        {"id": "pause-scheduled-job", "method": "PATCH", "path": "/api/automations/{job}", "status": 200, "body": {"enabled": false}, "json": {"/automation/enabled": false}},
+        {"id": "wait-for-automation-answer", "method": "GET", "path": "/api/ui/sessions/{run}/snapshot", "status": 200, "json": {"/view/messages/1/content/0/text": "Take the U2 to Alexanderplatz.", "/history/total": 2}, "poll": {"timeout_ms": 7500, "interval_ms": 100}, "query": [["history_limit", "50"]]},
+        {"id": "wait-for-result-in-standing-session", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "json": {"/view/messages/0/role": "user", "/view/messages/1/content/0/text": "Take the U2 to Alexanderplatz.", "/history/total": 2}, "poll": {"timeout_ms": 7500, "interval_ms": 100}, "query": [["history_limit", "50"]]},
+        {"id": "remove-job", "method": "DELETE", "path": "/api/automations/{job}", "status": 204},
+        {"id": "keep-existing-automation-answer", "method": "GET", "path": "/api/ui/sessions/{run}/snapshot", "status": 200, "json": {"/view/messages/1/content/0/text": "Take the U2 to Alexanderplatz."}}
+      ],
+      "cleanup": {"id": "archive-created-bot", "method": "DELETE", "path": "/api/ui/agents/{bot}", "status": 204}
+    },
+    {
+      "id": "webhook.management",
+      "description": "Create, edit, rotate, and remove a webhook; management lists omit tokens and unauthenticated delivery cannot start work.",
+      "steps": [
+        {"id": "require-empty-bot-list", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents": []}, "precondition": true},
+        {"id": "require-empty-webhooks", "method": "GET", "path": "/api/ui/webhooks", "status": 200, "json": {"/webhooks": []}, "precondition": true},
+        {"id": "create-owner", "method": "POST", "path": "/api/ui/agents", "status": 201, "body": {"name": "Webhook owner", "instructions": "Use public transit."}, "capture": {"name": "bot", "pointer": "/agent/id"}},
+        {"id": "get-standing-session", "method": "POST", "path": "/api/ui/sessions", "status": 200, "body": {"agent_id": null}, "body_captures": {"/agent_id": "bot"}, "capture": {"name": "thread", "pointer": "/session/id"}},
+        {"id": "create-webhook", "method": "POST", "path": "/api/ui/webhooks", "status": 201, "body": {"agent_id": null, "name": "Departure notice", "instructions": "Summarize the new departure.", "enabled": true}, "body_captures": {"/agent_id": "bot"}, "capture": {"name": "hook", "pointer": "/webhook/id"}},
+        {"id": "reject-unauthenticated-event", "method": "POST", "path": "/api/webhooks/{hook}/events", "status": 401, "body": {"event_id": "departure-1", "payload": {"departure": "15:00"}}},
+        {"id": "no-conversation-side-effect", "method": "GET", "path": "/api/ui/sessions/{thread}/snapshot", "status": 200, "json": {"/view/messages": [], "/view/queued_turns": []}},
+        {"id": "pause-and-edit", "method": "PATCH", "path": "/api/ui/webhooks/{hook}", "status": 200, "body": {"name": "Departure update", "enabled": false}, "json": {"/webhook/name": "Departure update", "/webhook/enabled": false}},
+        {"id": "rotate-secret", "method": "POST", "path": "/api/ui/webhooks/{hook}/rotate", "status": 200, "json": {"/webhook/name": "Departure update", "/webhook/enabled": false}, "capture": {"name": "rotated-token", "pointer": "/token"}},
+        {"id": "list-redacted-metadata", "method": "GET", "path": "/api/ui/webhooks", "status": 200, "expect_body": {"webhooks": [{"id": "{{string}}", "agent_id": "{{number}}", "session_id": "{{string}}", "name": "Departure update", "instructions": "Summarize the new departure.", "enabled": false, "updated_at": "{{string}}", "inserted_at": "{{string}}"}]}},
+        {"id": "delete-webhook", "method": "DELETE", "path": "/api/ui/webhooks/{hook}", "status": 204},
+        {"id": "webhook-list-empty", "method": "GET", "path": "/api/ui/webhooks", "status": 200, "json": {"/webhooks": []}}
+      ],
+      "cleanup": {"id": "archive-created-bot", "method": "DELETE", "path": "/api/ui/agents/{bot}", "status": 204}
+    },
+    {
+      "id": "settings.defaults",
+      "description": "Save workspace defaults and verify that an invalid timezone rejects all fields in the request.",
+      "steps": [
+        {"id": "require-fixture-defaults", "method": "GET", "path": "/api/ui/settings", "status": 200, "json": {"/configuration": {"model": null, "thinking_level": "off", "timezone": "Europe/Berlin"}}, "precondition": true},
+        {"id": "save-defaults", "method": "PATCH", "path": "/api/ui/settings", "status": 204, "body": {"model": "mock/test", "thinking_level": "high", "timezone": "America/New_York"}},
+        {"id": "verify-saved-defaults", "method": "GET", "path": "/api/ui/settings", "status": 200, "json": {"/configuration": {"model": "mock/test", "thinking_level": "high", "timezone": "America/New_York"}}},
+        {"id": "reject-invalid-timezone", "method": "PATCH", "path": "/api/ui/settings", "status": 422, "body": {"model": null, "timezone": "Mars/Olympus"}, "json": {"/errors/timezone/0": "must be a valid IANA timezone"}},
+        {"id": "verify-no-partial-write", "method": "GET", "path": "/api/ui/settings", "status": 200, "json": {"/configuration": {"model": "mock/test", "thinking_level": "high", "timezone": "America/New_York"}}}
+      ],
+      "cleanup": {"id": "restore-defaults", "method": "PATCH", "path": "/api/ui/settings", "status": 204, "body": {"model": null, "thinking_level": "off", "timezone": "Europe/Berlin"}}
+    },
+    {
+      "id": "secrets.lifecycle",
+      "description": "Exercise create-only, explicit replacement, exact-name deletion, and redacted metadata using the isolated keyring.",
+      "steps": [
+        {"id": "require-empty-test-keyring", "method": "GET", "path": "/api/ui/secrets", "status": 200, "json": {"/configured": true, "/secrets": []}, "precondition": true},
+        {"id": "create-secret", "method": "PUT", "path": "/api/ui/secrets/test-placeholder", "status": 204, "body": {"exactKey": "Transit / demo", "value": "synthetic-secret-value"}, "headers": [["If-None-Match", "*"]]},
+        {"id": "list-metadata-only", "method": "GET", "path": "/api/ui/secrets", "status": 200, "expect_body": {"configured": true, "secrets": [{"key": "Transit / demo", "updated_at": "{{string}}"}]}},
+        {"id": "reject-implicit-replacement", "method": "PUT", "path": "/api/ui/secrets/test-placeholder", "status": 412, "headers": [["If-None-Match", "*"]], "body": {"exactKey": "Transit / demo", "value": "not-saved"}},
+        {"id": "replace-explicitly", "method": "PUT", "path": "/api/ui/secrets/test-placeholder", "status": 204, "body": {"exactKey": "Transit / demo", "value": "new-synthetic-value"}},
+        {"id": "list-one-redacted-entry", "method": "GET", "path": "/api/ui/secrets", "status": 200, "expect_body": {"configured": true, "secrets": [{"key": "Transit / demo", "updated_at": "{{string}}"}]}},
+        {"id": "delete-exact-secret", "method": "DELETE", "path": "/api/ui/secrets/test-placeholder", "status": 204, "body": {"exactKey": "Transit / demo"}},
+        {"id": "verify-key-removed", "method": "GET", "path": "/api/ui/secrets", "status": 200, "json": {"/secrets": []}}
+      ]
+    },
+    {
+      "id": "connection.telegram",
+      "description": "Connect, edit, disconnect, reconnect, and revoke telegram on the local provider simulator. A saved provider cannot change.",
+      "steps": [
+        {"id": "require-empty-bot-list", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents": []}, "precondition": true},
+        {"id": "require-local-mock-model", "method": "GET", "path": "/api/ui/models", "status": 200, "precondition": true, "json": {"/models/0/provider": "mock", "/models/0/id": "test"}},
+        {"id": "reject-empty-allowlist", "method": "POST", "path": "/api/ui/connections", "status": 422, "body": {"provider": "telegram", "bot_token": "123:test-token", "allowed_sender_ids": []}},
+        {"id": "save-and-connect", "method": "POST", "path": "/api/ui/connections", "status": 201, "body": {"provider": "telegram", "bot_token": "123:test-token", "allowed_sender_ids": ["42"]}, "json": {"/connection/provider": "telegram", "/connection/bot_id": "9000", "/connection/credentials_configured": true, "/connection/state": "connected"}, "capture": {"name": "connection", "pointer": "/connection/id"}},
+        {"id": "edit-allowlist-using-saved-token", "method": "PATCH", "path": "/api/ui/connections/{connection}", "status": 200, "body": {"provider": "telegram", "bot_token": "", "allowed_sender_ids": ["42", "42", "43"]}, "json": {"/connection/allowed_sender_ids": ["42", "43"], "/connection/credentials_configured": true}, "capture": {"name": "bot", "pointer": "/connection/agent_id"}},
+        {"id": "reject-provider-change", "method": "PATCH", "path": "/api/ui/connections/{connection}", "status": 409, "body": {"provider": "discord", "allowed_sender_ids": ["99"]}, "json": {"/error": "Provider cannot be changed"}},
+        {"id": "verify-allowlist-unchanged", "method": "GET", "path": "/api/ui/connections", "status": 200, "json": {"/connections/0/provider": "telegram", "/connections/0/allowed_sender_ids": ["42", "43"], "/connections/0/state": "connected"}},
+        {"id": "disconnect-channel", "method": "POST", "path": "/api/ui/connections/{connection}/disconnect", "status": 204},
+        {"id": "verify-disconnected-state", "method": "GET", "path": "/api/ui/connections", "status": 200, "json": {"/connections/0/state": "disconnected", "/connections/0/credentials_configured": true}},
+        {"id": "reconnect-channel", "method": "POST", "path": "/api/ui/connections/{connection}/connect", "status": 204},
+        {"id": "verify-reconnected-state", "method": "GET", "path": "/api/ui/connections", "status": 200, "json": {"/connections/0/state": "connected", "/connections/0/credentials_configured": true}},
+        {"id": "revoke-connection", "method": "DELETE", "path": "/api/ui/connections/{connection}", "status": 204},
+        {"id": "cannot-reconnect-without-credential", "method": "POST", "path": "/api/ui/connections/{connection}/connect", "status": 422},
+        {"id": "verify-credential-removed", "method": "GET", "path": "/api/ui/secrets", "status": 200, "json": {"/secrets": []}},
+        {"id": "verify-revoked-state", "method": "GET", "path": "/api/ui/connections", "status": 200, "json": {"/connections/0/state": "disconnected", "/connections/0/credentials_configured": false}}
+      ],
+      "cleanup": {"id": "archive-created-bot", "method": "DELETE", "path": "/api/ui/agents/{bot}", "status": 204}
+    },
+    {
+      "id": "connection.discord",
+      "description": "Connect, edit, disconnect, reconnect, and revoke discord on the local provider simulator. A saved provider cannot change.",
+      "steps": [
+        {"id": "require-empty-bot-list", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents": []}, "precondition": true},
+        {"id": "require-local-mock-model", "method": "GET", "path": "/api/ui/models", "status": 200, "precondition": true, "json": {"/models/0/provider": "mock", "/models/0/id": "test"}},
+        {"id": "reject-empty-allowlist", "method": "POST", "path": "/api/ui/connections", "status": 422, "body": {"provider": "discord", "bot_token": "discord-test-token", "allowed_sender_ids": []}},
+        {"id": "save-and-connect", "method": "POST", "path": "/api/ui/connections", "status": 201, "body": {"provider": "discord", "bot_token": "discord-test-token", "allowed_sender_ids": ["42"]}, "json": {"/connection/provider": "discord", "/connection/bot_id": "9000", "/connection/credentials_configured": true, "/connection/state": "connected"}, "capture": {"name": "connection", "pointer": "/connection/id"}},
+        {"id": "edit-allowlist-using-saved-token", "method": "PATCH", "path": "/api/ui/connections/{connection}", "status": 200, "body": {"provider": "discord", "bot_token": "", "allowed_sender_ids": ["42", "42", "43"]}, "json": {"/connection/allowed_sender_ids": ["42", "43"], "/connection/credentials_configured": true}, "capture": {"name": "bot", "pointer": "/connection/agent_id"}},
+        {"id": "reject-provider-change", "method": "PATCH", "path": "/api/ui/connections/{connection}", "status": 409, "body": {"provider": "telegram", "allowed_sender_ids": ["99"]}, "json": {"/error": "Provider cannot be changed"}},
+        {"id": "verify-allowlist-unchanged", "method": "GET", "path": "/api/ui/connections", "status": 200, "json": {"/connections/0/provider": "discord", "/connections/0/allowed_sender_ids": ["42", "43"], "/connections/0/state": "connected"}},
+        {"id": "disconnect-channel", "method": "POST", "path": "/api/ui/connections/{connection}/disconnect", "status": 204},
+        {"id": "verify-disconnected-state", "method": "GET", "path": "/api/ui/connections", "status": 200, "json": {"/connections/0/state": "disconnected", "/connections/0/credentials_configured": true}},
+        {"id": "reconnect-channel", "method": "POST", "path": "/api/ui/connections/{connection}/connect", "status": 204},
+        {"id": "verify-reconnected-state", "method": "GET", "path": "/api/ui/connections", "status": 200, "json": {"/connections/0/state": "connected", "/connections/0/credentials_configured": true}},
+        {"id": "revoke-connection", "method": "DELETE", "path": "/api/ui/connections/{connection}", "status": 204},
+        {"id": "cannot-reconnect-without-credential", "method": "POST", "path": "/api/ui/connections/{connection}/connect", "status": 422},
+        {"id": "verify-credential-removed", "method": "GET", "path": "/api/ui/secrets", "status": 200, "json": {"/secrets": []}},
+        {"id": "verify-revoked-state", "method": "GET", "path": "/api/ui/connections", "status": 200, "json": {"/connections/0/state": "disconnected", "/connections/0/credentials_configured": false}}
+      ],
+      "cleanup": {"id": "archive-created-bot", "method": "DELETE", "path": "/api/ui/agents/{bot}", "status": 204}
+    },
+    {
+      "id": "browser.admission",
+      "description": "Inspect an inactive shared browser and reject operations that lack a live runtime or a valid web URL.",
+      "steps": [
+        {"id": "require-empty-bot-list", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents": []}, "precondition": true},
+        {"id": "create-bot", "method": "POST", "path": "/api/ui/agents", "status": 201, "body": {"name": "Browser admission bot", "instructions": "Use public transit."}, "capture": {"name": "bot", "pointer": "/agent/id"}},
+        {"id": "get-standing-session", "method": "POST", "path": "/api/ui/sessions", "status": 200, "body": {"agent_id": null}, "body_captures": {"/agent_id": "bot"}, "capture": {"name": "thread", "pointer": "/session/id"}},
+        {"id": "no-active-browser-sessions", "method": "GET", "path": "/api/ui/browser/status", "status": 200, "json": {"/sessions": []}},
+        {"id": "inspect-inactive-browser", "method": "GET", "path": "/api/ui/sessions/{thread}/browser", "status": 200, "json": {"/status": "not-started", "/tabs": []}},
+        {"id": "reject-viewer-without-runtime", "method": "POST", "path": "/api/ui/sessions/{thread}/browser/admission", "status": 409, "body": {}},
+        {"id": "reject-non-web-url", "method": "POST", "path": "/api/ui/sessions/{thread}/browser/open", "status": 400, "body": {"url": "file:///example.txt"}},
+        {"id": "reject-tab-close-without-runtime", "method": "POST", "path": "/api/ui/sessions/{thread}/browser/close-tab", "status": 409, "body": {"browserId": "missing", "generation": "missing", "targetId": "missing"}},
+        {"id": "reject-end-without-runtime", "method": "POST", "path": "/api/ui/sessions/{thread}/browser/end", "status": 409, "body": {"browserId": "missing", "generation": "missing"}},
+        {"id": "browser-still-inactive", "method": "GET", "path": "/api/ui/sessions/{thread}/browser", "status": 200, "json": {"/status": "not-started", "/tabs": []}}
+      ],
+      "cleanup": {"id": "archive-created-bot", "method": "DELETE", "path": "/api/ui/agents/{bot}", "status": 204}
+    },
+    {
+      "id": "server.contract",
+      "description": "Check page routing, diagnostics, input validation, loopback origin protection, and the credential boundary between web and internal APIs.",
+      "steps": [
+        {"id": "serve-page-0", "method": "GET", "path": "/", "status": 200, "headers": [["Accept", "text/html"]]},
+        {"id": "serve-page-1", "method": "GET", "path": "/agents", "status": 200, "headers": [["Accept", "text/html"]]},
+        {"id": "serve-page-2", "method": "GET", "path": "/agents/new", "status": 200, "headers": [["Accept", "text/html"]]},
+        {"id": "serve-page-3", "method": "GET", "path": "/agents/1/edit", "status": 200, "headers": [["Accept", "text/html"]]},
+        {"id": "serve-page-4", "method": "GET", "path": "/sessions/example", "status": 200, "headers": [["Accept", "text/html"]]},
+        {"id": "serve-page-5", "method": "GET", "path": "/settings", "status": 200, "headers": [["Accept", "text/html"]]},
+        {"id": "serve-page-6", "method": "GET", "path": "/settings/channels", "status": 200, "headers": [["Accept", "text/html"]]},
+        {"id": "serve-page-7", "method": "GET", "path": "/dashboard", "status": 200, "headers": [["Accept", "text/html"]]},
+        {"id": "unknown-api-route-is-json", "method": "GET", "path": "/api/not-a-route", "status": 404, "headers": [["Accept", "text/html"]], "json": {"/statusCode": 404, "/error": "Not Found"}},
+        {"id": "head-entry-page", "method": "HEAD", "path": "/", "status": 200, "text": ""},
+        {"id": "backend-diagnostics", "method": "GET", "path": "/api/ui/diagnostics", "status": 200, "json": {"/status": "running", "/database/status": "connected", "/workers/0/name": "Pi runtimes"}},
+        {"id": "reject-foreign-origin", "method": "GET", "path": "/api/ui/settings", "status": 403, "headers": [["Origin", "https://example.invalid"]], "json": {"/error": "Invalid Origin"}},
+        {"id": "reject-cross-site-request", "method": "GET", "path": "/api/ui/settings", "status": 403, "headers": [["Sec-Fetch-Site", "cross-site"]], "json": {"/error": "Cross-site request blocked"}},
+        {"id": "reject-malformed-json", "method": "POST", "path": "/api/ui/agents", "status": 400, "headers": [["Content-Type", "application/json"]], "body_text": "{", "json": {"/error": "Invalid JSON"}},
+        {"id": "reject-unrecognized-field", "method": "POST", "path": "/api/ui/agents", "status": 422, "body": {"name": "Invalid bot", "instructions": "Not saved.", "unexpected": true}},
+        {"id": "reject-invalid-archived-filter", "method": "GET", "path": "/api/ui/agents", "status": 422, "query": [["include_archived", "yes"]]},
+        {"id": "missing-session", "method": "GET", "path": "/api/ui/sessions/not-found/snapshot", "status": 404, "json": {"/error": "Session not found"}},
+        {"id": "missing-event-session", "method": "GET", "path": "/api/ui/events", "status": 422},
+        {"id": "deny-internal-agents", "method": "GET", "path": "/api/internal/agents", "status": 401, "json": {"/error": "unauthorized"}},
+        {"id": "deny-internal-threads", "method": "GET", "path": "/api/internal/threads", "status": 401, "json": {"/error": "unauthorized"}},
+        {"id": "deny-internal-bot-messages", "method": "GET", "path": "/api/internal/bot-messages", "status": 401, "json": {"/error": "unauthorized"}},
+        {"id": "deny-internal-message-destinations", "method": "GET", "path": "/api/internal/message-destinations", "status": 401, "json": {"/error": "unauthorized"}},
+        {"id": "deny-internal-message-status", "method": "GET", "path": "/api/internal/message-status", "status": 401, "json": {"/error": "unauthorized"}},
+        {"id": "deny-internal-channel-status", "method": "GET", "path": "/api/internal/channel-status", "status": 401, "json": {"/error": "unauthorized"}},
+        {"id": "deny-internal-webhooks", "method": "GET", "path": "/api/internal/webhooks", "status": 401, "json": {"/error": "unauthorized"}},
+        {"id": "deny-internal-secrets-get", "method": "POST", "path": "/api/internal/secrets/get", "status": 401, "json": {"/error": "unauthorized"}},
+        {"id": "deny-internal-message-send", "method": "POST", "path": "/api/internal/message-send", "status": 401, "json": {"/error": "unauthorized"}},
+        {"id": "deny-internal-channel-actions", "method": "POST", "path": "/api/internal/channel-actions", "status": 401, "json": {"/error": "unauthorized"}},
+        {"id": "deny-internal-browser-tools", "method": "POST", "path": "/api/internal/browser/tools", "status": 401, "json": {"/error": "unauthorized"}}
+      ]
+    },
+    {
+      "id": "conversation.deleted-bot",
+      "description": "A deleted bot cannot be used to open a standing conversation. Expect a client rejection, not a server error.",
+      "steps": [
+        {"id": "require-empty-bot-list", "method": "GET", "path": "/api/ui/agents", "status": 200, "json": {"/agents": []}, "precondition": true},
+        {"id": "create-bot", "method": "POST", "path": "/api/ui/agents", "status": 201, "body": {"name": "Deleted conversation owner", "instructions": "Use trains."}, "capture": {"name": "bot", "pointer": "/agent/id"}},
+        {"id": "get-standing-session", "method": "POST", "path": "/api/ui/sessions", "status": 200, "body": {"agent_id": null}, "body_captures": {"/agent_id": "bot"}, "capture": {"name": "thread", "pointer": "/session/id"}},
+        {"id": "archive-created-bot", "method": "DELETE", "path": "/api/ui/agents/{bot}", "status": 204},
+        {"id": "reject-conversation-for-deleted-bot", "method": "POST", "path": "/api/ui/sessions", "status": 422, "body": {"agent_id": null}, "body_captures": {"/agent_id": "bot"}, "json": {"/error": "Agent not found"}}
+      ]
+    }
+  ]
+}

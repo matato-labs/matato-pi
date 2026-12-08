@@ -85,6 +85,58 @@ submission guards, draft preservation, focus recovery, incremental updates, and
 stale history after reconnect. Keep snapshots for rendered states and use direct
 assertions for behavior.
 
+## MatatoTesting replay
+
+Run these suites only on a fresh, disposable fixture. They make real writes, and
+some records (such as deleted bots and categories) remain until fixture shutdown.
+The fixture uses the real CLI and built web UI, a temporary home and database,
+and the existing local Pi, channel provider, and keyring simulators. It does not
+use personal credentials. From the repository root:
+
+```sh
+npm ci
+npx --no-install vite build
+node --import tsx tests/support/matatoTestingFixture.ts
+```
+
+In another terminal, set `origin` to the printed loopback URL and run. Do not
+rebuild the UI or run Vitest while replay is active; both can replace UI assets.
+
+```sh
+matato-testing describe --scenarios
+matato-testing execute --all --origin "$origin" --verbose
+```
+
+Stop the fixture with Ctrl+C. Start a fresh fixture before replaying another
+suite. For web replay, provision the pinned Playwright and Chromium versions
+required by MatatoTesting and set `MATATO_BROWSER_DRIVER_DIR` and
+`MATATO_BROWSER_CHROMIUM`. Browser replay requires Linux with unprivileged user
+and network namespaces. With the new fixture URL:
+
+```sh
+matato-testing execute --id web-workflows --origin "$origin" --verbose
+```
+
+`--all` runs HTTP and WebSocket scenarios, not interactive browser scenarios.
+Each run replaces `.matato-testing/results/latest.json`. The HTTP suite covers
+bot and conversation lifecycle, automation runs, webhook management, settings,
+secrets, connections, shared browser admission, and request boundaries. The web
+suite exercises the bot editor, category creation, and ownership of automations
+and webhooks in a workspace with two bots. It also checks schedule edits,
+canceled deletion, one-time webhook secrets, browser panel controls, workspace
+defaults, local theme and channel drafts, and diagnostics. It sends no prompts
+and leaves scheduled jobs paused.
+
+MatatoTesting browser replay does not forward upstream WebSockets. The HTTP
+suite checks the completion socket; `tests/server/api/events.test.ts` checks the
+live conversation stream. The workspace Vitest scenarios cover the keyboard bot
+switcher and composing bot mentions. Browser replay cannot fill the password
+fields with its role/name and test-ID selectors. The HTTP suite checks secret
+and channel credential lifecycle. `tests/server/api/webhooks.test.ts` checks authenticated
+webhook delivery, duplicate delivery, and token revocation; MatatoTesting cannot
+insert a captured token into a later request header. Real models, external
+providers, and native OS credential stores are not part of this fixture.
+
 ## Architecture
 
 `npm run architecture` runs `architecture.test.ts` against the real source and

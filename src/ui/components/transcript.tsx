@@ -8,6 +8,7 @@ import type { Message, MessageBlock, SessionView, Tool } from '../apiTypes.ts';
 import { CopyButton } from './common.tsx';
 import { Action } from './actions.tsx';
 import { RichText } from './richText.tsx';
+import { WorkingJuggler } from './workingJuggler.tsx';
 
 export interface TextItem {
   id: string;
@@ -325,19 +326,7 @@ function WorkTurn({ item }: { item: Extract<TimelineItem, { kind: 'work' }> }) {
       {item.thinking && (
         <p className="mb-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{item.thinking}</p>
       )}
-      <div
-        className="flex w-fit gap-[0.2rem] text-2xl leading-none [&_span]:animate-pulse motion-reduce:[&_span]:animate-none"
-        role="status"
-        aria-label="Bot is working"
-      >
-        <span aria-hidden="true">.</span>
-        <span className="[animation-delay:0.2s]" aria-hidden="true">
-          .
-        </span>
-        <span className="[animation-delay:0.4s]" aria-hidden="true">
-          .
-        </span>
-      </div>
+      <WorkingJuggler />
     </div>
   );
 }

@@ -1,10 +1,6 @@
 export function WorkingJuggler() {
   return (
-    <div
-      role="status"
-      aria-label="Bot is working"
-      className="flex w-fit items-center gap-1.5 text-xs"
-    >
+    <div className="flex w-fit items-center gap-1.5 text-xs">
       <svg
         aria-hidden="true"
         width="36"
@@ -18,9 +14,9 @@ export function WorkingJuggler() {
         className="working-juggler"
       >
         <g fill="currentColor" stroke="none">
-          <circle cx="30" cy="26" r="2.05" />
-          <circle cx="30" cy="26" r="2.05" />
-          <circle cx="30" cy="26" r="2.05" />
+          <circle cx="30" cy="26" r="2.05" transform="translate(-13 -7)" />
+          <circle cx="30" cy="26" r="2.05" transform="translate(0 -15)" />
+          <circle cx="30" cy="26" r="2.05" transform="translate(13 -7)" />
         </g>
         <g className="juggler-body">
           <path d="M21 32Q19 27 23 22Q26 18 31 19Q38 19 39 27Q41 34 35 35H27Q23 35 21 32Z" />
@@ -28,7 +24,7 @@ export function WorkingJuggler() {
           <path d="M28.5 29q1.5 1.4 3 0M25 35l-1 2h-2M34 35l1 2h2" />
         </g>
       </svg>
-      <span aria-hidden="true">Working</span>
+      <span>Working</span>
     </div>
   );
 }

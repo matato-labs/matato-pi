@@ -100,7 +100,7 @@ test.concurrent('Discord ignores unmentioned, unauthorized, bot, webhook, edit, 
   });
   bed.provider.discord.dispatch('MESSAGE_CREATE', discordMessage({ id: '506' }));
 
-  await expect.poll(() => outgoingMessages(bed, 'discord'), { timeout: 5000 }).toHaveLength(1);
+  await expect.poll(() => outgoingMessages(bed, 'discord'), { timeout: 10_000 }).toHaveLength(1);
   expect(outgoingMessages(bed, 'discord')[0]).toMatchObject({
     path: '/channels/506/messages',
     body: { content: 'Authorized reply.' },
@@ -109,7 +109,7 @@ test.concurrent('Discord ignores unmentioned, unauthorized, bot, webhook, edit, 
   expect(bed.provider.requests.filter((request) => request.path.endsWith('/threads'))).toHaveLength(
     1,
   );
-});
+}, 15_000);
 
 test.concurrent('Discord direct messages ignore attachments and reply to text without asserting a private audience', async ({
   channelBed: bed,

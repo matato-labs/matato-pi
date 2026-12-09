@@ -52,14 +52,18 @@ function chromiumFixture(status = sandboxStatus) {
   return { context, url: () => url };
 }
 
-test('opens a verified sandbox without requiring browser version information', async () => {
+test('opens a verified sandbox without enabling CPU-based 3D rendering', async () => {
   const fixture = chromiumFixture();
   const browser = await createSandboxBrowser();
   onTestFinished(() => browser.close());
 
   expect(browser.context).toBe(fixture.context);
   expect(fixture.url()).toBe('about:blank');
-  expect(launch.mock.calls[0]?.[1]).toMatchObject({ chromiumSandbox: true });
+  expect(launch.mock.calls[0]?.[1]).toMatchObject({
+    chromiumSandbox: true,
+    ignoreDefaultArgs: expect.arrayContaining(['--enable-unsafe-swiftshader']),
+    args: expect.arrayContaining(['--disable-gpu', '--disable-software-rasterizer']),
+  });
 });
 
 test.each(sandboxStatus.split('\n'))('rejects a browser without %s', async (line) => {

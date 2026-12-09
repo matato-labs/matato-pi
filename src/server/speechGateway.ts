@@ -102,7 +102,12 @@ export const speechGateway: SpeechGateway = {
     return result.text;
   },
   async speak(key, input, signal) {
-    const body = JSON.stringify({ model: 'tts-1', voice: 'alloy', input, response_format: 'wav' });
+    const body = JSON.stringify({
+      model: 'gpt-4o-mini-tts',
+      voice: 'ballad',
+      input,
+      response_format: 'wav',
+    });
     const response = await send(key, 'speech', body, signal);
     if (!response.body || contentType(response) !== 'audio/wav') throw invalidResponse();
     return response.body;

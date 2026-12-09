@@ -180,7 +180,9 @@ export async function createSandboxBrowser(): Promise<SandboxBrowser> {
       ignoreHTTPSErrors: false,
       env: { PATH: '/usr/bin', ...ownership.environment },
       timeout: 15_000,
-      args: ['--disable-gpu', '--renderer-process-limit=8'],
+      // The sandbox has no GPU device. Keep 2D rendering, but do not emulate 3D on the CPU.
+      ignoreDefaultArgs: ['--enable-unsafe-swiftshader'],
+      args: ['--disable-gpu', '--disable-software-rasterizer', '--renderer-process-limit=8'],
     });
     context.setDefaultTimeout(5_000);
     context.setDefaultNavigationTimeout(15_000);

@@ -59,6 +59,13 @@ export function useSpeechPlayback(visible: boolean) {
     const { signal } = controller;
     const audio = new Audio();
     const chunks = speechChunks(reply.text);
+    let finishSegment: (() => void) | undefined;
+
+    function cancel() {
+      controller.abort();
+      // Pausing does not emit ended. Unblock the playback loop on teardown.
+      finishSegment?.();
+    }
 
     function releaseAudio() {
       const url = audio.getAttribute('src');
@@ -69,6 +76,7 @@ export function useSpeechPlayback(visible: boolean) {
 
     function fail(error?: ApiError) {
       if (signal.aborted) return;
+      cancel();
       setReply(null);
       reportError?.(
         error?.message ?? 'Could not play this reply. Try Listen again.',
@@ -88,7 +96,7 @@ export function useSpeechPlayback(visible: boolean) {
           releaseAudio();
           audio.src = URL.createObjectURL(next.value);
           ended = new Promise<void>((resolve) => {
-            audio.onended = () => resolve();
+            finishSegment = resolve;
           });
           await audio.play();
           if (signal.aborted) return;
@@ -100,10 +108,11 @@ export function useSpeechPlayback(visible: boolean) {
       }
     }
 
+    audio.onended = () => finishSegment?.();
     audio.onerror = () => fail();
     void playChunks();
     return () => {
-      controller.abort();
+      cancel();
       audio.onended = audio.onerror = null;
       audio.pause();
       releaseAudio();

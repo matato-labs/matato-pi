@@ -15,6 +15,7 @@ interface GatewayState {
   connections: Array<GatewayConnection>;
   active: Map<WebSocket, GatewayClient>;
   sessions: Set<string>;
+  identified(): void;
 }
 
 function send(socket: WebSocket, frame: JsonObject): void {
@@ -124,8 +125,10 @@ function accept(socket: WebSocket, state: GatewayState): void {
       const frame = JSON.parse(bytes.toString()) as JsonObject;
 
       if (frame.op === 1) heartbeat(client);
-      else if (frame.op === 2 || frame.op === 6) authenticate(client, frame, state.sessions);
-      else socket.close(4001, 'Unsupported opcode');
+      else if (frame.op === 2 || frame.op === 6) {
+        authenticate(client, frame, state.sessions);
+        if (connection.identified) state.identified();
+      } else socket.close(4001, 'Unsupported opcode');
     } catch {
       socket.close(4002, 'Invalid frame');
     }
@@ -137,13 +140,23 @@ export function createDiscordGatewaySimulator() {
   const server = new WebSocketServer({ noServer: true, maxPayload: 2_000_000 });
   const connections: Array<GatewayConnection> = [];
   const active = new Map<WebSocket, GatewayClient>();
-  const state = { connections, active, sessions: new Set<string>() };
+  let resolveIdentification = () => {};
+  const identified = new Promise<void>((resolve) => {
+    resolveIdentification = resolve;
+  });
+  const state = {
+    connections,
+    active,
+    sessions: new Set<string>(),
+    identified: resolveIdentification,
+  };
 
   server.on('connection', (socket) => accept(socket, state));
 
   return {
     server,
     connections,
+    identified,
 
     dispatch(name: string, data: JsonObject): void {
       if (

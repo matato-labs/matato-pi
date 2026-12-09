@@ -72,10 +72,9 @@ test.concurrent('Discord ignores unmentioned, unauthorized, bot, webhook, edit, 
   expect,
 }) => {
   bed.pi.configure({ turns: [{ text: 'Authorized reply.' }] });
+  const reply = bed.provider.holdNext('discord', '/channels/506/messages');
   await connectIntegration(bed, 'discord');
-  await expect
-    .poll(() => bed.provider.discord.connections[0]?.identified, { timeout: 5000 })
-    .toBe(true);
+  await bed.provider.discord.identified;
 
   bed.provider.discord.dispatch(
     'MESSAGE_CREATE',
@@ -100,16 +99,16 @@ test.concurrent('Discord ignores unmentioned, unauthorized, bot, webhook, edit, 
   });
   bed.provider.discord.dispatch('MESSAGE_CREATE', discordMessage({ id: '506' }));
 
-  await expect.poll(() => outgoingMessages(bed, 'discord'), { timeout: 10_000 }).toHaveLength(1);
-  expect(outgoingMessages(bed, 'discord')[0]).toMatchObject({
-    path: '/channels/506/messages',
-    body: { content: 'Authorized reply.' },
-  });
+  const request = await reply.received;
+  reply.release();
+
+  expect(request.body).toMatchObject({ content: 'Authorized reply.' });
+  expect(outgoingMessages(bed, 'discord')).toEqual([request]);
   expect(bed.pi.commands().filter((command) => command.type === 'prompt')).toHaveLength(1);
   expect(bed.provider.requests.filter((request) => request.path.endsWith('/threads'))).toHaveLength(
     1,
   );
-}, 15_000);
+});
 
 test.concurrent('Discord direct messages ignore attachments and reply to text without asserting a private audience', async ({
   channelBed: bed,

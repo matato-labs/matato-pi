@@ -49,6 +49,7 @@ export interface ProviderServer {
   discord: {
     dispatch(name: string, data: JsonObject): void;
     connections: Array<GatewayConnection>;
+    identified: Promise<void>;
     disconnect(): void;
     requestReconnect(): void;
     closeWithCode(code: number): void;

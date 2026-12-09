@@ -179,6 +179,7 @@ export async function createProviderServer(): Promise<ProviderServer> {
     discord: {
       dispatch: gateway.dispatch,
       connections: gateway.connections,
+      identified: gateway.identified,
       disconnect: gateway.disconnect,
       requestReconnect: gateway.requestReconnect,
       closeWithCode: gateway.closeWithCode,

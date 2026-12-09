@@ -4,14 +4,17 @@ import { maxPlaybackCharacters } from '../../shared/speech.ts';
 import { useChatError } from '../components/chatError.tsx';
 import { ApiError, responseError } from '../apiRequest.ts';
 
+const openingCharacters = 240;
+
 function chunkEnd(points: Array<string>, start: number) {
-  const limit = start + maxPlaybackCharacters;
+  const limit = start + (start === 0 ? openingCharacters : maxPlaybackCharacters);
   if (limit >= points.length) return points.length;
 
   const window = points.slice(start, limit);
-  const sentence = window.findLastIndex(
-    (point, index) => /[.!?。！？]/u.test(point) && /\s/u.test(points[start + index + 1] ?? ''),
-  );
+  const endsSentence = (point: string, index: number) =>
+    /[.!?。！？]/u.test(point) && /\s/u.test(points[start + index + 1] ?? '');
+  const sentence =
+    start === 0 ? window.findIndex(endsSentence) : window.findLastIndex(endsSentence);
   if (sentence >= 0) return start + sentence + 1;
 
   const word = window.findLastIndex((point) => /\s/u.test(point));
@@ -56,6 +59,13 @@ export function useSpeechPlayback(visible: boolean) {
     const { signal } = controller;
     const audio = new Audio();
     const chunks = speechChunks(reply.text);
+    let finishSegment: (() => void) | undefined;
+
+    function cancel() {
+      controller.abort();
+      // Pausing does not emit ended. Unblock the playback loop on teardown.
+      finishSegment?.();
+    }
 
     function releaseAudio() {
       const url = audio.getAttribute('src');
@@ -66,6 +76,7 @@ export function useSpeechPlayback(visible: boolean) {
 
     function fail(error?: ApiError) {
       if (signal.aborted) return;
+      cancel();
       setReply(null);
       reportError?.(
         error?.message ?? 'Could not play this reply. Try Listen again.',
@@ -73,26 +84,35 @@ export function useSpeechPlayback(visible: boolean) {
       );
     }
 
-    async function playNext() {
-      if (signal.aborted) return;
-      releaseAudio();
+    async function playChunks() {
+      let ended = Promise.resolve();
       try {
-        const chunk = chunks.next();
-        if (chunk.done) return setReply(null);
-        const blob = await fetchAudio(chunk.value, signal);
-        if (signal.aborted) return;
-        audio.src = URL.createObjectURL(blob);
-        await audio.play();
+        for (const chunk of chunks) {
+          // Fetch during playback. Even a failed request must not cut off the current segment.
+          const [next] = await Promise.allSettled([fetchAudio(chunk, signal), ended]);
+          if (signal.aborted) return;
+          if (next.status === 'rejected') throw next.reason;
+
+          releaseAudio();
+          audio.src = URL.createObjectURL(next.value);
+          ended = new Promise<void>((resolve) => {
+            finishSegment = resolve;
+          });
+          await audio.play();
+          if (signal.aborted) return;
+        }
+        await ended;
+        if (!signal.aborted) setReply(null);
       } catch (reason) {
         fail(reason instanceof ApiError ? reason : undefined);
       }
     }
 
-    audio.onended = () => void playNext();
+    audio.onended = () => finishSegment?.();
     audio.onerror = () => fail();
-    void playNext();
+    void playChunks();
     return () => {
-      controller.abort();
+      cancel();
       audio.onended = audio.onerror = null;
       audio.pause();
       releaseAudio();

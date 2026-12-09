@@ -187,7 +187,7 @@ it('stops previous speech and discards late audio after switching replies or lea
   const first = pendingResponse();
   const messages = [
     { role: 'user', content: 'First question' },
-    { role: 'assistant', content: 'First reply' },
+    { role: 'assistant', content: `First reply. ${'More details. '.repeat(30)}` },
     { role: 'user', content: 'Second question' },
     { role: 'assistant', content: 'Second reply' },
   ];
@@ -206,11 +206,13 @@ it('stops previous speech and discards late audio after switching replies or lea
   expect(screen.getAllByRole('button', { name: 'Listen' })).toHaveLength(2);
 
   const last = pendingResponse();
+  last.request.mockResolvedValueOnce(new Response('opening audio'));
   fireEvent.click(a!);
+  await waitFor(() => expect(last.request).toHaveBeenCalledTimes(2));
   unmount();
-  expect(last.request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
-  await act(async () => last.resolve(new Response('previous session audio')));
-  expect(play).toHaveBeenCalledTimes(1);
+  expect(last.request.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);
+  await act(async () => last.resolve(new Response('prefetched audio from previous session')));
+  expect(play).toHaveBeenCalledTimes(2);
 });
 
 it('stops speech when the conversation is covered and ignores late audio', async () => {
@@ -240,27 +242,79 @@ it('stops speech when the conversation is covered and ignores late audio', async
   expect(sockets).toHaveLength(1);
 });
 
-it('reads a long reply in Unicode segments of up to 4096 characters, one at a time', async () => {
+it('plays the opening sentence first and prepares only the next segment during playback', async () => {
   const { play } = observeAudio();
-  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('audio'));
-  vi.stubGlobal('fetch', fetch);
-  const first = `Start ${'😀'.repeat(4096 - 8)}.`;
+  const { request, resolve } = pendingResponse();
+  request.mockResolvedValueOnce(new Response('opening audio'));
+  const first = 'Start here.';
+  const middle = `Next step. ${'😀'.repeat(4083)}.`;
   const last = 'Last sentence.';
-  renderUi(
-    <Transcript view={view({ messages: [{ role: 'assistant', content: `${first} ${last}` }] })} />,
-  );
+  const content = `${first} ${middle} ${last}`;
+  renderUi(<Transcript view={view({ messages: [{ role: 'assistant', content }] })} />);
   fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
   await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
-  expect(fetch.mock.calls.map(([, options]) => options?.body)).toEqual([
+  expect(request.mock.calls.map(([, options]) => options?.body)).toEqual([
     JSON.stringify({ text: first }),
+    JSON.stringify({ text: middle }),
   ]);
   const audio = play.mock.contexts[0] as HTMLAudioElement;
+  await act(async () => resolve(new Response('middle audio')));
+  expect(play).toHaveBeenCalledTimes(1);
+
+  const lastAudio = pendingResponse();
   fireEvent.ended(audio);
   await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
-  expect(play.mock.contexts[1]).toBe(audio);
-  expect(fetch.mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ text: last }));
+  expect(lastAudio.request.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ text: last }));
+  await act(async () => fireEvent.ended(audio));
+  expect(play).toHaveBeenCalledTimes(2);
+  await act(async () => lastAudio.resolve(new Response('last audio')));
+  expect(play).toHaveBeenCalledTimes(3);
   fireEvent.ended(audio);
+  await screen.findByRole('button', { name: 'Listen' });
+});
+
+it('reports a failed prefetch only after the current segment ends', async () => {
+  const { play, pause } = observeAudio();
+  const { request, resolve } = pendingResponse();
+  request.mockResolvedValueOnce(new Response('opening audio'));
+  const content = `Start here. ${'More details. '.repeat(30)}`;
+  openConversation(view({ messages: [{ role: 'assistant', content }] }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  await act(async () => {
+    resolve(Response.json({ error: 'Playback unavailable.' }, { status: 503 }));
+  });
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(pause).not.toHaveBeenCalled();
+
+  fireEvent.ended(play.mock.contexts[0] as HTMLAudioElement);
+  expect((await screen.findByRole('alert')).textContent).toBe('Playback unavailable.');
+  expect(screen.getByRole('link', { name: 'Open speech settings' })).toBeDefined();
   expect(screen.getByRole('button', { name: 'Listen' })).toBeDefined();
+  expect(play).toHaveBeenCalledOnce();
+});
+
+it('cancels the prefetch as soon as the current audio fails', async () => {
+  const { play } = observeAudio();
+  const { request, resolve } = pendingResponse();
+  request.mockResolvedValueOnce(new Response('opening audio'));
+  const content = `Start here. ${'More details. '.repeat(30)}`;
+  openConversation(view({ messages: [{ role: 'assistant', content }] }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  const signal = request.mock.calls[1]?.[1]?.signal;
+  expect(signal?.aborted).toBe(false);
+  act(() => {
+    fireEvent.error(play.mock.contexts[0] as HTMLAudioElement);
+    expect(signal?.aborted).toBe(true);
+  });
+
+  await act(async () => resolve(new Response('late audio')));
+  expect(screen.getByRole('button', { name: 'Listen' })).toBeDefined();
+  expect(screen.getAllByRole('alert')).toHaveLength(1);
+  expect(play).toHaveBeenCalledOnce();
 });
 
 it('renders active thinking without exposing tool traces as replies', () => {

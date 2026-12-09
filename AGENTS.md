@@ -4,6 +4,12 @@
 
 The application is TypeScript: one Hono/WebSocket backend and React UI serve both Electron and the private web app.
 
+## Agent prompts
+
+Edit [src/prompt.ts](src/prompt.ts) to change Matato's built-in agent instructions. `taskGuidance` controls how bots take initiative and follow up. `systemPrompt` adds the session's workspace, timezone, memory settings, identity, and bot instructions when the Pi worker starts.
+
+The same file formats host context, bot messages, webhook events, automation results, and document references. Keep persisted turn formats compatible with retry checks and transcript display. Pi's own prompt, tool descriptions, installed skills, and user-authored instructions remain separate inputs.
+
 ## Internal references
 
 Read the [testing guide](.agents/testing.md) only when you need details on test layout, rules, or commands.
@@ -11,6 +17,8 @@ Read the [testing guide](.agents/testing.md) only when you need details on test 
 Use the [Matato Pi VM skill](.agents/skills/matato-pi-vm/SKILL.md) when the user explicitly asks to connect to the Omarchy VM or run a PR's desktop app there.
 
 ## Pull requests and releases
+
+Keep verification evidence local. Never commit or push run transcripts, evaluation reports, logs, screenshots, or recordings as evidence. Do not upload them or link to them in PR descriptions or comments.
 
 Every PR title must use Conventional Commits with a required component scope:
 `type(component): description`. Use `feat`, `fix`, `perf`, `docs`, `style`,

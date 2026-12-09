@@ -9,9 +9,11 @@ import type {
   ThreadListing,
 } from './types.ts';
 
+import { botTaskPrompt } from '../../prompt.ts';
+
 import { BotLedger } from './ledger.ts';
 
-import { busy, content, live, receipt, reject, validateStatus } from './validation.ts';
+import { busy, live, receipt, reject, validateStatus } from './validation.ts';
 
 type Admission = {
   owner: BotMessage;
@@ -169,7 +171,7 @@ export class BotAdmission {
   enqueue(admission: Admission, bot: BotProfile): BotMessage {
     const { owner, source, peer, params, sourceTurn } = admission;
     const siblings = this.ledger.repo.list({ parentId: owner.id, recipientId: bot.id }).reverse();
-    const text = content(params);
+    const text = botTaskPrompt(params);
     const existing = siblings.find((message) => message.message === text);
 
     if (existing && !(params.rework && !live.includes(existing.status))) return existing;

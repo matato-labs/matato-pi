@@ -1,10 +1,11 @@
 import { lstat, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { attachmentPrompt } from '../prompt.ts';
+
 import {
   attachmentError,
   attachmentImageType,
-  attachmentPrompt,
   maxTotalAttachmentBytes,
   type AttachmentUpload,
 } from '../shared/attachments.ts';

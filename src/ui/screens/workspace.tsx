@@ -199,6 +199,7 @@ function WorkspaceConversation({ state, covered }: { state: State; covered: bool
           key={state.id}
           id={state.id}
           name={state.selected?.name}
+          avatarRef={state.selected?.avatar_ref}
           bots={state.catalog.agents.filter(
             (bot) => bot.id !== state.selectedId && !bot.archived_at,
           )}

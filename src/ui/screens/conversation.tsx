@@ -63,14 +63,15 @@ const ConversationTranscript = memo(function ConversationTranscript({
   view,
   readOnly,
   visible,
-  ...history
+  ...transcriptProps
 }: {
   view: SessionView;
+  avatarRef?: string | null;
   readOnly: boolean;
   visible: boolean;
 } & TranscriptHistory) {
   return (
-    <Transcript view={view} visible={visible} {...history}>
+    <Transcript view={view} visible={visible} {...transcriptProps}>
       {!readOnly && <SessionNotices view={view} />}
     </Transcript>
   );
@@ -150,6 +151,7 @@ function ConversationLoading({
  */
 interface ConversationProps {
   id: string;
+  avatarRef?: string | null;
   name?: string;
   bots?: Array<Agent>;
   readOnly?: boolean;
@@ -168,6 +170,7 @@ export function Conversation(props: ConversationProps) {
 
 function ConversationContent({
   id,
+  avatarRef,
   name,
   bots,
   readOnly = false,
@@ -195,6 +198,7 @@ function ConversationContent({
         </p>
       )}
       <ConversationTranscript
+        avatarRef={avatarRef}
         view={view}
         readOnly={readOnly}
         visible={visible}

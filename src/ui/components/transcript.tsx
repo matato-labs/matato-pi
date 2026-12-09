@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 
 import { History, Square, Volume2 } from 'lucide-react';
 
+import { parseAvatar } from '../../shared/avatars.ts';
 import { displayDocumentPrompt } from '../../shared/attachments.ts';
 import { speakableText } from '../../shared/speakableText.ts';
 import { useSpeechPlayback } from '../hooks/useSpeechPlayback.ts';
@@ -10,7 +11,6 @@ import type { Message, MessageBlock, SessionView, Tool } from '../apiTypes.ts';
 import { CopyButton } from './common.tsx';
 import { Action } from './actions.tsx';
 import { RichText } from './richText.tsx';
-import { WorkingJuggler } from './workingJuggler.tsx';
 
 export interface TextItem {
   id: string;
@@ -356,18 +356,38 @@ function TextMessage({ item, playback }: { item: TextItem; playback: SpeechPlayb
   );
 }
 
-function WorkTurn({ item }: { item: Extract<TimelineItem, { kind: 'work' }> }) {
+function WorkTurn({
+  item,
+  avatarRef,
+}: {
+  item: Extract<TimelineItem, { kind: 'work' }>;
+  avatarRef?: string | null;
+}) {
+  const avatar = parseAvatar(avatarRef ?? null)?.avatar ?? 1;
+
   return (
     <div id={item.id} className="my-6 text-muted">
       {item.thinking && (
         <p className="mb-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{item.thinking}</p>
       )}
-      <WorkingJuggler />
+      <div className="flex w-fit items-center gap-1.5 text-xs">
+        <picture>
+          <source media="(prefers-reduced-motion: reduce)" srcSet={`/avatars/${avatar}.webp`} />
+          <img
+            src={`/avatars/working/${avatar}.gif`}
+            alt=""
+            width="36"
+            height="24"
+            className="object-contain min-[900px]:h-10 min-[900px]:w-[60px]"
+          />
+        </picture>
+        <span>Working</span>
+      </div>
     </div>
   );
 }
 
-function Item({ item, playback }: { item: TimelineItem; playback: SpeechPlayback }) {
+function Item({ item, playback }: { item: LeafItem; playback: SpeechPlayback }) {
   if (item.kind === 'message') return <TextMessage item={item} playback={playback} />;
 
   if (item.kind === 'error')
@@ -381,9 +401,7 @@ function Item({ item, playback }: { item: TimelineItem; playback: SpeechPlayback
       </section>
     );
 
-  if (item.kind === 'thinking' || item.kind === 'tool') return null;
-
-  return <WorkTurn item={item} />;
+  return null;
 }
 
 /**
@@ -478,6 +496,7 @@ function useTranscriptScroll() {
 
 export function Transcript({
   view,
+  avatarRef,
   visible = true,
   children,
   start = 0,
@@ -488,6 +507,7 @@ export function Transcript({
   view: SessionView;
   visible?: boolean;
   children?: ReactNode;
+  avatarRef?: string | null;
 } & Partial<TranscriptHistory>) {
   const { ref, onScroll, restore } = useTranscriptScroll();
   const items = transcriptItems(view, start);
@@ -536,9 +556,13 @@ export function Transcript({
           </div>
         )}
         <div id="messages" role="log" aria-live="polite" aria-relevant="additions text">
-          {items.map((item) => (
-            <Item key={item.id} item={item} playback={playback} />
-          ))}
+          {items.map((item) =>
+            item.kind === 'work' ? (
+              <WorkTurn key={item.id} item={item} avatarRef={avatarRef} />
+            ) : (
+              <Item key={item.id} item={item} playback={playback} />
+            ),
+          )}
         </div>
       </div>
     </section>

@@ -328,7 +328,7 @@ it('renders active thinking without exposing tool traces as replies', () => {
       },
     },
   });
-  expect(staticUi(<Transcript view={current} />)).toMatchSnapshot();
+  expect(staticUi(<Transcript view={current} avatarRef="image:9:rose" />)).toMatchSnapshot();
 });
 
 it('adds accessible working text to the existing transcript log until the turn ends', () => {

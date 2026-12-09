@@ -87,8 +87,8 @@ test('transcribes recorder bytes and returns only WAV audio for the selected tex
   expect(file.type).toBe('audio/webm');
   expect(await file.bytes()).toEqual(Uint8Array.of(0, 128, 255));
   expect(await requests[1].json()).toEqual({
-    model: 'tts-1',
-    voice: 'alloy',
+    model: 'gpt-4o-mini-tts',
+    voice: 'ballad',
     input: 'One selected reply',
     response_format: 'wav',
   });

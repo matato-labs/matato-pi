@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 
+import { openConversation, pendingResponse } from '../../support/ui/conversation.tsx';
 import { Transcript } from '../../../src/ui/components/transcript.tsx';
-import { populatedView, view } from '../../support/ui/fixtures.ts';
+import { Conversation } from '../../../src/ui/screens/conversation.tsx';
+import { populatedView, snapshot, view } from '../../support/ui/fixtures.ts';
 import { renderUi, staticUi } from '../../support/ui/render.tsx';
+import { controlSession } from '../../support/ui/socket.ts';
 
 it('renders the ready empty transcript', () => {
   expect(staticUi(<Transcript view={view()} />)).toMatchSnapshot();
@@ -109,13 +113,154 @@ it('shows local dates after agent Copy and before user Copy', () => {
   for (const [index, date] of dates.entries()) {
     expect(date.textContent).toBe('05-01 09:07');
     expect(date.getAttribute('datetime')).toBe(new Date(timestamp).toISOString());
-    const copy = index === 0 ? date.nextElementSibling : date.previousElementSibling;
-    expect(copy?.querySelector('button')?.getAttribute('aria-label')).toBe('Copy message');
-    expect(Array.from(date.parentElement!.children)).toEqual(
-      index === 0 ? [date, copy] : [copy, date],
-    );
+    expect(
+      Array.from(date.parentElement!.querySelectorAll('time, button'), (action) =>
+        action === date ? 'Date' : action.getAttribute('aria-label'),
+      ),
+    ).toEqual(index === 0 ? ['Date', 'Copy message'] : ['Copy message', 'Listen', 'Date']);
   }
   expect(container.querySelectorAll('button[aria-label="Copy message"]')).toHaveLength(5);
+});
+
+it('sends only the selected reply’s prose and file paths for speech and copies the original Markdown', async () => {
+  const markdown =
+    'Edit `src/ui/App.tsx` and `notes.md`. Read the [rail **guide**](https://example.com/private).\n\n`npm test` `process.env.API_KEY` `console.log`\n\n    indented secret\n\n~~~sh\necho secret\n~~~\n\n<pre><code>markup secret</code></pre><script>hidden secret</script><style>body {}</style>\n\n$ npm run test';
+  const fetch = vi.fn(async () =>
+    Response.json({ error: 'Configure playback in Settings.' }, { status: 503 }),
+  );
+  vi.stubGlobal('fetch', fetch);
+  observeAudio();
+  const clipboard = vi.fn(async () => {});
+  vi.stubGlobal('navigator', { clipboard: { writeText: clipboard } });
+  const current = view({
+    messages: [
+      { role: 'user', content: 'Make the change.' },
+      {
+        role: 'assistant',
+        content: [
+          { type: 'thinking', thinking: 'Private thought' },
+          { type: 'text', text: markdown },
+        ],
+      },
+      { role: 'user', content: 'Show the command.' },
+      { role: 'assistant', content: '```sh\ncat notes.md\n```' },
+      { role: 'user', content: 'Try again.' },
+      { role: 'assistant', content: 'Not a completed reply', stopReason: 'aborted' },
+    ],
+  });
+  openConversation(current);
+  const listen = screen.getByRole('button', { name: 'Listen' });
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(within(listen.parentElement!).getByRole('button', { name: 'Copy message' }));
+  await screen.findByText('Copied');
+  expect(clipboard).toHaveBeenCalledWith(markdown);
+
+  fireEvent.click(listen);
+  expect((await screen.findByRole('alert')).textContent).toBe('Configure playback in Settings.');
+  expect(within(screen.getByRole('log')).queryByRole('alert')).toBeNull();
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/ui/speech/playback',
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ text: 'Edit src/ui/App.tsx and notes.md. Read the rail guide.' }),
+    }),
+  );
+  expect(screen.getByRole('button', { name: 'Listen' })).toBe(listen);
+});
+
+function observeAudio() {
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  const revoke = vi.fn();
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static override createObjectURL = vi.fn(() => 'blob:reply');
+      static override revokeObjectURL = revoke;
+    },
+  );
+  return { play, pause, revoke };
+}
+
+it('stops previous speech and discards late audio after switching replies or leaving the session', async () => {
+  const { play, pause, revoke } = observeAudio();
+  const first = pendingResponse();
+  const messages = [
+    { role: 'user', content: 'First question' },
+    { role: 'assistant', content: 'First reply' },
+    { role: 'user', content: 'Second question' },
+    { role: 'assistant', content: 'Second reply' },
+  ];
+  const { unmount } = renderUi(<Transcript view={view({ messages })} />);
+  const [a, b] = screen.getAllByRole('button', { name: 'Listen' });
+  fireEvent.click(a!);
+  first.request.mockResolvedValueOnce(new Response('second audio'));
+  fireEvent.click(b!);
+  expect(first.request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  await act(async () => first.resolve(new Response('stale audio')));
+  expect(play).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Stop playback' }));
+  expect(pause.mock.contexts).toContain(play.mock.contexts[0]);
+  expect(revoke).toHaveBeenCalledWith('blob:reply');
+  expect(screen.getAllByRole('button', { name: 'Listen' })).toHaveLength(2);
+
+  const last = pendingResponse();
+  fireEvent.click(a!);
+  unmount();
+  expect(last.request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  await act(async () => last.resolve(new Response('previous session audio')));
+  expect(play).toHaveBeenCalledTimes(1);
+});
+
+it('stops speech when the conversation is covered and ignores late audio', async () => {
+  const { play, pause, revoke } = observeAudio();
+  const { request, resolve } = pendingResponse();
+  const sockets = controlSession();
+  const conversation = (visible: boolean) => (
+    <Conversation id="trip" visible={visible} onMetadata={() => {}} />
+  );
+  const { rerender } = render(conversation(true), { wrapper: MemoryRouter });
+  const current = view({ messages: [{ role: 'assistant', content: 'A reply.' }] });
+  act(() => sockets[0]!.emit({ type: 'snapshot', ...snapshot({ view: current }) }));
+  fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
+
+  rerender(conversation(false));
+  expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  await act(async () => resolve(new Response('late audio')));
+  expect(play).not.toHaveBeenCalled();
+
+  request.mockResolvedValueOnce(new Response('new audio'));
+  rerender(conversation(true));
+  fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
+  await waitFor(() => expect(play).toHaveBeenCalledOnce());
+  rerender(conversation(false));
+  expect(pause.mock.contexts).toContain(play.mock.contexts[0]);
+  expect(revoke).toHaveBeenCalledWith('blob:reply');
+  expect(sockets).toHaveLength(1);
+});
+
+it('reads a long reply in Unicode segments of up to 4096 characters, one at a time', async () => {
+  const { play } = observeAudio();
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('audio'));
+  vi.stubGlobal('fetch', fetch);
+  const first = `Start ${'😀'.repeat(4096 - 8)}.`;
+  const last = 'Last sentence.';
+  renderUi(
+    <Transcript view={view({ messages: [{ role: 'assistant', content: `${first} ${last}` }] })} />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  expect(fetch.mock.calls.map(([, options]) => options?.body)).toEqual([
+    JSON.stringify({ text: first }),
+  ]);
+  const audio = play.mock.contexts[0] as HTMLAudioElement;
+  fireEvent.ended(audio);
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+  expect(play.mock.contexts[1]).toBe(audio);
+  expect(fetch.mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ text: last }));
+  fireEvent.ended(audio);
+  expect(screen.getByRole('button', { name: 'Listen' })).toBeDefined();
 });
 
 it('renders active thinking without exposing tool traces as replies', () => {
@@ -170,11 +315,8 @@ it('renders errors and retries older history with an accessible loading action',
   expect(staticUi(transcript)).toMatchSnapshot();
 
   const { rerender } = renderUi(transcript);
-  expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
-    'Could not load older messages.',
-    'Bot errorRequest timed out.',
-    'The provider is unavailable.',
-  ]);
+  expect(within(screen.getByRole('log')).getByText('Request timed out.')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Load older messages' }));
   expect(loadOlder).toHaveBeenCalledTimes(1);
 

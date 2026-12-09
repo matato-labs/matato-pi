@@ -14,6 +14,7 @@ const controls: Omit<ComponentProps<typeof Composer>, 'view' | 'draft'> = {
   attachments: { files: [], setFiles: () => {} },
   pending: false,
   setDraft: () => {},
+  appendTranscript: () => {},
   send: () => {},
   stop: () => {},
   abort: () => {},

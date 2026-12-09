@@ -14,6 +14,9 @@ module.exports = {
   packagerConfig: {
     asar: { unpackDir: 'dist/piPackage' },
     executableName: 'matatoPi',
+    extendInfo: {
+      NSMicrophoneUsageDescription: 'Record speech when you use Dictate in a conversation.',
+    },
     extraResource: [join(__dirname, 'src/cli/launcher.sh')],
     ignore: [
       /^\/(src|tests|test|lib|priv|assets|config|docs|pi-package|\.git|\.github|\.impeccable|out)(\/|$)/,

@@ -29,7 +29,7 @@ export function errorMessage(error: Error): string {
   return error.message || 'Request failed. Please try again.';
 }
 
-function responseError(text: string, status: number): ApiError {
+export function responseError(text: string, status: number): ApiError {
   let detail: ErrorBody = {};
 
   try {

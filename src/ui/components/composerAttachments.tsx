@@ -8,6 +8,7 @@ import {
   maxAttachments,
   maxTotalAttachmentBytes,
 } from '../../shared/attachments.ts';
+import { useChatError } from './chatError.tsx';
 import { Action } from './actions.tsx';
 
 export interface AttachmentDraft {
@@ -17,7 +18,7 @@ export interface AttachmentDraft {
 
 export function useAttachmentControls(draft: AttachmentDraft, pending: boolean) {
   const picker = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState('');
+  const reportError = useChatError();
   const [dragging, setDragging] = useState(false);
 
   const add = (files: FileList | Array<File>) => {
@@ -37,7 +38,7 @@ export function useAttachmentControls(draft: AttachmentDraft, pending: boolean) 
       }
     }
 
-    setError(errors.join(' '));
+    if (errors.length) reportError?.(errors.join(' '));
     draft.setFiles(next);
   };
 
@@ -63,7 +64,7 @@ export function useAttachmentControls(draft: AttachmentDraft, pending: boolean) 
     },
   };
 
-  return { picker, error, setError, dragging, add, dropHandlers };
+  return { picker, dragging, add, dropHandlers };
 }
 
 function selectionError(file: File, count: number, bytes: number) {
@@ -104,47 +105,29 @@ export function AttachmentPicker({
   );
 }
 
-export function AttachmentList({
-  draft,
-  controls,
-  pending,
-}: {
-  draft: AttachmentDraft;
-  controls: ReturnType<typeof useAttachmentControls>;
-  pending: boolean;
-}) {
+export function AttachmentList({ draft, pending }: { draft: AttachmentDraft; pending: boolean }) {
+  if (!draft.files.length) return null;
+
   return (
-    <>
-      {!!draft.files.length && (
-        <ul aria-label="Attached files" className="mb-2 flex flex-wrap gap-2">
-          {draft.files.map((file, index) => (
-            <li
-              key={index}
-              className="flex min-w-0 max-w-full items-center gap-1 rounded-md bg-base-200 pl-3 text-sm"
-            >
-              <span className="truncate" title={file.name}>
-                {file.name}
-              </span>
-              <Action
-                label={`Remove ${file.name}`}
-                icon={X}
-                iconOnly
-                className="shrink-0 [&>span]:hidden"
-                disabled={pending}
-                onClick={() => {
-                  controls.setError('');
-                  draft.setFiles(draft.files.filter((_, position) => position !== index));
-                }}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-      {controls.error && (
-        <p role="alert" className="mb-2 text-sm text-error [overflow-wrap:anywhere]">
-          {controls.error}
-        </p>
-      )}
-    </>
+    <ul aria-label="Attached files" className="mb-2 flex flex-wrap gap-2">
+      {draft.files.map((file, index) => (
+        <li
+          key={index}
+          className="flex min-w-0 max-w-full items-center gap-1 rounded-md bg-base-200 pl-3 text-sm"
+        >
+          <span className="truncate" title={file.name}>
+            {file.name}
+          </span>
+          <Action
+            label={`Remove ${file.name}`}
+            icon={X}
+            iconOnly
+            className="shrink-0 [&>span]:hidden"
+            disabled={pending}
+            onClick={() => draft.setFiles(draft.files.filter((_, position) => position !== index))}
+          />
+        </li>
+      ))}
+    </ul>
   );
 }

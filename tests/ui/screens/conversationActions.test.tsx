@@ -4,29 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
 import { attachmentPrompt } from '../../../src/prompt.ts';
-import type { SessionView } from '../../../src/ui/apiTypes.ts';
+import { openConversation, pendingResponse } from '../../support/ui/conversation.tsx';
 import { Conversation } from '../../../src/ui/screens/conversation.tsx';
 import { snapshot, view } from '../../support/ui/fixtures.ts';
 import { renderUi } from '../../support/ui/render.tsx';
 import { controlSession } from '../../support/ui/socket.ts';
-
-function openConversation(current: SessionView = view()) {
-  const sockets = controlSession();
-  renderUi(<Conversation id="trip" onMetadata={() => {}} />);
-  const socket = sockets[0]!;
-  act(() => socket.emit({ type: 'snapshot', ...snapshot({ view: current }) }));
-  return socket;
-}
-
-function pendingResponse() {
-  let resolve!: (response: Response) => void;
-  const promise = new Promise<Response>((done) => {
-    resolve = done;
-  });
-  const request = vi.fn<typeof fetch>().mockReturnValue(promise);
-  vi.stubGlobal('fetch', request);
-  return { request, resolve };
-}
 
 it('picks and drops attachments, submits an image, and keeps it after rejection', async () => {
   const response = pendingResponse();
@@ -49,6 +31,7 @@ it('picks and drops attachments, submits an image, and keeps it after rejection'
     },
   });
   expect(screen.getByRole('alert').textContent).toContain('photo.heic');
+  expect(within(form).queryByRole('alert')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Remove photo.heic' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Remove report.pdf' }));
   await user.click(screen.getByRole('button', { name: 'Send' }));
@@ -234,7 +217,6 @@ it('preserves the latest edited draft after rejection and retries that draft', a
     expect.objectContaining({ body: JSON.stringify({ type: 'prompt', message: latest.trim() }) }),
   ]);
   expect(input.value).toBe('');
-  expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getAllByText(latest.trim(), { normalizer: (text) => text.trim() })).toHaveLength(1);
   act(() => window.dispatchEvent(new Event('pagehide')));
   expect(localStorage.getItem('pi-draft:trip')).toBeNull();
@@ -293,7 +275,6 @@ it('shows a live Pi rejection after HTTP acceptance and lets the user retry', as
     }),
   );
   expect(response.request).toHaveBeenCalledTimes(2);
-  expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getAllByText('Plan Berlin')).toHaveLength(1);
 });
 

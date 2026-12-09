@@ -51,9 +51,10 @@ vi.mock('electron', () => ({
   BrowserWindow: class extends EventEmitter {
     webContents = Object.assign(new EventEmitter(), {
       session: {
-        setPermissionRequestHandler() {},
-        setPermissionCheckHandler() {},
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
       },
+      getURL: () => loadUrl.mock.lastCall?.[0] ?? '',
       setWindowOpenHandler: vi.fn(),
       stop() {},
     });
@@ -100,6 +101,47 @@ it('opens HTTP and HTTPS links directly in the browser and rejects non-web links
   ]);
   expect(dialog.showMessageBox).not.toHaveBeenCalled();
   expect(workspace.targetOrigin).toBe('https://office.example');
+});
+
+it('requires microphone consent from the active workspace and rejects camera and frame requests', async () => {
+  const workspace = new WorkspaceWindow(
+    '',
+    () => {},
+    () => {},
+  );
+  await workspace.load('https://office.example', 'Office', () => true);
+  const sender = workspace.contents!;
+  const request = vi.mocked(sender.session.setPermissionRequestHandler).mock.lastCall![0]!;
+  const check = vi.mocked(sender.session.setPermissionCheckHandler).mock.lastCall![0]!;
+  const details = { isMainFrame: true, requestingUrl: 'https://office.example/chat' };
+  const origin = workspace.targetOrigin;
+  const reply = vi.fn();
+  const prompt = vi.mocked(dialog.showMessageBox);
+
+  request(sender, 'media', reply, { ...details, isMainFrame: false, mediaTypes: ['audio'] });
+  request(sender, 'media', reply, { ...details, mediaTypes: ['audio', 'video'] });
+  request(sender, 'media', reply, {
+    ...details,
+    requestingUrl: 'https://other.example',
+    mediaTypes: ['audio'],
+  });
+  expect(reply.mock.calls).toEqual([[false], [false], [false]]);
+  expect(prompt).not.toHaveBeenCalled();
+  expect(check(sender, 'media', origin, { ...details, mediaType: 'audio' })).toBe(false);
+
+  prompt.mockResolvedValueOnce({ response: 1, checkboxChecked: false });
+  request(sender, 'media', reply, { ...details, mediaTypes: ['audio'] });
+  await vi.waitFor(() => expect(reply).toHaveBeenLastCalledWith(true));
+  expect(check(sender, 'media', origin, { ...details, mediaType: 'audio' })).toBe(true);
+  expect(check(sender, 'media', origin, { ...details, mediaType: 'video' })).toBe(false);
+  await workspace.load('https://other.example', 'Other', () => true);
+  expect(check(sender, 'media', origin, { ...details, mediaType: 'audio' })).toBe(false);
+  const other = { ...details, requestingUrl: 'https://other.example/chat' };
+  expect(check(sender, 'media', workspace.targetOrigin, { ...other, mediaType: 'audio' })).toBe(
+    false,
+  );
+  request(sender, 'media', reply, { ...other, mediaTypes: ['audio'] });
+  await vi.waitFor(() => expect(reply).toHaveBeenLastCalledWith(false));
 });
 
 it('recovers to Local after a failed switch and saves the selection after a direct retry', async () => {

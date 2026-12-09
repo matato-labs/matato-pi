@@ -20,6 +20,8 @@ import {
 } from './composerAttachments.tsx';
 import { BotPicker, botOptionId, matchingBots } from './botPicker.tsx';
 import { activeStatus } from './transcript.tsx';
+import { DictationAction } from './composerDictation.tsx';
+import { useDictation } from '../hooks/useDictation.ts';
 
 /**
  * Restore steering and follow-up messages before the current draft.
@@ -69,6 +71,8 @@ interface ComposerProps {
   bots?: Array<Agent>;
   attachments: AttachmentDraft;
   draft: string;
+  appendTranscript: (text: string) => void;
+  visible?: boolean;
   /**
    * Replace the editor text.
    * @param text - New draft.
@@ -287,7 +291,6 @@ function Queue({
           {view.queue.steering.map((text, index) => (
             <p key={index}>{text}</p>
           ))}
-          <small>Esc to abort and restore queue</small>
         </section>
       )}
       {!!view.queue?.followUp.length && (
@@ -336,11 +339,6 @@ function Queue({
             );
           })}
         </section>
-      )}
-      {view.commands_error && (
-        <p id="command-discovery-error" className="text-xs text-warning" role="status">
-          {view.commands_error}
-        </p>
       )}
     </>
   );
@@ -400,9 +398,8 @@ function pickerAccessibility(picker: PickerState<SlashCommand>, mentions: Picker
 export function Composer(props: ComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const attachments = useAttachmentControls(props.attachments, props.pending);
+  const dictation = useDictation(props.appendTranscript, props.visible ?? true);
   const { picker, mentions, keydown, moveCaret, change } = useComposerKeyboard(props, input);
-  const active = activeStatus(props.view.status);
-
   useLayoutEffect(() => {
     if (!input.current || globalThis.CSS?.supports?.('field-sizing', 'content')) return;
     input.current.style.height = 'auto';
@@ -441,11 +438,7 @@ export function Composer(props: ComposerProps) {
               className="absolute inset-x-0 bottom-[calc(100%+0.5rem)] z-15 shadow-[0_12px_24px_#0000004d]"
             />
           )}
-          <AttachmentList
-            draft={props.attachments}
-            controls={attachments}
-            pending={props.pending}
-          />
+          <AttachmentList draft={props.attachments} pending={props.pending} />
           <div
             id="composer-box"
             data-dragging={attachments.dragging || undefined}
@@ -458,6 +451,9 @@ export function Composer(props: ComposerProps) {
               className="min-h-11 max-h-[min(20rem,calc(var(--workspace-height,100dvh)*0.4))] min-w-0 flex-1 [field-sizing:content] resize-none overflow-y-auto border-0 bg-transparent px-0 py-2.5 leading-6 focus-visible:outline-none max-[900px]:text-base"
               name="message"
               aria-label={props.view.dialog ? 'Queue follow-up' : 'Message'}
+              aria-description={
+                props.view.dialog ? 'This follow-up does not answer the request above.' : undefined
+              }
               {...pickerAccessibility(picker, mentions)}
               rows={1}
               placeholder={`Message ${props.name || 'Pi'}…`}
@@ -466,19 +462,8 @@ export function Composer(props: ComposerProps) {
               onSelect={(event) => moveCaret(event.currentTarget.selectionStart)}
               onKeyDown={keydown}
             />
+            <DictationAction dictation={dictation} />
             <ComposerToolbar props={props} />
-          </div>
-          {props.view.dialog && (
-            <p className="mt-2 text-sm text-muted">
-              This follow-up does not answer the request above.
-            </p>
-          )}
-          <div className="mt-[0.3rem] flex flex-wrap items-center justify-between gap-1 [&_small]:hidden [&_small]:text-[0.65rem] sm:[&_small]:block">
-            <small>
-              {active
-                ? 'Enter to queue · Esc to abort and restore queue · Shift + Enter for a new line'
-                : 'Enter to send · Shift + Enter for a new line'}
-            </small>
           </div>
         </form>
       </div>

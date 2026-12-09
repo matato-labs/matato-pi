@@ -27,10 +27,13 @@ export class BodyError extends Error {
   }
 }
 
-async function readText(c: HttpContext, limit: number): Promise<string> {
+export async function readBytes(message: Request | Response, limit: number) {
+  if (Number(message.headers.get('content-length')) > limit)
+    throw new BodyError('FST_ERR_CTP_BODY_TOO_LARGE');
+
   const chunks: Array<Uint8Array> = [];
   let size = 0;
-  const reader = c.req.raw.body?.getReader();
+  const reader = message.body?.getReader();
   try {
     while (reader) {
       const chunk = await reader.read();
@@ -42,7 +45,7 @@ async function readText(c: HttpContext, limit: number): Promise<string> {
   } finally {
     reader?.releaseLock();
   }
-  return Buffer.concat(chunks, size).toString('utf8');
+  return Buffer.concat(chunks, size);
 }
 
 function parseJson(text: string): JsonValue {
@@ -54,8 +57,12 @@ function parseJson(text: string): JsonValue {
   }
 }
 
+export function contentType(message: Request | Response) {
+  return message.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() ?? '';
+}
+
 function mediaType(c: HttpContext) {
-  const media = c.req.header('content-type')?.split(';')[0]?.trim().toLowerCase();
+  const media = contentType(c.req.raw);
   if (media === 'application/json' || media === 'text/plain') return media;
   if (!media && !Number(c.req.header('content-length')) && !c.req.header('transfer-encoding'))
     return;
@@ -66,8 +73,6 @@ export async function readBody(c: HttpContext, limit = 16_777_216): Promise<Json
   if (['GET', 'HEAD', 'TRACE'].includes(c.req.method)) return;
   const media = mediaType(c);
   if (!media) return;
-  if (Number(c.req.header('content-length')) > limit)
-    throw new BodyError('FST_ERR_CTP_BODY_TOO_LARGE');
-  const text = await readText(c, limit);
+  const text = (await readBytes(c.req.raw, limit)).toString('utf8');
   return media === 'text/plain' ? text : parseJson(text);
 }

@@ -6,6 +6,7 @@ import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import { Check, Copy } from 'lucide-react';
 
+import { useChatError } from './chatError.tsx';
 import { copyText } from './common.tsx';
 import { Action } from './actions.tsx';
 import { MermaidDiagram } from './mermaidDiagram.tsx';
@@ -32,6 +33,7 @@ function MarkdownPre({ node, children, ...props }: ComponentPropsWithoutRef<'pre
 
 function CodeBlock({ children, ...props }: ComponentPropsWithoutRef<'pre'>) {
   const ref = useRef<HTMLPreElement>(null);
+  const reportError = useChatError();
   const [status, setStatus] = useState('');
 
   return (
@@ -44,7 +46,11 @@ function CodeBlock({ children, ...props }: ComponentPropsWithoutRef<'pre'>) {
           onClick={() => {
             copyText(ref.current?.textContent ?? '')
               .then(() => setStatus('Copied'))
-              .catch(() => setStatus('Copy failed'));
+              .catch(() => {
+                if (!reportError) return setStatus('Copy failed');
+                setStatus('');
+                reportError('Could not copy code. Select and copy the code.');
+              });
           }}
         />
       </div>

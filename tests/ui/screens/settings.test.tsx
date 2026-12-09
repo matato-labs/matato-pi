@@ -8,7 +8,7 @@ import { api } from '../../../src/ui/api.ts';
 import { ThemeProvider } from '../../../src/ui/components/theme.tsx';
 import { SettingsLayout, SettingsScreen } from '../../../src/ui/screens/settings.tsx';
 import { desktop } from '../../support/ui/desktop.ts';
-import { configuration } from '../../support/ui/fixtures.ts';
+import { configuration, timestamp } from '../../support/ui/fixtures.ts';
 import { markup, renderUi, staticUi } from '../../support/ui/render.tsx';
 import { controlSession } from '../../support/ui/socket.ts';
 
@@ -208,6 +208,72 @@ it('preserves a rejected settings draft across remount, focuses the invalid fiel
   );
   const key = `pi-form-draft:${JSON.stringify([location.origin, 'web', 'settings:defaults'])}`;
   expect(localStorage.getItem(key)).toBeNull();
+});
+
+it('opens Voice from Settings and manages the write-only OpenAI key for dictation and Listen', async () => {
+  const openai = { key: 'OPENAI_API_KEY', updated_at: timestamp };
+  vi.mocked(api.secrets)
+    .mockResolvedValueOnce({ secrets: [], configured: true })
+    .mockResolvedValue({ secrets: [openai], configured: true });
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json({ error: 'test-openai-key' }, { status: 500 }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', request);
+  controlSession();
+  const { container } = renderUi(<App />, '/settings');
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('link', { name: 'Voice' }));
+
+  const openaiKey = await screen.findByLabelText<HTMLInputElement>('OpenAI API key');
+  const click = (name: string) => user.click(screen.getByRole('button', { name }));
+  expect(screen.getByRole('link', { name: 'Voice' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(screen.queryByLabelText('Groq API key')).toBeNull();
+  expect(screen.getByText('OPENAI_API_KEY · Not configured')).toBeTruthy();
+  expect(openaiKey.value).toBe('');
+  expect(openaiKey.type).toBe('password');
+
+  await user.type(openaiKey, 'initial-key');
+  await click('Save OpenAI key');
+  expect(await screen.findByText('OpenAI key saved')).toBeTruthy();
+  expect(await screen.findByText('OPENAI_API_KEY · Configured')).toBeTruthy();
+  expect(request).toHaveBeenLastCalledWith(
+    '/api/ui/secrets/OPENAI_API_KEY',
+    expect.objectContaining({
+      method: 'PUT',
+      body: JSON.stringify({ value: 'initial-key' }),
+      headers: expect.objectContaining({ 'If-None-Match': '*' }),
+    }),
+  );
+  expect(openaiKey.value).toBe('');
+
+  fireEvent.change(openaiKey, { target: { value: 'test-openai-key' } });
+  await click('Replace OpenAI key');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel replacement' }));
+  await click('Cancel replacement');
+  expect(openaiKey.value).toBe('test-openai-key');
+  await click('Replace OpenAI key');
+  expect(request).toHaveBeenCalledTimes(1);
+  await click('Confirm OpenAI key replacement');
+  expect((await screen.findByRole('alert')).textContent).toContain('Could not save OPENAI_API_KEY');
+  expect(container.innerHTML).not.toContain('test-openai-key');
+  act(() => window.dispatchEvent(new Event('pagehide')));
+  expect(JSON.stringify([localStorage, sessionStorage])).not.toContain('test-openai-key');
+
+  await click('Replace OpenAI key');
+  await click('Confirm OpenAI key replacement');
+  expect(await screen.findByText('OpenAI key saved')).toBeTruthy();
+  expect(request).toHaveBeenLastCalledWith(
+    '/api/ui/secrets/OPENAI_API_KEY',
+    expect.objectContaining({
+      method: 'PUT',
+      body: JSON.stringify({ value: 'test-openai-key' }),
+      headers: expect.not.objectContaining({ 'If-None-Match': '*' }),
+    }),
+  );
+  expect(openaiKey.value).toBe('');
 });
 
 it('renders seeded secret metadata without stored values', async () => {

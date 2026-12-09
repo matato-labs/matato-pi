@@ -7,7 +7,7 @@ const securityHeaders = {
   'referrer-policy': 'no-referrer',
   'cross-origin-resource-policy': 'same-origin',
   'content-security-policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' ws: wss:; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' blob:; connect-src 'self' ws: wss:; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
 };
 
 test.concurrent('loopback Hosts require the listening port and receive browser security headers', async ({
@@ -116,6 +116,9 @@ test('browser deep links load the shell, while missing API and asset URLs stay e
   );
   const shell = await page.text();
   expect(shell).toContain('<!doctype html>');
+  const voice = await bed.request('/settings/voice', { headers });
+  expect(voice.status).toBe(200);
+  expect(await voice.text()).toBe(shell);
 
   const missing = await bed.request('/missing-page', { headers });
   expect(missing.status).toBe(404);

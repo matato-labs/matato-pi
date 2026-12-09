@@ -11,6 +11,7 @@ export type ConnectionState = 'connecting' | 'live' | 'reconnecting';
 type Change = Extract<SnapshotEvent, { type: 'change' }>;
 
 interface SessionSetters {
+  reportError: ((message: string) => void) | null;
   setSnapshot: (snapshot: Snapshot | null) => void;
   setError: (error: string) => void;
   setConnection: (connection: ConnectionState) => void;
@@ -133,6 +134,13 @@ class SessionReader {
       this.setters.setHistoryError('The conversation changed. Try loading older messages again.');
   }
 
+  reportViewError(fields: Change['change']['fields'], previous?: Snapshot['view']) {
+    for (const field of ['error', 'commands_error'] as const) {
+      const message = fields?.[field];
+      if (message && message !== previous?.[field]) return this.setters.reportError?.(message);
+    }
+  }
+
   change(event: Change) {
     if (this.blocked || event.sequence <= (this.snapshot?.sequence ?? -1)) return;
 
@@ -146,6 +154,7 @@ class SessionReader {
     if (Object.keys(event.change).some((key) => key !== 'partial'))
       this.minimumSequence = event.sequence;
     this.install(applySessionChange(this.snapshot, event));
+    this.reportViewError(event.change.fields);
   }
 
   acceptSnapshot(event: Extract<SnapshotEvent, { type: 'snapshot' }>) {
@@ -166,6 +175,7 @@ class SessionReader {
       return;
     }
 
+    this.reportViewError(event.view, this.snapshot?.view);
     this.install(event.sequence === this.snapshot?.sequence ? this.snapshot : event);
     this.setters.setConnection('live');
     this.finishRefresh();

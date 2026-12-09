@@ -56,7 +56,7 @@ export type SettingsRepository = {
 
   /**
    * Persist validated application defaults.
-   * @param attributes - The resolved model, thinking level, and timezone.
+   * @param attributes - The validated application defaults.
    * @returns The updated settings.
    */
   update(attributes: ResolvedSettings & { timezone: string }): Settings;

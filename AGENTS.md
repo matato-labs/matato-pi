@@ -18,6 +18,8 @@ Use the [Matato Pi VM skill](.agents/skills/matato-pi-vm/SKILL.md) when the user
 
 ## Pull requests and releases
 
+Keep verification evidence local. Never commit or push run transcripts, evaluation reports, logs, screenshots, or recordings as evidence. Do not upload them or link to them in PR descriptions or comments.
+
 Every PR title must use Conventional Commits with a required component scope:
 `type(component): description`. Use `feat`, `fix`, `perf`, `docs`, `style`,
 `refactor`, `test`, `build`, `ci`, `chore`, or `revert`. Examples:

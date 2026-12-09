@@ -1,14 +1,22 @@
 import { useLayoutEffect, useState } from 'react';
 
-import { maxPlaybackCharacters } from '../../shared/speech.ts';
+import { maxPlaybackBytes } from '../../shared/speech.ts';
 import { useChatError } from '../components/chatError.tsx';
 import { ApiError, responseError } from '../apiRequest.ts';
 
 const openingCharacters = 240;
+const encoder = new TextEncoder();
 
 function chunkEnd(points: Array<string>, start: number) {
-  const limit = start + (start === 0 ? openingCharacters : maxPlaybackCharacters);
-  if (limit >= points.length) return points.length;
+  const end = start === 0 ? Math.min(openingCharacters, points.length) : points.length;
+  let limit = start;
+  let bytes = 0;
+  while (limit < end) {
+    bytes += encoder.encode(points[limit]).byteLength;
+    if (bytes > maxPlaybackBytes) break;
+    limit++;
+  }
+  if (limit === points.length) return limit;
 
   const window = points.slice(start, limit);
   const endsSentence = (point: string, index: number) =>
@@ -21,8 +29,8 @@ function chunkEnd(points: Array<string>, start: number) {
   return word < 0 ? limit : start + word + 1;
 }
 
-// The API limit counts Unicode code points, not UTF-16 code units. Prefer complete
-// sentences, then complete words. A single oversized word still makes progress.
+// Prefer complete sentences, then complete words. Split an oversized word only
+// between Unicode code points.
 function* speechChunks(text: string) {
   const points = Array.from(text);
   let start = 0;

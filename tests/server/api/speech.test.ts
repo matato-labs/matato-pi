@@ -62,7 +62,8 @@ test('transcribes recorder bytes and returns only WAV audio for the selected tex
   expect(await transcript.json()).toEqual({ text: 'Editable draft' });
 
   bed.fetchSecret.mockReturnValue('replacement-token');
-  const audio = await bed.playback('One selected reply');
+  const text = '😀'.repeat(500);
+  const audio = await bed.playback(text);
   expect(audio.status).toBe(200);
   expect(audio.headers.get('content-type')).toBe('audio/wav');
   expect(audio.headers.get('cache-control')).toBe('no-store');
@@ -89,7 +90,7 @@ test('transcribes recorder bytes and returns only WAV audio for the selected tex
   expect(await requests[1].json()).toEqual({
     model: 'gpt-4o-mini-tts',
     voice: 'ballad',
-    input: 'One selected reply',
+    input: text,
     response_format: 'wav',
   });
 });
@@ -111,7 +112,8 @@ test('rejects disallowed speech input before reading credentials, including over
   expect((await postRecording('', 'audio/webm')).status).toBe(422);
   expect((await postRecording(new Uint8Array(max + 1), 'audio/webm')).status).toBe(413);
   expect((await bed.playback(' \n ')).status).toBe(422);
-  expect((await bed.playback('a'.repeat(4097))).status).toBe(422);
+  expect((await bed.playback('a'.repeat(2001))).status).toBe(422);
+  expect((await bed.playback(`${'😀'.repeat(500)}a`)).status).toBe(422);
   const override = await bed.post('playback', {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: 'Speak', provider: 'openai' }),

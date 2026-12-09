@@ -1,5 +1,5 @@
 import type { SpeechService } from '../../domain/speech/index.ts';
-import { maxPlaybackCharacters, maxRecordingBytes } from '../../shared/speech.ts';
+import { maxPlaybackBytes, maxRecordingBytes } from '../../shared/speech.ts';
 import type { HttpApp } from '../httpLifecycle.ts';
 import { contentType, readBytes } from '../requestBody.ts';
 import { httpOnly } from '../webSocketTransport.ts';
@@ -40,7 +40,7 @@ export function registerSpeech(app: HttpApp, speech: SpeechService) {
   });
 
   const playback = object(
-    { text: { type: 'string', pattern: '\\S', maxLength: maxPlaybackCharacters } },
+    { text: { type: 'string', pattern: '\\S', maxLength: maxPlaybackBytes } },
     ['text'],
   );
   app.post(
@@ -54,7 +54,11 @@ export function registerSpeech(app: HttpApp, speech: SpeechService) {
     }),
     validate<{ text: string }>({ body: playback }, { limit: 64 * 1024 }),
     async (c) => {
-      const audio = await speech.speak(c.req.valid('json').text, c.req.raw.signal);
+      const { text } = c.req.valid('json');
+      if (Buffer.byteLength(text) > maxPlaybackBytes)
+        throw new ApiError(422, 'Playback text is too long.');
+
+      const audio = await speech.speak(text, c.req.raw.signal);
       return c.newResponse(audio, { headers: { 'Content-Type': 'audio/wav' } });
     },
   );

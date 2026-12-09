@@ -247,7 +247,7 @@ it('plays the opening sentence first and prepares only the next segment during p
   const { request, resolve } = pendingResponse();
   request.mockResolvedValueOnce(new Response('opening audio'));
   const first = 'Start here.';
-  const middle = `Next step. ${'😀'.repeat(4083)}.`;
+  const middle = `Next step. ${'😀'.repeat(495)}.`;
   const last = 'Last sentence.';
   const content = `${first} ${middle} ${last}`;
   renderUi(<Transcript view={view({ messages: [{ role: 'assistant', content }] })} />);
@@ -269,6 +269,27 @@ it('plays the opening sentence first and prepares only the next segment during p
   expect(play).toHaveBeenCalledTimes(2);
   await act(async () => lastAudio.resolve(new Response('last audio')));
   expect(play).toHaveBeenCalledTimes(3);
+  fireEvent.ended(audio);
+  await screen.findByRole('button', { name: 'Listen' });
+});
+
+it('plays an oversized Unicode word without exceeding the speech byte limit or dropping text', async () => {
+  const { play } = observeAudio();
+  const request = vi.fn<typeof fetch>(async () => new Response('audio'));
+  vi.stubGlobal('fetch', request);
+  const word = '😀'.repeat(501);
+  const content = `Start here. ${word}`;
+  renderUi(<Transcript view={view({ messages: [{ role: 'assistant', content }] })} />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  const audio = play.mock.contexts[0] as HTMLAudioElement;
+  expect(request.mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ text: '😀'.repeat(500) }));
+  fireEvent.ended(audio);
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+  expect(request.mock.calls[2]?.[1]?.body).toBe(JSON.stringify({ text: '😀' }));
+  fireEvent.ended(audio);
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(3));
   fireEvent.ended(audio);
   await screen.findByRole('button', { name: 'Listen' });
 });

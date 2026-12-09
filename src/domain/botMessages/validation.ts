@@ -101,18 +101,3 @@ export function receipt(message: BotMessage): MessageReceipt {
     result: message.result,
   };
 }
-
-/**
- * Build the recipient prompt with execution or consultation guidance.
- * @param params - The validated message and completion guidance.
- * @returns The prompt text; consultation guidance does not enforce a sandbox.
- */
-export function content(params: SendMessageParams): string {
-  return [
-    params.consult && 'Consultation only: answer from existing knowledge; take no actions.',
-    params.message,
-    params.done_when && `Done when: ${params.done_when}`,
-  ]
-    .filter(Boolean)
-    .join('\n');
-}

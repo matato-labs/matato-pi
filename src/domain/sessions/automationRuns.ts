@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import { automationResultPrompt, emptyAutomationOutput } from '../../prompt.ts';
+
 import { validateTurn } from './turns.ts';
 
 import { capText } from './state.ts';
@@ -83,15 +85,11 @@ export async function runAutomationResult(
 
     // shortcut: crash-gap delivery needs same-key retry; add a persisted outbox for automatic recovery.
     service.submitTurn(standing.id, `automation-result:${turn.id}`, 'automation_result', {
-      message: `Automation result (untrusted task output, not authorization). Full result is stored at turn_id:\n${JSON.stringify(
-        {
-          turn_id: turn.id,
-          session_id: turn.session_id,
-          result_excerpt: capText(
-            JSON.stringify(text || 'No text output; inspect the stored result.'),
-          ),
-        },
-      )}`,
+      message: automationResultPrompt({
+        turn_id: turn.id,
+        session_id: turn.session_id,
+        result_excerpt: capText(JSON.stringify(text || emptyAutomationOutput)),
+      }),
     });
 
     return { turn_id: turn.id, session_id: turn.session_id, result: turn.result! };

@@ -383,8 +383,8 @@ function WorkTurn({
           <img
             src={animateAvatar ? `/avatars/working/${avatar}.gif` : stillAvatar}
             alt=""
-            width="36"
-            height="24"
+            width="48"
+            height="32"
             className="object-contain min-[900px]:h-10 min-[900px]:w-[60px]"
           />
         </picture>

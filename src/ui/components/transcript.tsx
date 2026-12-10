@@ -1,6 +1,6 @@
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { History, Square, Volume2 } from 'lucide-react';
+import { Eye, EyeOff, History, Square, Volume2 } from 'lucide-react';
 
 import { parseAvatar } from '../../shared/avatars.ts';
 import { displayDocumentPrompt } from '../../shared/attachments.ts';
@@ -359,11 +359,16 @@ function TextMessage({ item, playback }: { item: TextItem; playback: SpeechPlayb
 function WorkTurn({
   item,
   avatarRef,
+  animateAvatar,
+  toggleAvatarAnimation,
 }: {
   item: Extract<TimelineItem, { kind: 'work' }>;
   avatarRef?: string | null;
+  animateAvatar: boolean;
+  toggleAvatarAnimation: () => void;
 }) {
   const avatar = parseAvatar(avatarRef ?? null)?.avatar ?? 1;
+  const stillAvatar = `/avatars/${avatar}.webp`;
 
   return (
     <div id={item.id} className="my-6 text-muted">
@@ -372,16 +377,24 @@ function WorkTurn({
       )}
       <div className="flex w-fit items-center gap-1.5 text-xs">
         <picture>
-          <source media="(prefers-reduced-motion: reduce)" srcSet={`/avatars/${avatar}.webp`} />
+          {animateAvatar && (
+            <source media="(prefers-reduced-motion: reduce)" srcSet={stillAvatar} />
+          )}
           <img
-            src={`/avatars/working/${avatar}.gif`}
+            src={animateAvatar ? `/avatars/working/${avatar}.gif` : stillAvatar}
             alt=""
-            width="36"
-            height="24"
+            width="48"
+            height="32"
             className="object-contain min-[900px]:h-10 min-[900px]:w-[60px]"
           />
         </picture>
         <span>Working</span>
+        <Action
+          label={animateAvatar ? 'Hide avatar animation' : 'Show avatar animation'}
+          icon={animateAvatar ? EyeOff : Eye}
+          className="motion-reduce:hidden"
+          onClick={toggleAvatarAnimation}
+        />
       </div>
     </div>
   );
@@ -512,6 +525,7 @@ export function Transcript({
   const { ref, onScroll, restore } = useTranscriptScroll();
   const items = transcriptItems(view, start);
   const playback = useSpeechPlayback(visible);
+  const [animateAvatar, setAnimateAvatar] = useState(true);
 
   return (
     <section
@@ -558,7 +572,13 @@ export function Transcript({
         <div id="messages" role="log" aria-live="polite" aria-relevant="additions text">
           {items.map((item) =>
             item.kind === 'work' ? (
-              <WorkTurn key={item.id} item={item} avatarRef={avatarRef} />
+              <WorkTurn
+                key={item.id}
+                item={item}
+                avatarRef={avatarRef}
+                animateAvatar={animateAvatar}
+                toggleAvatarAnimation={() => setAnimateAvatar((animate) => !animate)}
+              />
             ) : (
               <Item key={item.id} item={item} playback={playback} />
             ),

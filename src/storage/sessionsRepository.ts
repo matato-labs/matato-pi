@@ -264,6 +264,12 @@ function turnQueries(db: AppDatabase['db']) {
   return {
     getTurn: (id: string) => find(eq(turns.id, id)),
     bySource: (key: string) => find(eq(turns.source_key, key)),
+    uncertainAdmission: (id: string) =>
+      db
+        .select({ id: turns.id, error: turns.error })
+        .from(turns)
+        .where(and(visible, eq(turns.session_id, id), eq(turns.status, 'uncertain')))
+        .get(),
     turns: (sessionId?: string) => list(sessionId),
     pendingTurns: (sessionId?: string) => list(sessionId, ['queued', ...admitted]),
     queuedWebMessages: (sessionId: string) => queuedWebTurns(sessionId).map((turn) => turn.message),

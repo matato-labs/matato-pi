@@ -1,12 +1,12 @@
 import type { SessionNotification } from './notificationTypes.ts';
 
-import type { Turn, TurnPatch, TurnStatus } from './turnTypes.ts';
+import type { Turn, TurnInput, TurnPatch, TurnStatus } from './turnTypes.ts';
 
-import type { ChannelContext, HostContext } from './contextTypes.ts';
+import type { HostContext } from './contextTypes.ts';
 
 export type { ChannelContext, HostContext } from './contextTypes.ts';
 
-export type { Turn, TurnPatch, TurnStatus } from './turnTypes.ts';
+export type { ImageInput, Turn, TurnInput, TurnPatch, TurnStatus } from './turnTypes.ts';
 
 export type JsonValue =
   | null
@@ -81,18 +81,6 @@ export type Model = {
   api?: string;
   baseUrl?: string;
   cost?: JsonObject;
-};
-
-export type ImageInput = {
-  type?: 'image';
-  data: string;
-  mimeType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
-};
-
-export type TurnInput = {
-  message: string;
-  images?: Array<ImageInput>;
-  channelContext?: ChannelContext;
 };
 
 export type ContentBlock =
@@ -460,6 +448,9 @@ export interface SessionsRepository {
    * @returns The matching turn, or null when absent.
    */
   bySource(key: string): Turn | null;
+
+  /** Find the uncertain admission without reading its potentially large input. */
+  uncertainAdmission(sessionId: string): Pick<Turn, 'id' | 'error'> | undefined;
 
   /**
    * List durable turns, optionally restricted to a session.

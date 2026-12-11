@@ -5,6 +5,8 @@ import { displayDocumentPrompt } from '../../shared/attachments.ts';
 import { sessionDisplayTextBytes } from '../../shared/sessionProtocol.ts';
 import { activeStatus, displayMessageText, messageText } from '../components/transcript.tsx';
 
+const inactiveRunStatuses = ['failed', 'stopped', 'interrupted'];
+
 interface PendingTurn {
   message: string;
   baseline: Snapshot;
@@ -37,7 +39,10 @@ function confirmedTurn(snapshot: Snapshot, turn: PendingTurn): boolean {
     );
 
   if (echoed) return true;
-  if (!turn.followUp) return false;
+  // After interruption, older queued work may start before we see the new queue entry.
+  const resuming = turn.baseline.view.status === 'interrupted';
+  if (!turn.followUp && !resuming && !inactiveRunStatuses.includes(snapshot.view.status))
+    return false;
 
   const previous = new Set(turn.baseline.view.queued_turns?.map((entry) => entry.id));
 
@@ -56,7 +61,10 @@ function failedTurn(snapshot: Snapshot, turn: PendingTurn): boolean {
   const newError =
     view.error !== baseline.error || view.editor_text?.id !== baseline.editor_text?.id;
 
-  return (!!view.error && newError) || ['failed', 'stopped', 'interrupted'].includes(view.status);
+  return (
+    (!!view.error && newError) ||
+    (view.status !== baseline.status && inactiveRunStatuses.includes(view.status))
+  );
 }
 
 function pendingView(view: SessionView, turn: PendingTurn): SessionView {

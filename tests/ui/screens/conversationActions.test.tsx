@@ -166,6 +166,7 @@ it('keeps a starting prompt in the transcript without duplicating it in the queu
       },
     }),
   );
+  expect(input.value).toBe('');
   expect(screen.getAllByText('Plan Berlin')).toEqual([message]);
   expect(screen.getByText('Visit museums')).toBeTruthy();
   expect(screen.queryByText('Starting Pi…')).toBeNull();

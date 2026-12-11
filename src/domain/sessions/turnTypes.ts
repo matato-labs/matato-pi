@@ -1,4 +1,17 @@
-import type { Message, RpcResponse, TurnInput } from './types.ts';
+import type { ChannelContext } from './contextTypes.ts';
+import type { Message, RpcResponse } from './types.ts';
+
+export type ImageInput = {
+  type?: 'image';
+  data: string;
+  mimeType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
+};
+
+export type TurnInput = {
+  message: string;
+  images?: Array<ImageInput>;
+  channelContext?: ChannelContext;
+};
 
 export type TurnStatus =
   | 'queued'

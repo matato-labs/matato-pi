@@ -197,10 +197,8 @@ function registerMetadata(app: HttpApp, services: ApiServices): void {
 }
 
 async function submitPrompt(services: ApiServices, id: string, command: PromptCommand) {
-  const source = `web:${crypto.randomUUID()}`;
   if (!command.attachments?.length) {
-    await services.sessions.open(id);
-    services.sessions.submitTurn(id, source, 'web', { message: command.message });
+    await services.sessions.submitWebPrompt(id, command.message, command.type);
     return;
   }
 
@@ -208,8 +206,7 @@ async function submitPrompt(services: ApiServices, id: string, command: PromptCo
   if (result.error !== undefined) throw new ApiError(422, result.error);
 
   try {
-    await services.sessions.open(id);
-    services.sessions.submitTurn(id, source, 'web', { message: result.message });
+    await services.sessions.submitWebPrompt(id, result.message, command.type);
   } catch (error) {
     await result.discard();
     throw error;

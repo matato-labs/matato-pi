@@ -1,5 +1,6 @@
 import { SessionsService } from './service.ts';
 import { activeStatuses } from './state.ts';
+import { submitWebPrompt } from './webPrompt.ts';
 import { withAgentDeletion } from './deletion.ts';
 
 import type { CreateSessionOptions, SessionFilters, SessionsDependencies } from './types.ts';
@@ -294,6 +295,10 @@ function turnsApi(service: SessionsService) {
      * @throws An error if validation or durable admission fails.
      */
     submitTurn: service.submitTurn,
+
+    /** Open the worker and accept an explicit chat message. */
+    submitWebPrompt: (id: string, message: string, type: 'prompt' | 'follow_up' | 'steer') =>
+      submitWebPrompt(service, id, message, type),
 
     /**
      * Find a durable turn record.

@@ -62,7 +62,7 @@ test('fragmented UTF-8 and CRLF records preserve the Unicode reply', async ({ be
   ]);
 }, 20_000);
 
-test('malformed JSON fails closed and preserves uncertain work without replay after restart', async ({
+test('after malformed JSON, a fresh user prompt resumes queued work without replaying the interrupted turn', async ({
   bed,
   expect,
 }) => {
@@ -96,6 +96,39 @@ test('malformed JSON fails closed and preserves uncertain work without replay af
   ]);
   expect(transportEvidence(bed, session.id).turns).toEqual(saved.turns);
   expect(promptsFor(bed, session.id)).toHaveLength(1);
+
+  bed.pi.configure({
+    sessions: { [session.id]: { turns: [{ text: 'Follow-up done.' }, { text: 'Ready again.' }] } },
+  });
+  const queued = await bed.request(`/api/ui/sessions/${session.id}/command`, {
+    method: 'POST',
+    json: { type: 'follow_up', message: 'Keep my pending task.' },
+  });
+  expect(queued.status).toBe(204);
+  expect(transportEvidence(bed, session.id).turns.map((turn) => turn.status)).toEqual([
+    'uncertain',
+    'queued',
+  ]);
+  const invalid = await bed.request(`/api/ui/sessions/${session.id}/command`, {
+    method: 'POST',
+    json: { type: 'prompt', message: '   ' },
+  });
+  expect(invalid.status).toBe(422);
+  expect(transportEvidence(bed, session.id).turns.map((turn) => turn.status)).toEqual([
+    'uncertain',
+    'queued',
+  ]);
+
+  await submitPrompt(bed, session.id, 'Start a new task.');
+
+  await expect
+    .poll(() => transportEvidence(bed, session.id).turns.map((turn) => turn.status))
+    .toEqual(['cancelled', 'completed', 'completed']);
+  expect(promptsFor(bed, session.id).map((prompt) => prompt.message)).toEqual([
+    expect.stringContaining('Do not invent an answer'),
+    expect.stringContaining('Keep my pending task.'),
+    expect.stringContaining('Start a new task.'),
+  ]);
 }, 20_000);
 
 test('a lost acknowledgement reaches the real 15-second RPC timeout without automatic retry', async ({

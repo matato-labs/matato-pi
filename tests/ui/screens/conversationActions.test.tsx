@@ -166,6 +166,7 @@ it('keeps a starting prompt in the transcript without duplicating it in the queu
       },
     }),
   );
+  expect(input.value).toBe('');
   expect(screen.getAllByText('Plan Berlin')).toEqual([message]);
   expect(screen.getByText('Visit museums')).toBeTruthy();
   expect(screen.queryByText('Starting Pi…')).toBeNull();
@@ -190,6 +191,33 @@ it('keeps a starting prompt in the transcript without duplicating it in the queu
   expect(screen.getAllByText('Plan Berlin')).toEqual([message]);
   expect(within(screen.getByRole('log')).getByText('Working')).toBe(working);
   expect(screen.getByText('Visit museums')).toBeTruthy();
+});
+
+it('keeps an accepted message in Up next, not the editor, after an interrupted run', async () => {
+  const response = pendingResponse();
+  const socket = openConversation(view({ status: 'interrupted' }));
+  const user = userEvent.setup();
+  const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  await user.type(input, 'New task{Enter}');
+  await act(async () => response.resolve(new Response(null, { status: 204 })));
+
+  // Worker discovery and durable queue admission publish separate updates.
+  act(() => socket.emit({ type: 'change', sequence: 2, change: { fields: { commands: [] } } }));
+  expect(input.value).toBe('');
+  act(() =>
+    socket.emit({
+      type: 'change',
+      sequence: 3,
+      change: {
+        fields: {
+          queue: { steering: [], followUp: ['New task'] },
+          queued_turns: [{ id: 'accepted', message: 'New task' }],
+        },
+      },
+    }),
+  );
+  expect(screen.getByText('Up next').parentElement?.textContent).toContain('New task');
+  expect(input.value).toBe('');
 });
 
 it('preserves the latest edited draft after rejection and retries that draft', async () => {

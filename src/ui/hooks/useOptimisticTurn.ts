@@ -39,8 +39,10 @@ function confirmedTurn(snapshot: Snapshot, turn: PendingTurn): boolean {
     );
 
   if (echoed) return true;
-  // An idle worker can accept the prompt into its durable queue before it starts a run.
-  if (!turn.followUp && !inactiveRunStatuses.includes(snapshot.view.status)) return false;
+  // After interruption, older queued work may start before we see the new queue entry.
+  const resuming = turn.baseline.view.status === 'interrupted';
+  if (!turn.followUp && !resuming && !inactiveRunStatuses.includes(snapshot.view.status))
+    return false;
 
   const previous = new Set(turn.baseline.view.queued_turns?.map((entry) => entry.id));
 

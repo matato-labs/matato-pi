@@ -369,35 +369,22 @@ it('adds accessible working text to the existing transcript log until the turn e
   expect(within(log).queryByText('Working')).toBeNull();
 });
 
-it('can hide and show avatar animation without removing the working status', () => {
+it('shows the working avatar with a reduced-motion fallback and no animation toggle', () => {
   const working = view({
     status: 'working',
     messages: [{ role: 'user', content: 'Check travel alerts.' }],
   });
-  const avatarRef = 'image:9:rose';
-  const { container, rerender } = render(<Transcript view={working} avatarRef={avatarRef} />);
-  const avatarSrc = () => container.querySelector('picture img')?.getAttribute('src');
+  const { container } = render(<Transcript view={working} avatarRef="image:9:rose" />);
 
-  expect(avatarSrc()).toBe('/avatars/working/9.gif');
+  expect(container.querySelector('picture img')?.getAttribute('src')).toBe(
+    '/avatars/working/9.gif',
+  );
   expect(
     container
       .querySelector('source[media="(prefers-reduced-motion: reduce)"]')
       ?.getAttribute('srcset'),
   ).toBe('/avatars/9.webp');
-
-  fireEvent.click(screen.getByRole('button', { name: 'Hide avatar animation' }));
-
-  expect(avatarSrc()).toBe('/avatars/9.webp');
-  expect(screen.getByText('Working')).toBeTruthy();
-
-  rerender(<Transcript view={view()} avatarRef={avatarRef} />);
-  rerender(<Transcript view={working} avatarRef={avatarRef} />);
-
-  expect(avatarSrc()).toBe('/avatars/9.webp');
-
-  fireEvent.click(screen.getByRole('button', { name: 'Show avatar animation' }));
-
-  expect(avatarSrc()).toBe('/avatars/working/9.gif');
+  expect(screen.queryByRole('button', { name: /avatar animation/i })).toBeNull();
 });
 
 it('renders errors and retries older history with an accessible loading action', () => {

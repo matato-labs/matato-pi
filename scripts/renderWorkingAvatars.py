@@ -130,8 +130,9 @@ def render(slot, draw):
                    f'width="120" height="80" viewBox="0 0 60 40">{draw(sprite, i/40)}</svg>')
             run(['rsvg-convert', '-o', frame], input=svg.encode(), check=True)
             frames.append(frame)
+        # Play once (two seconds) so the decorative motion needs no stop control.
         run(['magick', '-dispose', 'background', '-delay', '5', *frames, '-dither', 'None',
-             '-colors', '192', '-layers', 'Optimize', '-loop', '0', AVATARS / 'working' / f'{slot}.gif'], check=True)
+             '-colors', '192', '-layers', 'Optimize', '-loop', '1', AVATARS / 'working' / f'{slot}.gif'], check=True)
 
 
 if __name__ == '__main__':

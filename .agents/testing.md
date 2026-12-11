@@ -122,41 +122,20 @@ Each run replaces `.matato-testing/results/latest.json`. The HTTP suite covers
 bot and conversation lifecycle, automation runs, webhook management, settings,
 secrets, connections, shared browser admission, and request boundaries. The web
 suite exercises the bot editor, category creation, and ownership of automations
-and webhooks in a workspace with two bots. It checks that duplicate bot names,
-invalid schedules, and blank webhook instructions leave saved records unchanged.
-It also covers canceled deletion, one-time webhook secrets, browser panel controls,
-workspace defaults, local theme and drafts, notification controls, and diagnostics. It sends no prompts
+and webhooks in a workspace with two bots. It also checks schedule edits,
+canceled deletion, one-time webhook secrets, browser panel controls, workspace
+defaults, local theme and channel drafts, and diagnostics. It sends no prompts
 and leaves scheduled jobs paused.
 
 MatatoTesting browser replay does not forward upstream WebSockets. The HTTP
 suite checks the completion socket; `tests/server/api/events.test.ts` checks the
 live conversation stream. The workspace Vitest scenarios cover the keyboard bot
-switcher and composing bot mentions. Browser replay creates, replaces, and deletes
-a synthetic secret through Settings. The HTTP suite checks secret and channel
-credential lifecycle. `tests/server/api/webhooks.test.ts` checks authenticated
+switcher and composing bot mentions. Browser replay cannot fill the password
+fields with its role/name and test-ID selectors. The HTTP suite checks secret
+and channel credential lifecycle. `tests/server/api/webhooks.test.ts` checks authenticated
 webhook delivery, duplicate delivery, and token revocation; MatatoTesting cannot
 insert a captured token into a later request header. Real models, external
 providers, and native OS credential stores are not part of this fixture.
-
-### Run in the local container
-
-From the repository root, select the running MatatoTesting DevPod. Use the
-dedicated Linux container with no external network and no host bind mounts.
-
-```sh
-docker ps --filter label=dev.containers.id --format '{{.ID}}  {{.Names}}'
-container='YOUR_CONTAINER_ID'
-.matato-testing/prepareLocal.sh "$container"
-matato-testing execute --all --local "$container"
-matato-testing execute --id web-workflows --local "$container"
-```
-
-Replace `YOUR_CONTAINER_ID` with the selected ID. Prepare once per container and
-repeat when `package-lock.json` changes. Preparation downloads locked dependencies
-in a separate, temporary container built from the same image. Only the dependency
-archive goes into the replay container. Each execution stages the current sources,
-builds the UI offline, starts a fresh fixture, and stops it after replay.
-The runner copies the latest result to `.matato-testing/results/latest.json`.
 
 ## Architecture
 

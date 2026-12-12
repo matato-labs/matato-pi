@@ -1,4 +1,6 @@
-import { SpeechError, type SpeechGateway } from '../domain/speech/index.ts';
+import { SpeechError, type SpeechFormat, type SpeechGateway } from '../domain/speech/index.ts';
+import { speechPcmType } from '../shared/speech.ts';
+import { pcmResponse } from './speechPcm.ts';
 import { contentType, readBytes } from './requestBody.ts';
 
 type Operation = 'transcriptions' | 'speech';
@@ -51,7 +53,7 @@ async function providerResponse(response: Response, playback: boolean) {
 async function send(
   key: string,
   operation: Operation,
-  body: FormData | string,
+  { body, format = 'wav' }: { body: FormData | string; format?: SpeechFormat },
   signal: AbortSignal,
 ) {
   // src/server and each packaged entry point (dist/server, desktop, cli) are two levels deep.
@@ -70,12 +72,16 @@ async function send(
 
   // Portkey wraps transport errors. Keep the upstream HTTP status, never its body or headers.
   let rejectedStatus: number | undefined;
+  let sent = false;
   const response = await portkey.routeSpeechRequest(request, async (url, init) => {
-    if (url !== `https://api.openai.com/v1/audio/${operation}` || init.method !== 'POST')
+    if (sent || url !== `https://api.openai.com/v1/audio/${operation}` || init.method !== 'POST')
       throw new Error('Invalid speech route.');
+    sent = true;
+    signal.throwIfAborted();
 
     const upstream = await fetch(url, { ...init, signal, redirect: 'error' });
     if (!upstream.ok) rejectedStatus = upstream.status;
+    if (format === 'pcm' && upstream.ok) return pcmResponse(upstream, signal);
     return providerResponse(upstream, operation === 'speech');
   });
 
@@ -96,20 +102,24 @@ export const speechGateway: SpeechGateway = {
     form.set('model', 'whisper-1');
     form.set('response_format', 'json');
 
-    const response = await send(key, 'transcriptions', form, signal);
+    const response = await send(key, 'transcriptions', { body: form }, signal);
     const result = (await response.json()) as { text?: string } | null;
     if (typeof result?.text !== 'string') throw invalidResponse();
     return result.text;
   },
-  async speak(key, input, signal) {
+  async speak(key, input, signal, format) {
     const body = JSON.stringify({
       model: 'gpt-4o-mini-tts',
       voice: 'ballad',
       input,
-      response_format: 'wav',
+      response_format: format,
     });
-    const response = await send(key, 'speech', body, signal);
-    if (!response.body || contentType(response) !== 'audio/wav') throw invalidResponse();
+    const response = await send(key, 'speech', { body, format }, signal);
+    if (
+      !response.body ||
+      contentType(response) !== (format === 'pcm' ? speechPcmType : 'audio/wav')
+    )
+      throw invalidResponse();
     return response.body;
   },
 };

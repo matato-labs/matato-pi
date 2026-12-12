@@ -297,8 +297,8 @@ function MessageActions({ item, playback }: { item: TextItem; playback: SpeechPl
   const active = playback.activeId === item.id;
   const copy = item.text && <CopyButton text={item.text} />;
   const speech = useMemo(
-    () => (item.completedReply ? speakableText(item.text) : ''),
-    [item.completedReply, item.text],
+    () => (item.completedReply && playback.available ? speakableText(item.text) : ''),
+    [item.completedReply, item.text, playback.available],
   );
 
   return (
@@ -498,6 +498,7 @@ export function Transcript({
   view,
   avatarRef,
   visible = true,
+  speechEnabled = true,
   children,
   start = 0,
   loadOlder,
@@ -506,12 +507,13 @@ export function Transcript({
 }: {
   view: SessionView;
   visible?: boolean;
+  speechEnabled?: boolean;
   children?: ReactNode;
   avatarRef?: string | null;
 } & Partial<TranscriptHistory>) {
   const { ref, onScroll, restore } = useTranscriptScroll();
   const items = transcriptItems(view, start);
-  const playback = useSpeechPlayback(visible);
+  const playback = useSpeechPlayback(visible && speechEnabled);
 
   return (
     <section

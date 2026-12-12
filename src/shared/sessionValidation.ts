@@ -115,6 +115,7 @@ const fieldValidators: Record<string, Validator> = {
   token_usage: tokenUsage,
   status: (value) => requireValue(statuses.includes(value as string)),
   interrupted: boolean,
+  tool_running: boolean,
   thinking_level: (value) => {
     if (value !== null) thinkingLevel(value);
   },

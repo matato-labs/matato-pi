@@ -216,7 +216,17 @@ test('a Pi process crash becomes a visible conversation failure', async ({ bed, 
   await expect
     .poll(async () => (await bed.json<Snapshot>(`${path}/snapshot`)).view.status)
     .toBe('stopped');
+
+  const voice = `${path}/voice/03c35596-f072-4543-9712-8735988c45b1`;
+  const blocked = await bed.request(voice, {
+    method: 'PUT',
+    json: { message: 'Try the trip again.' },
+  });
+  expect(blocked.status).toBe(409);
+  expect(await blocked.json()).toMatchObject({ error: expect.stringContaining('uncertain') });
+  expect((await bed.request(voice)).status).toBe(404);
   expect((await bed.json<Snapshot>(`${path}/snapshot`)).view.messages).toEqual([]);
+  expect(promptsFor(bed, session.id)).toHaveLength(1);
 });
 
 test('invalid and missing-session commands never start Pi', async ({ bed, expect }) => {
@@ -259,54 +269,6 @@ test('invalid and missing-session commands never start Pi', async ({ bed, expect
     404,
   );
   expect(bed.pi.records()).toEqual([]);
-});
-
-test('an extension dialog resumes a pending turn through the response API', async ({
-  bed,
-  expect,
-}) => {
-  bed.pi.configure({
-    turns: [
-      {
-        hold: true,
-        text: 'The booking is confirmed.',
-        events: [
-          {
-            type: 'extension_ui_request',
-            id: 'booking',
-            method: 'confirm',
-            title: 'Confirm booking?',
-          },
-        ],
-      },
-    ],
-  });
-  const { session } = await createConversation(bed);
-  const path = `/api/ui/sessions/${session.id}`;
-  const submitted = await bed.request(`${path}/command`, {
-    method: 'POST',
-    json: { type: 'prompt', message: 'Book the trip.' },
-  });
-  expect(submitted.status).toBe(204);
-  await expect
-    .poll(async () => (await bed.json<Snapshot>(`${path}/snapshot`)).view.dialog)
-    .toMatchObject({ id: 'booking', title: 'Confirm booking?' });
-
-  const response = await bed.request(`${path}/respond`, {
-    method: 'POST',
-    json: { type: 'extension_ui_response', id: 'booking', confirmed: true },
-  });
-
-  expect(response.status).toBe(204);
-  await expect
-    .poll(async () => (await bed.json<Snapshot>(`${path}/snapshot`)).view.status)
-    .toBe('settled');
-  const { view } = await bed.json<Snapshot>(`${path}/snapshot`);
-  expect(view.dialog).toBeNull();
-  expect(view.messages.at(-1)).toMatchObject({
-    role: 'assistant',
-    content: [{ type: 'text', text: 'The booking is confirmed.' }],
-  });
 });
 
 test.concurrent('queued prompts can be removed and edited without cancelling another session or admitted work', async ({

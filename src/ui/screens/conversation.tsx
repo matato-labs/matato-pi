@@ -7,6 +7,7 @@ import { type Agent, type SessionRecord, type SessionView } from '../apiTypes.ts
 
 import { ChatErrorProvider } from '../components/chatError.tsx';
 import { Action } from '../components/actions.tsx';
+import type { LiveVoice } from '../components/composerVoice.tsx';
 
 import { AgentDialog, Composer } from '../components/composer.tsx';
 
@@ -15,6 +16,7 @@ import { Feedback, Loading } from '../components/common.tsx';
 import { activeStatus, Transcript, type TranscriptHistory } from '../components/transcript.tsx';
 
 import { useConversation } from '../hooks/useConversation.ts';
+import { useLiveVoice } from '../hooks/useLiveVoice.ts';
 
 import { useReadAnswers } from '../hooks/useReadAnswers.ts';
 
@@ -63,15 +65,17 @@ const ConversationTranscript = memo(function ConversationTranscript({
   view,
   readOnly,
   visible,
+  speechEnabled,
   ...transcriptProps
 }: {
   view: SessionView;
   avatarRef?: string | null;
   readOnly: boolean;
   visible: boolean;
+  speechEnabled: boolean;
 } & TranscriptHistory) {
   return (
-    <Transcript view={view} visible={visible} {...transcriptProps}>
+    <Transcript view={view} visible={visible} speechEnabled={speechEnabled} {...transcriptProps}>
       {!readOnly && <SessionNotices view={view} />}
     </Transcript>
   );
@@ -82,8 +86,10 @@ function ConversationComposer({
   name,
   bots,
   visible,
+  liveVoice,
 }: {
   visible: boolean;
+  liveVoice?: LiveVoice;
   state: ReturnType<typeof useConversation>;
   name?: string;
   bots?: Array<Agent>;
@@ -102,6 +108,7 @@ function ConversationComposer({
       setDraft={draft.setDraft}
       appendTranscript={draft.appendTranscript}
       visible={visible}
+      liveVoice={liveVoice}
       pending={action.pending}
       send={state.send}
       stop={state.stop}
@@ -168,6 +175,25 @@ export function Conversation(props: ConversationProps) {
   );
 }
 
+function ConnectionNotice({
+  connection,
+}: {
+  connection: ReturnType<typeof useConversation>['session']['connection'];
+}) {
+  if (connection === 'live') return null;
+  return (
+    <p
+      id="connection-status"
+      role="status"
+      className="bg-base-200 px-6 py-[0.45rem] text-xs text-warning"
+    >
+      {connection === 'connecting'
+        ? 'Connecting to live updates…'
+        : 'Connection lost. Attempting to reconnect…'}
+    </p>
+  );
+}
+
 function ConversationContent({
   id,
   avatarRef,
@@ -180,26 +206,20 @@ function ConversationContent({
 }: ConversationProps) {
   const state = useConversation(id, onMetadata, readOnly);
   const { session, view, action } = state;
+  const supported = !window.desktop;
+  const live = session.connection === 'live';
+  const voice = useLiveVoice(id, session.snapshot?.view, live, visible && !readOnly);
   useReadAnswers(id, session.snapshot?.metadata?.unread_turn_ids, visible && !!view, onRead);
 
   if (!view) return <ConversationLoading session={session} />;
 
   return (
     <>
-      {session.connection !== 'live' && (
-        <p
-          id="connection-status"
-          role="status"
-          className="bg-base-200 px-6 py-[0.45rem] text-xs text-warning"
-        >
-          {session.connection === 'connecting'
-            ? 'Connecting to live updates…'
-            : 'Connection lost. Attempting to reconnect…'}
-        </p>
-      )}
+      <ConnectionNotice connection={session.connection} />
       <ConversationTranscript
         avatarRef={avatarRef}
         view={view}
+        speechEnabled={voice.state.phase === 'off'}
         readOnly={readOnly}
         visible={visible}
         start={session.snapshot?.history?.start ?? 0}
@@ -224,7 +244,13 @@ function ConversationContent({
       {readOnly ? (
         <ArchivedConversationControls state={state} />
       ) : (
-        <ConversationComposer state={state} name={name} bots={bots} visible={visible} />
+        <ConversationComposer
+          state={state}
+          name={name}
+          bots={bots}
+          visible={visible}
+          liveVoice={supported ? { ...voice, live } : undefined}
+        />
       )}
     </>
   );

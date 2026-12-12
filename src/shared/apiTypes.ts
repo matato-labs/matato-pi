@@ -198,6 +198,7 @@ export interface SessionView {
   };
   status: SessionStatus;
   interrupted?: boolean;
+  tool_running?: boolean;
   run_started_at?: number | null;
   messages: Array<Message>;
   partial?: {

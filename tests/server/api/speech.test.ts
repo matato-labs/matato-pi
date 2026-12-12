@@ -95,6 +95,42 @@ test('transcribes recorder bytes and returns only WAV audio for the selected tex
   });
 });
 
+test('live playback forwards PCM before the provider finishes and cancels the rest on disconnect', async () => {
+  const bed = await startSpeech();
+  const providerCancel = vi.fn();
+  const firstFrame = Uint8Array.of(0x10, 0x20, 0x30, 0x40);
+  bed.provider.mockResolvedValueOnce(
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(stream) {
+          stream.enqueue(firstFrame);
+        },
+        cancel: providerCancel,
+      }),
+      { headers: { 'content-type': 'audio/pcm', 'x-provider-secret': 'private' } },
+    ),
+  );
+  const client = new AbortController();
+  const audio = await bed.post('live-playback', {
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'Start reading now.' }),
+    signal: AbortSignal.any([client.signal, AbortSignal.timeout(3000)]),
+  });
+
+  expect(audio.status).toBe(200);
+  expect(audio.headers.get('content-type')).toBe('application/octet-stream');
+  expect(audio.headers.get('cache-control')).toBe('no-store');
+  expect(audio.headers.has('x-provider-secret')).toBe(false);
+  expect(await audio.body!.getReader().read()).toEqual({ value: firstFrame, done: false });
+  expect(await new Request(...bed.provider.mock.calls[0]).json()).toMatchObject({
+    response_format: 'pcm',
+    input: 'Start reading now.',
+  });
+  client.abort();
+  await expect.poll(() => providerCancel.mock.calls.length).toBe(1);
+  expect(bed.diagnostics).not.toHaveBeenCalled();
+});
+
 test('rejects disallowed speech input before reading credentials, including oversized chunked recordings', async () => {
   const bed = await startSpeech();
   const max = 10 * 1024 * 1024;

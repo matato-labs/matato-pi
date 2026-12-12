@@ -12,6 +12,7 @@ import { sessionMetadata } from './sessionMetadata.ts';
 import { commandBody, idParams, nullableText, object, responseBody, text } from './schema.ts';
 import type { Snapshots } from './events.ts';
 import type { HistoryQuery } from './sessionHistory.ts';
+import { registerVoiceTurns } from './voiceTurns.ts';
 
 type Metadata = { name?: string | null; pinned_at?: string | null; archived_at?: string | null };
 
@@ -121,6 +122,7 @@ export function registerSessions(app: HttpApp, services: ApiServices, snapshots:
 
   registerMetadata(app, services);
   registerCommands(app, services);
+  registerVoiceTurns(app, services.sessions);
 
   app.get(
     '/api/ui/sessions/:id/snapshot',

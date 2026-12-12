@@ -70,7 +70,9 @@ export function readGraph(configPath: string): SourceGraph {
   }
 
   function targetFor(specifier: string, file: string): string {
-    const resolved = ts.resolveModuleName(specifier, file, options, ts.sys, cache).resolvedModule;
+    // Vite emits a bundled URL for worker imports. Check the source dependency as well.
+    const module = specifier.replace(/\?worker&url$/, '');
+    const resolved = ts.resolveModuleName(module, file, options, ts.sys, cache).resolvedModule;
 
     if (resolved?.isExternalLibraryImport) return specifier;
     if (resolved) {

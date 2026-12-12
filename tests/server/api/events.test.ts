@@ -2,7 +2,8 @@ import { once } from 'node:events';
 
 import WebSocket from 'ws';
 
-import { snapshot as readSnapshot } from '../../support/bots/fixtures.ts';
+import type { VoiceReceipt } from '../../../src/shared/speech.ts';
+import { promptsFor, snapshot, submitPrompt } from '../../support/bots/fixtures.ts';
 import { createConversation, test } from '../../support/fixtures.ts';
 import { containsReply } from '../../support/webSocket.ts';
 
@@ -30,7 +31,7 @@ test('HTTP turns stream to WebSocket subscribers and reconnect restores the same
     expect(response.status).toBe(204);
     const [data, binary] = await notice;
     expect(binary).toBe(false);
-    const completed = await readSnapshot(bed, session.id);
+    const completed = await snapshot(bed, session.id);
     expect(completed.metadata?.unread_turn_ids).toEqual([String(data)]);
   } finally {
     completions.close();
@@ -45,13 +46,129 @@ test('HTTP turns stream to WebSocket subscribers and reconnect restores the same
 
   events.close();
   const reconnected = await bed.events(session.id);
-  const snapshot = await reconnected.waitFor((frame) => frame.type === 'snapshot');
-  expect(containsReply(snapshot, 'Visit Museum Island.')).toBe(true);
-  expect(snapshot.sequence).toBeGreaterThanOrEqual(answer.sequence);
+  const restored = await reconnected.waitFor((frame) => frame.type === 'snapshot');
+  expect(containsReply(restored, 'Visit Museum Island.')).toBe(true);
+  expect(restored.sequence).toBeGreaterThanOrEqual(answer.sequence);
 
   reconnected.socket.send(JSON.stringify({ type: 'history', request_id: 7, before: 2, limit: 1 }));
   const history = await reconnected.waitFor((frame) => frame.type === 'history');
   expect(history).toMatchObject({ request_id: 7, history: { total: 2, start: 1, end: 2 } });
+});
+
+test('voice uses the same transcript and approval across reconnect, duplicate delivery, and restart', async ({
+  bed,
+  expect,
+}) => {
+  bed.pi.configure({
+    turns: [
+      { text: 'The trip is to Berlin.' },
+      {
+        hold: true,
+        text: 'The Berlin booking is confirmed.',
+        events: [
+          { type: 'tool_execution_start', toolCallId: 'trip', toolName: 'book', args: {} },
+          {
+            type: 'extension_ui_request',
+            id: 'booking',
+            method: 'confirm',
+            title: 'Confirm booking?',
+          },
+        ],
+      },
+      { text: 'Depart at noon.' },
+      { text: 'Here is the text summary.' },
+    ],
+  });
+  const { session } = await createConversation(bed);
+  const { session: other } = await createConversation(bed, { name: 'Another bot' });
+  const path = `/api/ui/sessions/${session.id}`;
+  const key = '20a0f343-e888-4ac4-8288-75103f1a2c83';
+  const voice = `${path}/voice/${key}`;
+  const submit = (message: string) => bed.request(voice, { method: 'PUT', json: { message } });
+
+  await submitPrompt(bed, session.id, 'Plan a trip to Berlin.');
+  const events = await bed.events(session.id);
+  await events.waitFor((frame) => frame.type === 'snapshot');
+  const first = await submit('Book that trip.');
+  expect(first.status).toBe(202);
+  const accepted = (await first.json()) as VoiceReceipt;
+  await events.waitFor(
+    (frame) => frame.type === 'change' && frame.change.fields?.tool_running === true,
+  );
+  await events.waitFor(
+    (frame) => frame.type === 'change' && frame.change.fields?.dialog?.id === 'booking',
+  );
+
+  const connection = new AbortController();
+  const pending = bed.request(`${voice}?wait=1`, { signal: connection.signal });
+  events.close();
+  connection.abort();
+  await expect(pending).rejects.toThrow();
+  expect(await bed.json<VoiceReceipt>(voice)).toEqual({
+    turn_id: accepted.turn_id,
+    status: 'waiting',
+  });
+  expect((await (await submit('Book that trip.')).json()).turn_id).toBe(accepted.turn_id);
+  expect((await submit('Book something else.')).status).toBe(409);
+  expect((await bed.request(`/api/ui/sessions/${other.id}/voice/${key}`)).status).toBe(404);
+
+  const reconnected = await bed.events(session.id);
+  expect(await reconnected.waitFor((frame) => frame.type === 'snapshot')).toMatchObject({
+    view: { dialog: { id: 'booking' }, tool_running: true },
+  });
+  const response = await bed.request(`${path}/respond`, {
+    method: 'POST',
+    json: { type: 'extension_ui_response', id: 'booking', confirmed: true },
+  });
+  expect(response.status).toBe(204);
+  expect(await bed.json<VoiceReceipt>(`${voice}?wait=1`)).toEqual({
+    turn_id: accepted.turn_id,
+    status: 'completed',
+    reply: 'The Berlin booking is confirmed.',
+  });
+  expect(
+    (
+      await bed.request(`${path}/voice/03c35596-f072-4543-9712-8735988c45b1`, {
+        method: 'PUT',
+        json: { message: 'When do we leave?' },
+      })
+    ).status,
+  ).toBe(202);
+  await submitPrompt(bed, session.id, 'Give me a text summary.');
+  await reconnected.waitFor(
+    (frame) =>
+      frame.type === 'change' &&
+      frame.change.messages?.some(
+        (message) =>
+          Array.isArray(message.content) &&
+          message.content.some(
+            (block) => block.type === 'text' && block.text === 'Here is the text summary.',
+          ),
+      ) === true,
+  );
+
+  const completed = await snapshot(bed, session.id);
+  expect(completed.view.messages.map(({ role }) => role)).toEqual([
+    'user',
+    'assistant',
+    'user',
+    'assistant',
+    'user',
+    'assistant',
+    'user',
+    'assistant',
+  ]);
+  expect(completed.view.messages[2]).toMatchObject({
+    content: expect.stringContaining('Book that trip.'),
+  });
+  expect(completed.view.messages[4]).toMatchObject({
+    content: expect.stringContaining('When do we leave?'),
+  });
+  expect(promptsFor(bed, session.id)).toHaveLength(4);
+  expect(promptsFor(bed, other.id)).toHaveLength(0);
+  await bed.restart();
+  expect((await snapshot(bed, session.id)).view.messages).toEqual(completed.view.messages);
+  expect((await bed.json<VoiceReceipt>(voice)).turn_id).toBe(accepted.turn_id);
 });
 
 test.concurrent('WebSocket reads reject commands malformed binary and oversized payloads without starting Pi', async ({

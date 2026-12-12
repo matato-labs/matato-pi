@@ -1,6 +1,12 @@
 import type { SessionChange } from '../../shared/apiTypes.ts';
 
-import { noticeSnapshot, updateHint, viewSnapshot, type Hints } from './presentation.ts';
+import {
+  noticeSnapshot,
+  toolRunning,
+  updateHint,
+  viewSnapshot,
+  type Hints,
+} from './presentation.ts';
 import type { SessionRecord, SessionUpdate, SessionView } from './types.ts';
 
 const emptyHints = (): Hints => ({ notices: [] });
@@ -143,8 +149,9 @@ function viewChanges(previous: SessionView, next: SessionView, hints: Hints): Se
   const {
     messages: _messages,
     partial: _partial,
+    tool_running: _toolRunning,
     ...fields
-  } = viewSnapshot({ ...next, messages: [], partial: { blocks: {} } }, hints);
+  } = viewSnapshot({ ...next, messages: [], partial: { blocks: {} }, tools: {} }, hints);
   const change: SessionChange = {
     fields: Object.fromEntries(
       Object.entries(fields).filter(
@@ -152,6 +159,12 @@ function viewChanges(previous: SessionView, next: SessionView, hints: Hints): Se
       ),
     ),
   };
+
+  if (
+    (next.tools !== previous.tools || next.status !== previous.status) &&
+    toolRunning(previous) !== toolRunning(next)
+  )
+    change.fields!.tool_running = toolRunning(next);
 
   if (next.messages !== previous.messages) {
     if (next.messages.length < previous.messages.length)

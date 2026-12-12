@@ -67,6 +67,13 @@ export function noticeSnapshot(notices: SessionView['notices'], hints: Hints) {
   ];
 }
 
+export function toolRunning(view: SessionView) {
+  return (
+    ['working', 'waiting_for_input', 'retrying', 'compacting'].includes(status(view.status)) &&
+    Object.values(view.tools).some((tool) => tool.status === 'running')
+  );
+}
+
 /**
  * Convert a semantic session view to the UI wire shape and merge display hints.
  * @param view - Current session view, including messages, tools, and dialog state.
@@ -76,6 +83,7 @@ export function noticeSnapshot(notices: SessionView['notices'], hints: Hints) {
 export function viewSnapshot(view: SessionView, hints: Hints): UiSessionView {
   return {
     status: status(view.status),
+    ...(toolRunning(view) && { tool_running: true }),
     token_usage: view.token_usage,
     // Empty markers preserve source positions for history cursors and message IDs.
     messages: view.messages.map((value) =>

@@ -1,5 +1,5 @@
 import type { SpeechService } from '../../domain/speech/index.ts';
-import { maxPlaybackBytes, maxRecordingBytes } from '../../shared/speech.ts';
+import { maxPlaybackBytes, maxRecordingBytes, speechPcmType } from '../../shared/speech.ts';
 import type { HttpApp } from '../httpLifecycle.ts';
 import { contentType, readBytes } from '../requestBody.ts';
 import { httpOnly } from '../webSocketTransport.ts';
@@ -43,23 +43,29 @@ export function registerSpeech(app: HttpApp, speech: SpeechService) {
     { text: { type: 'string', pattern: '\\S', maxLength: maxPlaybackBytes } },
     ['text'],
   );
-  app.post(
-    '/api/ui/speech/playback',
-    httpOnly,
-    noStore,
-    admit,
-    guard((c) => {
-      if (contentType(c.req.raw) !== 'application/json')
-        throw new ApiError(415, 'Playback requires application/json.');
-    }),
-    validate<{ text: string }>({ body: playback }, { limit: 64 * 1024 }),
-    async (c) => {
-      const { text } = c.req.valid('json');
-      if (Buffer.byteLength(text) > maxPlaybackBytes)
-        throw new ApiError(422, 'Playback text is too long.');
+  for (const [path, format, type] of [
+    ['playback', 'wav', 'audio/wav'],
+    ['live-playback', 'pcm', speechPcmType],
+  ] as const)
+    app.post(
+      `/api/ui/speech/${path}`,
+      httpOnly,
+      noStore,
+      admit,
+      guard((c) => {
+        if (contentType(c.req.raw) !== 'application/json')
+          throw new ApiError(415, 'Playback requires application/json.');
+      }),
+      validate<{ text: string }>({ body: playback }, { limit: 64 * 1024 }),
+      async (c) => {
+        const { text } = c.req.valid('json');
+        if (Buffer.byteLength(text) > maxPlaybackBytes)
+          throw new ApiError(422, 'Playback text is too long.');
 
-      const audio = await speech.speak(text, c.req.raw.signal);
-      return c.newResponse(audio, { headers: { 'Content-Type': 'audio/wav' } });
-    },
-  );
+        const audio = await speech.speak(text, c.req.raw.signal, format);
+        return c.newResponse(audio, {
+          headers: { 'Content-Type': type, ...(format === 'pcm' && { 'X-Accel-Buffering': 'no' }) },
+        });
+      },
+    );
 }

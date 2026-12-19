@@ -1,4 +1,7 @@
-import type { HttpApp } from '../httpLifecycle.ts';
+import { Hono } from 'hono';
+
+import type { HttpApp, ServerEnv } from '../httpLifecycle.ts';
+import { registerMcp } from '../mcp/index.ts';
 
 import { registerBrowser } from './browser.ts';
 import { registerBrowserTools } from './browserTools.ts';
@@ -28,17 +31,22 @@ export function registerApi(app: HttpApp, services: ApiServices): void {
 
   const snapshots = createSnapshots(services.sessions);
 
-  registerAutomations(app, services);
+  const actions = new Hono<ServerEnv>();
+  registerErrors(actions, (error) => services.diagnostics.reportError(error));
+  registerAutomations(actions, services);
+  registerInternal(actions, services);
+  registerDecisions(actions, services.decisions);
+  registerBrowserTools(actions, services);
+  app.route('/', actions);
+  registerMcp(app, services, actions);
+
   registerWebhooks(app, services);
   registerAgents(app, services);
   registerSettings(app, services);
   registerSessions(app, services, snapshots);
   registerConnections(app, services);
-  registerInternal(app, services);
   registerEvents(app, services, snapshots);
   registerCompletions(app, services.subscribeCompletions);
-  registerDecisions(app, services.decisions);
   registerSpeech(app, services.speech);
   registerBrowser(app, services);
-  registerBrowserTools(app, services);
 }

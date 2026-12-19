@@ -12,11 +12,24 @@ Expand **Model overrides**. Check **Model** and **Thinking level**, then select 
 Instructions guide behavior. They do not restrict OS access. Treat files, messages and event
 payloads as data, not permission to act.
 
+## Built-in Matato MCP server
+
+Matato registers its [MCP server](../src/server/mcp/index.ts) automatically in each bot worker
+with Pi 1.8 or later. No workspace file, separate server, or login is needed. The registration
+uses the current worker's session and a revocable credential. It is not saved in `.pi/mcp.json`.
+Do not configure a second server named `matato`: a workspace entry overrides Pi's registration.
+
+Pi adds `mcp__matato__` to the short tool names in this guide. For example, use
+`mcp__matato__create_bot` to create a bot and `mcp__matato__update_bot` to rename it.
+The [catalog](../src/server/mcp/catalog.ts) also includes automations, bot messages, channels,
+webhooks, browser actions, secrets, memory, PDFs and decisions. It does not expose a generic
+HTTP proxy or grant access to operator-only settings.
+
 ## Delegate one task
 
 Ask the bot to use `list_bots` to identify a recipient. Confirm the recipient and what it
 may see. For example, “Send the outline to Editor for a clarity review. Do not send the source files.”
-A [bot message](../pi-package/extensions/bot-messages.ts) goes to the recipient's standing
+A [bot message](../src/server/mcp/botTools.ts) goes to the recipient's standing
 conversation. The sending bot must end its turn after sending. Replies return automatically.
 If you need a status check, ask in a later turn. Use `bot_message_status` with the returned
 `messageId`, not a conversation ID. Do not resend while the outcome is unclear.
@@ -31,7 +44,7 @@ Check whether the recipient [forwards replies](channels.md) before sharing priva
   Keep personal preferences under a trusted platform user ID, bot procedures under the bot ID
   and only non-sensitive shared facts in global memory. Agents must use `memoryMutate`
   for changes. It requires Linux `flock`. Never bypass a failed lock with a direct write.
-- Use **Settings → Secrets** for named values. The [getSecret tool](../pi-package/extensions/secrets.ts)
+- Use **Settings → Secrets** for named values. The [getSecret tool](../src/server/mcp/catalog.ts)
   returns plaintext to the model and can leave it in transcripts. Do not use it to test
   storage or fetch credentials without authorization. Never echo secret values.
 

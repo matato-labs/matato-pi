@@ -24,7 +24,7 @@ export interface Diagnostics {
 }
 
 export interface ApiServices {
-  workspace: string;
+  paths: ReturnType<typeof import('../paths.ts').applicationPaths>;
   subscribeCompletions(notify: (turnId: string) => void): () => void;
   agents: AgentsService;
   /** Mark a bot deleted after shutdown, retaining its records and files. */

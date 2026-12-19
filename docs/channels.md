@@ -34,7 +34,7 @@ This includes replies after [automation results and webhook events](automations.
 Scheduled replies go to the configured target, not the Discord thread that requested the job.
 Do not add an explicit send for the same reply.
 
-For an authorized explicit send, use [channel tools](../pi-package/extensions/channels.ts)
+For an authorized explicit send, use [channel tools](../src/server/mcp/channelTools.ts)
 to discover destinations with `messageDestinations` or `channelStatus`.
 Confirm the connection, channel and optional guild or thread. Never guess IDs.
 A `messageSend` receipt means the server accepted the request. Check `messageStatus`

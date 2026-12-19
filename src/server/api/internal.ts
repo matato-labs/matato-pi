@@ -45,7 +45,7 @@ function peer(credential: BridgeScope, services: ApiServices, message: string): 
   }
 }
 
-function source(request: HttpContext, services: ApiServices, bot: boolean): SessionContext {
+export function source(request: HttpContext, services: ApiServices, bot: boolean): SessionContext {
   const credential = scope(request, services);
   const message = bot
     ? 'Source session does not match bridge credential'

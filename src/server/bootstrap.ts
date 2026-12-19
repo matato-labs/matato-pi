@@ -176,7 +176,7 @@ async function bootApplication(
 
     registerApi(app, {
       ...services,
-      workspace: paths.workspace,
+      paths,
       diagnostics: {
         snapshot: () => diagnostics(services, logging, paths.database),
         reportError: logging.reportError,

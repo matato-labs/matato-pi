@@ -31,6 +31,8 @@
   "dependencies": {
     "@fastify/send": "4.2.1",
     "@hono/node-server": "2.1.12",
+    "@libpdf/core": "0.5.3",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@napi-rs/keyring": "2.1.2",
     "@playwright/mcp": "0.0.86",
     "ajv": "^8.20.0",
@@ -52,6 +54,7 @@
     "remark-parse": "11.0.0",
     "remark-rehype": "11.1.2",
     "secure-json-parse": "4.1.1",
+    "typebox": "^1.4.10",
     "unified": "11.0.5",
     "ws": "^8.23.1"
   },
@@ -86,7 +89,6 @@
     "tailwindcss": "^4.3.5",
     "tsarch": "5.4.1",
     "tsx": "^4.23.15",
-    "typebox": "^1.4.7",
     "typescript": "^7.0.2",
     "vite": "8.4.1",
     "vitest": "5.1.2"

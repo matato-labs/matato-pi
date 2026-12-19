@@ -209,7 +209,11 @@ async function submitPrompt(services: ApiServices, id: string, command: PromptCo
     return;
   }
 
-  const result = await saveAttachments(services.workspace, command.message, command.attachments);
+  const result = await saveAttachments(
+    services.paths.workspace,
+    command.message,
+    command.attachments,
+  );
   if (result.error !== undefined) throw new ApiError(422, result.error);
 
   try {

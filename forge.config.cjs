@@ -12,7 +12,7 @@ module.exports = {
     },
   },
   packagerConfig: {
-    asar: { unpackDir: 'dist/piPackage' },
+    asar: { unpackDir: '{dist/piPackage,dist/server/pdf}' },
     executableName: 'matatoPi',
     extendInfo: {
       NSMicrophoneUsageDescription:

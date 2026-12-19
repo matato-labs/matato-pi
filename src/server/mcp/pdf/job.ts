@@ -1,9 +1,10 @@
-import { constants } from "node:fs";
-import { link, mkdtemp, open, rm, type FileHandle } from "node:fs/promises";
-import { extname, isAbsolute, join, relative, resolve } from "node:path";
-import { Worker } from "node:worker_threads";
+import { constants } from 'node:fs';
+import { link, mkdtemp, open, rm, type FileHandle } from 'node:fs/promises';
+import { extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { Worker } from 'node:worker_threads';
 
-import type { PdfOptions, PdfRequest } from "./worker.ts";
+import { LocalToolError } from '../localToolError.ts';
+import type { PdfOptions, PdfRequest } from './worker.ts';
 
 const dirFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 const readFlags = constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW;
@@ -20,20 +21,20 @@ interface PdfJob {
 }
 
 function workspaceParts(cwd: string, path: string) {
-  const clean = path.startsWith("@") ? path.slice(1) : path;
+  const clean = path.startsWith('@') ? path.slice(1) : path;
   const local = relative(cwd, resolve(cwd, clean));
 
   if (
     !local ||
-    clean.split("/").includes("..") ||
+    clean.split('/').includes('..') ||
     Array.from(clean).some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) ||
     isAbsolute(local) ||
-    local === ".." ||
-    local.startsWith("../")
+    local === '..' ||
+    local.startsWith('../')
   )
-    throw new Error("PDF path must be inside the bot workspace without traversal.");
+    throw new LocalToolError('PDF path must be inside the bot workspace without traversal.');
 
-  return local.split("/");
+  return local.split('/');
 }
 
 function descriptorPath(file: FileHandle) {
@@ -85,11 +86,11 @@ async function runWorker(
   };
 
   if (request.inputs.reduce((total, input) => total + input.size, 0) > maxInputBytes)
-    throw new Error("PDF input exceeds the 64 MiB byte limit.");
+    throw new LocalToolError('PDF input exceeds the 64 MiB byte limit.');
   signal?.throwIfAborted();
   const worker = new Worker(job.worker, {
     workerData: request,
-    execArgv: job.worker.endsWith(".ts") ? ["--experimental-strip-types"] : [],
+    execArgv: job.worker.endsWith('.ts') ? ['--experimental-strip-types'] : [],
     env: {},
     stdout: true,
     stderr: true,
@@ -102,27 +103,30 @@ async function runWorker(
 async function waitForWorker(worker: Worker, signal?: AbortSignal) {
   const abort = () => void worker.terminate();
   const timer = setTimeout(abort, 30_000);
-  signal?.addEventListener("abort", abort, { once: true });
+  signal?.addEventListener('abort', abort, { once: true });
   worker.stdout.resume();
   worker.stderr.resume();
 
   try {
     return await new Promise<string>((done, fail) => {
       let response: { text?: string; error?: string } | undefined;
-      worker.on("message", (message: typeof response) => {
+      worker.on('message', (message: typeof response) => {
         response = message;
       });
-      worker.on("error", () => fail(new Error("PDF worker failed or exceeded a resource limit.")));
-      worker.on("exit", (code) => {
-        if (signal?.aborted) return fail(new Error("PDF operation cancelled."));
-        if (code !== 0) return fail(new Error("PDF worker failed or exceeded a resource limit."));
+      worker.on('error', () =>
+        fail(new LocalToolError('PDF worker failed or exceeded a resource limit.')),
+      );
+      worker.on('exit', (code) => {
+        if (signal?.aborted) return fail(new LocalToolError('PDF operation cancelled.'));
+        if (code !== 0)
+          return fail(new LocalToolError('PDF worker failed or exceeded a resource limit.'));
         if (response?.text !== undefined) return done(response.text);
-        fail(new Error(response?.error ?? "PDF worker did not return a result."));
+        fail(new LocalToolError(response?.error ?? 'PDF worker did not return a result.'));
       });
     });
   } finally {
     clearTimeout(timer);
-    signal?.removeEventListener("abort", abort);
+    signal?.removeEventListener('abort', abort);
     await worker.terminate();
   }
 }
@@ -134,10 +138,10 @@ function validatePaths(job: PdfJob, cwd: string) {
   const extension = (parts: Array<string>) => extname(parts.at(-1)!).toLowerCase();
 
   if (
-    paths.some((parts) => extension(parts) !== ".pdf") ||
-    (output && extension(output) !== ".pdf")
+    paths.some((parts) => extension(parts) !== '.pdf') ||
+    (output && extension(output) !== '.pdf')
   )
-    throw new Error("Use .pdf paths for inputs and outputs.");
+    throw new LocalToolError('Use .pdf paths for inputs and outputs.');
 
   return { paths, password, output };
 }
@@ -153,7 +157,7 @@ async function openDocuments(
     files.push(file);
     const info = await file.stat();
     total += info.size;
-    if (!info.isFile() || total > maxInputBytes) throw new Error("input limit");
+    if (!info.isFile() || total > maxInputBytes) throw new LocalToolError('input limit');
   }
 }
 
@@ -162,7 +166,7 @@ async function openPassword(root: FileHandle, parts: Array<string>, files: Array
   files.push(file);
   const info = await file.stat();
   if (!info.isFile() || info.size > 128 || info.mode & 0o077 || info.uid !== process.getuid?.())
-    throw new Error("password file permissions or size");
+    throw new LocalToolError('password file permissions or size');
 }
 
 async function publish(staged: string, target: string) {
@@ -170,9 +174,11 @@ async function publish(staged: string, target: string) {
     // Atomic no-clobber publication also protects input files when calls race.
     await link(staged, target);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST")
-      throw new Error("PDF output already exists; choose a new output path.");
-    throw new Error("Could not publish PDF output. The output directory must support hard links.");
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+      throw new LocalToolError('PDF output already exists; choose a new output path.');
+    throw new LocalToolError(
+      'Could not publish PDF output. The output directory must support hard links.',
+    );
   }
 }
 
@@ -182,18 +188,20 @@ async function writeOutput(
   generate: (file: FileHandle) => Promise<string>,
 ) {
   const parent = await openParent(root, output).catch(() => {
-    throw new Error("PDF output must use an existing workspace directory without symlinks.");
+    throw new LocalToolError(
+      'PDF output must use an existing workspace directory without symlinks.',
+    );
   });
   let temporary: string | undefined;
   let file: FileHandle | undefined;
 
   try {
-    temporary = await mkdtemp(join(descriptorPath(parent), ".pi-pdf-"));
-    const staged = join(temporary, "result");
-    file = await open(staged, "wx+", 0o600);
+    temporary = await mkdtemp(join(descriptorPath(parent), '.pi-pdf-'));
+    const staged = join(temporary, 'result');
+    file = await open(staged, 'wx+', 0o600);
     const response = await generate(file);
     await publish(staged, join(descriptorPath(parent), output.at(-1)!));
-    return `Created ${output.join("/")}. ${response}`;
+    return `Created ${output.join('/')}. ${response}`;
   } finally {
     try {
       await file?.close();
@@ -216,15 +224,16 @@ async function prepareInputs(
     if (paths.password) await openPassword(root, paths.password, files);
     return root;
   } catch {
-    throw new Error(
-      "PDF paths must use existing directories and regular inputs, without symlinks. Total input limit: 64 MiB. Password files must be private, owned by this user, and at most 128 bytes.",
+    throw new LocalToolError(
+      'PDF paths must use existing directories and regular inputs, without symlinks. Total input limit: 64 MiB. Password files must be private, owned by this user, and at most 128 bytes.',
     );
   }
 }
 
 export async function runPdf(job: PdfJob, cwd: string, signal?: AbortSignal) {
-  if (process.platform !== "linux") throw new Error("PDF tools require Linux.");
-  if (running) throw new Error("Another PDF operation is running. Retry after it finishes.");
+  if (process.platform !== 'linux') throw new LocalToolError('PDF tools require Linux.');
+  if (running)
+    throw new LocalToolError('Another PDF operation is running. Retry after it finishes.');
   signal?.throwIfAborted();
 
   const paths = validatePaths(job, cwd);

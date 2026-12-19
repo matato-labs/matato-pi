@@ -6,7 +6,7 @@ Each request sends the question and options to the selected provider. Provider c
 
 ## Request a decision
 
-Send `POST /api/decisions` with `Content-Type: application/json` to the private Matato Pi server.
+Bots can call `mcp__matato__decide` with `question` and `options`. For API clients, send `POST /api/decisions` with `Content-Type: application/json` to the private Matato Pi server.
 
 ```json
 {

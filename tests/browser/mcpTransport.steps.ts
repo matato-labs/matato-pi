@@ -58,7 +58,9 @@ Then('the browser MCP transport refuses to list tools', async function (this: De
 });
 
 When('the original navigation reply arrives', async function (this: DeadlineWorld) {
-  await this.reply({ jsonrpc: '2.0', id: this.requests[0].id, result: { content: [] } });
+  const request = this.requests[0];
+  if (!('id' in request) || request.id === undefined) throw new Error('Expected a request ID');
+  await this.reply({ jsonrpc: '2.0', id: request.id, result: { content: [] } });
 });
 
 Then('only one browser MCP request was sent', function (this: DeadlineWorld) {

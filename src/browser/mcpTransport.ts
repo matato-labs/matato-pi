@@ -1,24 +1,9 @@
+import type { Transport as McpTransport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import type { JSONRPCMessage as McpMessage } from '@modelcontextprotocol/sdk/types.js';
+
 import type { JsonObject, JsonValue } from '../domain/sessions/index.ts';
 
-// Structural subset of the public MCP Transport contract. The pinned MCP bundles
-// its SDK at runtime but does not install the SDK declaration package at root.
-export type McpMessage = {
-  jsonrpc: '2.0';
-  id?: number | string;
-  method?: string;
-  params?: JsonObject;
-  result?: JsonValue;
-  error?: { code: number; message: string };
-};
-
-type McpTransport = {
-  start(): Promise<void>;
-  close(): Promise<void>;
-  send(message: McpMessage): Promise<void>;
-  onmessage?: (message: McpMessage) => void;
-  onclose?: () => void;
-  onerror?: (error: Error) => void;
-};
+export type { McpMessage };
 
 export type McpConnection = {
   connect(transport: McpTransport): Promise<void>;
@@ -52,19 +37,19 @@ export function createMcpTransport(connection: McpConnection) {
       transport.onclose?.();
     },
     async send(message) {
-      if (message.id === undefined) return;
-      if (message.method) {
+      if (!('id' in message) || message.id === undefined) return;
+      if ('method' in message) {
         fail();
         return;
       }
       if (!pending || pending.id !== message.id) return; // Late replies never trigger replay.
       const entry = pending;
       pending = undefined;
-      if (message.error || message.result === undefined) {
+      if (!('result' in message)) {
         uncertain = true;
         entry.reject(new Error('Uncertain browser MCP response; no replay'));
       } else {
-        entry.resolve(message.result);
+        entry.resolve(message.result as JsonObject);
       }
     },
   };

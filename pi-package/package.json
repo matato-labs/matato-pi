@@ -8,24 +8,17 @@
   ],
   "pi": {
     "extensions": [
-      "./extensions/automations.ts",
-      "./extensions/bot-messages.ts",
-      "./extensions/channels.ts",
-      "./extensions/browser.ts",
-      "./extensions/memory.ts",
-      "./extensions/pdf.ts",
-      "./extensions/secrets.ts",
-      "./extensions/webhooks.ts"
+      "./extensions/mcp.ts"
     ],
     "skills": [
       "./skills"
     ]
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*",
-    "typebox": "*"
+    "@earendil-works/pi-coding-agent": ">=1.8.0"
   },
   "devDependencies": {
+    "@cucumber/cucumber": "^13.3.0",
     "@earendil-works/pi-coding-agent": "1.8.0",
     "@types/node": "^26.6.11",
     "oxfmt": "0.81.0",
@@ -45,10 +38,6 @@
     "format": "oxfmt extensions tests",
     "format:check": "npm run format -- --check",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "test:browser": "node --experimental-strip-types tests/browserSmoke.ts"
-  },
-  "dependencies": {
-    "@libpdf/core": "0.5.3"
+    "test": "cucumber-js --import 'tests/*.steps.ts' 'tests/*.feature'"
   }
 }
